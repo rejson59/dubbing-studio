@@ -6,7 +6,7 @@ Pełne, uniwersalne studio dubbingowe działające w 100% lokalnie w przeglądar
 
 ## Funkcje
 
-- **100% lokalnie w przeglądarce**: zapis projektów, migawek (wersji), nagrań, wideo, muzyki i SFX w **IndexedDB** (`dubbing-studio-db-v1`). Brak wymaganego backendu.
+- **100% lokalnie w przeglądarce**: start od całkowicie pustego projektu; zapis projektów, migawek (wersji), nagrań, wideo, muzyki i SFX w **IndexedDB** (`dubbing-studio-db-v1`). Brak wymaganego backendu.
 - **Monitor wideo i scena poglądowa**:
   - Import dowolnego pliku wideo (MP4/WebM/MOV) lub audio z automatyczną ekstrakcją klatek (filmstrip) i fali dźwiękowej oryginału.
   - Tryb bez wideo z animowanym podglądem postaci, mówiącej buzi i poziomem głośności.

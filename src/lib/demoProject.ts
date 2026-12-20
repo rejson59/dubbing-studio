@@ -314,7 +314,7 @@ export function createDemoProject(): DubbingProject {
   };
 }
 
-export function createBlankProject(title = 'Nowy projekt dubbingowy'): DubbingProject {
+export function createBlankProject(title = 'Nowy projekt'): DubbingProject {
   const now = Date.now();
   return {
     id: `proj-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -329,7 +329,7 @@ export function createBlankProject(title = 'Nowy projekt dubbingowy'): DubbingPr
     showAdrStreamer: true,
     altLanguageCode: 'en',
     targetLufs: -14,
-    demoAudioEnabled: true,
+    demoAudioEnabled: false,
     masterGain: 1.0,
     video: {},
     originalAudio: {
@@ -352,56 +352,10 @@ export function createBlankProject(title = 'Nowy projekt dubbingowy'): DubbingPr
       loop: true,
       offsetSec: 0,
     },
-    characters: [
-      {
-        id: 'narrator',
-        name: 'Narrator',
-        role: 'Głos główny',
-        color: '#ffe600',
-        avatarEmoji: '🎙️',
-        defaultVoicePreset: 'studio_pro',
-        demoPitchHz: 165,
-        muted: false,
-        solo: false,
-        volume: 1,
-        pan: 0,
-        armed: true,
-      },
-      {
-        id: 'postac-1',
-        name: 'Postać A',
-        role: 'Dialog',
-        color: '#00d8ff',
-        avatarEmoji: '🎭',
-        defaultVoicePreset: 'clean',
-        demoPitchHz: 195,
-        muted: false,
-        solo: false,
-        volume: 1,
-        pan: -0.1,
-        armed: false,
-      },
-    ],
-    cues: [
-      {
-        id: `c-${now.toString(36)}`,
-        characterId: 'narrator',
-        text: 'Pierwsza kwestia dubbingowa — kliknij „Nagraj” albo wklej napisy SRT.',
-        startSec: 0.5,
-        durationSec: 3.6,
-        pauseAfterSec: 0.3,
-        emotion: 'neutral',
-        takes: [],
-        trimStart: 0,
-        trimEnd: 0,
-        fadeInSec: 0.01,
-        fadeOutSec: 0.02,
-        clipGain: 1,
-        voiceEffects: cloneVoicePreset('studio_pro'),
-      },
-    ],
+    characters: [],
+    cues: [],
     sfxClips: [],
-    markers: [{ id: `mk-${now.toString(36)}`, timeSec: 0, label: 'Start', color: '#ffe600' }],
+    markers: [],
     createdAt: now,
     updatedAt: now,
   };

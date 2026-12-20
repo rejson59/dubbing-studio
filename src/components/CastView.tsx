@@ -55,6 +55,14 @@ export const CastView: React.FC<CastViewProps> = ({
           </button>
         </div>
 
+        {project.characters.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-[#2c3549] bg-[#11151d] p-12 text-center">
+            <p className="text-sm font-semibold text-slate-200">Brak postaci w projekcie</p>
+            <p className="mt-1 text-xs text-slate-400">
+              Dodaj pierwszą postać przyciskiem powyżej albo zaimportuj napisy SRT/VTT/TXT w zakładce Scenariusz.
+            </p>
+          </div>
+        ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {project.characters.map((ch) => {
             const cues = project.cues.filter((c) => c.characterId === ch.id);
@@ -222,6 +230,7 @@ export const CastView: React.FC<CastViewProps> = ({
             );
           })}
         </div>
+        )}
       </div>
     </div>
   );
