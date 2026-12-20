@@ -5,8 +5,11 @@ import {
   FileAudio,
   Languages,
   Loader2,
+  Play,
+  RefreshCw,
   Scissors,
   Sparkles,
+  Square,
   Subtitles,
   Trash2,
   Upload,
@@ -21,7 +24,10 @@ import {
   SUPPORTED_SOURCE_LANGS,
   adaptPolishForDubbing,
   cleanSubtitleArtifacts,
+  cleanTranslationOutput,
+  deduplicateOverlappingChunks,
   detectTextLanguage,
+  filterWhisperHallucinations,
   pickTranslationModel,
   resolveOverlappingDubbingCues,
   type TranslationEngineChoice,
@@ -29,7 +35,9 @@ import {
 import {
   assignSpeakersByVoice,
   detectSpeechSegmentsVad,
+  preprocessAudioForSpeech,
   resampleBufferTo16kMono,
+  splitLongSegmentsAtPauses,
   type DetectedSpeakerProfile,
 } from '../lib/speakerDiarization';
 import { aiDubbingClient, type AiProgressInfo, type WhisperModelChoice } from '../lib/aiDubbingClient';
@@ -101,18 +109,37 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
   const [previewCues, setPreviewCues] = useState<AutoDubPreparedCue[]>([]);
   const [speakers, setSpeakers] = useState<DetectedSpeakerProfile[]>([]);
   const [originLabel, setOriginLabel] = useState<string>('');
+  const [playingIdx, setPlayingIdx] = useState<number | null>(null);
 
   const cancelRef = useRef<(() => void) | null>(null);
   const srtInputRef = useRef<HTMLInputElement | null>(null);
+  const audio16kRef = useRef<Float32Array | null>(null);
+  const previewCtxRef = useRef<AudioContext | null>(null);
+  const previewSrcRef = useRef<AudioBufferSourceNode | null>(null);
+
+  const stopPreview = () => {
+    try {
+      previewSrcRef.current?.stop();
+    } catch {
+      /* ignore */
+    }
+    previewSrcRef.current = null;
+    setPlayingIdx(null);
+  };
 
   // Zainicjuj skan przy otwarciu modalu
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      stopPreview();
+      return;
+    }
     setError(null);
     setProgress(null);
     setPreviewCues([]);
     setSpeakers([]);
     setOriginLabel('');
+    audio16kRef.current = null;
+    stopPreview();
 
     if (initialScan) {
       setScan(initialScan);
@@ -155,12 +182,20 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
     return () => {
       cancelRef.current?.();
       cancelRef.current = null;
+      stopPreview();
+      try {
+        previewCtxRef.current?.close();
+      } catch {
+        /* ignore */
+      }
+      previewCtxRef.current = null;
     };
   }, []);
 
   const hasMedia = Boolean(initialFile || project.video.videoId || project.originalAudio.audioId);
 
   const loadWorkingAudio16k = async (): Promise<Float32Array> => {
+    if (audio16kRef.current) return audio16kRef.current;
     let blob: Blob | null = initialFile ?? null;
     if (!blob) {
       const mediaId = project.video.videoId ?? project.originalAudio.audioId;
@@ -171,8 +206,73 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
     }
     setProgress({ stage: 'Dekodowanie ścieżki audio…', pct: 8, detail: project.video.fileName ?? '' });
     const decoded = await decodeBlobToAudioBuffer(blob);
-    setProgress({ stage: 'Przygotowanie audio (16 kHz mono)…', pct: 14, detail: `${decoded.duration.toFixed(1)}s` });
-    return resampleBufferTo16kMono(decoded);
+    setProgress({ stage: 'Czyszczenie i normalizacja audio (16 kHz mono)…', pct: 14, detail: `${decoded.duration.toFixed(1)}s · filtr high-pass 80 Hz` });
+    const raw16k = await resampleBufferTo16kMono(decoded);
+    const cleaned16k = preprocessAudioForSpeech(raw16k, 16000);
+    audio16kRef.current = cleaned16k;
+    return cleaned16k;
+  };
+
+  const playPreviewSegment = async (cue: AutoDubPreparedCue, idx: number) => {
+    if (playingIdx === idx) {
+      stopPreview();
+      return;
+    }
+    stopPreview();
+    try {
+      const samples = audio16kRef.current ?? (await loadWorkingAudio16k());
+      const sr = 16000;
+      const s0 = Math.max(0, Math.floor(cue.start * sr));
+      const s1 = Math.min(samples.length, Math.ceil(cue.end * sr));
+      if (s1 <= s0 + 160) return;
+
+      if (!previewCtxRef.current || previewCtxRef.current.state === 'closed') {
+        previewCtxRef.current = new AudioContext();
+      }
+      const ctx = previewCtxRef.current;
+      if (ctx.state === 'suspended') await ctx.resume();
+
+      const slice = samples.subarray(s0, s1);
+      const buf = ctx.createBuffer(1, slice.length, sr);
+      buf.getChannelData(0).set(slice);
+
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.onended = () => {
+        if (previewSrcRef.current === src) {
+          previewSrcRef.current = null;
+          setPlayingIdx(null);
+        }
+      };
+      previewSrcRef.current = src;
+      setPlayingIdx(idx);
+      src.start(0);
+    } catch {
+      stopPreview();
+    }
+  };
+
+  const reclusterSpeakers = async () => {
+    if (previewCues.length === 0 || !hasMedia) return;
+    setBusy(true);
+    try {
+      const audio16k = await loadWorkingAudio16k();
+      const diarized = assignSpeakersByVoice(audio16k, 16000, previewCues, speakerMode);
+      setSpeakers(diarized.profiles);
+      setPreviewCues((prev) =>
+        prev.map((cue, i) => ({
+          ...cue,
+          speakerIndex: diarized.segments[i]?.speakerIndex ?? cue.speakerIndex,
+          pitchHz: diarized.segments[i]?.pitchHz ?? cue.pitchHz,
+        }))
+      );
+      onNotify(`Przeliczono role postaci (${diarized.profiles.length} ${diarized.profiles.length === 1 ? 'rola' : 'role'}).`, 'info');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Nie udało się przeliczyć ról postaci.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const translateAndPrepare = async (
@@ -239,9 +339,9 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
       const dur = Math.max(0.45, seg.end - seg.start);
       const rawTarget = plTexts[idx] || seg.text;
       const adapted = adaptLength
-        ? adaptPolishForDubbing(rawTarget, dur, 21)
+        ? adaptPolishForDubbing(rawTarget, dur, 21, seg.text)
         : {
-            text: cleanSubtitleArtifacts(rawTarget),
+            text: cleanTranslationOutput(rawTarget, seg.text),
             originalCps: computeCps(rawTarget, dur),
             adaptedCps: computeCps(rawTarget, dur),
             tooFast: computeCps(rawTarget, dur) > 23,
@@ -334,15 +434,31 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
       cancelRef.current = job.cancel;
       const res = await job.promise;
 
-      setProgress({ stage: 'Rozpoznawanie głosów postaci (F0)…', pct: 88, detail: `${res.chunks.length} fragmentów` });
-      const diarized = assignSpeakersByVoice(audio16k, 16000, res.chunks, speakerMode);
+      // 1) Usuń duplikaty na styku okien Whispera, 2) odrzuć halucynacje z ciszy/outro,
+      // 3) podziel długie wypowiedzi na granicach zdań i dociągnij do dołków energii RMS
+      const deduped = deduplicateOverlappingChunks(res.chunks);
+      const filtered = filterWhisperHallucinations(deduped, audio16k, 16000);
+      if (filtered.kept.length === 0) {
+        throw new Error('Nie wykryto czytelnej mowy w klipie (wycinki zostały odfiltrowane jako cisza lub szum).');
+      }
+      const splitChunks = splitLongSegmentsAtPauses(audio16k, 16000, filtered.kept, 3.8);
 
-      await translateAndPrepare(
-        diarized.segments,
-        diarized.profiles,
-        sourceLang,
-        `Głosy postaci (Whisper ${model.replace('Xenova/whisper-', '')})`
-      );
+      setProgress({
+        stage: 'Analiza barwy głosu i podział na postacie…',
+        pct: 88,
+        detail:
+          filtered.removedCount > 0
+            ? `${splitChunks.length} kwestii · odfiltrowano ${filtered.removedCount} szumów/halucynacji`
+            : `${splitChunks.length} kwestii`,
+      });
+      const diarized = assignSpeakersByVoice(audio16k, 16000, splitChunks, speakerMode);
+
+      const labelSuffix =
+        filtered.removedCount > 0
+          ? `Głosy postaci (Whisper ${model.replace('Xenova/whisper-', '')} · -${filtered.removedCount} szum.)`
+          : `Głosy postaci (Whisper ${model.replace('Xenova/whisper-', '')})`;
+
+      await translateAndPrepare(diarized.segments, diarized.profiles, sourceLang, labelSuffix);
     } catch (e) {
       if ((e as Error)?.name !== 'AbortError') {
         setError(e instanceof Error ? e.message : 'Błąd rozpoznawania mowy AI.');
@@ -764,27 +880,75 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                   )}
                 </div>
 
-                <select
-                  value={importMode}
-                  onChange={(e) => setImportMode(e.target.value as 'replace' | 'append')}
-                  className="rounded-lg border border-[#2a3346] bg-[#0e1118] px-2 py-1 text-white"
-                >
-                  <option value="replace">Zastąp obecny scenariusz</option>
-                  <option value="append">Dopisz na końcu osi czasu</option>
-                </select>
+                <div className="flex items-center gap-2">
+                  {hasMedia && (
+                    <button
+                      onClick={reclusterSpeakers}
+                      disabled={busy}
+                      className="flex items-center gap-1 rounded-lg border border-[#2a3346] bg-[#0e1118] px-2 py-1 text-[11px] font-semibold text-slate-200 hover:border-[#00d8ff] disabled:opacity-40"
+                      title="Przelicza podział na postacie według aktualnie wybranej liczby mówców bez ponownego uruchamiania AI"
+                    >
+                      <RefreshCw className="h-3 w-3 text-[#00d8ff]" />
+                      Przelicz role
+                    </button>
+                  )}
+                  <select
+                    value={importMode}
+                    onChange={(e) => setImportMode(e.target.value as 'replace' | 'append')}
+                    className="rounded-lg border border-[#2a3346] bg-[#0e1118] px-2 py-1 text-white"
+                  >
+                    <option value="replace">Zastąp obecny scenariusz</option>
+                    <option value="append">Dopisz na końcu osi czasu</option>
+                  </select>
+                </div>
               </div>
+
+              {speakers.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {speakers.map((s) => (
+                    <span
+                      key={s.speakerIndex}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#263046] bg-[#0e121a] px-2.5 py-0.5 text-[10px] text-slate-300"
+                      style={{ borderLeft: `3px solid ${s.color}` }}
+                    >
+                      <span>{s.avatarEmoji}</span>
+                      <span className="font-semibold text-white">{s.label}</span>
+                      <span className="font-mono-tabular text-slate-400">
+                        {s.avgPitchHz} Hz{s.timbreHint ? ` · ${s.timbreHint}` : ''}
+                      </span>
+                      {typeof s.cueCount === 'number' && (
+                        <span className="text-slate-500">({s.cueCount})</span>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              )}
 
               <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
                 {previewCues.map((cue, idx) => {
                   const dur = Math.max(0.45, cue.end - cue.start);
                   const cps = computeCps(cue.text, dur);
                   const spk = speakers[cue.speakerIndex] ?? speakers[0];
+                  const isPlaying = playingIdx === idx;
                   return (
                     <div
                       key={`${cue.start}-${idx}`}
                       className="flex flex-col gap-1.5 rounded-lg border border-[#232b3d] bg-[#0e121a] p-2.5 sm:flex-row sm:items-center"
                     >
-                      <div className="flex shrink-0 items-center gap-2 sm:w-44">
+                      <div className="flex shrink-0 items-center gap-1.5 sm:w-52">
+                        {hasMedia && (
+                          <button
+                            onClick={() => playPreviewSegment(cue, idx)}
+                            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded border transition-colors ${
+                              isPlaying
+                                ? 'border-[#ffe600] bg-[#ffe600] text-[#0e1014]'
+                                : 'border-[#2a3346] bg-[#141925] text-slate-300 hover:border-[#00d8ff] hover:text-white'
+                            }`}
+                            title={isPlaying ? 'Zatrzymaj odsłuch' : 'Odsłuchaj ten fragment oryginalnego głosu'}
+                          >
+                            {isPlaying ? <Square className="h-2.5 w-2.5 fill-current" /> : <Play className="h-2.5 w-2.5 fill-current" />}
+                          </button>
+                        )}
                         <span className="font-mono-tabular text-[10px] text-slate-400">
                           {formatClock(cue.start)}–{formatClock(cue.end)}
                         </span>

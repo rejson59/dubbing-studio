@@ -4,7 +4,11 @@ import assert from 'node:assert/strict';
 import {
   adaptPolishForDubbing,
   cleanSubtitleArtifacts,
+  cleanTranslationOutput,
+  deduplicateOverlappingChunks,
   detectTextLanguage,
+  filterWhisperHallucinations,
+  isWhisperHallucination,
   pickTranslationModel,
   resolveOverlappingDubbingCues,
 } from '../src/lib/dubbingAdapter.ts';
@@ -13,6 +17,8 @@ import {
   assignSpeakersByVoice,
   detectSpeechSegmentsVad,
   estimateSegmentPitchHz,
+  preprocessAudioForSpeech,
+  splitLongSegmentsAtPauses,
 } from '../src/lib/speakerDiarization.ts';
 
 function box(type: string, ...payloads: Uint8Array[]): Uint8Array {
@@ -141,6 +147,40 @@ describe('dubbingAdapter', () => {
     ]);
     assert.ok(fixed[0].end <= fixed[1].start);
   });
+
+  it('filters Whisper hallucinations, deduplicates overlapping chunks, and cleans translation artifacts', () => {
+    assert.equal(isWhisperHallucination('Thank you for watching.'), true);
+    assert.equal(isWhisperHallucination('Subtitles by Amara.org'), true);
+    assert.equal(isWhisperHallucination('you you you you you'), true);
+    assert.equal(isWhisperHallucination('Watch out behind you!'), false);
+
+    const sr = 16000;
+    const mixed = new Float32Array(sr * 4);
+    mixed.set(makeSine(180, 1.5, sr, 0.3), 0); // cisza od 1.5s do 4.0s
+    const filtered = filterWhisperHallucinations(
+      [
+        { start: 0, end: 1.4, text: 'Hello friend.' },
+        { start: 1.8, end: 3.0, text: 'Something in silence' },
+        { start: 0.2, end: 1.0, text: 'Thank you for watching' },
+      ],
+      mixed,
+      sr
+    );
+    assert.equal(filtered.kept.length, 1);
+    assert.equal(filtered.kept[0].text, 'Hello friend.');
+    assert.equal(filtered.removedCount, 2);
+
+    const deduped = deduplicateOverlappingChunks([
+      { start: 0, end: 2.0, text: 'Run away!' },
+      { start: 2.1, end: 3.2, text: 'Run away' },
+      { start: 3.3, end: 4.5, text: 'Now!' },
+    ]);
+    assert.equal(deduped.length, 2);
+    assert.equal(deduped[0].end, 3.2);
+
+    assert.equal(cleanTranslationOutput('pol_Latn tak, tak, tak, tak, tak', 'Really?'), 'Tak?');
+    assert.equal(cleanTranslationOutput('pol_Latn czekaj tutaj ...', 'Wait here!'), 'Czekaj tutaj…');
+  });
 });
 
 describe('embeddedSubtitles', () => {
@@ -209,5 +249,78 @@ describe('speakerDiarization', () => {
     assert.equal(diarized.profiles.length, 2);
     assert.notEqual(diarized.segments[0].speakerIndex, diarized.segments[1].speakerIndex);
     assert.ok(diarized.profiles[0].avgPitchHz < diarized.profiles[1].avgPitchHz);
+    assert.ok(diarized.profiles[0].timbreHint);
+    assert.equal(diarized.profiles[0].cueCount, 1);
+  });
+
+  it('preprocesses quiet audio, splits long segments at energy valleys, and separates same-pitch voices by timbre', () => {
+    const sr = 16000;
+    // Cichy sygnał z DC offsetem -> filtr high-pass usuwa DC, normalizacja podbija poziom
+    const quiet = new Float32Array(sr);
+    for (let i = 0; i < sr; i += 1) quiet[i] = 0.08 + 0.05 * Math.sin((2 * Math.PI * 200 * i) / sr);
+    const cleaned = preprocessAudioForSpeech(quiet, sr);
+    const meanAfter = cleaned.reduce((a, b) => a + b, 0) / cleaned.length;
+    const peakAfter = cleaned.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+    assert.ok(Math.abs(meanAfter) < 0.01, `DC offset should be removed, got mean=${meanAfter}`);
+    assert.ok(peakAfter > 0.25, `quiet audio should be boosted, got peak=${peakAfter}`);
+
+    // Długi 2-zdaniowy chunk z wyraźną przerwą ciszy w środku (~2.2s)
+    const twoPart = new Float32Array(Math.floor(4.6 * sr));
+    twoPart.set(makeSine(160, 2.0, sr, 0.4), 0);
+    twoPart.set(makeSine(240, 2.1, sr, 0.4), Math.floor(2.4 * sr));
+    const split = splitLongSegmentsAtPauses(
+      twoPart,
+      sr,
+      [{ start: 0, end: 4.5, text: 'Wait a second right now. Where are you going?' }],
+      3.8
+    );
+    assert.equal(split.length, 2);
+    assert.ok(split[0].end >= 1.9 && split[0].end <= 2.6, `expected split near pause (~2.2s), got ${split[0].end}`);
+
+    // Dwa głosy o identycznym F0 = 150 Hz, ale zupełnie różnej barwie (ciemny vs jasny z wyższymi harmonicznymi)
+    const makeDark = (durSec: number) => {
+      const out = new Float32Array(Math.floor(durSec * sr));
+      for (let i = 0; i < out.length; i += 1) {
+        const t = i / sr;
+        out[i] = 0.45 * Math.sin(2 * Math.PI * 150 * t) + 0.12 * Math.sin(2 * Math.PI * 300 * t);
+      }
+      return out;
+    };
+    const makeBright = (durSec: number) => {
+      const out = new Float32Array(Math.floor(durSec * sr));
+      for (let i = 0; i < out.length; i += 1) {
+        const t = i / sr;
+        out[i] =
+          0.18 * Math.sin(2 * Math.PI * 150 * t) +
+          0.24 * Math.sin(2 * Math.PI * 1200 * t) +
+          0.22 * Math.sin(2 * Math.PI * 2400 * t);
+      }
+      return out;
+    };
+
+    const a1 = makeDark(1.0);
+    const b1 = makeBright(1.0);
+    const a2 = makeDark(1.0);
+    const b2 = makeBright(1.0);
+    const gap = new Float32Array(Math.floor(0.3 * sr));
+    const combo = new Float32Array(a1.length + gap.length + b1.length + gap.length + a2.length + gap.length + b2.length);
+    let pos = 0;
+    const marks: Array<{ start: number; end: number; text: string }> = [];
+    for (const [label, buf] of [
+      ['dark1', a1],
+      ['bright1', b1],
+      ['dark2', a2],
+      ['bright2', b2],
+    ] as const) {
+      combo.set(buf, pos);
+      marks.push({ start: pos / sr, end: (pos + buf.length) / sr, text: label });
+      pos += buf.length + gap.length;
+    }
+
+    const byTimbre = assignSpeakersByVoice(combo, sr, marks, 2);
+    assert.equal(byTimbre.profiles.length, 2);
+    assert.equal(byTimbre.segments[0].speakerIndex, byTimbre.segments[2].speakerIndex);
+    assert.equal(byTimbre.segments[1].speakerIndex, byTimbre.segments[3].speakerIndex);
+    assert.notEqual(byTimbre.segments[0].speakerIndex, byTimbre.segments[1].speakerIndex);
   });
 });

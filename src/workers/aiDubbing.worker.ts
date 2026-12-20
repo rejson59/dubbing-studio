@@ -76,6 +76,7 @@ const TRANSFORMERS_CDNS = [
 
 let cachedLib: TransformersModule | null = null;
 const pipelineCache = new Map<string, (...args: unknown[]) => Promise<unknown>>();
+const translationCache = new Map<string, string>();
 const cancelledIds = new Set<string>();
 
 function post(msg: WorkerResponse) {
@@ -287,6 +288,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
 
       const translations: string[] = [];
       const total = Math.max(1, req.texts.length);
+      let cacheHits = 0;
 
       for (let i = 0; i < req.texts.length; i += 1) {
         if (cancelledIds.has(req.requestId)) {
@@ -299,21 +301,32 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
           continue;
         }
 
-        const opts: Record<string, unknown> = {
-          max_new_tokens: 180,
-          src_lang: req.srcLang,
-          tgt_lang: req.tgtLang,
-        };
+        // Deduplikacja i cache tłumaczeń: powtarzające się kwestie (np. "Stop!", "No!") tłumaczymy raz i spójnie
+        const cacheKey = `${req.modelId}|${req.srcLang}|${req.tgtLang}|${sourceText.toLowerCase()}`;
+        const cached = translationCache.get(cacheKey);
+        if (cached) {
+          translations.push(cached);
+          cacheHits += 1;
+        } else {
+          const opts: Record<string, unknown> = {
+            max_new_tokens: 180,
+            src_lang: req.srcLang,
+            tgt_lang: req.tgtLang,
+            repetition_penalty: 1.1,
+          };
 
-        const res = (await translator(sourceText, opts)) as Array<{ translation_text?: string }>;
-        translations.push((res?.[0]?.translation_text ?? sourceText).trim());
+          const res = (await translator(sourceText, opts)) as Array<{ translation_text?: string }>;
+          const outText = (res?.[0]?.translation_text ?? sourceText).trim();
+          if (outText) translationCache.set(cacheKey, outText);
+          translations.push(outText);
+        }
 
         post({
           type: 'progress',
           requestId: req.requestId,
           stage: 'Tłumaczenie na polski…',
           pct: Math.round(((i + 1) / total) * 100),
-          detail: `${i + 1} / ${req.texts.length}`,
+          detail: cacheHits > 0 ? `${i + 1} / ${req.texts.length} (${cacheHits} z cache)` : `${i + 1} / ${req.texts.length}`,
         });
       }
 
