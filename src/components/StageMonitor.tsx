@@ -11,6 +11,7 @@ import {
   Repeat,
   SkipBack,
   SkipForward,
+  Sparkles,
   Square,
   Subtitles,
   Trash2,
@@ -49,6 +50,7 @@ interface StageMonitorProps {
   onToggleRecord: () => void;
   onImportVideo: (file: File) => void;
   onRemoveVideo: () => void;
+  onOpenAutoDub: () => void;
   onUpdateProject: (patch: Partial<DubbingProject>) => void;
   onToggleOrigMute: () => void;
 }
@@ -81,6 +83,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
   onToggleRecord,
   onImportVideo,
   onRemoveVideo,
+  onOpenAutoDub,
   onUpdateProject,
   onToggleOrigMute,
 }) => {
@@ -169,7 +172,9 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
     e.preventDefault();
     setDragOver(false);
     const file = e.dataTransfer.files?.[0];
-    if (file && file.type.startsWith('video/')) onImportVideo(file);
+    if (file && (file.type.startsWith('video/') || file.type.startsWith('audio/') || /\.(mp4|mov|mkv|webm|m4v|mp3|wav|m4a|ogg|flac)$/i.test(file.name))) {
+      onImportVideo(file);
+    }
   };
 
   const activeCharForRec = selectedCue ? charMap.get(selectedCue.characterId) : undefined;
@@ -188,7 +193,15 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
             className="shrink-0 rounded-md border border-[#2a3142] bg-[#181d27] px-2 py-0.5 text-[10px] font-semibold text-[#00d8ff] hover:border-[#00d8ff]/60"
           >
             <Upload className="mr-1 inline h-3 w-3" />
-            Wgraj wideo
+            Wgraj wideo / audio
+          </button>
+          <button
+            onClick={onOpenAutoDub}
+            className="shrink-0 rounded-md border border-[#ffe600]/45 bg-[#ffe600]/12 px-2 py-0.5 text-[10px] font-bold text-[#ffe600] hover:bg-[#ffe600]/22"
+            title="Wykryj napisy lub wygeneruj je z głosów postaci i przetłumacz na polski"
+          >
+            <Sparkles className="mr-1 inline h-3 w-3" />
+            Auto-napisy PL
           </button>
           {videoUrl && (
             <button
@@ -203,7 +216,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
           <input
             ref={fileInputRef}
             type="file"
-            accept="video/*"
+            accept="video/*,audio/*,.mkv"
             className="hidden"
             onChange={(e) => {
               const f = e.target.files?.[0];

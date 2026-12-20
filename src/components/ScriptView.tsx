@@ -7,6 +7,7 @@ import {
   Play,
   Plus,
   Search,
+  Sparkles,
   Trash2,
   Unlock,
   Upload,
@@ -25,6 +26,7 @@ interface ScriptViewProps {
   onDeleteCue: (cueId: string) => void;
   onAddCue: () => void;
   onImportTranscript: (cues: TranscriptCue[], mode: 'replace' | 'append') => void;
+  onOpenAutoDub: () => void;
   onUpdateProject: (patch: Partial<DubbingProject>) => void;
 }
 
@@ -37,6 +39,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
   onDeleteCue,
   onAddCue,
   onImportTranscript,
+  onOpenAutoDub,
   onUpdateProject,
 }) => {
   const [query, setQuery] = useState('');
@@ -160,6 +163,12 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={onOpenAutoDub}
+            className="flex items-center gap-1.5 rounded-lg border border-[#ffe600]/55 bg-[#ffe600]/14 px-3 py-1.5 text-xs font-bold text-[#ffe600] hover:bg-[#ffe600]/24"
+          >
+            <Sparkles className="h-3.5 w-3.5" /> Auto-napisy / AI PL
+          </button>
           <button
             onClick={() => setImportOpen((v) => !v)}
             className="flex items-center gap-1.5 rounded-lg border border-[#00d8ff]/50 bg-[#00d8ff]/12 px-3 py-1.5 text-xs font-semibold text-[#00d8ff] hover:bg-[#00d8ff]/22"

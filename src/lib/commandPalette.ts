@@ -51,6 +51,7 @@ export const STUDIO_COMMANDS: CommandDef[] = [
   { id: 'cue.duplicate', label: 'Duplikuj aktywną kwestię', group: 'Edycja', keywords: ['kopiuj', 'duplicate'], shortcut: 'D' },
   { id: 'cue.delete', label: 'Usuń aktywną kwestię', group: 'Edycja', keywords: ['skasuj', 'usun', 'delete'], shortcut: 'Shift+Del' },
   { id: 'cue.lock', label: 'Zablokuj / odblokuj kwestię', group: 'Edycja', keywords: ['lock', 'klodka', 'zamroz'] },
+  { id: 'ai.autoDub', label: 'Auto-napisy z klipu / głosów postaci i tłumaczenie PL', group: 'AI / Napisy', keywords: ['auto', 'napisy', 'whisper', 'tlumacz', 'translate', 'polski', 'ai', 'subtitles', 'voice'] },
   { id: 'marker.add', label: 'Dodaj znacznik (marker)', group: 'Edycja', keywords: ['marker', 'znacznik', 'flaga'], shortcut: 'M' },
   { id: 'edit.undo', label: 'Cofnij', group: 'Edycja', keywords: ['undo'], shortcut: 'Ctrl+Z' },
   { id: 'edit.redo', label: 'Ponów', group: 'Edycja', keywords: ['redo'], shortcut: 'Ctrl+Shift+Z' },
