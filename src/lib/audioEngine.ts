@@ -987,6 +987,31 @@ export function synthesizeBgmBed(id: BuiltinBgmId, sampleRate = 48000): AudioBuf
   return buf;
 }
 
+/** LRU cache for raw decoded blobs (video audio, custom BGM, SFX, takes) so Play/Scrub never re-decodes 100MB MP4s. */
+const decodedMediaCache = new Map<string, AudioBuffer>();
+
+export function evictDecodedMedia(audioId: string) {
+  decodedMediaCache.delete(audioId);
+}
+
+export async function decodeMediaCached(audioId: string, blob: Blob): Promise<AudioBuffer> {
+  const hit = decodedMediaCache.get(audioId);
+  if (hit) {
+    // refresh LRU order
+    decodedMediaCache.delete(audioId);
+    decodedMediaCache.set(audioId, hit);
+    return hit;
+  }
+  const buf = await decodeBlobToAudioBuffer(blob);
+  decodedMediaCache.set(audioId, buf);
+  while (decodedMediaCache.size > 16) {
+    const oldest = decodedMediaCache.keys().next().value;
+    if (oldest) decodedMediaCache.delete(oldest);
+    else break;
+  }
+  return buf;
+}
+
 /** Processed voice LRU cache so editing 1 clip doesn't re-DSP the whole episode. */
 const processedCache = new Map<string, AudioBuffer>();
 
@@ -994,10 +1019,16 @@ export function clearVoiceCache() {
   processedCache.clear();
 }
 
-function buildCueCacheKey(cue: DubCue): string {
+export function clearAllAudioCaches() {
+  processedCache.clear();
+  decodedMediaCache.clear();
+}
+
+function buildCueCacheKey(cue: DubCue, sampleRate: number): string {
   const fx = cue.voiceEffects;
   return [
     cue.activeTakeId ?? '',
+    sampleRate,
     cue.trimStart,
     cue.trimEnd,
     cue.fadeInSec,
@@ -1009,6 +1040,7 @@ function buildCueCacheKey(cue: DubCue): string {
     fx.speed,
     fx.gain,
     fx.noiseGate ? 1 : 0,
+    fx.deEsser ? 1 : 0,
     fx.compressor ? 1 : 0,
     fx.normalize ? 1 : 0,
     fx.eqLowDb,
@@ -1032,28 +1064,32 @@ export async function resolveCueAudio(
 ): Promise<AudioBuffer | null> {
   const take = cue.takes.find((t) => t.id === cue.activeTakeId);
   if (take?.audioId) {
-    const key = buildCueCacheKey(cue);
+    const key = buildCueCacheKey(cue, sampleRate);
     const hit = processedCache.get(key);
     if (hit) return hit;
 
-    const blob = await loadMediaBlob(take.audioId);
-    if (blob) {
-      const raw = await decodeBlobToAudioBuffer(blob);
-      const processed = await processVoiceBuffer(
-        raw,
-        cue.voiceEffects,
-        cue.trimStart,
-        cue.trimEnd,
-        cue.fadeInSec,
-        cue.fadeOutSec,
-        cue.clipGain
-      );
-      processedCache.set(key, processed);
-      if (processedCache.size > 72) {
-        const oldest = processedCache.keys().next().value;
-        if (oldest) processedCache.delete(oldest);
+    try {
+      const blob = await loadMediaBlob(take.audioId);
+      if (blob) {
+        const raw = await decodeMediaCached(take.audioId, blob);
+        const processed = await processVoiceBuffer(
+          raw,
+          cue.voiceEffects,
+          cue.trimStart,
+          cue.trimEnd,
+          cue.fadeInSec,
+          cue.fadeOutSec,
+          cue.clipGain
+        );
+        processedCache.set(key, processed);
+        if (processedCache.size > 72) {
+          const oldest = processedCache.keys().next().value;
+          if (oldest) processedCache.delete(oldest);
+        }
+        return processed;
       }
-      return processed;
+    } catch {
+      return null;
     }
   }
   if (demoAudioEnabled) {
@@ -1115,6 +1151,7 @@ export interface MixResult {
   loudness: LoudnessResult;
   peakDb: number;
   durationSec: number;
+  warnings?: string[];
 }
 
 /**
@@ -1126,6 +1163,7 @@ export async function mixProjectAudio(
   sampleRate = 48000,
   range?: { startSec: number; endSec: number }
 ): Promise<MixResult> {
+  const warnings: string[] = [];
   const charMap = new Map(project.characters.map((c) => [c.id, c]));
   const anySolo =
     project.characters.some((c) => c.solo) || project.music.solo || project.originalAudio.solo;
@@ -1163,7 +1201,6 @@ export async function mixProjectAudio(
       mixIntoStereo(dstL, dstR, sampleRate, buf, cue.startSec, ch?.volume ?? 1, ch?.pan ?? 0, false);
     }
   } else {
-    // Still compute speech intervals for ducking stems
     for (const cue of project.cues) {
       speechIntervals.push({ start: cue.startSec, end: cue.startSec + cue.durationSec });
     }
@@ -1171,42 +1208,50 @@ export async function mixProjectAudio(
 
   // Original video audio (with optional vocal-cut & ducking under dubbing)
   if (includeOrig && project.originalAudio.audioId) {
-    const origBlob = await loadMediaBlob(project.originalAudio.audioId);
-    if (origBlob) {
-      const origBuf = await decodeBlobToAudioBuffer(origBlob);
-      const tmpL = new Float32Array(fullLen);
-      const tmpR = new Float32Array(fullLen);
-      mixIntoStereo(tmpL, tmpR, sampleRate, origBuf, 0, 1, 0, project.originalAudio.vocalCut);
-      if (project.originalAudio.duckUnderDub && speechIntervals.length > 0 && stem.kind === 'master') {
-        mixMusicIntoChannels(
-          [dstL, dstR],
-          sampleRate,
-          [tmpL, tmpR],
-          sampleRate,
-          speechIntervals,
-          project.originalAudio.volume,
-          true,
-          { amountDb: project.originalAudio.duckAmountDb, attackSec: 0.1, releaseSec: 0.35 },
-          false,
-          0
-        );
-      } else {
-        for (let i = 0; i < fullLen; i += 1) {
-          dstL[i] += tmpL[i] * project.originalAudio.volume;
-          dstR[i] += tmpR[i] * project.originalAudio.volume;
+    try {
+      const origBlob = await loadMediaBlob(project.originalAudio.audioId);
+      if (origBlob) {
+        const origBuf = await decodeMediaCached(project.originalAudio.audioId, origBlob);
+        const tmpL = new Float32Array(fullLen);
+        const tmpR = new Float32Array(fullLen);
+        mixIntoStereo(tmpL, tmpR, sampleRate, origBuf, 0, 1, 0, project.originalAudio.vocalCut);
+        if (project.originalAudio.duckUnderDub && speechIntervals.length > 0 && stem.kind === 'master') {
+          mixMusicIntoChannels(
+            [dstL, dstR],
+            sampleRate,
+            [tmpL, tmpR],
+            sampleRate,
+            speechIntervals,
+            project.originalAudio.volume,
+            true,
+            { amountDb: project.originalAudio.duckAmountDb, attackSec: 0.1, releaseSec: 0.35 },
+            false,
+            0
+          );
+        } else {
+          for (let i = 0; i < fullLen; i += 1) {
+            dstL[i] += tmpL[i] * project.originalAudio.volume;
+            dstR[i] += tmpR[i] * project.originalAudio.volume;
+          }
         }
       }
+    } catch {
+      warnings.push('Nie udało się zdekodować oryginalnego audio wideo.');
     }
   }
 
   // Background Music Bed with live ducking
   if (includeMusic && project.music.id !== 'none') {
     let musicBuf: AudioBuffer | null = null;
-    if (project.music.id === 'custom' && project.music.customAudioId) {
-      const blob = await loadMediaBlob(project.music.customAudioId);
-      if (blob) musicBuf = await decodeBlobToAudioBuffer(blob);
-    } else {
-      musicBuf = synthesizeBgmBed(project.music.id, sampleRate);
+    try {
+      if (project.music.id === 'custom' && project.music.customAudioId) {
+        const blob = await loadMediaBlob(project.music.customAudioId);
+        if (blob) musicBuf = await decodeMediaCached(project.music.customAudioId, blob);
+      } else {
+        musicBuf = synthesizeBgmBed(project.music.id, sampleRate);
+      }
+    } catch {
+      warnings.push('Nie udało się zdekodować podkładu muzycznego.');
     }
     if (musicBuf) {
       const mCh: Float32Array[] = [];
@@ -1234,11 +1279,15 @@ export async function mixProjectAudio(
   if (includeSfx) {
     for (const sfx of project.sfxClips) {
       let sfxBuf: AudioBuffer | null = null;
-      if (sfx.sourceType === 'builtin' && sfx.builtinId) {
-        sfxBuf = synthesizeSfx(sfx.builtinId, sampleRate);
-      } else if (sfx.audioId) {
-        const blob = await loadMediaBlob(sfx.audioId);
-        if (blob) sfxBuf = await decodeBlobToAudioBuffer(blob);
+      try {
+        if (sfx.sourceType === 'builtin' && sfx.builtinId) {
+          sfxBuf = synthesizeSfx(sfx.builtinId, sampleRate);
+        } else if (sfx.audioId) {
+          const blob = await loadMediaBlob(sfx.audioId);
+          if (blob) sfxBuf = await decodeMediaCached(sfx.audioId, blob);
+        }
+      } catch {
+        warnings.push(`Nie udało się wczytać SFX „${sfx.label}”.`);
       }
       if (sfxBuf) {
         mixIntoStereo(dstL, dstR, sampleRate, sfxBuf, sfx.startSec, sfx.volume, 0, false);
