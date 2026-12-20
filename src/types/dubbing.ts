@@ -1,0 +1,242 @@
+export type AspectRatio = '16:9' | '9:16';
+
+export type SubtitleStyle = 'classic' | 'shorts-pop' | 'bubble' | 'cinema' | 'none';
+
+export type VoicePresetId =
+  | 'original'
+  | 'clean'
+  | 'studio_pro'
+  | 'boss'
+  | 'seba'
+  | 'buddy'
+  | 'high'
+  | 'phone'
+  | 'megaphone'
+  | 'radio'
+  | 'thought'
+  | 'demon'
+  | 'chipmunk'
+  | 'fast_chaos'
+  | 'robot'
+  | 'muffled'
+  | 'hall';
+
+export type VoiceFilterMode = 'none' | 'phone' | 'megaphone' | 'radio' | 'muffled' | 'robot';
+
+export type ReverbRoom = 'room' | 'bathroom' | 'hall' | 'cathedral' | 'flashback';
+
+export interface VoiceEffectSettings {
+  presetId: VoicePresetId;
+  pitchSemitones: number; // -12 .. +12 (time-preserving OLA)
+  speed: number;          // 0.65 .. 1.5
+  gain: number;           // 0.2 .. 2.5
+  noiseGate: boolean;
+  compressor: boolean;
+  normalize: boolean;
+  studioEnhance: boolean;
+  deEsser: boolean;
+  eqLowDb: number;        // -9 .. +9 @ 150 Hz
+  eqMidDb: number;        // -9 .. +9 @ 450 Hz
+  eqHighDb: number;       // -9 .. +9 @ 3300 Hz
+  eqAirDb: number;        // -6 .. +8 @ 9500 Hz
+  echoAmount: number;     // 0 .. 0.85
+  echoTimeSec: number;    // 0.06 .. 0.45
+  reverbAmount: number;   // 0 .. 0.85
+  reverbRoom: ReverbRoom;
+  filterMode: VoiceFilterMode;
+  subLayer: boolean;
+  bypass?: boolean;       // A/B dry compare
+}
+
+export interface CustomVoicePreset {
+  id: string;
+  name: string;
+  createdAt: number;
+  effects: VoiceEffectSettings;
+}
+
+export type CueEmotion =
+  | 'neutral'
+  | 'happy'
+  | 'angry'
+  | 'shock'
+  | 'sad'
+  | 'whisper'
+  | 'sarcastic'
+  | 'panic'
+  | 'laugh'
+  | 'serious';
+
+export interface DubCharacter {
+  id: string;
+  name: string;
+  role: string;
+  color: string;
+  avatarEmoji: string;
+  defaultVoicePreset: VoicePresetId;
+  demoPitchHz: number;
+  muted: boolean;
+  solo: boolean;
+  volume: number; // 0 .. 1.5
+  pan: number;    // -1 .. 1
+  armed: boolean;
+}
+
+export interface DubTake {
+  id: string;
+  label: string;        // e.g. "Take 1"
+  audioId: string;      // IndexedDB blob key
+  durationSec: number;
+  waveform: number[];   // 64 normalized bars
+  createdAt: number;
+  source: 'mic' | 'upload' | 'continuous' | 'scratchpad';
+  peakDb?: number;
+}
+
+export interface DubCue {
+  id: string;
+  characterId: string;
+  text: string;
+  textAlt?: string;      // Optional second language track (e.g. EN)
+  startSec: number;
+  durationSec: number;   // Slot duration on timeline (used if no audio or for subtitle end)
+  pauseAfterSec: number;
+  emotion: CueEmotion;
+  voiceNote?: string;    // Acting direction shown in teleprompter
+  collabNote?: string;   // Review/director note
+  locked?: boolean;
+  takes: DubTake[];
+  activeTakeId?: string;
+  trimStart: number;     // seconds from take start
+  trimEnd: number;       // seconds from take start (0 = full end)
+  fadeInSec: number;     // 0 .. 1.5
+  fadeOutSec: number;    // 0 .. 1.5
+  clipGain: number;      // 0.2 .. 2.0
+  voiceEffects: VoiceEffectSettings;
+}
+
+export type BuiltinSfxId =
+  | 'vine-boom'
+  | 'whoosh'
+  | 'beep-censor'
+  | 'pop'
+  | 'door-knock'
+  | 'radio-static'
+  | 'alert'
+  | 'rimshot'
+  | 'ding';
+
+export interface SfxClip {
+  id: string;
+  label: string;
+  startSec: number;
+  durationSec: number;
+  volume: number;        // 0 .. 1.5
+  sourceType: 'builtin' | 'custom';
+  builtinId?: BuiltinSfxId;
+  audioId?: string;      // IndexedDB blob key when custom
+  waveform?: number[];
+  color?: string;
+}
+
+export type BuiltinBgmId = 'none' | 'lofi' | 'tension' | 'elevator' | 'action' | 'ambient' | 'custom';
+
+export interface MusicConfig {
+  id: BuiltinBgmId;
+  customAudioId?: string;
+  customFileName?: string;
+  volume: number;         // 0 .. 1.2
+  muted: boolean;
+  solo: boolean;
+  duckingEnabled: boolean;
+  duckAmountDb: number;   // 4 .. 30
+  duckAttackSec: number;  // 0.02 .. 0.5
+  duckReleaseSec: number; // 0.1 .. 1.2
+  loop: boolean;
+  offsetSec: number;
+}
+
+export interface OriginalAudioConfig {
+  audioId?: string;
+  waveform?: number[];
+  durationSec?: number;
+  volume: number;          // 0 .. 1.5
+  muted: boolean;
+  solo: boolean;
+  vocalCut: boolean;       // Stereo L-R center cancellation for DIY M&E backing
+  duckUnderDub: boolean;
+  duckAmountDb: number;
+}
+
+export interface TimelineMarker {
+  id: string;
+  timeSec: number;
+  label: string;
+  color: string;
+}
+
+export interface VideoMediaMeta {
+  videoId?: string;         // IndexedDB blob key
+  fileName?: string;
+  durationSec?: number;
+  width?: number;
+  height?: number;
+  thumbnails?: string[];    // Data URLs for timeline filmstrip
+  hasAudioTrack?: boolean;
+}
+
+export interface DubbingProject {
+  id: string;
+  title: string;
+  description: string;
+  fps: 24 | 25 | 30 | 60;
+  aspectRatio: AspectRatio;
+  durationSec: number;      // Total project duration (auto-extends to fit video/cues)
+  subtitleStyle: SubtitleStyle;
+  showSpeakerInSubs: boolean;
+  showSafeZones: boolean;
+  showAdrStreamer: boolean;
+  altLanguageCode: string;
+  targetLufs: number | null; // -14 | -16 | -23 | null
+  demoAudioEnabled: boolean; // Synthesize cartoon babble for unrecorded cues
+  masterGain: number;        // 0.2 .. 1.8
+  video: VideoMediaMeta;
+  originalAudio: OriginalAudioConfig;
+  music: MusicConfig;
+  characters: DubCharacter[];
+  cues: DubCue[];
+  sfxClips: SfxClip[];
+  markers: TimelineMarker[];
+  updatedAt: number;
+  createdAt: number;
+}
+
+export interface ProjectSnapshot {
+  id: string;
+  projectId: string;
+  label: string;
+  createdAt: number;
+  project: DubbingProject;
+}
+
+export interface ScratchpadRecording {
+  id: string;
+  label: string;
+  audioId: string;
+  durationSec: number;
+  waveform: number[];
+  createdAt: number;
+  source: 'mic' | 'upload';
+}
+
+export type StudioView = 'studio' | 'script' | 'cast';
+export type InspectorTab = 'cue' | 'fx' | 'mixer' | 'sfx';
+
+export interface QaIssue {
+  id: string;
+  severity: 'error' | 'warn' | 'info';
+  code: string;
+  message: string;
+  cueId?: string;
+  timeSec?: number;
+}

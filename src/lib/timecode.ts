@@ -1,0 +1,89 @@
+export function clamp(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, val));
+}
+
+export function formatTimecode(sec: number, fps = 30): string {
+  const safe = Math.max(0, Number.isFinite(sec) ? sec : 0);
+  const h = Math.floor(safe / 3600);
+  const m = Math.floor((safe % 3600) / 60);
+  const s = Math.floor(safe % 60);
+  const f = Math.min(fps - 1, Math.floor((safe - Math.floor(safe)) * fps));
+  const p = (n: number, w = 2) => String(n).padStart(w, '0');
+  return `${p(h)}:${p(m)}:${p(s)}:${p(f)}`;
+}
+
+export function formatShortTime(sec: number): string {
+  const safe = Math.max(0, Number.isFinite(sec) ? sec : 0);
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`;
+}
+
+export function formatClock(sec: number): string {
+  const safe = Math.max(0, Math.floor(Number.isFinite(sec) ? sec : 0));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+export function formatSrtTime(sec: number, separator: ',' | '.' = ','): string {
+  const safe = Math.max(0, Number.isFinite(sec) ? sec : 0);
+  const totalMs = Math.round(safe * 1000);
+  const h = Math.floor(totalMs / 3600000);
+  const m = Math.floor((totalMs % 3600000) / 60000);
+  const s = Math.floor((totalMs % 60000) / 1000);
+  const ms = totalMs % 1000;
+  const p = (n: number, w = 2) => String(n).padStart(w, '0');
+  return `${p(h)}:${p(m)}:${p(s)}${separator}${p(ms, 3)}`;
+}
+
+export function estimatePolishDuration(text: string): number {
+  const words = text.trim().split(/\s+/).filter(Boolean).length;
+  if (words === 0) return 1.2;
+  return Math.max(1.0, Math.min(20, Number((words / 2.8 + 0.45).toFixed(2))));
+}
+
+/** Characters per second (CPS) reading speed for subtitles (ideal <= 17, max ~21). */
+export function computeCps(text: string, durationSec: number): number {
+  const len = text.replace(/\s+/g, ' ').trim().length;
+  if (len === 0 || durationSec <= 0.1) return 0;
+  return Math.round((len / durationSec) * 10) / 10;
+}
+
+export function uid(prefix = 'id'): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+/** Get effective duration of the active take (after trim & speed) or fallback slot duration. */
+export function getCueEffectiveDuration(cue: {
+  durationSec: number;
+  activeTakeId?: string;
+  takes: Array<{ id: string; durationSec: number }>;
+  trimStart: number;
+  trimEnd: number;
+  voiceEffects: { speed: number };
+}): number {
+  const take = cue.takes.find((t) => t.id === cue.activeTakeId);
+  if (take && take.durationSec > 0.05) {
+    const start = Math.max(0, cue.trimStart);
+    const end = cue.trimEnd > start ? Math.min(take.durationSec, cue.trimEnd) : take.durationSec;
+    const rawDur = Math.max(0.15, end - start);
+    const speed = clamp(cue.voiceEffects.speed || 1, 0.65, 1.5);
+    return Math.max(0.2, rawDur / speed);
+  }
+  return Math.max(0.3, cue.durationSec);
+}
+
+export function snapTime(timeSec: number, enabled: boolean, stepSec = 0.1, targets: number[] = [], thresholdSec = 0.14): number {
+  if (!enabled) return Math.max(0, timeSec);
+  let best = Math.round(timeSec / stepSec) * stepSec;
+  let bestDist = Math.abs(best - timeSec);
+  for (const t of targets) {
+    const d = Math.abs(t - timeSec);
+    if (d <= thresholdSec && d < bestDist) {
+      best = t;
+      bestDist = d;
+    }
+  }
+  return Math.max(0, Math.round(best * 1000) / 1000);
+}
