@@ -24,6 +24,7 @@ import {
   detectTextLanguage,
   pickTranslationModel,
   resolveOverlappingDubbingCues,
+  type TranslationEngineChoice,
 } from '../lib/dubbingAdapter';
 import {
   assignSpeakersByVoice,
@@ -84,6 +85,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
   const [scanning, setScanning] = useState(false);
 
   const [model, setModel] = useState<WhisperModelChoice>('Xenova/whisper-base');
+  const [translationEngine, setTranslationEngine] = useState<TranslationEngineChoice>('nllb');
   const [sourceLang, setSourceLang] = useState<string>('auto');
   const [speakerMode, setSpeakerMode] = useState<'auto' | 1 | 2 | 3 | 4>('auto');
   const [autoTranslate, setAutoTranslate] = useState(true);
@@ -196,22 +198,40 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
     setDetectedLang(langCode);
 
     let plTexts = resolved.map((r) => r.text);
+    let translationFailedMsg: string | null = null;
     if (autoTranslate && langCode !== 'pl') {
-      const spec = pickTranslationModel(langCode);
-      if (spec) {
-        setProgress({
-          stage: `Tłumaczenie ${spec.label}…`,
-          pct: 5,
-          detail: `Model: ${spec.id} (~${spec.approxMb} MB, jednorazowe pobranie)`,
-        });
-        const job = aiDubbingClient.translate(
-          resolved.map((r) => r.text),
-          spec,
-          (info) => setProgress(info)
+      const primary = pickTranslationModel(langCode, translationEngine);
+      const fallback = pickTranslationModel(langCode, translationEngine === 'nllb' ? 'm2m100' : 'nllb');
+      const candidates = [primary, fallback].filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+      let translated = false;
+      for (const spec of candidates) {
+        try {
+          setProgress({
+            stage: `Tłumaczenie ${spec.label}…`,
+            pct: 5,
+            detail: `Model: ${spec.id} (~${spec.approxMb} MB, jednorazowe pobranie do cache przeglądarki)`,
+          });
+          const job = aiDubbingClient.translate(
+            resolved.map((r) => r.text),
+            spec,
+            (info) => setProgress(info)
+          );
+          cancelRef.current = job.cancel;
+          const tr = await job.promise;
+          plTexts = tr.translations;
+          translated = true;
+          break;
+        } catch (err) {
+          if ((err as Error)?.name === 'AbortError') throw err;
+          translationFailedMsg = err instanceof Error ? err.message : String(err);
+        }
+      }
+
+      if (!translated && translationFailedMsg) {
+        setError(
+          `Nie udało się przetłumaczyć automatycznie (${translationFailedMsg}). Zachowano rozpoznany oryginał w podglądzie — możesz go wrzucić lub spróbować ponownie.`
         );
-        cancelRef.current = job.cancel;
-        const tr = await job.promise;
-        plTexts = tr.translations;
       }
     }
 
@@ -243,8 +263,13 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
     setSpeakers(detectedProfiles);
     setPreviewCues(prepared);
     setOriginLabel(label);
-    setProgress({ stage: 'Gotowe!', pct: 100, detail: `${prepared.length} kwestii przygotowanych pod dubbing` });
-    onNotify(`Przygotowano ${prepared.length} kwestii (${label}). Sprawdź podgląd i wrzuć na oś!`, 'ok');
+    if (translationFailedMsg) {
+      setProgress({ stage: 'Rozpoznano oryginał (błąd tłumaczenia)', pct: 100, detail: `${prepared.length} kwestii w podglądzie` });
+      onNotify(`Rozpoznano ${prepared.length} kwestii, ale tłumaczenie nie powiodło się — oryginał został zachowany.`, 'warn');
+    } else {
+      setProgress({ stage: 'Gotowe!', pct: 100, detail: `${prepared.length} kwestii przygotowanych pod dubbing` });
+      onNotify(`Przygotowano ${prepared.length} kwestii (${label}). Sprawdź podgląd i wrzuć na oś!`, 'ok');
+    }
   };
 
   // Ścieżka 1: Wykryte osadzone napisy z MP4/MOV
@@ -414,6 +439,30 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
     }
   };
 
+  const retryTranslatePreview = async () => {
+    if (previewCues.length === 0 || detectedLang === 'pl') return;
+    setBusy(true);
+    setError(null);
+    try {
+      const lang = sourceLang !== 'auto' ? sourceLang : detectedLang;
+      const segs = previewCues.map((c) => ({
+        start: c.start,
+        end: c.end,
+        text: c.textAlt || c.text,
+        speakerIndex: c.speakerIndex,
+        pitchHz: c.pitchHz,
+      }));
+      await translateAndPrepare(segs, speakers, lang, originLabel || 'Podgląd');
+    } catch (e) {
+      if ((e as Error)?.name !== 'AbortError') {
+        setError(e instanceof Error ? e.message : 'Błąd ponownego tłumaczenia.');
+      }
+    } finally {
+      cancelRef.current = null;
+      setBusy(false);
+    }
+  };
+
   const shortenedCount = useMemo(() => previewCues.filter((c) => c.shortened).length, [previewCues]);
   const fastCount = useMemo(() => previewCues.filter((c) => c.tooFast).length, [previewCues]);
 
@@ -500,7 +549,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
           </div>
 
           {/* Ustawienia AI & tłumaczenia */}
-          <div className="grid gap-3 rounded-xl border border-[#242d3f] bg-[#131822] p-4 sm:grid-cols-3">
+          <div className="grid gap-3 rounded-xl border border-[#242d3f] bg-[#131822] p-4 sm:grid-cols-2 lg:grid-cols-4">
             <label className="block">
               <span className="mb-1 block text-[10px] font-semibold uppercase text-slate-400">Model rozpoznawania mowy</span>
               <select
@@ -514,6 +563,19 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                     {m.label} · {m.size}
                   </option>
                 ))}
+              </select>
+            </label>
+
+            <label className="block">
+              <span className="mb-1 block text-[10px] font-semibold uppercase text-slate-400">Model tłumaczenia (PL)</span>
+              <select
+                value={translationEngine}
+                disabled={busy || !autoTranslate}
+                onChange={(e) => setTranslationEngine(e.target.value as TranslationEngineChoice)}
+                className="w-full rounded-lg border border-[#2b3448] bg-[#0c0f15] px-2.5 py-1.5 text-white disabled:opacity-45"
+              >
+                <option value="nllb">NLLB-200 (najlepszy PL · ~895 MB)</option>
+                <option value="m2m100">M2M-100 (lżejszy · ~632 MB)</option>
               </select>
             </label>
 
@@ -549,7 +611,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
               </select>
             </label>
 
-            <div className="flex flex-wrap items-center gap-4 pt-1 sm:col-span-3">
+            <div className="flex flex-wrap items-center gap-4 pt-1 sm:col-span-2 lg:col-span-4">
               <label className="flex cursor-pointer items-center gap-2 text-slate-200">
                 <input
                   type="checkbox"
@@ -656,9 +718,20 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
           )}
 
           {error && (
-            <div className="flex items-start gap-2 rounded-xl border border-red-500/45 bg-red-950/45 p-3 text-red-200">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              <div>{error}</div>
+            <div className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-red-500/45 bg-red-950/45 p-3 text-red-200">
+              <div className="flex min-w-0 flex-1 items-start gap-2">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                <div>{error}</div>
+              </div>
+              {previewCues.length > 0 && detectedLang !== 'pl' && (
+                <button
+                  onClick={retryTranslatePreview}
+                  disabled={busy}
+                  className="shrink-0 rounded-lg border border-red-300/40 bg-red-900/50 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-red-800/60 disabled:opacity-40"
+                >
+                  Przetłumacz ponownie
+                </button>
+              )}
             </div>
           )}
 

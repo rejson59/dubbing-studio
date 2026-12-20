@@ -2,16 +2,18 @@
  * Pomocniki tłumaczenia i adaptacji tekstu pod polski dubbing:
  * - czyszczenie tagów/artefaktów napisów
  * - lekka detekcja języka (backup dla trybu Auto w Whisperze)
- * - dobór modelu tłumaczenia (OPUS-MT dla języków EU, NLLB-200 dla reszty)
+ * - dobór publicznego modelu tłumaczenia (NLLB-200 / M2M-100 pod Transformers.js)
  * - kompresja zbyt długich kwestii pod tempo mówienia (CPS <= 21 zn./s)
  * - usuwanie kolizji czasowych między kolejnymi kwestiami
  */
 
+export type TranslationEngineChoice = 'nllb' | 'm2m100';
+
 export interface TranslationModelSpec {
   id: string;
-  family: 'opus' | 'nllb';
-  srcLang?: string;
-  tgtLang?: string;
+  family: TranslationEngineChoice;
+  srcLang: string;
+  tgtLang: string;
   label: string;
   approxMb: number;
 }
@@ -69,28 +71,32 @@ const NLLB_CODES: Record<string, string> = {
   pl: 'pol_Latn',
 };
 
-const OPUS_MODELS: Record<string, { id: string; approxMb: number }> = {
-  en: { id: 'Xenova/opus-mt-en-pl', approxMb: 85 },
-  de: { id: 'Xenova/opus-mt-de-pl', approxMb: 85 },
-  fr: { id: 'Xenova/opus-mt-fr-pl', approxMb: 85 },
-  es: { id: 'Xenova/opus-mt-es-pl', approxMb: 85 },
-  ru: { id: 'Xenova/opus-mt-ru-pl', approxMb: 85 },
-  uk: { id: 'Xenova/opus-mt-uk-pl', approxMb: 85 },
-  it: { id: 'Xenova/opus-mt-it-pl', approxMb: 85 },
-  cs: { id: 'Xenova/opus-mt-cs-pl', approxMb: 85 },
-};
+const M2M_SUPPORTED = new Set([
+  'en', 'de', 'fr', 'es', 'it', 'pt', 'nl', 'uk', 'ru', 'cs', 'sk', 'ja', 'ko', 'zh', 'tr', 'sv', 'pl',
+]);
 
-export function pickTranslationModel(sourceLang: string): TranslationModelSpec | null {
+/**
+ * Wybiera publiczny model tłumaczenia ONNX kompatybilny z Transformers.js.
+ * Repozytoria `Xenova/opus-mt-*-pl` nie istnieją na Hugging Face (zwracają 401),
+ * dlatego używamy zweryfikowanych modeli wielojęzycznych `Xenova/nllb-200-distilled-600M`
+ * oraz lżejszego `Xenova/m2m100_418M`.
+ */
+export function pickTranslationModel(
+  sourceLang: string,
+  engine: TranslationEngineChoice = 'nllb'
+): TranslationModelSpec | null {
   const code = (sourceLang || 'en').toLowerCase().slice(0, 2);
   if (code === 'pl') return null;
 
-  const opus = OPUS_MODELS[code];
-  if (opus) {
+  if (engine === 'm2m100') {
+    const src = M2M_SUPPORTED.has(code) ? code : 'en';
     return {
-      id: opus.id,
-      family: 'opus',
-      label: `OPUS-MT (${code.toUpperCase()} → PL)`,
-      approxMb: opus.approxMb,
+      id: 'Xenova/m2m100_418M',
+      family: 'm2m100',
+      srcLang: src,
+      tgtLang: 'pl',
+      label: `M2M-100 (${src.toUpperCase()} → PL)`,
+      approxMb: 632,
     };
   }
 
@@ -101,7 +107,7 @@ export function pickTranslationModel(sourceLang: string): TranslationModelSpec |
     srcLang: nllbSrc,
     tgtLang: 'pol_Latn',
     label: `NLLB-200 (${code.toUpperCase()} → PL)`,
-    approxMb: 600,
+    approxMb: 895,
   };
 }
 
