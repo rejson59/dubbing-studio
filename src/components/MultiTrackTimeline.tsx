@@ -542,7 +542,7 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                   className="flex h-7 items-center rounded border border-dashed border-[#2b3449] bg-[#141925] px-3 text-[10px] text-slate-400"
                   style={{ width: Math.max(160, (project.video.durationSec ?? totalDurationSec) * pxPerSec) }}
                 >
-                  {project.video.fileName || 'Scena demo (wgraj wideo, aby zobaczyć klatki)'}
+                  {project.video.fileName || 'Wgraj wideo, aby zobaczyć klatki'}
                 </div>
               )}
             </div>

@@ -11,7 +11,7 @@ import type {
   VoiceEffectSettings,
   VoicePresetId,
 } from './types/dubbing';
-import { createBlankProject, createDemoProject } from './lib/demoProject';
+import { createBlankProject } from './lib/demoProject';
 import {
   deleteMediaBlob,
   deleteProjectById,
@@ -71,7 +71,7 @@ function calcTotalDuration(p: DubbingProject): number {
 
 export default function App() {
   const [projects, setProjects] = useState<DubbingProject[]>([]);
-  const [project, setProject] = useState<DubbingProject>(() => createDemoProject());
+  const [project, setProject] = useState<DubbingProject>(() => createBlankProject('Nowy projekt'));
   const [hydrated, setHydrated] = useState(false);
 
   const [view, setView] = useState<StudioView>('studio');
@@ -145,30 +145,45 @@ export default function App() {
         const list = await loadAllProjects();
         if (!alive) return;
         if (list.length > 0) {
-          const savedId = (() => {
-            try {
-              return localStorage.getItem(ACTIVE_PROJECT_KEY);
-            } catch {
-              return null;
-            }
-          })();
-          const active = list.find((p) => p.id === savedId) ?? list[0];
-          setProjects(list);
-          setProject(active);
-          setSelectedCueId(active.cues[0]?.id ?? null);
+          const isUntouchedOldDemo =
+            list.length === 1 &&
+            list[0].id === 'demo-krakow-dub' &&
+            !list[0].video.videoId &&
+            list[0].cues.every((c) => c.takes.length === 0);
+          if (isUntouchedOldDemo) {
+            await deleteProjectById('demo-krakow-dub').catch(() => {});
+            const blank = createBlankProject('Nowy projekt');
+            await saveProject(blank);
+            if (!alive) return;
+            setProjects([blank]);
+            setProject(blank);
+            setSelectedCueId(null);
+          } else {
+            const savedId = (() => {
+              try {
+                return localStorage.getItem(ACTIVE_PROJECT_KEY);
+              } catch {
+                return null;
+              }
+            })();
+            const active = list.find((p) => p.id === savedId) ?? list[0];
+            setProjects(list);
+            setProject(active);
+            setSelectedCueId(active.cues[0]?.id ?? null);
+          }
         } else {
-          const demo = createDemoProject();
-          await saveProject(demo);
+          const blank = createBlankProject('Nowy projekt');
+          await saveProject(blank);
           if (!alive) return;
-          setProjects([demo]);
-          setProject(demo);
-          setSelectedCueId(demo.cues[0]?.id ?? null);
+          setProjects([blank]);
+          setProject(blank);
+          setSelectedCueId(null);
         }
       } catch {
-        const demo = createDemoProject();
-        setProjects([demo]);
-        setProject(demo);
-        setSelectedCueId(demo.cues[0]?.id ?? null);
+        const blank = createBlankProject('Nowy projekt');
+        setProjects([blank]);
+        setProject(blank);
+        setSelectedCueId(null);
       } finally {
         if (alive) setHydrated(true);
       }
@@ -553,9 +568,22 @@ export default function App() {
 
   const addCueAt = useCallback(
     (atSec?: number) => {
-      const char = projectRef.current.characters[0];
-      if (!char) return;
       const start = Number((atSec ?? playheadSec).toFixed(2));
+      const existingChar = projectRef.current.characters[0];
+      const char: DubCharacter = existingChar ?? {
+        id: uid('char'),
+        name: 'Narrator',
+        role: 'Głos główny',
+        color: CHAR_PALETTE[0],
+        avatarEmoji: '🎙️',
+        defaultVoicePreset: 'clean',
+        demoPitchHz: 165,
+        muted: false,
+        solo: false,
+        volume: 1,
+        pan: 0,
+        armed: true,
+      };
       const newCue: DubCue = {
         id: uid('cue'),
         characterId: char.id,
@@ -572,7 +600,11 @@ export default function App() {
         clipGain: 1,
         voiceEffects: cloneVoicePreset(char.defaultVoicePreset),
       };
-      commitProject((prev) => ({ ...prev, cues: [...prev.cues, newCue] }));
+      commitProject((prev) => ({
+        ...prev,
+        characters: existingChar ? prev.characters : [...prev.characters, char],
+        cues: [...prev.cues, newCue],
+      }));
       setSelectedCueId(newCue.id);
       setInspectorTab('cue');
     },
@@ -909,6 +941,24 @@ export default function App() {
             chars.push(ch);
             charMapByName.set(ch.name.toLowerCase(), ch);
           }
+        }
+        if (!ch && chars.length === 0) {
+          ch = {
+            id: uid('char'),
+            name: 'Narrator',
+            role: 'Głos główny',
+            color: CHAR_PALETTE[0],
+            avatarEmoji: '🎙️',
+            defaultVoicePreset: 'clean',
+            demoPitchHz: 165,
+            muted: false,
+            solo: false,
+            volume: 1,
+            pan: 0,
+            armed: true,
+          };
+          chars.push(ch);
+          charMapByName.set(ch.name.toLowerCase(), ch);
         }
         ch = ch ?? chars[0];
         return {

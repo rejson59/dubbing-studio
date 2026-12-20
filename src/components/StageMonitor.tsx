@@ -181,7 +181,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
         <div className="flex min-w-0 items-center gap-2">
           <Film className="h-3.5 w-3.5 shrink-0 text-[#00d8ff]" />
           <span className="truncate font-medium text-slate-300">
-            {project.video.fileName || 'Tryb Sceny Demo (brak wideo)'}
+            {project.video.fileName || 'Brak pliku wideo'}
           </span>
           <button
             onClick={() => fileInputRef.current?.click()}

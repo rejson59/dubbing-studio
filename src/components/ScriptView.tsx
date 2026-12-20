@@ -266,7 +266,9 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
         <div className="mx-auto max-w-6xl space-y-2">
           {filtered.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-[#2c3549] p-12 text-center text-sm text-slate-400">
-              Brak kwestii pasujących do filtrów.
+              {project.cues.length === 0
+                ? 'Projekt jest pusty. Kliknij „Dodaj kwestię” albo zaimportuj plik SRT / VTT / TXT.'
+                : 'Brak kwestii pasujących do filtrów.'}
             </div>
           ) : (
             filtered.map((cue, idx) => {
