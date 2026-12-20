@@ -1,0 +1,169 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Space Grotesk", system-ui, -apple-system, sans-serif;
+  --font-display: "Fredoka", "Space Grotesk", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+:root {
+  color-scheme: dark;
+  --bg-root: #0d0f13;
+  --bg-panel: #14171e;
+  --bg-card: #1b1f29;
+  --bg-elevated: #232836;
+  --border-subtle: #2a3040;
+  --accent-yellow: #ffe600;
+  --accent-red: #ff3d1f;
+  --accent-cyan: #00d8ff;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  min-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-root);
+  color: #f4f5f7;
+  font-family: var(--font-sans);
+}
+
+button,
+select,
+input,
+textarea {
+  touch-action: manipulation;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #101319;
+}
+::-webkit-scrollbar-thumb {
+  background: #2f374a;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #485470;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Tactile studio range sliders inspired by ODLOTek Studio */
+input[type="range"] {
+  accent-color: #ffe600;
+  cursor: pointer;
+}
+
+.studio-range {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 22px;
+  background: transparent;
+}
+.studio-range::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 999px;
+  background: #30394d;
+}
+.studio-range::-moz-range-track {
+  height: 5px;
+  border-radius: 999px;
+  background: #30394d;
+}
+.studio-range::-moz-range-progress {
+  height: 5px;
+  border-radius: 999px;
+  background: #ffe600;
+}
+.studio-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -4.5px;
+  border-radius: 999px;
+  background: #ffe600;
+  border: 2px solid #0d0f13;
+  box-shadow: 0 0 0 3px rgba(255, 230, 0, 0.16);
+}
+.studio-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #ffe600;
+  border: 2px solid #0d0f13;
+}
+.studio-range:focus-visible {
+  outline: 2px solid #ffe600;
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+
+.studio-range-cyan::-webkit-slider-thumb {
+  background: #00d8ff;
+  box-shadow: 0 0 0 3px rgba(0, 216, 255, 0.18);
+}
+.studio-range-cyan::-moz-range-thumb {
+  background: #00d8ff;
+}
+
+/* Signature comic-crisp button accents from ODLOTek */
+.comic-badge {
+  border: 2px solid #0e1014;
+  box-shadow: 3px 3px 0 #0e1014;
+}
+
+.bg-studio-dots {
+  background-image: radial-gradient(rgba(255, 230, 0, 0.11) 1.2px, transparent 1.2px);
+  background-size: 20px 20px;
+}
+
+@keyframes rec-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.92); }
+}
+
+.animate-rec {
+  animation: rec-pulse 1s ease-in-out infinite;
+}
+
+@keyframes studio-fade-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fade-up {
+  animation: studio-fade-up 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rec,
+  .animate-fade-up {
+    animation: none;
+  }
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
