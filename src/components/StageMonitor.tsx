@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Film,
+  Loader2,
   Maximize2,
   Mic,
   Minimize2,
@@ -36,6 +37,7 @@ interface StageMonitorProps {
   playheadSec: number;
   totalDurationSec: number;
   isPlaying: boolean;
+  isBuffering?: boolean;
   isRecording: boolean;
   recSec: number;
   micLevel: number;
@@ -69,6 +71,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
   playheadSec,
   totalDurationSec,
   isPlaying,
+  isBuffering = false,
   isRecording,
   recSec,
   micLevel,
@@ -93,27 +96,91 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [mediaVersion, setMediaVersion] = useState(0);
 
   const charMap = new Map<string, DubCharacter>(project.characters.map((c) => [c.id, c]));
 
-  // Keep <video> element synced to playheadSec
+  // Fallback: jeśli Web Audio nie zdekodował ścieżki audio z dużego/nietypowego wideo,
+  // odtwarzamy ją natywnie przez <video> zamiast zostawiać użytkownika w ciszy.
+  const useNativeVideoAudio = Boolean(videoUrl && project.video.videoId && !project.originalAudio.audioId);
+  const anySolo =
+    project.characters.some((c) => c.solo) || project.music.solo || project.originalAudio.solo;
+
+  // Odświeżaj klatkę canvasa po załadowaniu wideo lub zakończeniu seeka
   useEffect(() => {
     const v = videoRef.current;
     if (!v || !videoUrl) return;
-    v.muted = true; // Audio comes from Web Audio master mix!
-    if (isPlaying) {
-      v.playbackRate = playbackRate;
-      if (Math.abs(v.currentTime - playheadSec) > 0.28) {
-        v.currentTime = Math.min(v.duration || playheadSec, Math.max(0, playheadSec));
+    const bump = () => setMediaVersion((n) => n + 1);
+    v.addEventListener('loadedmetadata', bump);
+    v.addEventListener('loadeddata', bump);
+    v.addEventListener('seeked', bump);
+    v.addEventListener('canplay', bump);
+    return () => {
+      v.removeEventListener('loadedmetadata', bump);
+      v.removeEventListener('loadeddata', bump);
+      v.removeEventListener('seeked', bump);
+      v.removeEventListener('canplay', bump);
+    };
+  }, [videoUrl]);
+
+  // Keep <video> element smoothly synced to playheadSec without thrashing `seeking`
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v || !videoUrl) return;
+
+    if (useNativeVideoAudio) {
+      const shouldMute = project.originalAudio.muted || (anySolo && !project.originalAudio.solo);
+      v.muted = shouldMute;
+      v.volume = Math.max(0, Math.min(1, project.originalAudio.volume * project.masterGain));
+    } else {
+      v.muted = true; // Audio comes from Web Audio master mix!
+    }
+
+    const dur = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
+    const clampedTarget = dur > 0 ? Math.min(Math.max(0, dur - 0.04), Math.max(0, playheadSec)) : Math.max(0, playheadSec);
+
+    if (isPlaying && !isBuffering) {
+      if (Math.abs(v.playbackRate - playbackRate) > 0.01) {
+        v.playbackRate = playbackRate;
       }
-      if (v.paused) v.play().catch(() => {});
+      // Jeśli playhead wykracza poza długość pliku wideo, zatrzymaj na ostatniej klatce
+      if (dur > 0 && playheadSec >= dur - 0.05) {
+        if (!v.paused) v.pause();
+        return;
+      }
+      if (!v.seeking && Math.abs(v.currentTime - clampedTarget) > 0.38) {
+        try {
+          v.currentTime = clampedTarget;
+        } catch {
+          /* ignore */
+        }
+      }
+      if (v.paused && v.readyState >= 2) {
+        v.play().catch(() => {});
+      }
     } else {
       if (!v.paused) v.pause();
-      if (Number.isFinite(v.duration) && Math.abs(v.currentTime - playheadSec) > 0.03) {
-        v.currentTime = Math.min(v.duration, Math.max(0, playheadSec));
+      if (dur > 0 && !v.seeking && Math.abs(v.currentTime - clampedTarget) > 0.04) {
+        try {
+          v.currentTime = clampedTarget;
+        } catch {
+          /* ignore */
+        }
       }
     }
-  }, [playheadSec, isPlaying, playbackRate, videoUrl]);
+  }, [
+    playheadSec,
+    isPlaying,
+    isBuffering,
+    playbackRate,
+    videoUrl,
+    useNativeVideoAudio,
+    anySolo,
+    project.originalAudio.muted,
+    project.originalAudio.solo,
+    project.originalAudio.volume,
+    project.masterGain,
+  ]);
 
   // Draw composite frame (procedural stage OR video + overlays + ADR streamer + subtitles)
   useEffect(() => {
@@ -154,7 +221,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
     }
 
     drawSubtitleOverlay(ctx, targetW, targetH, activeCue, activeChar, project.subtitleStyle, project.showSpeakerInSubs);
-  }, [playheadSec, project, videoUrl, isPlaying, isRecording]);
+  }, [playheadSec, project, videoUrl, isPlaying, isRecording, mediaVersion]);
 
   useEffect(() => {
     const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -306,7 +373,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}
       >
-        {videoUrl && <video ref={videoRef} src={videoUrl} className="hidden" playsInline muted preload="auto" />}
+        {videoUrl && <video ref={videoRef} src={videoUrl} className="hidden" playsInline preload="auto" />}
         <canvas
           ref={canvasRef}
           onClick={onTogglePlay}
@@ -367,10 +434,16 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
           <button
             onClick={onTogglePlay}
             className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#ffe600] text-[#0e1014] shadow hover:brightness-105 active:scale-95"
-            title="Odtwórz / pauza (Spacja)"
-            aria-label={isPlaying ? 'Pauza' : 'Odtwórz'}
+            title={isBuffering ? 'Przygotowywanie audio…' : 'Odtwórz / pauza (Spacja)'}
+            aria-label={isBuffering ? 'Ładowanie audio' : isPlaying ? 'Pauza' : 'Odtwórz'}
           >
-            {isPlaying ? <Pause className="h-4.5 w-4.5 fill-current" /> : <Play className="ml-0.5 h-4.5 w-4.5 fill-current" />}
+            {isBuffering ? (
+              <Loader2 className="h-4.5 w-4.5 animate-spin" />
+            ) : isPlaying ? (
+              <Pause className="h-4.5 w-4.5 fill-current" />
+            ) : (
+              <Play className="ml-0.5 h-4.5 w-4.5 fill-current" />
+            )}
           </button>
 
           <button
