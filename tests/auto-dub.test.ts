@@ -118,12 +118,16 @@ describe('dubbingAdapter', () => {
     assert.equal(detectTextLanguage('こんにちは世界'), 'ja');
   });
 
-  it('selects OPUS-MT for EU languages, NLLB-200 for Asian languages, and null for PL', () => {
+  it('selects verified public NLLB-200 or M2M-100 models for PL and null for PL source', () => {
     assert.equal(pickTranslationModel('pl'), null);
-    assert.equal(pickTranslationModel('en')?.id, 'Xenova/opus-mt-en-pl');
-    assert.equal(pickTranslationModel('de')?.id, 'Xenova/opus-mt-de-pl');
-    assert.equal(pickTranslationModel('ja')?.family, 'nllb');
+    assert.equal(pickTranslationModel('en')?.id, 'Xenova/nllb-200-distilled-600M');
+    assert.equal(pickTranslationModel('en')?.srcLang, 'eng_Latn');
+    assert.equal(pickTranslationModel('en')?.tgtLang, 'pol_Latn');
+    assert.equal(pickTranslationModel('de', 'nllb')?.srcLang, 'deu_Latn');
     assert.equal(pickTranslationModel('ja')?.srcLang, 'jpn_Jpan');
+    assert.equal(pickTranslationModel('en', 'm2m100')?.id, 'Xenova/m2m100_418M');
+    assert.equal(pickTranslationModel('en', 'm2m100')?.srcLang, 'en');
+    assert.equal(pickTranslationModel('en', 'm2m100')?.tgtLang, 'pl');
   });
 
   it('shortens verbose Polish dubbing lines when CPS exceeds 21 and resolves overlaps', () => {

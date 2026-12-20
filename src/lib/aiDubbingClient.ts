@@ -117,7 +117,7 @@ class AiDubbingClient {
 
   translate(
     texts: string[],
-    spec: { id: string; family: 'opus' | 'nllb'; srcLang?: string; tgtLang?: string },
+    spec: { id: string; family: 'nllb' | 'm2m100'; srcLang: string; tgtLang: string },
     onProgress?: (info: AiProgressInfo) => void
   ): { promise: Promise<{ translations: string[] }>; cancel: () => void } {
     return this.run<{ translations: string[] }>(

@@ -3,7 +3,7 @@
 /**
  * Web Worker do 100% lokalnej w przeglądarce:
  * - transkrypcji mowy na napisy (Whisper: tiny / base / small)
- * - tłumaczenia napisów na język polski (OPUS-MT / NLLB-200)
+ * - tłumaczenia napisów na język polski (NLLB-200 / M2M-100)
  *
  * Ładuje `@huggingface/transformers@3.8.1` leniwie przez ESM import z CDN,
  * dzięki czemu nie powiększa startowego bundla aplikacji ani nie instaluje
@@ -25,9 +25,9 @@ export interface WorkerRequestTranslate {
   requestId: string;
   texts: string[];
   modelId: string;
-  family: 'opus' | 'nllb';
-  srcLang?: string;
-  tgtLang?: string;
+  family: 'nllb' | 'm2m100';
+  srcLang: string;
+  tgtLang: string;
 }
 
 export interface WorkerRequestCancel {
@@ -299,11 +299,11 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
           continue;
         }
 
-        const opts: Record<string, unknown> = { max_new_tokens: 180 };
-        if (req.family === 'nllb') {
-          opts.src_lang = req.srcLang ?? 'eng_Latn';
-          opts.tgt_lang = req.tgtLang ?? 'pol_Latn';
-        }
+        const opts: Record<string, unknown> = {
+          max_new_tokens: 180,
+          src_lang: req.srcLang,
+          tgt_lang: req.tgtLang,
+        };
 
         const res = (await translator(sourceText, opts)) as Array<{ translation_text?: string }>;
         translations.push((res?.[0]?.translation_text ?? sourceText).trim());
