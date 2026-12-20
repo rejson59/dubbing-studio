@@ -15,6 +15,7 @@ import {
 import { detectEmbeddedSubtitles } from '../src/lib/embeddedSubtitles.ts';
 import {
   assignSpeakersByVoice,
+  buildSpeechWindows,
   detectSpeechSegmentsVad,
   estimateSegmentPitchHz,
   preprocessAudioForSpeech,
@@ -322,5 +323,26 @@ describe('speakerDiarization', () => {
     assert.equal(byTimbre.segments[0].speakerIndex, byTimbre.segments[2].speakerIndex);
     assert.equal(byTimbre.segments[1].speakerIndex, byTimbre.segments[3].speakerIndex);
     assert.notEqual(byTimbre.segments[0].speakerIndex, byTimbre.segments[1].speakerIndex);
+  });
+
+  it('builds compact speech windows that skip long silence gaps in longer clips', () => {
+    const sr = 16000;
+    const longClip = new Float32Array(sr * 50);
+    // Mowa tylko 2..6s oraz 34..39s (reszta to cisza -> powinna zostać pominięta!)
+    longClip.set(makeSine(180, 4.0, sr, 0.4), 2 * sr);
+    longClip.set(makeSine(220, 5.0, sr, 0.4), 34 * sr);
+
+    const windows = buildSpeechWindows(longClip, sr, { maxWindowSec: 24 });
+    assert.equal(windows.length, 2);
+    const totalActive = windows.reduce((s, w) => s + (w.end - w.start), 0);
+    assert.ok(totalActive < 15, `expected silence skipped (<15s active), got ${totalActive}s`);
+    assert.ok(windows[0].start <= 2.1 && windows[0].end >= 5.9);
+    assert.ok(windows[1].start <= 34.1 && windows[1].end >= 38.9);
+
+    // Krótki klip <= 24s zwraca jedno okno pokrywające całość
+    const shortWin = buildSpeechWindows(makeSine(200, 8.0, sr, 0.3), sr, { maxWindowSec: 24 });
+    assert.equal(shortWin.length, 1);
+    assert.equal(shortWin[0].start, 0);
+    assert.equal(shortWin[0].end, 8);
   });
 });

@@ -1,11 +1,12 @@
 import type {
   RawWhisperChunk,
+  SpeechWindow,
   WhisperModelChoice,
   WorkerRequest,
   WorkerResponse,
 } from '../workers/aiDubbing.worker';
 
-export type { RawWhisperChunk, WhisperModelChoice };
+export type { RawWhisperChunk, SpeechWindow, WhisperModelChoice };
 
 export interface AiProgressInfo {
   stage: string;
@@ -101,14 +102,17 @@ class AiDubbingClient {
     audio16k: Float32Array,
     model: WhisperModelChoice,
     language: string | undefined,
-    onProgress?: (info: AiProgressInfo) => void
-  ): { promise: Promise<{ text: string; chunks: RawWhisperChunk[] }>; cancel: () => void } {
-    return this.run<{ text: string; chunks: RawWhisperChunk[] }>(
+    onProgress?: (info: AiProgressInfo) => void,
+    opts?: { windows?: SpeechWindow[]; useWebGpu?: boolean }
+  ): { promise: Promise<{ text: string; chunks: RawWhisperChunk[]; backend?: string }>; cancel: () => void } {
+    return this.run<{ text: string; chunks: RawWhisperChunk[]; backend?: string }>(
       {
         type: 'transcribe',
         audio: audio16k,
         model,
         language,
+        windows: opts?.windows,
+        useWebGpu: opts?.useWebGpu,
       },
       onProgress,
       'transcribe_done'
