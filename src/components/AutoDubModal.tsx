@@ -34,6 +34,7 @@ import {
 } from '../lib/dubbingAdapter';
 import {
   assignSpeakersByVoice,
+  buildSpeechWindows,
   detectSpeechSegmentsVad,
   preprocessAudioForSpeech,
   resampleBufferTo16kMono,
@@ -75,9 +76,9 @@ interface AutoDubModalProps {
 }
 
 const WHISPER_MODELS: Array<{ id: WhisperModelChoice; label: string; size: string }> = [
-  { id: 'Xenova/whisper-tiny', label: 'Whisper Tiny (najszybszy)', size: '~75 MB' },
-  { id: 'Xenova/whisper-base', label: 'Whisper Base (zalecany)', size: '~150 MB' },
-  { id: 'Xenova/whisper-small', label: 'Whisper Small (najdokładniejszy)', size: '~400 MB' },
+  { id: 'Xenova/whisper-tiny', label: 'Whisper Tiny (najszybszy)', size: '~41 MB' },
+  { id: 'Xenova/whisper-base', label: 'Whisper Base (zalecany)', size: '~77 MB' },
+  { id: 'Xenova/whisper-small', label: 'Whisper Small (najdokładniejszy)', size: '~249 MB' },
 ];
 
 export const AutoDubModal: React.FC<AutoDubModalProps> = ({
@@ -99,11 +100,26 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
   const [autoTranslate, setAutoTranslate] = useState(true);
   const [adaptLength, setAdaptLength] = useState(true);
   const [keepOriginalAlt, setKeepOriginalAlt] = useState(true);
+  const [useWebGpu, setUseWebGpu] = useState(false);
   const [importMode, setImportMode] = useState<'replace' | 'append'>('replace');
 
   const [busy, setBusy] = useState(false);
+  const [elapsedSec, setElapsedSec] = useState(0);
   const [progress, setProgress] = useState<AiProgressInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!busy) {
+      setElapsedSec(0);
+      return;
+    }
+    const started = Date.now();
+    setElapsedSec(0);
+    const timer = window.setInterval(() => {
+      setElapsedSec(Math.floor((Date.now() - started) / 1000));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [busy]);
 
   const [detectedLang, setDetectedLang] = useState<string>('en');
   const [previewCues, setPreviewCues] = useState<AutoDubPreparedCue[]>([]);
@@ -427,10 +443,27 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
     setError(null);
     try {
       const audio16k = await loadWorkingAudio16k();
+      const totalSec = audio16k.length / 16000;
+      const windows = buildSpeechWindows(audio16k, 16000, { maxWindowSec: 24 });
+      const activeSec = windows.reduce((sum, w) => sum + Math.max(0, w.end - w.start), 0);
+      const savedSec = Math.max(0, Math.round(totalSec - activeSec));
+
+      setProgress({
+        stage: 'Przygotowanie okien mowy…',
+        pct: 15,
+        detail:
+          savedSec >= 5
+            ? `${windows.length} okien mowy (${Math.round(activeSec)}s z ${Math.round(totalSec)}s — pominięto ${savedSec}s ciszy)`
+            : `${windows.length} ${windows.length === 1 ? 'okno' : 'okna'} audio (${Math.round(totalSec)}s)`,
+      });
+
       const langObj = SUPPORTED_SOURCE_LANGS.find((l) => l.code === sourceLang);
       const whisperLang = sourceLang === 'auto' ? undefined : langObj?.whisperName;
 
-      const job = aiDubbingClient.transcribe(audio16k, model, whisperLang, (info) => setProgress(info));
+      const job = aiDubbingClient.transcribe(audio16k, model, whisperLang, (info) => setProgress(info), {
+        windows,
+        useWebGpu,
+      });
       cancelRef.current = job.cancel;
       const res = await job.promise;
 
@@ -665,7 +698,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
           </div>
 
           {/* Ustawienia AI & tłumaczenia */}
-          <div className="grid gap-3 rounded-xl border border-[#242d3f] bg-[#131822] p-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 rounded-xl border border-[#242d3f] bg-[#131822] p-4 sm:grid-cols-2">
             <label className="block">
               <span className="mb-1 block text-[10px] font-semibold uppercase text-slate-400">Model rozpoznawania mowy</span>
               <select
@@ -719,7 +752,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                 onChange={(e) => setSpeakerMode(e.target.value === 'auto' ? 'auto' : (Number(e.target.value) as 1 | 2 | 3 | 4))}
                 className="w-full rounded-lg border border-[#2b3448] bg-[#0c0f15] px-2.5 py-1.5 text-white"
               >
-                <option value="auto">Auto (po wysokości głosu F0)</option>
+                <option value="auto">Auto (po wysokości i barwie głosu)</option>
                 <option value={1}>1 postać (Narrator)</option>
                 <option value={2}>2 postacie</option>
                 <option value={3}>3 postacie</option>
@@ -727,7 +760,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
               </select>
             </label>
 
-            <div className="flex flex-wrap items-center gap-4 pt-1 sm:col-span-2 lg:col-span-4">
+            <div className="flex flex-wrap items-center gap-4 pt-1 sm:col-span-2">
               <label className="flex cursor-pointer items-center gap-2 text-slate-200">
                 <input
                   type="checkbox"
@@ -757,6 +790,19 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                   className="accent-[#ffe600]"
                 />
                 Zachowaj oryginał w drugim języku
+              </label>
+              <label
+                className="flex cursor-pointer items-center gap-2 text-slate-300"
+                title="Domyślnie używamy stabilnego i lżejszego silnika WASM q8 (77 MB dla Whisper Base zamiast 142 MB dla q4). Włącz WebGPU, jeśli chcesz sprawdzić przyspieszenie karty graficznej."
+              >
+                <input
+                  type="checkbox"
+                  checked={useWebGpu}
+                  disabled={busy}
+                  onChange={(e) => setUseWebGpu(e.target.checked)}
+                  className="accent-[#00d8ff]"
+                />
+                Użyj GPU (WebGPU — opcjonalne)
               </label>
             </div>
           </div>
@@ -824,12 +870,24 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                   {busy && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#ffe600]" />}
                   {progress.stage}
                 </span>
-                <span className="font-mono-tabular font-bold text-[#ffe600]">{progress.pct}%</span>
+                <span className="flex items-center gap-2 font-mono-tabular">
+                  {busy && elapsedSec > 0 && (
+                    <span className="text-[11px] font-normal text-slate-400">
+                      {elapsedSec}s
+                    </span>
+                  )}
+                  <span className="font-bold text-[#ffe600]">{progress.pct}%</span>
+                </span>
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-[#1e2534]">
                 <div className="h-full bg-[#ffe600] transition-all" style={{ width: `${progress.pct}%` }} />
               </div>
               {progress.detail && <div className="truncate text-[11px] text-slate-400">{progress.detail}</div>}
+              {busy && elapsedSec >= 20 && (
+                <div className="pt-1 text-[11px] text-amber-300/90">
+                  Dłuższe nagrania na CPU trwają chwilę (w przeglądarce bez COOP/COEP działa 1 wątek). Jeśli chcesz szybciej: kliknij Anuluj i wybierz <strong>Whisper Tiny (~41 MB)</strong> albo zaznacz <strong>Użyj GPU (WebGPU)</strong>.
+                </div>
+              )}
             </div>
           )}
 

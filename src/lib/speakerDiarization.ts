@@ -417,6 +417,72 @@ export function detectSpeechSegmentsVad(
 }
 
 /**
+ * Buduje zwarte okna mowy do szybkiej transkrypcji Whisperem (z pominięciem długiej ciszy/intra/outra):
+ * - łączy sąsiednie segmenty VAD w okna do `maxWindowSec` (domyślnie 24 s),
+ * - dodaje bezpieczny margines `padSec` na początku i końcu każdego okna,
+ * - gdy VAD nie znajdzie wyraźnej ciszy (np. głośna muzyka w tle), dzieli całość na regularne okna
+ *   z lekką zakładką, dzięki czemu pasek postępu zawsze idzie płynnie do przodu.
+ */
+export function buildSpeechWindows(
+  samples: Float32Array,
+  sampleRate = 16000,
+  opts: { maxWindowSec?: number; mergeGapSec?: number; padSec?: number } = {}
+): Array<{ start: number; end: number }> {
+  const totalSec = samples.length / sampleRate;
+  if (totalSec <= 0) return [];
+  const maxWindowSec = opts.maxWindowSec ?? 24;
+  const mergeGapSec = opts.mergeGapSec ?? 1.8;
+  const padSec = opts.padSec ?? 0.35;
+
+  if (totalSec <= maxWindowSec) {
+    return [{ start: 0, end: Number(totalSec.toFixed(2)) }];
+  }
+
+  const vad = detectSpeechSegmentsVad(samples, sampleRate, {
+    minSpeechSec: 0.25,
+    minSilenceSec: 0.35,
+    padSec: 0.15,
+  });
+
+  // Fallback na regularne okna, gdy całe nagranie ma głośne tło bez wykrywalnej ciszy
+  if (vad.length === 0) {
+    const out: Array<{ start: number; end: number }> = [];
+    const stride = Math.max(8, maxWindowSec - 1.5);
+    for (let t = 0; t < totalSec; t += stride) {
+      const end = Math.min(totalSec, t + maxWindowSec);
+      out.push({ start: Number(t.toFixed(2)), end: Number(end.toFixed(2)) });
+      if (end >= totalSec) break;
+    }
+    return out;
+  }
+
+  const merged: Array<{ start: number; end: number }> = [];
+  for (const seg of vad) {
+    const start = Math.max(0, seg.start - padSec);
+    const end = Math.min(totalSec, seg.end + padSec);
+    const last = merged[merged.length - 1];
+    if (last && start - last.end <= mergeGapSec && end - last.start <= maxWindowSec) {
+      last.end = end;
+    } else if (end - start <= maxWindowSec) {
+      merged.push({ start, end });
+    } else {
+      // Jeśli pojedynczy nieprzerwany blok jest dłuższy niż maxWindowSec, potnij go z lekką zakładką
+      const stride = Math.max(8, maxWindowSec - 1.5);
+      for (let t = start; t < end; t += stride) {
+        const subEnd = Math.min(end, t + maxWindowSec);
+        merged.push({ start: t, end: subEnd });
+        if (subEnd >= end) break;
+      }
+    }
+  }
+
+  return merged.map((w) => ({
+    start: Number(Math.max(0, w.start).toFixed(2)),
+    end: Number(Math.min(totalSec, w.end).toFixed(2)),
+  }));
+}
+
+/**
  * Dzieli długie chunki Whispera (> maxSegSec) na granicy zdań (. ! ?) i przyciąga punkt cięcia
  * do najcichszego dołka energii RMS w pobliżu (±0.4 s) — lepsza synchronizacja z ruchem ust i głosami.
  */
