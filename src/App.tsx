@@ -52,7 +52,9 @@ import { ScratchpadModal } from './components/ScratchpadModal';
 import { ExportModal } from './components/ExportModal';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { HelpQaModal } from './components/HelpQaModal';
+import { AutoDubModal, type AutoDubApplyPayload } from './components/AutoDubModal';
 import { ToastBar, type ToastItem } from './components/ToastBar';
+import { detectEmbeddedSubtitles, type EmbeddedSubtitleResult } from './lib/embeddedSubtitles';
 
 const ACTIVE_PROJECT_KEY = 'dubbing_studio_active_project_v1';
 const MAX_HISTORY = 45;
@@ -116,6 +118,9 @@ export default function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpTab, setHelpTab] = useState<'shortcuts' | 'qa'>('shortcuts');
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
+  const [autoDubOpen, setAutoDubOpen] = useState(false);
+  const [autoDubFile, setAutoDubFile] = useState<File | null>(null);
+  const [autoDubScan, setAutoDubScan] = useState<EmbeddedSubtitleResult | null>(null);
 
   // Toasts
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -762,7 +767,47 @@ export default function App() {
   const handleImportVideo = useCallback(
     async (file: File) => {
       try {
-        notify('Wczytuję plik wideo i generuję miniatury…', 'info');
+        const isAudioOnly =
+          file.type.startsWith('audio/') ||
+          (/\.(mp3|wav|m4a|ogg|flac|aac|opus)$/i.test(file.name) && !file.type.startsWith('video/'));
+
+        if (isAudioOnly) {
+          notify(`Wczytuję plik audio: ${file.name}…`, 'info');
+          const id = uid('aud-src');
+          await saveMediaBlob(id, file);
+          const decoded = await decodeBlobToAudioBuffer(file);
+          const origWaveform = computeWaveformBars(decoded, 160);
+          commitProject((prev) => ({
+            ...prev,
+            durationSec: Math.max(prev.durationSec, decoded.duration),
+            video: {
+              ...prev.video,
+              fileName: file.name,
+              durationSec: decoded.duration,
+              hasAudioTrack: true,
+            },
+            originalAudio: {
+              ...prev.originalAudio,
+              audioId: id,
+              waveform: origWaveform,
+              durationSec: decoded.duration,
+            },
+          }));
+          clearVoiceCache();
+          setAutoDubFile(file);
+          setAutoDubScan({
+            container: 'unknown',
+            tracks: [],
+            selectedTrackId: null,
+            cues: [],
+            note: 'Wczytano plik audio — możesz wygenerować napisy z głosów postaci i przetłumaczyć je na polski.',
+          });
+          setAutoDubOpen(true);
+          notify(`Załadowano audio ${file.name} (${decoded.duration.toFixed(1)}s).`, 'ok');
+          return;
+        }
+
+        notify('Wczytuję plik wideo, generuję miniatury i sprawdzam napisy…', 'info');
         const id = uid('vid');
         await saveMediaBlob(id, file);
         const meta = await extractVideoMetadataAndThumbnails(file, 10);
@@ -799,6 +844,15 @@ export default function App() {
         }));
         clearVoiceCache();
         notify(`Załadowano ${file.name} (${meta.width}×${meta.height}, ${meta.durationSec.toFixed(1)}s).`, 'ok');
+
+        // Automatyczne wykrywanie osadzonych napisów w kontenerze
+        const scanResult = await detectEmbeddedSubtitles(file, file.name).catch(() => null);
+        setAutoDubFile(file);
+        setAutoDubScan(scanResult);
+        setAutoDubOpen(true);
+        if (scanResult && scanResult.cues.length > 0) {
+          notify(`Wykryto ${scanResult.cues.length} osadzonych napisów — gotowe do tłumaczenia na PL!`, 'ok');
+        }
       } catch (e) {
         notify(e instanceof Error ? e.message : 'Nie udało się wczytać pliku wideo.', 'warn');
       }
@@ -990,6 +1044,104 @@ export default function App() {
     [commitProject, notify]
   );
 
+  // Apply AI / Auto-Subtitle Dubbing cues
+  const handleApplyAutoDub = useCallback(
+    (payload: AutoDubApplyPayload) => {
+      const existingChars = [...projectRef.current.characters];
+      const baseTime =
+        payload.mode === 'append'
+          ? Math.max(0, ...projectRef.current.cues.map((c) => c.startSec + getCueEffectiveDuration(c) + 0.3))
+          : 0;
+
+      const spkToCharId = new Map<number, string>();
+      const nextChars: DubCharacter[] = payload.mode === 'replace' ? [] : [...existingChars];
+
+      for (const spk of payload.speakers) {
+        const matched =
+          payload.mode === 'append'
+            ? nextChars.find((c) => c.name.toLowerCase() === spk.label.toLowerCase())
+            : undefined;
+        if (matched) {
+          spkToCharId.set(spk.speakerIndex, matched.id);
+        } else {
+          const ch: DubCharacter = {
+            id: uid('char'),
+            name: spk.label,
+            role: spk.avgPitchHz ? `Głos ~${spk.avgPitchHz} Hz` : 'Rola dubbingowa',
+            color: spk.color,
+            avatarEmoji: spk.avatarEmoji,
+            defaultVoicePreset: spk.recommendedPreset,
+            demoPitchHz: spk.avgPitchHz || 165,
+            muted: false,
+            solo: false,
+            volume: 1,
+            pan: 0,
+            armed: spk.speakerIndex === 0,
+          };
+          nextChars.push(ch);
+          spkToCharId.set(spk.speakerIndex, ch.id);
+        }
+      }
+
+      if (nextChars.length === 0) {
+        const fallback: DubCharacter = {
+          id: uid('char'),
+          name: 'Narrator',
+          role: 'Głos główny',
+          color: CHAR_PALETTE[0],
+          avatarEmoji: '🎙️',
+          defaultVoicePreset: 'clean',
+          demoPitchHz: 165,
+          muted: false,
+          solo: false,
+          volume: 1,
+          pan: 0,
+          armed: true,
+        };
+        nextChars.push(fallback);
+      }
+
+      const newCues: DubCue[] = payload.cues.map((item) => {
+        const charId = spkToCharId.get(item.speakerIndex) ?? nextChars[0].id;
+        const ch = nextChars.find((c) => c.id === charId) ?? nextChars[0];
+        return {
+          id: uid('cue'),
+          characterId: ch.id,
+          text: item.text,
+          textAlt: item.textAlt,
+          startSec: Number((item.start + baseTime).toFixed(2)),
+          durationSec: Number(Math.max(0.45, item.end - item.start).toFixed(2)),
+          pauseAfterSec: 0.12,
+          emotion: 'neutral',
+          voiceNote: item.shortened ? 'Auto-skrócono pod tempo dubbingu' : undefined,
+          takes: [],
+          trimStart: 0,
+          trimEnd: 0,
+          fadeInSec: 0.02,
+          fadeOutSec: 0.04,
+          clipGain: 1,
+          voiceEffects: cloneVoicePreset(ch.defaultVoicePreset),
+        };
+      });
+
+      const lastEnd = newCues.reduce((m, c) => Math.max(m, c.startSec + c.durationSec + 1), 0);
+      commitProject((prev) => ({
+        ...prev,
+        altLanguageCode: payload.sourceLang !== 'pl' ? payload.sourceLang : prev.altLanguageCode,
+        durationSec: Math.max(prev.durationSec, prev.video.durationSec ?? 0, lastEnd),
+        characters: nextChars,
+        cues: payload.mode === 'replace' ? newCues : [...prev.cues, ...newCues],
+      }));
+      if (newCues[0]) {
+        setSelectedCueId(newCues[0].id);
+        setPlayheadSec(newCues[0].startSec);
+      }
+      setView('studio');
+      notify(`Dodano ${newCues.length} kwestii (${nextChars.length} ${nextChars.length === 1 ? 'rola' : 'role'}) gotowych pod dubbing!`, 'ok');
+    },
+    [commitProject, notify]
+  );
+
   // Command Palette Dispatcher
   const handlePaletteCommand = useCallback(
     (cmdId: string) => {
@@ -1029,6 +1181,11 @@ export default function App() {
             const c = projectRef.current.cues.find((x) => x.id === selectedCueId);
             if (c) updateCue(c.id, { locked: !c.locked });
           }
+          break;
+        case 'ai.autoDub':
+          setAutoDubFile(null);
+          setAutoDubScan(null);
+          setAutoDubOpen(true);
           break;
         case 'marker.add':
           commitProject((p) => ({
@@ -1245,6 +1402,11 @@ export default function App() {
               onToggleRecord={() => toggleRecordForCue()}
               onImportVideo={handleImportVideo}
               onRemoveVideo={handleRemoveVideo}
+              onOpenAutoDub={() => {
+                setAutoDubFile(null);
+                setAutoDubScan(null);
+                setAutoDubOpen(true);
+              }}
               onUpdateProject={(patch) => commitProject((p) => ({ ...p, ...patch }))}
               onToggleOrigMute={() =>
                 commitProject((p) => ({
@@ -1425,6 +1587,11 @@ export default function App() {
             onDeleteCue={deleteCue}
             onAddCue={() => addCueAt()}
             onImportTranscript={handleImportTranscript}
+            onOpenAutoDub={() => {
+              setAutoDubFile(null);
+              setAutoDubScan(null);
+              setAutoDubOpen(true);
+            }}
             onUpdateProject={(patch) => commitProject((p) => ({ ...p, ...patch }))}
           />
         </div>
@@ -1591,6 +1758,16 @@ export default function App() {
         open={exportOpen}
         project={project}
         onClose={() => setExportOpen(false)}
+        onNotify={notify}
+      />
+
+      <AutoDubModal
+        open={autoDubOpen}
+        project={project}
+        initialFile={autoDubFile}
+        initialScan={autoDubScan}
+        onClose={() => setAutoDubOpen(false)}
+        onApply={handleApplyAutoDub}
         onNotify={notify}
       />
 
