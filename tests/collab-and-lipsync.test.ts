@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { mergeProjectsSmart } from '../src/lib/projectMerge.ts';
-import { calcAutoFitSpeed, calcProjectTotalDuration } from '../src/lib/timecode.ts';
+import { calcAutoFitSpeed, calcProjectProgress, calcProjectTotalDuration } from '../src/lib/timecode.ts';
 import type { DubbingProject } from '../src/types/dubbing.ts';
 
 function makeProj(overrides: Partial<DubbingProject> = {}): DubbingProject {
@@ -185,6 +185,57 @@ describe('mergeProjectsSmart', () => {
     const merged = mergeProjectsSmart(local, remote);
     assert.equal(merged.cues.length, 1);
     assert.equal(merged.cues[0].id, 'c1');
+  });
+
+  it('merges threaded cue comments by id and keeps newer resolution state', () => {
+    const local = makeProj({ updatedAt: 220 });
+    local.cues[0] = {
+      ...local.cues[0],
+      comments: [
+        { id: 'cm1', author: 'Ala', text: 'Trochę ciszej', createdAt: 100, resolved: false, updatedAt: 100 },
+        { id: 'cm-local', author: 'Kuba', text: 'Sprawdź końcówkę', createdAt: 180 },
+      ],
+    };
+
+    const remote = makeProj({ updatedAt: 240 });
+    remote.cues[0] = {
+      ...remote.cues[0],
+      comments: [
+        { id: 'cm1', author: 'Ala', text: 'Trochę ciszej', createdAt: 100, resolved: true, updatedAt: 230 },
+        { id: 'cm-remote', author: 'Ola', text: 'Super intonacja!', createdAt: 190 },
+      ],
+    };
+
+    const merged = mergeProjectsSmart(local, remote);
+    const comments = merged.cues[0].comments ?? [];
+    assert.equal(comments.length, 3);
+    assert.equal(comments.find((c) => c.id === 'cm1')?.resolved, true);
+    assert.deepEqual(
+      comments.map((c) => c.id),
+      ['cm1', 'cm-local', 'cm-remote']
+    );
+  });
+});
+
+describe('calcProjectProgress', () => {
+  it('computes recorded/approved percentages and open comment counts', () => {
+    const p = makeProj();
+    p.cues[0] = {
+      ...p.cues[0],
+      reviewStatus: 'approved',
+      comments: [
+        { id: 'cm1', author: 'A', text: 'ok', createdAt: 1, resolved: true },
+        { id: 'cm2', author: 'B', text: 'popraw', createdAt: 2, resolved: false },
+      ],
+    };
+    const stats = calcProjectProgress(p);
+    assert.equal(stats.total, 2);
+    assert.equal(stats.recorded, 1);
+    assert.equal(stats.approved, 1);
+    assert.equal(stats.todo, 1);
+    assert.equal(stats.openComments, 1);
+    assert.equal(stats.pctRecorded, 50);
+    assert.equal(stats.pctApproved, 50);
   });
 });
 

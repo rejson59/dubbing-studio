@@ -7,11 +7,14 @@ import {
   Maximize2,
   Mic,
   Minimize2,
+  PanelRightClose,
+  PanelRightOpen,
   Pause,
   Play,
   Repeat,
   SkipBack,
   SkipForward,
+  SlidersHorizontal,
   Sparkles,
   Square,
   Subtitles,
@@ -55,6 +58,8 @@ interface StageMonitorProps {
   onOpenAutoDub: () => void;
   onUpdateProject: (patch: Partial<DubbingProject>) => void;
   onToggleOrigMute: () => void;
+  inspectorOpen?: boolean;
+  onToggleInspector?: () => void;
 }
 
 const SUB_STYLES: Array<{ id: SubtitleStyle; label: string }> = [
@@ -89,14 +94,36 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
   onOpenAutoDub,
   onUpdateProject,
   onToggleOrigMute,
+  inspectorOpen = true,
+  onToggleInspector,
 }) => {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const viewMenuRef = useRef<HTMLDivElement | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const [mediaVersion, setMediaVersion] = useState(0);
+
+  useEffect(() => {
+    if (!viewMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (viewMenuRef.current && !viewMenuRef.current.contains(e.target as Node)) {
+        setViewMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setViewMenuOpen(false);
+    };
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [viewMenuOpen]);
 
   const charMap = new Map<string, DubCharacter>(project.characters.map((c) => [c.id, c]));
 
@@ -247,24 +274,24 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
   const activeCharForRec = selectedCue ? charMap.get(selectedCue.characterId) : undefined;
 
   return (
-    <div ref={wrapRef} className="flex h-full min-h-0 flex-col bg-[#0b0d12]">
-      {/* Monitor top strip */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#1f2533] bg-[#11070a] px-3 py-1.5 text-[11px]">
+    <div ref={wrapRef} className="flex h-full min-h-0 flex-col bg-[#070405]">
+      {/* Minimalist Monitor Top Strip */}
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] bg-[#0c0608]/90 px-3 py-1.5 text-[11px] backdrop-blur">
         <div className="flex min-w-0 items-center gap-2">
           <Film className="h-3.5 w-3.5 shrink-0 text-[#e35b64]" />
-          <span className="truncate font-medium text-slate-300">
+          <span className="truncate font-medium text-[#d9c5c8]">
             {project.video.fileName || 'Brak pliku wideo'}
           </span>
           <button
             onClick={() => fileInputRef.current?.click()}
-            className="shrink-0 rounded-md border border-[#3e1e28] bg-[#181d27] px-2 py-0.5 text-[10px] font-semibold text-[#e35b64] hover:border-[#e35b64]/60"
+            className="shrink-0 rounded-md bg-white/[0.05] px-2 py-0.5 text-[10px] font-medium text-[#f0dede] ring-1 ring-white/[0.08] transition hover:bg-white/[0.1] hover:text-white"
           >
-            <Upload className="mr-1 inline h-3 w-3" />
-            Wgraj wideo / audio
+            <Upload className="mr-1 inline h-3 w-3 text-[#e35b64]" />
+            Wgraj
           </button>
           <button
             onClick={onOpenAutoDub}
-            className="shrink-0 rounded-md border border-[#e35b64]/45 bg-[#c93b44]/16 px-2 py-0.5 text-[10px] font-bold text-[#f6eeee] hover:bg-[#f6eeee]/22"
+            className="shrink-0 rounded-md bg-[#c93b44]/18 px-2 py-0.5 text-[10px] font-semibold text-[#ffd9dc] ring-1 ring-[#e35b64]/35 transition hover:bg-[#c93b44]/28"
             title="Wykryj napisy lub wygeneruj je z głosów postaci i przetłumacz na polski"
           >
             <Sparkles className="mr-1 inline h-3 w-3" />
@@ -273,7 +300,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
           {videoUrl && (
             <button
               onClick={onRemoveVideo}
-              className="rounded p-0.5 text-slate-500 hover:bg-red-500/15 hover:text-red-400"
+              className="rounded p-0.5 text-[#8c6e74] hover:bg-rose-500/15 hover:text-rose-300"
               title="Usuń plik wideo"
               aria-label="Usuń plik wideo"
             >
@@ -294,65 +321,101 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          {/* Aspect ratio */}
-          <div className="flex rounded-md border border-[#252c3b] bg-[#0b0d12] p-0.5">
-            {(['16:9', '9:16'] as const).map((r) => (
-              <button
-                key={r}
-                onClick={() => onUpdateProject({ aspectRatio: r })}
-                className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                  project.aspectRatio === r ? 'bg-[#f6eeee] text-[#14070a]' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                {r}
-              </button>
-            ))}
-          </div>
-
-          {/* Subtitle style */}
-          <div className="hidden items-center gap-1 md:flex">
-            <Subtitles className="h-3.5 w-3.5 text-slate-400" />
-            <select
-              value={project.subtitleStyle}
-              onChange={(e) => onUpdateProject({ subtitleStyle: e.target.value as SubtitleStyle })}
-              className="rounded-md border border-[#252c3b] bg-[#161a24] px-1.5 py-0.5 text-[10px] text-slate-200 focus:border-[#e35b64] focus:outline-none"
-              aria-label="Styl napisów"
+          {/* Compact View Options Popover */}
+          <div className="relative" ref={viewMenuRef}>
+            <button
+              onClick={() => setViewMenuOpen((o) => !o)}
+              className={`flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-medium ring-1 transition ${
+                viewMenuOpen
+                  ? 'bg-white/[0.1] text-[#f6eeee] ring-white/20'
+                  : 'bg-white/[0.04] text-[#cbb0b5] ring-white/[0.07] hover:bg-white/[0.08] hover:text-white'
+              }`}
+              title="Opcje podglądu: proporcje, styl napisów, ADR, strefy"
             >
-              {SUB_STYLES.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
+              <SlidersHorizontal className="h-3 w-3 text-[#e35b64]" />
+              <span className="hidden sm:inline">Widok</span>
+              <span className="font-mono-tabular text-[9px] text-[#9b7f84]">{project.aspectRatio}</span>
+            </button>
+
+            {viewMenuOpen && (
+              <div className="surface-glass animate-fade-up absolute top-full right-0 z-30 mt-2 w-60 space-y-3 rounded-2xl p-3 text-xs shadow-[0_20px_50px_rgba(0,0,0,0.65)]">
+                <div>
+                  <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#a8898e]">
+                    Proporcje kadru
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 rounded-lg bg-black/35 p-0.5 ring-1 ring-white/[0.06]">
+                    {(['16:9', '9:16'] as const).map((r) => (
+                      <button
+                        key={r}
+                        onClick={() => onUpdateProject({ aspectRatio: r })}
+                        className={`rounded-md py-1 text-[11px] font-semibold transition ${
+                          project.aspectRatio === r ? 'bg-[#f6eeee] text-[#14070a]' : 'text-[#bfa4a9] hover:text-white'
+                        }`}
+                      >
+                        {r}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1.5 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[#a8898e]">
+                    <Subtitles className="h-3 w-3" /> Styl napisów
+                  </div>
+                  <select
+                    value={project.subtitleStyle}
+                    onChange={(e) => onUpdateProject({ subtitleStyle: e.target.value as SubtitleStyle })}
+                    className="w-full rounded-lg border border-white/[0.08] bg-[#0c0508] px-2.5 py-1.5 text-xs text-[#f6eeee] focus:border-[#e35b64] focus:outline-none"
+                    aria-label="Styl napisów"
+                  >
+                    {SUB_STYLES.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                  <button
+                    onClick={() => onUpdateProject({ showAdrStreamer: !project.showAdrStreamer })}
+                    className={`rounded-lg py-1.5 text-[11px] font-medium ring-1 transition ${
+                      project.showAdrStreamer
+                        ? 'bg-[#c93b44]/22 text-[#ffd9dc] ring-[#e35b64]/45'
+                        : 'bg-white/[0.03] text-[#bfa4a9] ring-white/[0.07] hover:text-white'
+                    }`}
+                  >
+                    Pasek ADR
+                  </button>
+                  <button
+                    onClick={() => onUpdateProject({ showSafeZones: !project.showSafeZones })}
+                    className={`rounded-lg py-1.5 text-[11px] font-medium ring-1 transition ${
+                      project.showSafeZones
+                        ? 'bg-[#c93b44]/22 text-[#ffd9dc] ring-[#e35b64]/45'
+                        : 'bg-white/[0.03] text-[#bfa4a9] ring-white/[0.07] hover:text-white'
+                    }`}
+                  >
+                    Strefy kadru
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
-          <button
-            onClick={() => onUpdateProject({ showAdrStreamer: !project.showAdrStreamer })}
-            className={`hidden rounded-md border px-1.5 py-0.5 text-[10px] font-semibold lg:inline-flex ${
-              project.showAdrStreamer
-                ? 'border-[#e35b64]/50 bg-[#c93b44]/16 text-[#f6eeee]'
-                : 'border-[#252c3b] text-slate-400 hover:text-white'
-            }`}
-            title="Pasek odliczania ADR przed wejściem kwestii"
-          >
-            ADR
-          </button>
-
-          <button
-            onClick={() => onUpdateProject({ showSafeZones: !project.showSafeZones })}
-            className={`hidden rounded-md border px-1.5 py-0.5 text-[10px] font-semibold lg:inline-flex ${
-              project.showSafeZones
-                ? 'border-[#e35b64]/50 bg-[#e35b64]/12 text-[#e35b64]'
-                : 'border-[#252c3b] text-slate-400 hover:text-white'
-            }`}
-            title="Bezpieczne strefy kadru"
-          >
-            Strefy
-          </button>
+          {onToggleInspector && (
+            <button
+              onClick={onToggleInspector}
+              className="hidden rounded-md p-1 text-[#b89a9e] transition hover:bg-white/[0.08] hover:text-[#f6eeee] lg:inline-flex"
+              title={inspectorOpen ? 'Zwiń prawy Inspektor (tryb Focus)' : 'Rozwiń prawy Inspektor'}
+              aria-label={inspectorOpen ? 'Zwiń Inspektor' : 'Rozwiń Inspektor'}
+            >
+              {inspectorOpen ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
+            </button>
+          )}
 
           <button
             onClick={toggleFullscreen}
-            className="rounded p-1 text-slate-400 hover:bg-[#221016] hover:text-white"
+            className="rounded-md p-1 text-[#b89a9e] transition hover:bg-white/[0.08] hover:text-[#f6eeee]"
             title="Pełny ekran (F)"
             aria-label="Pełny ekran"
           >
@@ -363,8 +426,8 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
 
       {/* Canvas Stage */}
       <div
-        className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-2 sm:p-3 ${
-          dragOver ? 'ring-2 ring-inset ring-[#e35b64] bg-[#e35b64]/5' : 'bg-studio-dots'
+        className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-2.5 sm:p-4 ${
+          dragOver ? 'ring-2 ring-inset ring-[#e35b64] bg-[#c93b44]/10' : 'bg-studio-dots'
         }`}
         onDragOver={(e) => {
           e.preventDefault();
@@ -377,23 +440,56 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
         <canvas
           ref={canvasRef}
           onClick={onTogglePlay}
-          className={`max-h-full max-w-full cursor-pointer rounded-xl border border-[#3e1e28] bg-[#090b10] shadow-2xl ${
+          className={`max-h-full max-w-full cursor-pointer rounded-2xl bg-[#070405] shadow-[0_24px_70px_-16px_rgba(0,0,0,0.85)] ring-1 ring-white/[0.08] ${
             project.aspectRatio === '9:16' ? 'aspect-[9/16] h-full w-auto' : 'aspect-video w-auto'
           }`}
         />
 
+        {/* Sleek Empty-State Dropzone Card when no video is loaded and paused */}
+        {!videoUrl && !isPlaying && !isRecording && !dragOver && (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
+            <div className="surface-glass pointer-events-auto flex max-w-sm flex-col items-center gap-3 rounded-3xl p-6 text-center shadow-[0_24px_70px_-12px_rgba(0,0,0,0.8)]">
+              <img
+                src="./haraka-logo.jpg"
+                alt="Haraka Studio"
+                className="h-14 w-14 rounded-full object-cover ring-1 ring-white/20 shadow-[0_0_32px_rgba(201,59,68,0.5)]"
+              />
+              <div>
+                <h2 className="font-display text-base font-bold text-[#f6eeee]">Wrzuć wideo lub audio</h2>
+                <p className="mt-1 text-xs leading-relaxed text-[#bda0a5]">
+                  Upuść plik MP4, WebM, MOV lub MP3 albo zacznij od razu od Auto-napisów PL.
+                </p>
+              </div>
+              <div className="flex w-full flex-wrap justify-center gap-2 pt-1">
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  className="comic-badge flex items-center gap-1.5 rounded-xl bg-[#f6eeee] px-3.5 py-2 text-xs font-semibold text-[#14070a] hover:bg-white"
+                >
+                  <Upload className="h-3.5 w-3.5" /> Wgraj plik
+                </button>
+                <button
+                  onClick={onOpenAutoDub}
+                  className="flex items-center gap-1.5 rounded-xl bg-[#c93b44] px-3.5 py-2 text-xs font-semibold text-[#fff7f7] transition hover:brightness-110"
+                >
+                  <Sparkles className="h-3.5 w-3.5" /> Auto-napisy PL
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Active Recording Overlay HUD */}
         {isRecording && (
-          <div className="pointer-events-none absolute top-4 left-4 flex items-center gap-2 rounded-full border border-[#c93b44] bg-[#1a0a08]/90 px-3 py-1 text-xs font-bold text-[#ff8672] shadow-lg backdrop-blur">
-            <span className="animate-rec h-2.5 w-2.5 rounded-full bg-[#c93b44]" />
+          <div className="pointer-events-none absolute top-4 left-4 flex items-center gap-2 rounded-full bg-[#240a0e]/90 px-3 py-1 text-xs font-bold text-[#ffd2d6] ring-1 ring-[#e35b64]/60 shadow-lg backdrop-blur">
+            <span className="animate-rec h-2.5 w-2.5 rounded-full bg-[#ff4757]" />
             <span>REC {recSec.toFixed(1)}s</span>
-            {activeCharForRec && <span className="text-slate-300">· {activeCharForRec.name}</span>}
-            <div className="ml-1 h-2 w-16 overflow-hidden rounded-full bg-black/50">
+            {activeCharForRec && <span className="text-[#f0dede]">· {activeCharForRec.name}</span>}
+            <div className="ml-1 h-1.5 w-16 overflow-hidden rounded-full bg-black/50">
               <div
                 className="h-full rounded-full transition-all duration-75"
                 style={{
                   width: `${Math.min(100, Math.round(micLevel * 140))}%`,
-                  backgroundColor: micLevel > 0.85 ? '#c93b44' : '#22c55e',
+                  backgroundColor: micLevel > 0.85 ? '#ff4757' : '#34d399',
                 }}
               />
             </div>
@@ -401,18 +497,18 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
         )}
 
         {dragOver && (
-          <div className="pointer-events-none absolute inset-4 flex items-center justify-center rounded-2xl border-2 border-dashed border-[#e35b64] bg-[#0b1520]/85 text-center">
+          <div className="pointer-events-none absolute inset-4 flex items-center justify-center rounded-2xl border-2 border-dashed border-[#e35b64] bg-[#16070a]/90 text-center backdrop-blur">
             <div>
               <Upload className="mx-auto mb-2 h-8 w-8 text-[#e35b64]" />
               <div className="text-sm font-bold text-white">Upuść plik wideo tutaj</div>
-              <div className="text-xs text-slate-400">MP4, WebM, MOV — ścieżka audio wyodrębni się automatycznie</div>
+              <div className="text-xs text-[#cbb0b5]">MP4, WebM, MOV — ścieżka audio wyodrębni się automatycznie</div>
             </div>
           </div>
         )}
       </div>
 
-      {/* Transport Bar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#321820] bg-[#13080b] px-3 py-2">
+      {/* Minimal Transport Bar */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] bg-[#0c0608]/95 px-3 py-2 backdrop-blur">
         <div className="flex items-center gap-1.5">
           <button
             onClick={() => onJumpCue(-1)}
@@ -502,7 +598,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
 
         {/* Timecode + Speed + Orig mute */}
         <div className="flex items-center gap-2">
-          <div className="font-mono-tabular rounded-lg border border-[#351922] bg-[#0b0507] px-2.5 py-1 text-xs font-semibold">
+          <div className="font-mono-tabular rounded-lg border border-white/[0.06] bg-[#0b0507] px-2.5 py-1 text-xs font-semibold">
             <span className="text-[#f6eeee]">{formatTimecode(playheadSec, project.fps)}</span>
             <span className="mx-1.5 text-slate-600">/</span>
             <span className="text-slate-400">{formatTimecode(totalDurationSec, project.fps)}</span>
@@ -511,7 +607,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
           <select
             value={playbackRate}
             onChange={(e) => onPlaybackRateChange(Number(e.target.value))}
-            className="hidden rounded-lg border border-[#351922] bg-[#161b24] px-1.5 py-1 text-[11px] font-medium text-slate-200 focus:border-[#e35b64] focus:outline-none sm:block"
+            className="hidden rounded-lg border border-white/[0.06] bg-[#161b24] px-1.5 py-1 text-[11px] font-medium text-slate-200 focus:border-[#e35b64] focus:outline-none sm:block"
             aria-label="Prędkość odtwarzania"
           >
             {[0.5, 0.75, 1, 1.25, 1.5, 2].map((r) => (
@@ -526,7 +622,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
             className={`rounded-lg border p-1.5 ${
               project.originalAudio.muted
                 ? 'border-red-500/40 bg-red-500/12 text-red-300'
-                : 'border-[#351922] text-slate-300 hover:bg-[#28131a]'
+                : 'border-white/[0.06] text-slate-300 hover:bg-[#28131a]'
             }`}
             title={project.originalAudio.muted ? 'Włącz oryginalne audio wideo' : 'Wycisz oryginalne audio wideo'}
             aria-label="Przełącz wyciszenie oryginalnego audio"

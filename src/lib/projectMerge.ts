@@ -56,6 +56,25 @@ function mergeTakesForCue(localCue: DubCue, remoteCue: DubCue): DubCue['takes'] 
   return Array.from(map.values()).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 }
 
+function mergeCommentsForCue(localCue: DubCue, remoteCue: DubCue): DubCue['comments'] {
+  const lComments = localCue.comments ?? [];
+  const rComments = remoteCue.comments ?? [];
+  if (lComments.length === 0 && rComments.length === 0) return undefined;
+  const map = new Map<string, NonNullable<DubCue['comments']>[number]>();
+  for (const c of rComments) map.set(c.id, c);
+  for (const c of lComments) {
+    const existing = map.get(c.id);
+    if (!existing) {
+      map.set(c.id, c);
+    } else {
+      const lTs = typeof c.updatedAt === 'number' ? c.updatedAt : c.createdAt || 0;
+      const rTs = typeof existing.updatedAt === 'number' ? existing.updatedAt : existing.createdAt || 0;
+      if (lTs > rTs) map.set(c.id, c);
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+}
+
 /**
  * Conflict-free entity-level merge between local and remote project states.
  * Preserves concurrent edits made by different collaborators on distinct cues/characters/SFX,
@@ -90,10 +109,12 @@ export function mergeProjectsSmart(local: DubbingProject, remote: DubbingProject
     const r = remoteCueMap.get(chosen.id);
     if (!l || !r) return chosen;
     const unionTakes = mergeTakesForCue(l, r);
+    const mergedComments = mergeCommentsForCue(l, r);
     const activeTakeExists = chosen.activeTakeId && unionTakes.some((t) => t.id === chosen.activeTakeId);
     return {
       ...chosen,
       takes: unionTakes,
+      ...(mergedComments ? { comments: mergedComments } : {}),
       activeTakeId: activeTakeExists ? chosen.activeTakeId : unionTakes[unionTakes.length - 1]?.id,
     };
   });

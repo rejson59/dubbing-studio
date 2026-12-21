@@ -40,7 +40,7 @@ export const CastView: React.FC<CastViewProps> = ({
   };
 
   return (
-    <div className="h-full overflow-y-auto bg-[#090406] p-4 sm:p-6">
+    <div className="h-full overflow-y-auto bg-[#070405] p-4 sm:p-6">
       <div className="mx-auto max-w-6xl space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -68,7 +68,7 @@ export const CastView: React.FC<CastViewProps> = ({
         </div>
 
         {project.characters.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-[#42202b] bg-[#13080b] p-12 text-center">
+          <div className="rounded-2xl border border-dashed border-white/[0.085] bg-[#10080b] p-12 text-center">
             <p className="text-sm font-semibold text-slate-200">Brak postaci w projekcie</p>
             <p className="mt-1 text-xs text-slate-400">
               Dodaj pierwszą postać przyciskiem powyżej albo zaimportuj napisy SRT/VTT/TXT w zakładce Scenariusz.
@@ -85,7 +85,7 @@ export const CastView: React.FC<CastViewProps> = ({
             return (
               <div
                 key={ch.id}
-                className="flex flex-col gap-3 rounded-2xl border border-[#381b23] bg-[#160a0e] p-4 shadow-lg"
+                className="flex flex-col gap-3 rounded-2xl border border-white/[0.065] bg-[#160a0e] p-4 shadow-lg"
                 style={{ borderTop: `4px solid ${ch.color}` }}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -115,7 +115,7 @@ export const CastView: React.FC<CastViewProps> = ({
                       type="color"
                       value={ch.color}
                       onChange={(e) => onUpdateCharacter(ch.id, { color: e.target.value })}
-                      className="h-7 w-7 cursor-pointer rounded-lg border border-[#42202b] bg-transparent p-0.5"
+                      className="h-7 w-7 cursor-pointer rounded-lg border border-white/[0.085] bg-transparent p-0.5"
                       title="Kolor ścieżki"
                     />
                     {project.characters.length > 1 && (
@@ -167,7 +167,7 @@ export const CastView: React.FC<CastViewProps> = ({
                   <select
                     value={ch.defaultVoicePreset}
                     onChange={(e) => onUpdateCharacter(ch.id, { defaultVoicePreset: e.target.value as VoicePresetId })}
-                    className="w-full rounded-lg border border-[#3e1f28] bg-[#0f0609] px-2 py-1.5 text-white"
+                    className="w-full rounded-lg border border-white/[0.08] bg-[#0f0609] px-2 py-1.5 text-white"
                   >
                     {(Object.keys(VOICE_PRESETS) as VoicePresetId[]).map((id) => (
                       <option key={id} value={id}>
@@ -216,7 +216,7 @@ export const CastView: React.FC<CastViewProps> = ({
                 <div className="grid grid-cols-3 gap-1.5 pt-1 text-[11px]">
                   <button
                     onClick={() => auditionVoice(ch)}
-                    className="flex items-center justify-center gap-1 rounded-lg border border-[#3e1f28] bg-[#221016] py-1.5 font-semibold text-slate-200 hover:border-[#e35b64]"
+                    className="flex items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-[#221016] py-1.5 font-semibold text-slate-200 hover:border-[#e35b64]"
                   >
                     <Volume2 className="h-3.5 w-3.5 text-[#e35b64]" /> Test
                   </button>
@@ -225,7 +225,7 @@ export const CastView: React.FC<CastViewProps> = ({
                       cloneVoicePreset(ch.defaultVoicePreset);
                       onApplyPresetToCharCues(ch.id, ch.defaultVoicePreset);
                     }}
-                    className="flex items-center justify-center gap-1 rounded-lg border border-[#3e1f28] bg-[#221016] py-1.5 font-semibold text-slate-200 hover:border-[#e35b64]"
+                    className="flex items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-[#221016] py-1.5 font-semibold text-slate-200 hover:border-[#e35b64]"
                     title="Zastosuj preset do wszystkich kwestii tej postaci"
                   >
                     <Wand2 className="h-3.5 w-3.5 text-[#f6eeee]" /> Zastosuj

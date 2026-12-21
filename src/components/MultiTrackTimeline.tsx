@@ -234,11 +234,11 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
 
   return (
     <div
-      className="relative flex h-full min-h-0 flex-col border-t border-[#381b23] bg-[#0e1117]"
+      className="relative flex h-full min-h-0 flex-col border-t border-white/[0.065] bg-[#0e1117]"
       onClick={() => setCtxMenu(null)}
     >
       {/* Timeline Toolbar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#202635] bg-[#15090d] px-3 py-1.5 text-[11px]">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#202635] bg-[#11080b] px-3 py-1.5 text-[11px]">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             onClick={onAddCueAtPlayhead}
@@ -251,7 +251,7 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
           <button
             onClick={onSplitCueAtPlayhead}
             disabled={!selectedCueId}
-            className="flex items-center gap-1 rounded-lg border border-[#2b3346] bg-[#181d28] px-2 py-1 text-slate-200 hover:border-[#e35b64]/60 disabled:opacity-35"
+            className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#190d11] px-2 py-1 text-slate-200 hover:border-[#e35b64]/60 disabled:opacity-35"
             title="Podziel aktywną kwestię na kursorze (S)"
           >
             <Scissors className="h-3.5 w-3.5" />
@@ -259,7 +259,7 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
           </button>
           <button
             onClick={onAddMarkerAtPlayhead}
-            className="flex items-center gap-1 rounded-lg border border-[#2b3346] bg-[#181d28] px-2 py-1 text-slate-200 hover:border-[#e35b64]/60"
+            className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#190d11] px-2 py-1 text-slate-200 hover:border-[#e35b64]/60"
             title="Dodaj znacznik na kursorze (M)"
           >
             <Flag className="h-3.5 w-3.5 text-[#f6eeee]" />
@@ -273,7 +273,7 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
             className={`flex items-center gap-1 rounded-lg border px-2 py-1 font-medium ${
               snapEnabled
                 ? 'border-[#e35b64]/50 bg-[#c93b44]/16 text-[#f6eeee]'
-                : 'border-[#381b23] text-slate-400 hover:text-white'
+                : 'border-white/[0.065] text-slate-400 hover:text-white'
             }`}
             title="Przyciąganie (Snap) do siatki i krawędzi"
           >
@@ -285,7 +285,7 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
             className={`flex items-center gap-1 rounded-lg border px-2 py-1 font-medium ${
               autoFollow
                 ? 'border-[#e35b64]/50 bg-[#e35b64]/12 text-[#e35b64]'
-                : 'border-[#381b23] text-slate-400 hover:text-white'
+                : 'border-white/[0.065] text-slate-400 hover:text-white'
             }`}
             title="Auto-przewijanie za kursorem"
           >
@@ -321,7 +321,7 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
           </button>
           <button
             onClick={handleFit}
-            className="rounded-md border border-[#2b3346] bg-[#181d28] px-1.5 py-1 text-slate-300 hover:text-white"
+            className="rounded-md border border-white/[0.08] bg-[#190d11] px-1.5 py-1 text-slate-300 hover:text-white"
             title="Dopasuj cały projekt"
             aria-label="Dopasuj cały projekt"
           >
@@ -335,7 +335,7 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* Left Track Headers */}
         <div
-          className="flex shrink-0 flex-col overflow-y-auto border-r border-[#23293a] bg-[#13080b]"
+          className="flex shrink-0 flex-col overflow-y-auto border-r border-[#23293a] bg-[#10080b]"
           style={{ width: HEADER_W }}
         >
           {/* Ruler corner */}
@@ -485,7 +485,7 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
           <div className="relative" style={{ width: trackWidth }}>
             {/* Time Ruler */}
             <div
-              className="sticky top-0 z-20 flex h-7 cursor-ew-resize select-none items-end border-b border-[#361a23] bg-[#15090d]"
+              className="sticky top-0 z-20 flex h-7 cursor-ew-resize select-none items-end border-b border-white/[0.065] bg-[#11080b]"
               onPointerDown={handleRulerPointerDown}
               onPointerMove={handleRulerPointerMove}
               onPointerUp={handleRulerPointerUp}
@@ -670,6 +670,14 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                                 REC · {peerRecording.slice(0, 8)}
                               </span>
                             )}
+                            {(cue.comments?.some((cm) => !cm.resolved) ?? false) && (
+                              <span
+                                className="rounded bg-white/15 px-1 text-[8px] font-bold text-[#f6eeee]"
+                                title="Otwarte komentarze do kwestii"
+                              >
+                                {cue.comments!.filter((cm) => !cm.resolved).length} uw.
+                              </span>
+                            )}
                             {cue.locked && <Lock className="h-2.5 w-2.5 text-amber-300" />}
                             {fxActive && (
                               <span className="rounded bg-black/55 px-1 text-[8px] font-bold text-[#f6eeee]">FX</span>
@@ -803,7 +811,7 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
         if (!cue) return null;
         return (
           <div
-            className="fixed z-[90] min-w-44 rounded-xl border border-[#2d3549] bg-[#161a24] p-1 text-xs shadow-2xl"
+            className="fixed z-[90] min-w-44 rounded-xl border border-white/[0.08] bg-[#150b0e] p-1 text-xs shadow-2xl"
             style={{ left: Math.min(window.innerWidth - 190, ctxMenu.x), top: Math.min(window.innerHeight - 210, ctxMenu.y) }}
             onClick={(e) => e.stopPropagation()}
           >

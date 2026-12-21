@@ -127,6 +127,59 @@ export function calcProjectTotalDuration(project: {
   );
 }
 
+/** Summarizes dubbing workflow completion across a project's cues. */
+export function calcProjectProgress(project: {
+  cues: Array<{
+    takes: Array<{ id: string }>;
+    reviewStatus?: 'todo' | 'review' | 'retake' | 'approved';
+    comments?: Array<{ resolved?: boolean }>;
+  }>;
+}): {
+  total: number;
+  recorded: number;
+  approved: number;
+  review: number;
+  retake: number;
+  todo: number;
+  openComments: number;
+  pctRecorded: number;
+  pctApproved: number;
+} {
+  const total = project.cues.length;
+  let recorded = 0;
+  let approved = 0;
+  let review = 0;
+  let retake = 0;
+  let todo = 0;
+  let openComments = 0;
+
+  for (const cue of project.cues) {
+    if (cue.takes.length > 0) recorded += 1;
+    const status = cue.reviewStatus ?? (cue.takes.length > 0 ? 'review' : 'todo');
+    if (status === 'approved') approved += 1;
+    else if (status === 'retake') retake += 1;
+    else if (status === 'review') review += 1;
+    else todo += 1;
+    if (cue.comments) {
+      for (const cm of cue.comments) {
+        if (!cm.resolved) openComments += 1;
+      }
+    }
+  }
+
+  return {
+    total,
+    recorded,
+    approved,
+    review,
+    retake,
+    todo,
+    openComments,
+    pctRecorded: total > 0 ? Math.round((recorded / total) * 100) : 0,
+    pctApproved: total > 0 ? Math.round((approved / total) * 100) : 0,
+  };
+}
+
 export function snapTime(timeSec: number, enabled: boolean, stepSec = 0.1, targets: number[] = [], thresholdSec = 0.14): number {
   if (!enabled) return Math.max(0, timeSec);
   let best = Math.round(timeSec / stepSec) * stepSec;

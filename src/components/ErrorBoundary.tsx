@@ -20,7 +20,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
   render() {
     if (!this.state.hasError) return this.props.children;
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-[#090406] p-6 text-[#f4f5f7]">
+      <div className="flex min-h-dvh items-center justify-center bg-[#070405] p-6 text-[#f4f5f7]">
         <div className="max-w-md rounded-2xl border border-[#3d1e27] bg-[#160a0e] p-6 text-center shadow-2xl">
           <AlertTriangle className="mx-auto mb-3 h-10 w-10 text-[#f6eeee]" />
           <h1 className="font-display text-xl font-bold">Ups, coś się wysypało</h1>

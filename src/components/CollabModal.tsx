@@ -23,6 +23,7 @@ import {
   pickPeerColor,
   saveNickname,
 } from '../lib/collabClient';
+import { ProjectProgressBar } from './ProjectProgressBar';
 
 interface CollabModalProps {
   open: boolean;
@@ -175,11 +176,11 @@ export const CollabModal: React.FC<CollabModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm" onClick={onClose}>
       <div
-        className="w-full max-w-lg overflow-hidden rounded-2xl border border-[#42202b] bg-[#15090d] shadow-2xl"
+        className="w-full max-w-lg overflow-hidden rounded-2xl border border-white/[0.085] bg-[#11080b] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#361a23] bg-[#0f0609] px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-white/[0.065] bg-[#0f0609] px-5 py-3.5">
           <div className="flex items-center gap-2.5">
             <img
               src="./haraka-logo.jpg"
@@ -251,6 +252,10 @@ export const CollabModal: React.FC<CollabModalProps> = ({
                 <p className="mt-1.5 text-[10px] text-slate-400">
                   Link nie zawiera PIN-u — przekaż znajomym PIN osobno, aby nikt niepowołany nie wszedł do pokoju.
                 </p>
+
+                <div className="mt-3 border-t border-white/[0.06] pt-3">
+                  <ProjectProgressBar project={project} />
+                </div>
               </div>
 
               {/* Shared Screen / Director mode */}
@@ -296,7 +301,7 @@ export const CollabModal: React.FC<CollabModalProps> = ({
               </div>
 
               {/* Online Peers */}
-              <div className="rounded-xl border border-[#351922] bg-[#0f0609] p-3">
+              <div className="rounded-xl border border-white/[0.06] bg-[#0f0609] p-3">
                 <div className="mb-2 flex items-center justify-between text-xs font-semibold text-slate-300">
                   <span className="flex items-center gap-1.5">
                     <Users className="h-3.5 w-3.5 text-[#e35b64]" /> Obecni w pokoju ({Math.max(peers.length, 1)})
@@ -353,7 +358,7 @@ export const CollabModal: React.FC<CollabModalProps> = ({
           ) : (
             <div className="space-y-4">
               {/* Tabs */}
-              <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#351922] bg-[#0c0508] p-1">
+              <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/[0.06] bg-[#0c0508] p-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -388,7 +393,7 @@ export const CollabModal: React.FC<CollabModalProps> = ({
                     onChange={(e) => setNickname(e.target.value)}
                     placeholder="np. Kacper, Ania, Reżyser"
                     maxLength={40}
-                    className="w-full rounded-xl border border-[#3e1f28] bg-[#0f0609] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-[#e35b64] focus:outline-none"
+                    className="w-full rounded-xl border border-white/[0.08] bg-[#0f0609] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-[#e35b64] focus:outline-none"
                     required
                   />
                 </label>
@@ -401,7 +406,7 @@ export const CollabModal: React.FC<CollabModalProps> = ({
                       onChange={(e) => setRoomName(e.target.value)}
                       placeholder="np. Hazbin Hotel — Odcinek 1 (PL)"
                       maxLength={120}
-                      className="w-full rounded-xl border border-[#3e1f28] bg-[#0f0609] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-[#e35b64] focus:outline-none"
+                      className="w-full rounded-xl border border-white/[0.08] bg-[#0f0609] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-[#e35b64] focus:outline-none"
                       required
                     />
                   </label>
@@ -415,14 +420,14 @@ export const CollabModal: React.FC<CollabModalProps> = ({
                       onChange={(e) => setRoomCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))}
                       placeholder="HZB-4K9P"
                       maxLength={32}
-                      className="font-mono-tabular flex-1 rounded-xl border border-[#3e1f28] bg-[#0f0609] px-3 py-2 text-sm font-bold tracking-wider text-[#f6eeee] placeholder:text-slate-600 focus:border-[#e35b64] focus:outline-none"
+                      className="font-mono-tabular flex-1 rounded-xl border border-white/[0.08] bg-[#0f0609] px-3 py-2 text-sm font-bold tracking-wider text-[#f6eeee] placeholder:text-slate-600 focus:border-[#e35b64] focus:outline-none"
                       required
                     />
                     {mode === 'create' && (
                       <button
                         type="button"
                         onClick={() => setRoomCode(generateRoomCode('HZB'))}
-                        className="flex items-center gap-1 rounded-xl border border-[#3e1f28] bg-[#1d0d12] px-3 text-xs text-slate-300 hover:border-[#e35b64] hover:text-white"
+                        className="flex items-center gap-1 rounded-xl border border-white/[0.08] bg-[#1d0d12] px-3 text-xs text-slate-300 hover:border-[#e35b64] hover:text-white"
                         title="Wylosuj nowy kod"
                       >
                         <Shuffle className="h-3.5 w-3.5" /> Losuj
@@ -442,7 +447,7 @@ export const CollabModal: React.FC<CollabModalProps> = ({
                     onChange={(e) => setPin(e.target.value)}
                     placeholder="••••"
                     maxLength={24}
-                    className="font-mono-tabular w-full rounded-xl border border-[#3e1f28] bg-[#0f0609] px-3 py-2 text-sm tracking-widest text-white placeholder:text-slate-600 focus:border-[#e35b64] focus:outline-none"
+                    className="font-mono-tabular w-full rounded-xl border border-white/[0.08] bg-[#0f0609] px-3 py-2 text-sm tracking-widest text-white placeholder:text-slate-600 focus:border-[#e35b64] focus:outline-none"
                     required
                   />
                 </label>

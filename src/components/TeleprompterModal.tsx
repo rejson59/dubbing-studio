@@ -196,7 +196,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
   return (
     <div className="fixed inset-0 z-[105] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm" role="dialog" aria-modal="true">
       <div className="animate-fade-up flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#2d364b] bg-[#0f0609] shadow-2xl">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#321820] bg-[#16090e] px-5 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] bg-[#16090e] px-5 py-3">
           <div>
             <h2 className="font-display text-lg font-bold text-white">Teleprompter & Auto-Cięcie (1 Dubel)</h2>
             <p className="text-xs text-slate-400">
@@ -215,13 +215,13 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#271319] bg-[#13080b] px-5 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#271319] bg-[#10080b] px-5 py-2.5 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={charFilter}
               disabled={recording}
               onChange={(e) => setCharFilter(e.target.value)}
-              className="rounded-lg border border-[#3e1f28] bg-[#0c0508] px-2.5 py-1.5 text-white"
+              className="rounded-lg border border-white/[0.08] bg-[#0c0508] px-2.5 py-1.5 text-white"
             >
               <option value="all">Wszystkie postacie</option>
               {project.characters.map((c) => (
@@ -299,7 +299,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                   return (
                     <div
                       key={cue.id}
-                      className="rounded-2xl border border-[#341921] bg-[#141925] p-4"
+                      className="rounded-2xl border border-white/[0.06] bg-[#141925] p-4"
                       style={{ borderLeft: `5px solid ${ch?.color ?? '#f6eeee'}` }}
                     >
                       <div className="mb-1 flex items-center gap-2 text-xs font-bold" style={{ color: ch?.color ?? '#f6eeee' }}>
@@ -330,7 +330,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                 </button>
               </div>
 
-              <div className="relative h-24 overflow-hidden rounded-xl border border-[#42202b] bg-[#0a0d13]">
+              <div className="relative h-24 overflow-hidden rounded-xl border border-white/[0.085] bg-[#0a0d13]">
                 <svg viewBox="0 0 1000 100" preserveAspectRatio="none" className="h-full w-full">
                   {peaks.map((p, i) => {
                     const x = (i / Math.max(1, peaks.length)) * 1000;
@@ -406,14 +406,14 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
         </div>
 
         {decoded && (
-          <div className="flex items-center justify-between border-t border-[#321820] bg-[#16090e] px-5 py-3">
+          <div className="flex items-center justify-between border-t border-white/[0.06] bg-[#16090e] px-5 py-3">
             <button
               onClick={() => {
                 setDecoded(null);
                 setRawBlob(null);
                 setCuts([]);
               }}
-              className="rounded-lg border border-[#2f3a52] px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white"
+              className="rounded-lg border border-white/[0.09] px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white"
             >
               Nagraj ponownie
             </button>

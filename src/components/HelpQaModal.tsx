@@ -30,8 +30,8 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[105] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
-      <div className="animate-fade-up flex max-h-[84vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#42202b] bg-[#15090d] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#321820] px-5 py-3.5">
+      <div className="animate-fade-up flex max-h-[84vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/[0.085] bg-[#11080b] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-3.5">
           <div className="flex items-center gap-4">
             <button
               onClick={() => setTab('shortcuts')}
@@ -61,7 +61,7 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
               {SHORTCUTS.map((s) => (
                 <div
                   key={s.keys + s.description}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-[#351922] bg-[#1b0c11] px-3 py-2"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#1b0c11] px-3 py-2"
                 >
                   <span className="text-slate-200">{s.description}</span>
                   <kbd className="font-mono-tabular shrink-0 rounded border border-[#303b52] bg-[#0c0508] px-2 py-0.5 text-[10px] font-bold text-[#f6eeee]">
