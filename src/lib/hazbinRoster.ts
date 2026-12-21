@@ -31,9 +31,9 @@ export interface HazbinCharacterTemplate {
 }
 
 export const CASTING_SERIES_OPTIONS = [
+  { id: 'paws-of-purity', label: 'Paws of Purity' },
   { id: 'hazbin-hotel', label: 'Hazbin Hotel' },
   { id: 'helluva-boss', label: 'Helluva Boss' },
-  { id: 'paws-of-purity', label: 'Paws of Purity' },
 ] as const;
 
 export const HAZBIN_ROSTER: HazbinCharacterTemplate[] = [

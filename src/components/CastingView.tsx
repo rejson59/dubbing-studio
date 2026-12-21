@@ -113,7 +113,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
   const [tab, setTab] = useState<CastingTab>('matrix');
   const [selectedSeriesId, setSelectedSeriesId] = useState<string>(() => {
     const known = CASTING_SERIES_OPTIONS.some((o) => o.id === project.seriesId);
-    return known && project.seriesId ? project.seriesId : 'hazbin-hotel';
+    return known && project.seriesId ? project.seriesId : 'paws-of-purity';
   });
   const [matchStrategy, setMatchStrategy] = useState<'natural' | 'with_fx'>('natural');
   const [customAvatars, setCustomAvatars] = useState<Record<string, string>>(() => loadCustomAvatarMap());

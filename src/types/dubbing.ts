@@ -202,6 +202,9 @@ export interface VideoMediaMeta {
   height?: number;
   thumbnails?: string[];    // Data URLs for timeline filmstrip
   hasAudioTrack?: boolean;
+  youtubeId?: string;       // Optional embedded YouTube iframe (muted by default for dubbing)
+  youtubeTitle?: string;
+  youtubeMuted?: boolean;
 }
 
 export interface DubbingProject {

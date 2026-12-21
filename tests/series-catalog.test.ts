@@ -10,22 +10,23 @@ import {
 } from '../src/lib/seriesCatalog.ts';
 
 describe('SERIES_CATALOG & empty episode templates', () => {
-  it('contains Hazbin Hotel S1, Helluva Boss, and Paws of Purity with unique IDs and episode codes', () => {
+  it('contains Paws of Purity (#1), Hazbin Hotel S1, and Helluva Boss with unique IDs and episode codes', () => {
     const ids = SERIES_CATALOG.map((s) => s.id);
-    assert.deepEqual(ids, ['hazbin-hotel', 'helluva-boss', 'paws-of-purity']);
+    assert.deepEqual(ids, ['paws-of-purity', 'hazbin-hotel', 'helluva-boss']);
 
-    const hazbin = SERIES_CATALOG[0];
+    const paws = SERIES_CATALOG[0];
+    assert.equal(paws.seasons.find((s) => s.seasonNumber === 0)?.episodes.length, 2);
+    assert.equal(paws.seasons.find((s) => s.seasonNumber === 1)?.episodes.length, 2);
+
+    const hazbin = SERIES_CATALOG[1];
     assert.equal(hazbin.seasons.find((s) => s.seasonNumber === 1)?.episodes.length, 8);
     assert.equal(hazbin.seasons.find((s) => s.seasonNumber === 0)?.episodes.length, 1);
 
-    const helluva = SERIES_CATALOG[1];
+    const helluva = SERIES_CATALOG[2];
     assert.equal(helluva.seasons.find((s) => s.seasonNumber === 1)?.episodes.length, 8);
     assert.equal(helluva.seasons.find((s) => s.seasonNumber === 2)?.episodes.length, 12);
     assert.equal(helluva.seasons.find((s) => s.seasonNumber === 3)?.episodes.length, 8);
     assert.equal(helluva.seasons.find((s) => s.seasonNumber === 99)?.episodes.length, 14);
-
-    const paws = SERIES_CATALOG[2];
-    assert.equal(paws.seasons.find((s) => s.seasonNumber === 1)?.episodes.length, 2);
 
     for (const series of SERIES_CATALOG) {
       const seenCodes = new Set<string>();
@@ -40,7 +41,7 @@ describe('SERIES_CATALOG & empty episode templates', () => {
   });
 
   it('creates clean empty templates with optional pre-seeded character cast', () => {
-    const hazbin = SERIES_CATALOG[0];
+    const hazbin = SERIES_CATALOG[1];
     const s1 = hazbin.seasons.find((s) => s.seasonNumber === 1)!;
     const ep1 = s1.episodes[0];
 
@@ -58,7 +59,7 @@ describe('SERIES_CATALOG & empty episode templates', () => {
     assert.equal(bare.characters.length, 0);
     assert.equal(bare.cues.length, 0);
 
-    const blankSeries = createBlankSeriesTemplateProject(SERIES_CATALOG[2], 'Zwiastun PL');
+    const blankSeries = createBlankSeriesTemplateProject(SERIES_CATALOG[0], 'Zwiastun PL');
     assert.equal(blankSeries.seriesId, 'paws-of-purity');
     assert.equal(blankSeries.episodeCode, undefined);
     assert.equal(blankSeries.cues.length, 0);
