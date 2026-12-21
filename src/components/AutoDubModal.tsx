@@ -2,7 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  Cloud,
+  Cpu,
+  ExternalLink,
+  Eye,
+  EyeOff,
   FileAudio,
+  KeyRound,
   Languages,
   Loader2,
   Play,
@@ -42,6 +48,18 @@ import {
   type DetectedSpeakerProfile,
 } from '../lib/speakerDiarization';
 import { aiDubbingClient, type AiProgressInfo, type WhisperModelChoice } from '../lib/aiDubbingClient';
+import {
+  GEMINI_MODELS,
+  extractCompactMonoAudio,
+  listAvailableGeminiModels,
+  loadSavedGeminiKey,
+  loadSavedGeminiModel,
+  runGeminiAutoDub,
+  runGeminiTranslateCues,
+  saveGeminiKey,
+  saveGeminiModel,
+  type GeminiModelOption,
+} from '../lib/geminiAutoDub';
 import { decodeBlobToAudioBuffer } from '../lib/audioEngine';
 import { loadMediaBlob } from '../lib/audioStore';
 import { parseTranscriptAuto } from '../lib/transcript';
@@ -95,6 +113,13 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
 
   const [model, setModel] = useState<WhisperModelChoice>('Xenova/whisper-base');
   const [translationEngine, setTranslationEngine] = useState<TranslationEngineChoice>('nllb');
+  const [engineMode, setEngineMode] = useState<'cloud' | 'local'>('cloud');
+  const [geminiKey, setGeminiKey] = useState<string>(() => loadSavedGeminiKey());
+  const [rememberGeminiKey, setRememberGeminiKey] = useState<boolean>(() => Boolean(loadSavedGeminiKey()));
+  const [showGeminiKey, setShowGeminiKey] = useState(false);
+  const [geminiModel, setGeminiModel] = useState<string>(() => loadSavedGeminiModel());
+  const [geminiModels, setGeminiModels] = useState<GeminiModelOption[]>(GEMINI_MODELS);
+  const [loadingModels, setLoadingModels] = useState(false);
   const [sourceLang, setSourceLang] = useState<string>('auto');
   const [speakerMode, setSpeakerMode] = useState<'auto' | 1 | 2 | 3 | 4>('auto');
   const [autoTranslate, setAutoTranslate] = useState(true);
@@ -210,6 +235,34 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
 
   const hasMedia = Boolean(initialFile || project.video.videoId || project.originalAudio.audioId);
 
+  const handleRefreshGeminiModels = async () => {
+    const key = geminiKey.trim();
+    if (!key) {
+      setError('Wklej klucz Gemini API, aby pobrać listę dostępnych modeli.');
+      return;
+    }
+    setLoadingModels(true);
+    setError(null);
+    try {
+      const list = await listAvailableGeminiModels(key);
+      setGeminiModels(list);
+      if (!list.some((m) => m.id === geminiModel)) {
+        setGeminiModel(list[0].id);
+        saveGeminiModel(list[0].id);
+      }
+      onNotify(`Pobrano ${list.length} modeli Gemini dostępnych dla tego klucza.`, 'ok');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Nie udało się pobrać listy modeli Gemini.');
+    } finally {
+      setLoadingModels(false);
+    }
+  };
+
+  useEffect(() => {
+    if (rememberGeminiKey) saveGeminiKey(geminiKey);
+    else saveGeminiKey('');
+  }, [geminiKey, rememberGeminiKey]);
+
   const loadWorkingAudio16k = async (): Promise<Float32Array> => {
     if (audio16kRef.current) return audio16kRef.current;
     let blob: Blob | null = initialFile ?? null;
@@ -316,38 +369,69 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
     let plTexts = resolved.map((r) => r.text);
     let translationFailedMsg: string | null = null;
     if (autoTranslate && langCode !== 'pl') {
-      const primary = pickTranslationModel(langCode, translationEngine);
-      const fallback = pickTranslationModel(langCode, translationEngine === 'nllb' ? 'm2m100' : 'nllb');
-      const candidates = [primary, fallback].filter((x): x is NonNullable<typeof x> => Boolean(x));
-
-      let translated = false;
-      for (const spec of candidates) {
+      if (engineMode === 'cloud' && geminiKey.trim()) {
         try {
+          const ac = new AbortController();
+          cancelRef.current = () => ac.abort();
           setProgress({
-            stage: `Tłumaczenie ${spec.label}…`,
-            pct: 5,
-            detail: `Model: ${spec.id} (~${spec.approxMb} MB, jednorazowe pobranie do cache przeglądarki)`,
+            stage: `Tłumaczenie w chmurze (${geminiModel})…`,
+            pct: 40,
+            detail: `${resolved.length} kwestii · bez obciążania laptopa`,
           });
-          const job = aiDubbingClient.translate(
-            resolved.map((r) => r.text),
-            spec,
-            (info) => setProgress(info)
-          );
-          cancelRef.current = job.cancel;
-          const tr = await job.promise;
-          plTexts = tr.translations;
-          translated = true;
-          break;
+          plTexts = await runGeminiTranslateCues({
+            apiKey: geminiKey,
+            model: geminiModel,
+            cues: resolved.map((r) => ({ start: r.start, end: r.end, text: r.text })),
+            sourceLang: langCode,
+            adaptLength,
+            signal: ac.signal,
+          });
+          setProgress({ stage: 'Gotowe tłumaczenie PL!', pct: 95, detail: geminiModel });
         } catch (err) {
           if ((err as Error)?.name === 'AbortError') throw err;
           translationFailedMsg = err instanceof Error ? err.message : String(err);
+          setError(
+            `Nie udało się przetłumaczyć przez Gemini (${translationFailedMsg}). Zachowano oryginał w podglądzie.`
+          );
         }
-      }
-
-      if (!translated && translationFailedMsg) {
+      } else if (engineMode === 'cloud' && !geminiKey.trim()) {
         setError(
-          `Nie udało się przetłumaczyć automatycznie (${translationFailedMsg}). Zachowano rozpoznany oryginał w podglądzie — możesz go wrzucić lub spróbować ponownie.`
+          'Aby przetłumaczyć w chmurze, wklej klucz API Google Gemini powyżej lub przełącz tryb na „Lokalnie w przeglądarce”.'
         );
+      } else {
+        const primary = pickTranslationModel(langCode, translationEngine);
+        const fallback = pickTranslationModel(langCode, translationEngine === 'nllb' ? 'm2m100' : 'nllb');
+        const candidates = [primary, fallback].filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+        let translated = false;
+        for (const spec of candidates) {
+          try {
+            setProgress({
+              stage: `Tłumaczenie ${spec.label}…`,
+              pct: 5,
+              detail: `Model: ${spec.id} (~${spec.approxMb} MB, jednorazowe pobranie do cache przeglądarki)`,
+            });
+            const job = aiDubbingClient.translate(
+              resolved.map((r) => r.text),
+              spec,
+              (info) => setProgress(info)
+            );
+            cancelRef.current = job.cancel;
+            const tr = await job.promise;
+            plTexts = tr.translations;
+            translated = true;
+            break;
+          } catch (err) {
+            if ((err as Error)?.name === 'AbortError') throw err;
+            translationFailedMsg = err instanceof Error ? err.message : String(err);
+          }
+        }
+
+        if (!translated && translationFailedMsg) {
+          setError(
+            `Nie udało się przetłumaczyć automatycznie (${translationFailedMsg}). Zachowano rozpoznany oryginał w podglądzie — możesz go wrzucić lub spróbować ponownie.`
+          );
+        }
       }
     }
 
@@ -437,11 +521,65 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
     }
   };
 
-  // Ścieżka 2: AI Whisper + diaryzacja głosów + tłumaczenie na polski
+  // Ścieżka 2: Chmura Gemini (BYOK, lekkie dla laptopa) lub lokalny Whisper AI + diaryzacja + tłumaczenie
   const runFromVoicesAi = async () => {
     setBusy(true);
     setError(null);
     try {
+      if (engineMode === 'cloud') {
+        const key = geminiKey.trim();
+        if (!key) {
+          throw new Error(
+            'Wklej własny klucz API Google Gemini (z Google AI Studio) lub przełącz tryb na „Lokalnie w przeglądarce”.'
+          );
+        }
+        let blob: Blob | null = initialFile ?? null;
+        if (!blob) {
+          const mediaId = project.video.videoId ?? project.originalAudio.audioId;
+          if (mediaId) blob = await loadMediaBlob(mediaId);
+        }
+        if (!blob) {
+          throw new Error('Brak pliku wideo lub audio w projekcie. Najpierw wgraj klip.');
+        }
+
+        const ac = new AbortController();
+        cancelRef.current = () => ac.abort();
+
+        const compact = await extractCompactMonoAudio(
+          blob,
+          initialFile?.name ?? project.video.fileName,
+          decodeBlobToAudioBuffer,
+          (stage, pct, detail) => setProgress({ stage, pct, detail })
+        );
+
+        const res = await runGeminiAutoDub({
+          apiKey: key,
+          model: geminiModel,
+          audioBytes: compact.bytes,
+          mimeType: compact.mimeType,
+          fileName: initialFile?.name ?? project.video.fileName,
+          durationSec: compact.durationSec ?? project.video.durationSec,
+          sourceLang,
+          speakerMode,
+          autoTranslate,
+          adaptLength,
+          keepOriginalAlt,
+          signal: ac.signal,
+          onProgress: (stage, pct, detail) => setProgress({ stage, pct, detail }),
+        });
+
+        setDetectedLang(res.sourceLang);
+        setSpeakers(res.speakers);
+        setPreviewCues(res.cues);
+        setOriginLabel(`Chmura Gemini (${res.modelUsed}${compact.directFile ? ' · bezpośrednie audio' : ' · WAV mono'})`);
+        setProgress({ stage: 'Gotowe!', pct: 100, detail: `${res.cues.length} kwestii · ${res.speakers.length} mówców` });
+        onNotify(
+          `Gemini wygenerowało ${res.cues.length} kwestii (${res.speakers.length} ${res.speakers.length === 1 ? 'postać' : 'postacie'}).`,
+          'ok'
+        );
+        return;
+      }
+
       const audio16k = await loadWorkingAudio16k();
       const totalSec = audio16k.length / 16000;
       const windows = buildSpeechWindows(audio16k, 16000, { maxWindowSec: 24 });
@@ -632,7 +770,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
               Auto-napisy i tłumaczenie PL pod dubbing
             </h2>
             <p className="text-xs text-[#b39498]">
-              Wykrywa napisy w klipie, a gdy ich nie ma — tworzy je z głosów postaci (Whisper AI + podział mówców) i tłumaczy na polski w przeglądarce.
+              Wykrywa napisy w klipie, a gdy ich nie ma — tworzy kwestie PL i podział na mówców lekko w chmurze <strong className="text-[#f6eeee]">Gemini (BYOK)</strong> albo lokalnie w przeglądarce (Whisper + NLLB).
             </p>
           </div>
           <button
@@ -697,36 +835,174 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
             )}
           </div>
 
-          {/* Ustawienia AI & tłumaczenia */}
-          <div className="grid gap-3 rounded-xl border border-[#311720] bg-[#180a0f] p-4 sm:grid-cols-2">
-            <label className="block">
-              <span className="mb-1 block text-[10px] font-semibold uppercase text-[#b39498]">Model rozpoznawania mowy</span>
-              <select
-                value={model}
+          {/* Wybór silnika: Chmura Gemini (BYOK) vs Lokalny Whisper */}
+          <div className="space-y-3 rounded-xl border border-[#311720] bg-[#180a0f] p-4">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <button
+                type="button"
                 disabled={busy}
-                onChange={(e) => setModel(e.target.value as WhisperModelChoice)}
-                className="w-full rounded-lg border border-[#3c1d26] bg-[#0c0508] px-2.5 py-1.5 text-white"
+                onClick={() => setEngineMode('cloud')}
+                className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition ${
+                  engineMode === 'cloud'
+                    ? 'border-[#e35b64]/70 bg-[#c93b44]/16 text-[#fff4f4]'
+                    : 'border-white/[0.07] bg-[#12070a] text-[#b39498] hover:border-[#5a2b37] hover:text-[#efe3e3]'
+                }`}
               >
-                {WHISPER_MODELS.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label} · {m.size}
-                  </option>
-                ))}
-              </select>
-            </label>
+                <Cloud className={`mt-0.5 h-4 w-4 shrink-0 ${engineMode === 'cloud' ? 'text-[#e35b64]' : 'text-[#96777c]'}`} />
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+                    Chmura Gemini (BYOK)
+                    <span className="rounded bg-[#c93b44]/25 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#ffd2d6]">
+                      Lekki dla laptopa
+                    </span>
+                  </div>
+                  <div className="mt-0.5 text-[11px] opacity-80">
+                    Zero pobierania modeli i obciążania CPU — transkrypcja, mówcy i adaptacja PL w jednym zapytaniu.
+                  </div>
+                </div>
+              </button>
 
-            <label className="block">
-              <span className="mb-1 block text-[10px] font-semibold uppercase text-[#b39498]">Model tłumaczenia (PL)</span>
-              <select
-                value={translationEngine}
-                disabled={busy || !autoTranslate}
-                onChange={(e) => setTranslationEngine(e.target.value as TranslationEngineChoice)}
-                className="w-full rounded-lg border border-[#3c1d26] bg-[#0c0508] px-2.5 py-1.5 text-white disabled:opacity-45"
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setEngineMode('local')}
+                className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition ${
+                  engineMode === 'local'
+                    ? 'border-[#e35b64]/70 bg-[#c93b44]/16 text-[#fff4f4]'
+                    : 'border-white/[0.07] bg-[#12070a] text-[#b39498] hover:border-[#5a2b37] hover:text-[#efe3e3]'
+                }`}
               >
-                <option value="nllb">NLLB-200 (najlepszy PL · ~895 MB)</option>
-                <option value="m2m100">M2M-100 (lżejszy · ~632 MB)</option>
-              </select>
-            </label>
+                <Cpu className={`mt-0.5 h-4 w-4 shrink-0 ${engineMode === 'local' ? 'text-[#e35b64]' : 'text-[#96777c]'}`} />
+                <div className="min-w-0">
+                  <div className="text-xs font-bold">Lokalnie w przeglądarce (offline)</div>
+                  <div className="mt-0.5 text-[11px] opacity-80">
+                    Bez klucza API — uruchamia Whisper + NLLB/M2M na Twoim komputerze (~700–970 MB w cache).
+                  </div>
+                </div>
+              </button>
+            </div>
+
+            <div className="grid gap-3 pt-1 sm:grid-cols-2">
+              {engineMode === 'cloud' ? (
+                <>
+                  <div className="sm:col-span-2">
+                    <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase text-[#b39498]">
+                        <KeyRound className="h-3 w-3 text-[#e35b64]" />
+                        Twój klucz API Google Gemini (zostaje tylko w Twojej przeglądarce)
+                      </span>
+                      <a
+                        href="https://aistudio.google.com/apikey"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#e35b64] hover:underline"
+                      >
+                        Darmowy klucz w Google AI Studio <ExternalLink className="h-2.5 w-2.5" />
+                      </a>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex-1">
+                        <input
+                          type={showGeminiKey ? 'text' : 'password'}
+                          value={geminiKey}
+                          disabled={busy}
+                          onChange={(e) => setGeminiKey(e.target.value)}
+                          placeholder="AIza…"
+                          autoComplete="off"
+                          spellCheck={false}
+                          className="font-mono-tabular w-full rounded-lg border border-[#3c1d26] bg-[#0c0508] py-1.5 pr-9 pl-3 text-xs text-white placeholder:text-[#73575c] focus:border-[#e35b64] focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowGeminiKey((v) => !v)}
+                          className="absolute top-1/2 right-2 -translate-y-1/2 text-[#96777c] hover:text-white"
+                          aria-label={showGeminiKey ? 'Ukryj klucz' : 'Pokaż klucz'}
+                        >
+                          {showGeminiKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                        </button>
+                      </div>
+                      <label className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.07] bg-[#12070a] px-2.5 py-1.5 text-[11px] text-[#d8c0c3]">
+                        <input
+                          type="checkbox"
+                          checked={rememberGeminiKey}
+                          disabled={busy}
+                          onChange={(e) => setRememberGeminiKey(e.target.checked)}
+                          className="accent-[#e35b64]"
+                        />
+                        Zapamiętaj lokalnie
+                      </label>
+                    </div>
+                    <p className="mt-1 text-[10px] text-[#96777c]">
+                      Klucz wysyłany jest bezpośrednio do Google w nagłówku <code className="text-[#d8c0c3]">x-goog-api-key</code> — nie przechodzi przez nasz serwer ani repozytorium.
+                    </p>
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <span className="mb-1 block text-[10px] font-semibold uppercase text-[#b39498]">Model Gemini</span>
+                    <div className="flex flex-wrap gap-2">
+                      <select
+                        value={geminiModel}
+                        disabled={busy}
+                        onChange={(e) => {
+                          setGeminiModel(e.target.value);
+                          saveGeminiModel(e.target.value);
+                        }}
+                        className="min-w-[220px] flex-1 rounded-lg border border-[#3c1d26] bg-[#0c0508] px-2.5 py-1.5 text-white"
+                      >
+                        {!geminiModels.some((m) => m.id === geminiModel) && (
+                          <option value={geminiModel}>{geminiModel}</option>
+                        )}
+                        {geminiModels.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.label} · {m.note}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={busy || loadingModels || !geminiKey.trim()}
+                        onClick={() => void handleRefreshGeminiModels()}
+                        className="flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#200e14] px-3 py-1.5 text-[11px] font-semibold text-[#efe3e3] hover:border-[#e35b64] disabled:opacity-40"
+                        title="Pobiera aktualną listę modeli dostępnych dla Twojego klucza z Google AI Studio"
+                      >
+                        <RefreshCw className={`h-3.5 w-3.5 ${loadingModels ? 'animate-spin' : ''}`} />
+                        Odśwież modele
+                      </button>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <label className="block">
+                    <span className="mb-1 block text-[10px] font-semibold uppercase text-[#b39498]">Model rozpoznawania mowy</span>
+                    <select
+                      value={model}
+                      disabled={busy}
+                      onChange={(e) => setModel(e.target.value as WhisperModelChoice)}
+                      className="w-full rounded-lg border border-[#3c1d26] bg-[#0c0508] px-2.5 py-1.5 text-white"
+                    >
+                      {WHISPER_MODELS.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.label} · {m.size}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="block">
+                    <span className="mb-1 block text-[10px] font-semibold uppercase text-[#b39498]">Model tłumaczenia (PL)</span>
+                    <select
+                      value={translationEngine}
+                      disabled={busy || !autoTranslate}
+                      onChange={(e) => setTranslationEngine(e.target.value as TranslationEngineChoice)}
+                      className="w-full rounded-lg border border-[#3c1d26] bg-[#0c0508] px-2.5 py-1.5 text-white disabled:opacity-45"
+                    >
+                      <option value="nllb">NLLB-200 (najlepszy PL · ~895 MB)</option>
+                      <option value="m2m100">M2M-100 (lżejszy · ~632 MB)</option>
+                    </select>
+                  </label>
+                </>
+              )}
 
             <label className="block">
               <span className="mb-1 block text-[10px] font-semibold uppercase text-[#b39498]">Język w klipie</span>
@@ -791,19 +1067,22 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                 />
                 Zachowaj oryginał w drugim języku
               </label>
-              <label
-                className="flex cursor-pointer items-center gap-2 text-[#d8c0c3]"
-                title="Domyślnie używamy stabilnego i lżejszego silnika WASM q8 (77 MB dla Whisper Base zamiast 142 MB dla q4). Włącz WebGPU, jeśli chcesz sprawdzić przyspieszenie karty graficznej."
-              >
-                <input
-                  type="checkbox"
-                  checked={useWebGpu}
-                  disabled={busy}
-                  onChange={(e) => setUseWebGpu(e.target.checked)}
-                  className="accent-[#e35b64]"
-                />
-                Użyj GPU (WebGPU — opcjonalne)
-              </label>
+              {engineMode === 'local' && (
+                <label
+                  className="flex cursor-pointer items-center gap-2 text-[#d8c0c3]"
+                  title="Domyślnie używamy stabilnego i lżejszego silnika WASM q8 (77 MB dla Whisper Base zamiast 142 MB dla q4). Włącz WebGPU, jeśli chcesz sprawdzić przyspieszenie karty graficznej."
+                >
+                  <input
+                    type="checkbox"
+                    checked={useWebGpu}
+                    disabled={busy}
+                    onChange={(e) => setUseWebGpu(e.target.checked)}
+                    className="accent-[#e35b64]"
+                  />
+                  Użyj GPU (WebGPU — opcjonalne)
+                </label>
+              )}
+            </div>
             </div>
           </div>
 
@@ -811,11 +1090,17 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={runFromVoicesAi}
-              disabled={busy || !hasMedia}
+              disabled={busy || !hasMedia || (engineMode === 'cloud' && !geminiKey.trim())}
               className="flex items-center gap-2 rounded-xl bg-[#f6eeee] px-4 py-2.5 text-xs font-bold text-[#14070a] hover:brightness-105 disabled:opacity-40"
             >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />}
-              {autoTranslate ? 'Rozpoznaj głosy i przetłumacz na PL (AI)' : 'Rozpoznaj napisy z głosów (AI)'}
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : engineMode === 'cloud' ? <Cloud className="h-4 w-4" /> : <Wand2 className="h-4 w-4" />}
+              {engineMode === 'cloud'
+                ? autoTranslate
+                  ? 'Generuj napisy PL w chmurze (Gemini)'
+                  : 'Rozpoznaj napisy w chmurze (Gemini)'
+                : autoTranslate
+                ? 'Rozpoznaj głosy i przetłumacz na PL (lokalnie)'
+                : 'Rozpoznaj napisy z głosów (lokalnie)'}
             </button>
 
             <button
