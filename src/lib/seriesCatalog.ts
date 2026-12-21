@@ -24,6 +24,7 @@ export interface SeriesEpisodeEntry {
   airDate?: string;
   runtimeNote?: string;
   status?: 'released' | 'upcoming';
+  youtubeId?: string;
 }
 
 export interface SeriesSeasonEntry {
@@ -80,6 +81,35 @@ const PAWS_CHARACTERS: SeriesCharacterSeed[] = [
 ];
 
 export const SERIES_CATALOG: SeriesCatalogEntry[] = [
+  {
+    id: 'paws-of-purity',
+    title: 'Paws of Purity',
+    tagline: 'Priorytet studia #1 · Indie serial 3D (SleepyKats / Noble) + wyciszony YT',
+    accentColor: '#63e6be',
+    badge: '#1 Priorytet',
+    defaultAltLang: 'en',
+    characters: PAWS_CHARACTERS,
+    seasons: [
+      {
+        seasonNumber: 0,
+        label: 'Zwiastun & Intro (YT)',
+        note: 'Wyciszony podgląd YouTube wbudowany prosto w studio — gotowy do podkładania głosów bez pobierania MP4',
+        episodes: [
+          { code: 'TRAILER', number: 0, title: 'Final Trailer (Zwiastun)', airDate: '2026-10-25', status: 'released', youtubeId: 'utFLIzgzaZo' },
+          { code: 'INTRO', number: 1, title: 'Official Intro', airDate: '2026-11-08', status: 'released', youtubeId: 'Wc7kwrCIfRs' },
+        ],
+      },
+      {
+        seasonNumber: 1,
+        label: 'Sezon 1',
+        note: 'Planowane ~8 odcinków — na grudzień 2026 dostępny Pilot, odc. 2 w produkcji',
+        episodes: [
+          { code: 'S01E01', number: 1, title: 'Chapter 1: Pilot', airDate: '2026-11-08', runtimeNote: '25:38', status: 'released', youtubeId: 'isk2kWKeQBA' },
+          { code: 'S01E02', number: 2, title: 'Episode 2 (w produkcji — TBA)', status: 'upcoming' },
+        ],
+      },
+    ],
+  },
   {
     id: 'hazbin-hotel',
     title: 'Hazbin Hotel',
@@ -204,26 +234,6 @@ export const SERIES_CATALOG: SeriesCatalogEntry[] = [
       },
     ],
   },
-  {
-    id: 'paws-of-purity',
-    title: 'Paws of Purity',
-    tagline: 'Indie serial 3D (SleepyKats / Noble) · Pilot wydany lis 2026',
-    accentColor: '#63e6be',
-    badge: 'Sezon 1 (indie)',
-    defaultAltLang: 'en',
-    characters: PAWS_CHARACTERS,
-    seasons: [
-      {
-        seasonNumber: 1,
-        label: 'Sezon 1',
-        note: 'Planowane ~8 odcinków — na grudzień 2026 dostępny Pilot, odc. 2 w produkcji',
-        episodes: [
-          { code: 'S01E01', number: 1, title: 'Chapter 1: Pilot', airDate: '2026-11-08', runtimeNote: '25:38', status: 'released' },
-          { code: 'S01E02', number: 2, title: 'Episode 2 (w produkcji — TBA)', status: 'upcoming' },
-        ],
-      },
-    ],
-  },
 ];
 
 function buildCharacters(seeds: readonly SeriesCharacterSeed[]): DubCharacter[] {
@@ -252,6 +262,8 @@ function makeEmptyProjectBase(params: {
   seasonNumber?: number;
   episodeCode?: string;
   episodeTitle?: string;
+  youtubeId?: string;
+  youtubeTitle?: string;
   characters: DubCharacter[];
 }): DubbingProject {
   const now = Date.now();
@@ -275,7 +287,13 @@ function makeEmptyProjectBase(params: {
     targetLufs: -14,
     demoAudioEnabled: false,
     masterGain: 1.0,
-    video: {},
+    video: params.youtubeId
+      ? {
+          youtubeId: params.youtubeId,
+          youtubeTitle: params.youtubeTitle ?? params.title,
+          youtubeMuted: true,
+        }
+      : {},
     originalAudio: {
       volume: 0.8,
       muted: false,
@@ -328,6 +346,8 @@ export function createEpisodeTemplateProject(
     seasonNumber: season.seasonNumber,
     episodeCode: episode.code,
     episodeTitle: episode.title,
+    youtubeId: episode.youtubeId,
+    youtubeTitle: `${series.title} — ${episode.title}`,
     characters: includeCast ? applyCastBindingsToCharacters(buildCharacters(series.characters), series.characters, opts.castBindings) : [],
   });
 }

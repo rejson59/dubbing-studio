@@ -20,8 +20,10 @@ import {
   Subtitles,
   Trash2,
   Upload,
+  Link2,
   Volume2,
   VolumeX,
+  Youtube,
 } from 'lucide-react';
 import type { DubCharacter, DubCue, DubbingProject, SubtitleStyle } from '../types/dubbing';
 import {
@@ -33,6 +35,12 @@ import {
   findUpcomingCue,
 } from '../lib/stageRenderer';
 import { formatTimecode } from '../lib/timecode';
+import {
+  PAWS_OF_PURITY_YOUTUBE_PRESETS,
+  buildYouTubeEmbedUrl,
+  extractYouTubeVideoId,
+  sendYouTubeCommand,
+} from '../lib/youtube';
 
 interface StageMonitorProps {
   project: DubbingProject;
@@ -106,12 +114,89 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const ytLastSeekRef = useRef<number>(-1);
+  const ytReadyRef = useRef<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const viewMenuRef = useRef<HTMLDivElement | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const [mediaVersion, setMediaVersion] = useState(0);
+  const [ytInput, setYtInput] = useState('');
+  const [ytPickerOpen, setYtPickerOpen] = useState(false);
+
+  const activeYtId = !videoUrl ? project.video.youtubeId : undefined;
+  const activeYtMuted = project.video.youtubeMuted !== false;
+  const [ytEmbedSrc] = [
+    activeYtId
+      ? buildYouTubeEmbedUrl(activeYtId, {
+          muted: activeYtMuted,
+          origin: typeof window !== 'undefined' ? window.location.origin : undefined,
+        })
+      : '',
+  ];
+
+  const handleAttachYouTube = (rawOrId: string, label?: string) => {
+    const id = extractYouTubeVideoId(rawOrId);
+    if (!id) return;
+    ytReadyRef.current = false;
+    ytLastSeekRef.current = -1;
+    onUpdateProject({
+      video: {
+        ...project.video,
+        youtubeId: id,
+        youtubeTitle: label || `YouTube (${id})`,
+        youtubeMuted: true,
+      },
+    });
+    setYtInput('');
+    setYtPickerOpen(false);
+  };
+
+  const handleRemoveYouTube = () => {
+    ytReadyRef.current = false;
+    const { youtubeId: _a, youtubeTitle: _b, youtubeMuted: _c, ...rest } = project.video;
+    onUpdateProject({ video: rest });
+  };
+
+  const handleToggleYtMute = () => {
+    const nextMuted = !activeYtMuted;
+    onUpdateProject({
+      video: {
+        ...project.video,
+        youtubeMuted: nextMuted,
+      },
+    });
+    sendYouTubeCommand(ytIframeRef.current, nextMuted ? 'mute' : 'unMute');
+  };
+
+  // Sync YouTube iframe playback & seek with the studio timeline
+  useEffect(() => {
+    if (!activeYtId) return;
+    const iframe = ytIframeRef.current;
+    if (!iframe) return;
+    sendYouTubeCommand(iframe, activeYtMuted ? 'mute' : 'unMute');
+    if (ytLastSeekRef.current < 0 || Math.abs(playheadSec - ytLastSeekRef.current) > 0.65) {
+      sendYouTubeCommand(iframe, 'seekTo', [playheadSec, true]);
+      ytLastSeekRef.current = playheadSec;
+    }
+    sendYouTubeCommand(iframe, 'setPlaybackRate', [playbackRate]);
+    if (isPlaying && !isBuffering) {
+      sendYouTubeCommand(iframe, 'playVideo');
+    } else {
+      sendYouTubeCommand(iframe, 'pauseVideo');
+    }
+  }, [activeYtId, activeYtMuted, isPlaying, isBuffering, playheadSec, playbackRate]);
+
+  // Keep ytLastSeekRef updated loosely while playing so we don't spam seekTo every frame
+  useEffect(() => {
+    if (!activeYtId || !isPlaying) return;
+    const id = window.setInterval(() => {
+      ytLastSeekRef.current = playheadSec;
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [activeYtId, isPlaying, playheadSec]);
 
   useEffect(() => {
     if (!viewMenuOpen) return;
@@ -242,6 +327,9 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
       const dw = vw * scale;
       const dh = vh * scale;
       ctx.drawImage(v, (targetW - dw) / 2, (targetH - dh) / 2, dw, dh);
+    } else if (activeYtId) {
+      // Transparent overlay canvas above muted YouTube iframe (renders subtitles, ADR streamer, safe zones only)
+      ctx.clearRect(0, 0, targetW, targetH);
     } else {
       drawProceduralStage(ctx, targetW, targetH, playheadSec, project, activeCue, activeChar);
     }
@@ -254,7 +342,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
     }
 
     drawSubtitleOverlay(ctx, targetW, targetH, activeCue, activeChar, project.subtitleStyle, project.showSpeakerInSubs);
-  }, [playheadSec, project, videoUrl, isPlaying, isRecording, mediaVersion]);
+  }, [playheadSec, project, videoUrl, activeYtId, isPlaying, isRecording, mediaVersion]);
 
   useEffect(() => {
     const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -286,7 +374,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
         <div className="flex min-w-0 items-center gap-2">
           <Film className="h-3.5 w-3.5 shrink-0 text-[#e35b64]" />
           <span className="truncate font-medium text-[#d9c5c8]">
-            {project.video.fileName || 'Brak pliku wideo'}
+            {project.video.fileName || (activeYtId ? project.video.youtubeTitle || `YouTube · ${activeYtId}` : 'Brak pliku wideo')}
           </span>
           <button
             onClick={() => fileInputRef.current?.click()}
@@ -295,6 +383,51 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
             <Upload className="mr-1 inline h-3 w-3 text-[#e35b64]" />
             Wgraj
           </button>
+          {!videoUrl && (
+            <button
+              onClick={() => setYtPickerOpen((o) => !o)}
+              className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-medium ring-1 transition ${
+                activeYtId
+                  ? 'bg-[#63e6be]/15 text-[#9af2d7] ring-[#63e6be]/40'
+                  : 'bg-white/[0.05] text-[#f0dede] ring-white/[0.08] hover:bg-white/[0.1]'
+              }`}
+              title="Osadź wyciszony film/zwiastun z YouTube jako podgląd do dubbingu"
+            >
+              <Youtube className="mr-1 inline h-3 w-3 text-[#ff5b7f]" />
+              {activeYtId ? 'Zmień YT' : 'Link YT'}
+            </button>
+          )}
+          {activeYtId && (
+            <>
+              <button
+                onClick={handleToggleYtMute}
+                className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold ring-1 transition ${
+                  activeYtMuted
+                    ? 'bg-emerald-500/15 text-emerald-200 ring-emerald-400/40'
+                    : 'bg-amber-500/20 text-amber-200 ring-amber-400/45'
+                }`}
+                title="Przełącz wyciszenie oryginalnego dźwięku YouTube"
+              >
+                {activeYtMuted ? (
+                  <>
+                    <VolumeX className="mr-1 inline h-3 w-3" /> YT wyciszony
+                  </>
+                ) : (
+                  <>
+                    <Volume2 className="mr-1 inline h-3 w-3" /> YT gra
+                  </>
+                )}
+              </button>
+              <button
+                onClick={handleRemoveYouTube}
+                className="rounded p-0.5 text-[#8c6e74] hover:bg-rose-500/15 hover:text-rose-300"
+                title="Odłącz film YouTube"
+                aria-label="Odłącz film YouTube"
+              >
+                <Trash2 className="h-3 w-3" />
+              </button>
+            </>
+          )}
           <button
             onClick={onOpenAutoDub}
             className="shrink-0 rounded-md bg-[#c93b44]/18 px-2 py-0.5 text-[10px] font-semibold text-[#ffd9dc] ring-1 ring-[#e35b64]/35 transition hover:bg-[#c93b44]/28"
@@ -456,30 +589,127 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
         onDrop={handleDrop}
       >
         {videoUrl && <video ref={videoRef} src={videoUrl} className="hidden" playsInline preload="auto" />}
-        <canvas
-          ref={canvasRef}
-          onClick={onTogglePlay}
-          className={`max-h-full max-w-full cursor-pointer rounded-2xl bg-[#070405] shadow-[0_24px_70px_-16px_rgba(0,0,0,0.85)] ring-1 ring-white/[0.08] ${
-            project.aspectRatio === '9:16' ? 'aspect-[9/16] h-full w-auto' : 'aspect-video w-auto'
-          }`}
-        />
 
-        {/* Sleek Empty-State Dropzone Card when no video is loaded and paused */}
-        {!videoUrl && !isPlaying && !isRecording && !dragOver && (
+        {activeYtId ? (
+          <div
+            className={`relative max-h-full max-w-full overflow-hidden rounded-2xl bg-[#070405] shadow-[0_24px_70px_-16px_rgba(0,0,0,0.85)] ring-1 ring-[#63e6be]/30 ${
+              project.aspectRatio === '9:16' ? 'aspect-[9/16] h-full' : 'aspect-video w-full max-w-[960px]'
+            }`}
+          >
+            <iframe
+              key={activeYtId}
+              ref={ytIframeRef}
+              src={ytEmbedSrc}
+              title={project.video.youtubeTitle || 'YouTube preview'}
+              allow="autoplay; encrypted-media; picture-in-picture"
+              allowFullScreen
+              onLoad={() => {
+                ytReadyRef.current = true;
+                sendYouTubeCommand(ytIframeRef.current, activeYtMuted ? 'mute' : 'unMute');
+                sendYouTubeCommand(ytIframeRef.current, 'setPlaybackRate', [playbackRate]);
+                if (playheadSec > 0.2) sendYouTubeCommand(ytIframeRef.current, 'seekTo', [playheadSec, true]);
+                if (isPlaying) sendYouTubeCommand(ytIframeRef.current, 'playVideo');
+              }}
+              className="h-full w-full border-0"
+            />
+            <canvas
+              ref={canvasRef}
+              onClick={onTogglePlay}
+              className="pointer-events-none absolute inset-0 h-full w-full"
+            />
+            {activeYtMuted && !isPlaying && !isRecording && (
+              <div className="pointer-events-none absolute top-3 right-3 rounded-full bg-black/75 px-2.5 py-1 text-[10px] font-bold text-[#9af2d7] ring-1 ring-[#63e6be]/40 backdrop-blur">
+                Wyciszony pod dubbing · kliknij Play lub Nagraj
+              </div>
+            )}
+          </div>
+        ) : (
+          <canvas
+            ref={canvasRef}
+            onClick={onTogglePlay}
+            className={`max-h-full max-w-full cursor-pointer rounded-2xl bg-[#070405] shadow-[0_24px_70px_-16px_rgba(0,0,0,0.85)] ring-1 ring-white/[0.08] ${
+              project.aspectRatio === '9:16' ? 'aspect-[9/16] h-full w-auto' : 'aspect-video w-auto'
+            }`}
+          />
+        )}
+
+        {/* Quick YouTube Link Popover from Top Strip */}
+        {ytPickerOpen && (
+          <div className="surface-glass absolute top-3 left-3 z-30 w-[min(92vw,360px)] rounded-2xl p-3.5 shadow-2xl">
+            <div className="mb-2 flex items-center justify-between text-xs font-bold text-[#f6eeee]">
+              <span className="flex items-center gap-1.5">
+                <Youtube className="h-4 w-4 text-[#ff5b7f]" /> Podgląd YouTube (wyciszony)
+              </span>
+              <button
+                onClick={() => setYtPickerOpen(false)}
+                className="text-[#9e8086] hover:text-white"
+              >
+                ×
+              </button>
+            </div>
+            <div className="mb-2.5 flex flex-wrap gap-1.5">
+              {PAWS_OF_PURITY_YOUTUBE_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => handleAttachYouTube(preset.id, preset.label)}
+                  className="rounded-lg border border-[#63e6be]/35 bg-[#63e6be]/10 px-2 py-1 text-[10px] font-bold text-[#b8f7e3] hover:bg-[#63e6be]/20"
+                >
+                  {preset.shortLabel}
+                </button>
+              ))}
+            </div>
+            <form
+              className="flex gap-1.5"
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleAttachYouTube(ytInput);
+              }}
+            >
+              <input
+                value={ytInput}
+                onChange={(e) => setYtInput(e.target.value)}
+                placeholder="Wklej link YouTube lub ID…"
+                className="min-w-0 flex-1 rounded-lg border border-white/[0.1] bg-[#0f0609] px-2.5 py-1.5 text-[11px] text-white placeholder:text-[#84666b] focus:border-[#63e6be] focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={!extractYouTubeVideoId(ytInput)}
+                className="rounded-lg bg-[#63e6be] px-2.5 py-1.5 text-[11px] font-bold text-[#091512] disabled:opacity-40"
+              >
+                Osadź
+              </button>
+            </form>
+          </div>
+        )}
+
+        {/* Sleek Empty-State Dropzone Card when no video & no YouTube is loaded and paused */}
+        {!videoUrl && !activeYtId && !isPlaying && !isRecording && !dragOver && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
-            <div className="surface-glass pointer-events-auto flex max-w-sm flex-col items-center gap-3 rounded-3xl p-6 text-center shadow-[0_24px_70px_-12px_rgba(0,0,0,0.8)]">
+            <div className="surface-glass pointer-events-auto flex w-full max-w-md flex-col items-center gap-3 rounded-3xl p-6 text-center shadow-[0_24px_70px_-12px_rgba(0,0,0,0.8)]">
               <img
                 src="./haraka-logo.jpg"
                 alt="Haraka Studio"
                 className="h-14 w-14 rounded-full object-cover ring-1 ring-white/20 shadow-[0_0_32px_rgba(201,59,68,0.5)]"
               />
               <div>
-                <h2 className="font-display text-base font-bold text-[#f6eeee]">Wrzuć wideo lub audio</h2>
+                <h2 className="font-display text-base font-bold text-[#f6eeee]">Wrzuć wideo lub odpal zwiastun YT</h2>
                 <p className="mt-1 text-xs leading-relaxed text-[#bda0a5]">
-                  Upuść plik MP4, WebM, MOV lub MP3 albo zacznij od razu od Auto-napisów PL.
+                  Włącz wyciszony zwiastun <strong>Paws of Purity</strong> w iframe i podkładaj głosy bez pobierania MP4, albo upuść własny plik.
                 </p>
               </div>
               <div className="flex w-full flex-wrap justify-center gap-2 pt-1">
+                <button
+                  onClick={() =>
+                    handleAttachYouTube(
+                      PAWS_OF_PURITY_YOUTUBE_PRESETS[0].id,
+                      PAWS_OF_PURITY_YOUTUBE_PRESETS[0].label,
+                    )
+                  }
+                  className="flex items-center gap-1.5 rounded-xl bg-[#63e6be] px-3.5 py-2 text-xs font-bold text-[#091512] shadow hover:brightness-105"
+                >
+                  <Youtube className="h-3.5 w-3.5" /> Zwiastun Paws of Purity (YT)
+                </button>
                 <button
                   onClick={() => fileInputRef.current?.click()}
                   className="comic-badge flex items-center gap-1.5 rounded-xl bg-[#f6eeee] px-3.5 py-2 text-xs font-semibold text-[#14070a] hover:bg-white"
@@ -493,6 +723,42 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
                   <Sparkles className="h-3.5 w-3.5" /> Auto-napisy PL
                 </button>
               </div>
+              <div className="flex flex-wrap justify-center gap-1.5 text-[10px]">
+                {PAWS_OF_PURITY_YOUTUBE_PRESETS.slice(1).map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => handleAttachYouTube(preset.id, preset.label)}
+                    className="rounded-full border border-white/[0.1] bg-white/[0.04] px-2.5 py-0.5 text-[#d8c0c3] hover:border-[#63e6be]/50 hover:text-[#9af2d7]"
+                  >
+                    + {preset.shortLabel}
+                  </button>
+                ))}
+              </div>
+              <form
+                className="flex w-full gap-1.5 pt-0.5"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleAttachYouTube(ytInput);
+                }}
+              >
+                <div className="relative flex-1">
+                  <Link2 className="pointer-events-none absolute top-1/2 left-2.5 h-3 w-3 -translate-y-1/2 text-[#8d6e74]" />
+                  <input
+                    value={ytInput}
+                    onChange={(e) => setYtInput(e.target.value)}
+                    placeholder="Wklej inny link YouTube (np. youtu.be/…)"
+                    className="w-full rounded-xl border border-white/[0.08] bg-black/40 py-1.5 pr-2.5 pl-7 text-[11px] text-white placeholder:text-[#84666b] focus:border-[#63e6be] focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={!extractYouTubeVideoId(ytInput)}
+                  className="rounded-xl border border-[#63e6be]/45 bg-[#63e6be]/15 px-3 py-1.5 text-[11px] font-bold text-[#9af2d7] hover:bg-[#63e6be]/25 disabled:opacity-35"
+                >
+                  Osadź
+                </button>
+              </form>
             </div>
           </div>
         )}
