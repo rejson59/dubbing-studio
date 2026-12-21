@@ -149,6 +149,56 @@ export default function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpTab, setHelpTab] = useState<'shortcuts' | 'qa'>('shortcuts');
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
+  const [adrCountInEnabled, setAdrCountInEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('haraka_adr_countin_v1') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const [adrCountdown, setAdrCountdown] = useState<number | null>(null);
+  const adrTimerRef = useRef<number | null>(null);
+  const installPromptRef = useRef<{ prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> } | null>(null);
+  const [canInstallPwa, setCanInstallPwa] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('haraka_adr_countin_v1', adrCountInEnabled ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+  }, [adrCountInEnabled]);
+
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      installPromptRef.current = e as unknown as { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
+      setCanInstallPwa(true);
+    };
+    const onInstalled = () => {
+      installPromptRef.current = null;
+      setCanInstallPwa(false);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  const handleInstallPwa = useCallback(async () => {
+    const evt = installPromptRef.current;
+    if (!evt) return;
+    try {
+      await evt.prompt();
+      installPromptRef.current = null;
+      setCanInstallPwa(false);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
   const [inspectorOpen, setInspectorOpen] = useState<boolean>(() => {
     try {
       const raw = localStorage.getItem('haraka_ui_prefs_v1');
@@ -1347,9 +1397,38 @@ export default function App() {
     [commitProject, uploadAndBroadcastAudio]
   );
 
-  // Record Toggle
+  // Record Toggle (with optional ADR 3-2-1 count-in beeps & pre-roll)
+  const playAdrBeep = useCallback((freq = 880, durSec = 0.085, gainVal = 0.14) => {
+    try {
+      const ctx = getAudioContext();
+      if (ctx.state === 'suspended') void ctx.resume();
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(gainVal, ctx.currentTime + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + durSec);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + durSec + 0.02);
+    } catch {
+      /* ignore audio errors */
+    }
+  }, []);
+
   const toggleRecordForCue = useCallback(
     async (cueId?: string) => {
+      // Cancel pending count-in if user presses Record again while counting down
+      if (adrTimerRef.current !== null) {
+        window.clearInterval(adrTimerRef.current);
+        adrTimerRef.current = null;
+        setAdrCountdown(null);
+        notify('Anulowano odliczanie ADR.', 'info');
+        return;
+      }
+
       if (isRecording) {
         const session = activeMicRef.current;
         const targetId = recCueIdRef.current;
@@ -1391,21 +1470,61 @@ export default function App() {
       setSelectedCueId(id);
       setPlayheadSec(cue.startSec);
 
-      try {
-        const session = await startMicSession((lv) => setMicLevel(lv));
-        activeMicRef.current = session;
-        recCueIdRef.current = id;
-        setIsRecording(true);
-        setRecSec(0);
-        const t0 = performance.now();
-        recTimerRef.current = window.setInterval(() => {
-          setRecSec((performance.now() - t0) / 1000);
-        }, 80);
-      } catch (e) {
-        notify(e instanceof Error ? e.message : 'Brak dostępu do mikrofonu.', 'warn');
+      const beginCapture = async () => {
+        try {
+          const session = await startMicSession((lv) => setMicLevel(lv));
+          activeMicRef.current = session;
+          recCueIdRef.current = id;
+          setIsRecording(true);
+          setRecSec(0);
+          const t0 = performance.now();
+          recTimerRef.current = window.setInterval(() => {
+            setRecSec((performance.now() - t0) / 1000);
+          }, 80);
+        } catch (e) {
+          notify(e instanceof Error ? e.message : 'Brak dostępu do mikrofonu.', 'warn');
+        }
+      };
+
+      if (adrCountInEnabled) {
+        // Optional subtle pre-roll of original audio before cue entry
+        if (projectRef.current.originalAudio.audioId && cue.startSec > 0.3) {
+          const preStart = Math.max(0, cue.startSec - 1.6);
+          void handlePlayOriginalWindow(preStart, cue.startSec);
+        }
+        let step = 3;
+        setAdrCountdown(step);
+        playAdrBeep(660, 0.08, 0.12);
+        adrTimerRef.current = window.setInterval(() => {
+          step -= 1;
+          if (step > 0) {
+            setAdrCountdown(step);
+            playAdrBeep(step === 1 ? 880 : 660, 0.085, 0.13);
+          } else {
+            if (adrTimerRef.current !== null) {
+              window.clearInterval(adrTimerRef.current);
+              adrTimerRef.current = null;
+            }
+            setAdrCountdown(null);
+            playAdrBeep(1180, 0.11, 0.16);
+            void beginCapture();
+          }
+        }, 580);
+        return;
       }
+
+      await beginCapture();
     },
-    [isRecording, selectedCueId, stopPlayback, attachTakeToCue, notify]
+    [
+      isRecording,
+      selectedCueId,
+      adrCountInEnabled,
+      stopPlayback,
+      attachTakeToCue,
+      handlePlayOriginalWindow,
+      playAdrBeep,
+      notify,
+    ]
   );
 
   // Cue CRUD (stamps updatedAt on modified entities for conflict-free collaborative merge)
@@ -2270,6 +2389,8 @@ export default function App() {
         qaWarnCount={qaWarnCount}
         inspectorOpen={inspectorOpen}
         onToggleInspector={() => setInspectorOpen((v) => !v)}
+        canInstallPwa={canInstallPwa}
+        onInstallPwa={handleInstallPwa}
         onUndo={handleUndo}
         onRedo={handleRedo}
         onOpenCollab={() => setCollabOpen(true)}
@@ -2309,6 +2430,9 @@ export default function App() {
               selectedCue={selectedCue}
               inspectorOpen={inspectorOpen}
               onToggleInspector={() => setInspectorOpen((v) => !v)}
+              adrCountInEnabled={adrCountInEnabled}
+              onToggleAdrCountIn={() => setAdrCountInEnabled((v) => !v)}
+              adrCountdown={adrCountdown}
               onTogglePlay={togglePlay}
               onStepFrame={(frames) => handleScrub(playheadSec + frames / project.fps)}
               onJumpCue={jumpCue}
@@ -2605,6 +2729,9 @@ export default function App() {
               micLevel={micLevel}
               peers={collabPeers}
               commentAuthor={collabSession?.nickname || loadSavedNickname() || 'Aktor'}
+              adrCountInEnabled={adrCountInEnabled}
+              onToggleAdrCountIn={() => setAdrCountInEnabled((v) => !v)}
+              adrCountdown={adrCountdown}
               onSelectCue={setSelectedCueId}
               onToggleRecord={(cueId) => toggleRecordForCue(cueId)}
               onPreviewCue={previewCue}

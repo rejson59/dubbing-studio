@@ -1,5 +1,5 @@
 import type { DubCharacter, DubCue, DubbingProject } from '../types/dubbing';
-import { estimatePolishDuration, formatSrtTime, getCueEffectiveDuration } from './timecode';
+import { estimatePolishDuration, formatSrtTime, getCueEffectiveDuration } from './timecode.ts';
 
 export interface TranscriptCue {
   start: number;

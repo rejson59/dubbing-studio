@@ -60,6 +60,9 @@ interface StageMonitorProps {
   onToggleOrigMute: () => void;
   inspectorOpen?: boolean;
   onToggleInspector?: () => void;
+  adrCountInEnabled?: boolean;
+  onToggleAdrCountIn?: () => void;
+  adrCountdown?: number | null;
 }
 
 const SUB_STYLES: Array<{ id: SubtitleStyle; label: string }> = [
@@ -96,6 +99,9 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
   onToggleOrigMute,
   inspectorOpen = true,
   onToggleInspector,
+  adrCountInEnabled = true,
+  onToggleAdrCountIn,
+  adrCountdown = null,
 }) => {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -398,6 +404,19 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
                     Strefy kadru
                   </button>
                 </div>
+                {onToggleAdrCountIn && (
+                  <button
+                    onClick={onToggleAdrCountIn}
+                    className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[11px] font-medium ring-1 transition ${
+                      adrCountInEnabled
+                        ? 'bg-[#c93b44]/22 text-[#ffd9dc] ring-[#e35b64]/45'
+                        : 'bg-white/[0.03] text-[#bfa4a9] ring-white/[0.07] hover:text-white'
+                    }`}
+                  >
+                    <span>Odliczanie ADR (3-2-1)</span>
+                    <span className="text-[10px] font-bold">{adrCountInEnabled ? 'WŁ.' : 'WYŁ.'}</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -474,6 +493,20 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
                   <Sparkles className="h-3.5 w-3.5" /> Auto-napisy PL
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* ADR Count-in Overlay (3 · 2 · 1) */}
+        {adrCountdown !== null && adrCountdown > 0 && (
+          <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/35 backdrop-blur-[2px]">
+            <div className="flex flex-col items-center gap-2">
+              <div className="font-display flex h-28 w-28 items-center justify-center rounded-full bg-[#c93b44]/90 text-6xl font-extrabold text-[#fff7f7] shadow-[0_0_60px_rgba(201,59,68,0.75)] ring-4 ring-[#f6eeee]/50">
+                {adrCountdown}
+              </div>
+              <span className="rounded-full bg-black/75 px-3 py-1 text-xs font-bold tracking-wider uppercase text-[#ffd9dc]">
+                Przygotuj się…
+              </span>
             </div>
           </div>
         )}

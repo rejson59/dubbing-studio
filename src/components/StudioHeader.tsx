@@ -37,6 +37,8 @@ interface StudioHeaderProps {
   qaWarnCount: number;
   inspectorOpen?: boolean;
   onToggleInspector?: () => void;
+  canInstallPwa?: boolean;
+  onInstallPwa?: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onOpenCollab: () => void;
@@ -64,6 +66,8 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   qaWarnCount,
   inspectorOpen = true,
   onToggleInspector,
+  canInstallPwa = false,
+  onInstallPwa,
   onUndo,
   onRedo,
   onOpenCollab,
@@ -372,6 +376,21 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                   <Search className="h-3.5 w-3.5 text-[#d9a0a4]" /> Paleta poleceń
                 </span>
               </button>
+
+              {canInstallPwa && onInstallPwa && (
+                <button
+                  onClick={() => {
+                    onInstallPwa();
+                    setMenuOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg bg-[#c93b44]/16 px-2.5 py-2 text-left font-medium text-[#ffd9dc] hover:bg-[#c93b44]/28"
+                >
+                  <span className="flex items-center gap-2">
+                    <Download className="h-3.5 w-3.5 text-[#e35b64]" /> Zainstaluj aplikację
+                  </span>
+                  <span className="text-[9px] font-bold uppercase text-[#e35b64]">PWA</span>
+                </button>
+              )}
 
               <div className="my-1 border-t border-white/[0.06]" />
 

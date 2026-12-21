@@ -2,6 +2,8 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   Award,
   CheckCircle2,
+  Copy,
+  Download,
   Mic,
   Play,
   Plus,
@@ -31,7 +33,7 @@ import {
   computeBestCastAssignment,
   extractVoiceFeaturesFromAudioBuffer,
 } from '../lib/voiceMatcher';
-import { decodeBlobToAudioBuffer, getAudioContext, processVoiceBuffer } from '../lib/audioEngine';
+import { decodeBlobToAudioBuffer, getAudioContext, processVoiceBuffer, triggerBlobDownload } from '../lib/audioEngine';
 import { cloneVoicePreset } from '../lib/voicePresets';
 import { startMicSession, type ActiveMicSession } from '../lib/micRecorder';
 import { loadMediaBlob, saveMediaBlob } from '../lib/audioStore';
@@ -426,6 +428,56 @@ export const CastingView: React.FC<CastingViewProps> = ({
     onNotify(`Dodano postać „${clean}”. Wgraj jej próbkę referencyjną!`, 'ok');
   };
 
+  const buildCastingReportMd = () => {
+    const lines = [
+      `# 🎙️ Karta obsady — ${project.title}`,
+      collabSession ? `> Pokój: **${collabSession.roomId}**` : '> Tryb lokalny',
+      '',
+      '| Postać | Głos (kandydat) | Dopasowanie | Sugerowany FX | Pitch / EQ |',
+      '| --- | --- | :---: | --- | --- |',
+    ];
+    for (const a of bestAssignments) {
+      const tpl = allCharacters.find((c) => c.key === a.characterKey);
+      const fx = a.score.suggestedFx;
+      const pitchStr = `${fx.pitchSemitones > 0 ? '+' : ''}${fx.pitchSemitones} st`;
+      const eqStr = `L${fx.eqLowDb >= 0 ? '+' : ''}${fx.eqLowDb} H${fx.eqHighDb >= 0 ? '+' : ''}${fx.eqHighDb}`;
+      lines.push(
+        `| ${tpl?.avatarEmoji ?? '🎭'} **${tpl?.name ?? a.characterKey}** | ${a.collaboratorName} | **${a.score.overall}%** | \`${fx.presetId}\` | ${pitchStr} / ${eqStr} |`
+      );
+    }
+    return lines.join('\n');
+  };
+
+  const handleCopyCastingDiscord = async () => {
+    if (bestAssignments.length === 0) {
+      onNotify('Brak dopasowań do skopiowania — dodaj próbki ekipy.', 'warn');
+      return;
+    }
+    const header = `**🎙️ Karta obsady — ${project.title}**${collabSession ? ` (Pokój \`${collabSession.roomId}\`)` : ''}`;
+    const body = bestAssignments.map((a) => {
+      const tpl = allCharacters.find((c) => c.key === a.characterKey);
+      const fx = a.score.suggestedFx;
+      return `• ${tpl?.avatarEmoji ?? '🎭'} **${tpl?.name ?? a.characterKey}** → ${a.collaboratorName} (**${a.score.overall}%**, FX: \`${fx.presetId}\`, ${fx.pitchSemitones > 0 ? '+' : ''}${fx.pitchSemitones} st)`;
+    });
+    const text = [header, ...body].join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      onNotify('Skopiowano kartę obsady w formacie Discord!', 'ok');
+    } catch {
+      onNotify('Nie udało się skopiować do schowka.', 'warn');
+    }
+  };
+
+  const handleDownloadCastingMd = () => {
+    if (bestAssignments.length === 0) {
+      onNotify('Brak dopasowań do eksportu — dodaj próbki ekipy.', 'warn');
+      return;
+    }
+    const md = buildCastingReportMd();
+    triggerBlobDownload(new Blob([md], { type: 'text/markdown;charset=utf-8' }), 'karta-obsady-haraka.md');
+    onNotify('Pobrano raport obsady (.md).', 'ok');
+  };
+
   const handleApplyBestCast = () => {
     if (bestAssignments.length === 0) {
       onNotify('Dodaj najpierw co najmniej jedną próbkę współpracownika.', 'warn');
@@ -502,6 +554,22 @@ export const CastingView: React.FC<CastingViewProps> = ({
                 className="comic-badge flex items-center gap-1.5 rounded-xl bg-[#f6eeee] px-3.5 py-2.5 text-xs font-bold text-[#14070a] hover:brightness-105 disabled:opacity-40"
               >
                 <Wand2 className="h-4 w-4" /> Wrzuć najlepszą obsadę do Studia
+              </button>
+              <button
+                onClick={handleCopyCastingDiscord}
+                disabled={bestAssignments.length === 0}
+                className="flex items-center gap-1 rounded-xl border border-white/[0.1] bg-white/[0.05] px-2.5 py-2.5 text-xs font-semibold text-[#f0dede] hover:bg-white/[0.1] disabled:opacity-35"
+                title="Kopiuj kartę obsady do wklejenia na Discordzie"
+              >
+                <Copy className="h-3.5 w-3.5 text-[#e35b64]" /> Discord
+              </button>
+              <button
+                onClick={handleDownloadCastingMd}
+                disabled={bestAssignments.length === 0}
+                className="flex items-center gap-1 rounded-xl border border-white/[0.1] bg-white/[0.05] px-2.5 py-2.5 text-xs font-semibold text-[#f0dede] hover:bg-white/[0.1] disabled:opacity-35"
+                title="Pobierz raport obsady (.md)"
+              >
+                <Download className="h-3.5 w-3.5 text-[#e35b64]" /> .MD
               </button>
             </div>
           </div>

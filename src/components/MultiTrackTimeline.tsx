@@ -80,6 +80,7 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
   onRecordCue,
   recordingCueByPeer,
 }) => {
+  const [roleFilter, setRoleFilter] = useState<string>('all');
   const [pxPerSec, setPxPerSec] = useState(56);
   const [snapEnabled, setSnapEnabled] = useState(true);
   const [autoFollow, setAutoFollow] = useState(true);
@@ -232,13 +233,18 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
     }
   }
 
+  const visibleCharacters = useMemo(
+    () => (roleFilter === 'all' ? project.characters : project.characters.filter((c) => c.id === roleFilter)),
+    [project.characters, roleFilter]
+  );
+
   return (
     <div
-      className="relative flex h-full min-h-0 flex-col border-t border-white/[0.065] bg-[#0e1117]"
+      className="relative flex h-full min-h-0 flex-col bg-[#0b0608]"
       onClick={() => setCtxMenu(null)}
     >
       {/* Timeline Toolbar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#202635] bg-[#11080b] px-3 py-1.5 text-[11px]">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] bg-[#0e0709] px-3 py-1.5 text-[11px]">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             onClick={onAddCueAtPlayhead}
@@ -248,6 +254,24 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
             <Plus className="h-3.5 w-3.5" />
             <span>Kwestia</span>
           </button>
+          <select
+            aria-label="Filtruj role na osi czasu"
+            value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value)}
+            className={`rounded-lg border px-2 py-1 text-[11px] font-medium focus:outline-none ${
+              roleFilter === 'all'
+                ? 'border-white/[0.08] bg-[#190d11] text-[#d6bcc0]'
+                : 'border-[#e35b64]/55 bg-[#c93b44]/22 text-[#ffd9dc]'
+            }`}
+            title="Pokaż tylko ścieżkę wybranej roli"
+          >
+            <option value="all">Wszystkie role</option>
+            {project.characters.map((ch) => (
+              <option key={ch.id} value={ch.id}>
+                {ch.avatarEmoji} {ch.name}
+              </option>
+            ))}
+          </select>
           <button
             onClick={onSplitCueAtPlayhead}
             disabled={!selectedCueId}
@@ -383,10 +407,10 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
           </div>
 
           {/* Character Dub Lanes */}
-          {project.characters.map((ch) => (
+          {visibleCharacters.map((ch) => (
             <div
               key={ch.id}
-              className="flex h-14 shrink-0 flex-col justify-center gap-1 border-b border-[#1c2230] px-2.5"
+              className="flex h-14 shrink-0 flex-col justify-center gap-1 border-b border-white/[0.05] px-2.5"
               style={{ borderLeft: `3px solid ${ch.color}` }}
             >
               <div className="flex items-center justify-between gap-1">
@@ -576,7 +600,7 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
             </div>
 
             {/* Character Dubbing Lanes */}
-            {project.characters.map((ch) => {
+            {visibleCharacters.map((ch) => {
               const cues = project.cues.filter((c) => c.characterId === ch.id);
               return (
                 <div

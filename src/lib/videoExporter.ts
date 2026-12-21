@@ -3,6 +3,7 @@ import type { AspectRatio, DubbingProject, SubtitleStyle } from '../types/dubbin
 import { getAudioContext, mixProjectAudio } from './audioEngine';
 import { loadMediaBlob } from './audioStore';
 import { drawProceduralStage, drawSubtitleOverlay, findActiveCue } from './stageRenderer';
+import { calcProjectTotalDuration } from './timecode';
 
 export interface VideoExportOptions {
   resolution: '720p' | '1080p';
@@ -82,7 +83,7 @@ export async function exportDubbedVideo(
 ): Promise<VideoExportResult> {
   const { width, height } = getDimensions(opts.aspectRatio, opts.resolution);
   const startSec = Math.max(0, opts.startSec ?? 0);
-  const rawEnd = opts.endSec ?? Math.max(project.durationSec, project.video.durationSec ?? 0);
+  const rawEnd = opts.endSec ?? calcProjectTotalDuration(project);
   const endSec = Math.max(startSec + 0.5, rawEnd);
   const totalDur = endSec - startSec;
   const charMap = new Map(project.characters.map((c) => [c.id, c]));
