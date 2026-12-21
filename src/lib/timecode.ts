@@ -74,6 +74,59 @@ export function getCueEffectiveDuration(cue: {
   return Math.max(0.3, cue.durationSec);
 }
 
+/**
+ * Compute optimal time-preserving playback speed so the active take fits the target cue slot duration.
+ * Clamped to natural-sounding dubbing bounds [0.78..1.38] to avoid cartoonish distortion.
+ */
+export function calcAutoFitSpeed(cue: {
+  durationSec: number;
+  activeTakeId?: string;
+  takes: Array<{ id: string; durationSec: number }>;
+  trimStart: number;
+  trimEnd: number;
+}): { speed: number; rawDurSec: number; slotDurSec: number; fittedDurSec: number; clamped: boolean } | null {
+  const take = cue.takes.find((t) => t.id === cue.activeTakeId) ?? cue.takes[cue.takes.length - 1];
+  if (!take || take.durationSec <= 0.05 || cue.durationSec <= 0.25) return null;
+  const start = Math.max(0, cue.trimStart);
+  const end = cue.trimEnd > start ? Math.min(take.durationSec, cue.trimEnd) : take.durationSec;
+  const rawDurSec = Math.max(0.15, end - start);
+  const slotDurSec = Math.max(0.25, cue.durationSec);
+  const ideal = rawDurSec / slotDurSec;
+  const speed = clamp(ideal, 0.78, 1.38);
+  const rounded = Math.round(speed * 100) / 100;
+  return {
+    speed: rounded,
+    rawDurSec: Number(rawDurSec.toFixed(2)),
+    slotDurSec: Number(slotDurSec.toFixed(2)),
+    fittedDurSec: Number((rawDurSec / rounded).toFixed(2)),
+    clamped: Math.abs(ideal - speed) > 0.015,
+  };
+}
+
+/** Single unified project duration formula shared between timeline UI, playback and offline export. */
+export function calcProjectTotalDuration(project: {
+  durationSec?: number;
+  video?: { durationSec?: number };
+  cues: Array<{
+    startSec: number;
+    durationSec: number;
+    activeTakeId?: string;
+    takes: Array<{ id: string; durationSec: number }>;
+    trimStart: number;
+    trimEnd: number;
+    voiceEffects: { speed: number };
+  }>;
+  sfxClips: Array<{ startSec: number; durationSec: number }>;
+}): number {
+  return Math.max(
+    8,
+    project.durationSec || 0,
+    project.video?.durationSec || 0,
+    ...project.cues.map((c) => c.startSec + getCueEffectiveDuration(c) + 1.0),
+    ...project.sfxClips.map((s) => s.startSec + s.durationSec + 0.5)
+  );
+}
+
 export function snapTime(timeSec: number, enabled: boolean, stepSec = 0.1, targets: number[] = [], thresholdSec = 0.14): number {
   if (!enabled) return Math.max(0, timeSec);
   let best = Math.round(timeSec / stepSec) * stepSec;

@@ -115,8 +115,8 @@ export const ScratchpadModal: React.FC<ScratchpadModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
-      <div className="animate-fade-up flex max-h-[82vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[#2c3548] bg-[#121620] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#22293a] px-5 py-3.5">
+      <div className="animate-fade-up flex max-h-[82vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[#42202b] bg-[#15090d] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[#321820] px-5 py-3.5">
           <div>
             <h2 className="font-display text-base font-bold text-white">Brudnopis nagrań (IndexedDB)</h2>
             <p className="text-[11px] text-slate-400">Szybkie próby głosowe i notatki niezwiązane z konkretną kwestią.</p>
@@ -132,25 +132,25 @@ export const ScratchpadModal: React.FC<ScratchpadModalProps> = ({
           </button>
         </div>
 
-        <div className="space-y-3 border-b border-[#22293a] bg-[#0e1118] p-4 text-xs">
+        <div className="space-y-3 border-b border-[#321820] bg-[#0f0609] p-4 text-xs">
           <div className="flex gap-2">
             <input
               value={label}
               onChange={(e) => setLabel(e.target.value)}
               placeholder="Nazwa próbnego nagrania…"
-              className="flex-1 rounded-xl border border-[#2a3346] bg-[#141822] px-3 py-2 text-white focus:border-[#ffe600] focus:outline-none"
+              className="flex-1 rounded-xl border border-[#3e1f28] bg-[#160a0e] px-3 py-2 text-white focus:border-[#e35b64] focus:outline-none"
             />
             {!recording ? (
               <button
                 onClick={startRec}
-                className="flex items-center gap-1.5 rounded-xl bg-[#ff3d1f] px-4 py-2 font-bold text-white"
+                className="flex items-center gap-1.5 rounded-xl bg-[#c93b44] px-4 py-2 font-bold text-white"
               >
                 <Circle className="h-3.5 w-3.5 fill-current" /> Nagraj
               </button>
             ) : (
               <button
                 onClick={stopRec}
-                className="flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 font-bold text-[#0e1014]"
+                className="flex items-center gap-1.5 rounded-xl bg-white px-4 py-2 font-bold text-[#14070a]"
               >
                 <Square className="h-3.5 w-3.5 fill-current" /> Stop ({formatClock(elapsed)})
               </button>
@@ -166,7 +166,7 @@ export const ScratchpadModal: React.FC<ScratchpadModalProps> = ({
             </div>
           ) : (
             items.map((it) => (
-              <div key={it.id} className="flex items-center justify-between gap-2 rounded-xl border border-[#252d3e] bg-[#161b26] p-3">
+              <div key={it.id} className="flex items-center justify-between gap-2 rounded-xl border border-[#361a23] bg-[#1b0c11] p-3">
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-bold text-white">{it.label}</div>
                   <div className="font-mono-tabular text-[10px] text-slate-400">
@@ -176,14 +176,14 @@ export const ScratchpadModal: React.FC<ScratchpadModalProps> = ({
                 <div className="flex shrink-0 items-center gap-1">
                   <button
                     onClick={() => playItem(it.audioId)}
-                    className="rounded-lg bg-[#00d8ff]/15 p-1.5 text-[#00d8ff] hover:bg-[#00d8ff]/25"
+                    className="rounded-lg bg-[#e35b64]/15 p-1.5 text-[#e35b64] hover:bg-[#e35b64]/25"
                     title="Odsłuchaj"
                   >
                     <Play className="h-3.5 w-3.5" />
                   </button>
                   <button
                     onClick={() => assignItem(it)}
-                    className="flex items-center gap-1 rounded-lg bg-[#ffe600]/15 px-2 py-1.5 text-[10px] font-bold text-[#ffe600] hover:bg-[#ffe600]/25"
+                    className="flex items-center gap-1 rounded-lg bg-[#c93b44]/18 px-2 py-1.5 text-[10px] font-bold text-[#f6eeee] hover:bg-[#c93b44]/28"
                     title="Wrzuć jako dubel zaznaczonej kwestii"
                   >
                     <Plus className="h-3 w-3" /> Do kwestii

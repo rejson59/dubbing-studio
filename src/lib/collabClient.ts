@@ -9,12 +9,13 @@ import type {
   VoiceSampleRecord,
 } from '../types/dubbing';
 import { HARAKA_MEDIA_FUNCTION_URL, SUPABASE_ANON_KEY, SUPABASE_URL } from './supabaseConfig';
+import { mergeProjectsSmart } from './projectMerge';
 
 export const COLLAB_SESSION_KEY = 'haraka_active_room_session_v1';
 export const COLLAB_NICK_KEY = 'haraka_nickname_v1';
 export const COLLAB_CLIENT_ID_KEY = 'haraka_client_id_v1';
 
-const PEER_COLORS = ['#ffe600', '#00d8ff', '#ff5b7f', '#38d9a9', '#b197fc', '#ffa94d', '#74c0fc', '#f783ac'];
+const PEER_COLORS = ['#e35b64', '#f6eeee', '#c93b44', '#d9a0a4', '#b197fc', '#ffa94d', '#38d9a9', '#f783ac'];
 
 let supabaseClient: SupabaseClient | null = null;
 
@@ -139,29 +140,9 @@ export function serializeProjectForCloud(project: DubbingProject): DubbingProjec
   };
 }
 
-/** Preserve local filmstrip thumbnails if both projects point at the same local videoId. */
+/** Conflict-free entity-level merge between local and remote room project states. */
 export function mergeIncomingCloudProject(local: DubbingProject, remote: DubbingProject): DubbingProject {
-  const keepLocalThumbs =
-    local.video.videoId &&
-    remote.video?.videoId &&
-    local.video.videoId === remote.video.videoId &&
-    (!remote.video.thumbnails || remote.video.thumbnails.length === 0) &&
-    local.video.thumbnails &&
-    local.video.thumbnails.length > 0;
-
-  return {
-    ...remote,
-    video: {
-      ...(remote.video ?? {}),
-      thumbnails: keepLocalThumbs ? local.video.thumbnails : remote.video?.thumbnails ?? [],
-    },
-    originalAudio: remote.originalAudio ?? local.originalAudio,
-    music: remote.music ?? local.music,
-    characters: Array.isArray(remote.characters) ? remote.characters : [],
-    cues: Array.isArray(remote.cues) ? remote.cues : [],
-    sfxClips: Array.isArray(remote.sfxClips) ? remote.sfxClips : [],
-    markers: Array.isArray(remote.markers) ? remote.markers : [],
-  };
+  return mergeProjectsSmart(local, remote);
 }
 
 export function collectProjectAudioIds(project: DubbingProject): Array<{ id: string; kind: 'take' | 'sfx' | 'music' | 'original'; label: string }> {
@@ -422,14 +403,14 @@ export interface RoomChannelHandle {
   broadcastMediaUploaded: (audioId: string, kind: RoomMediaMeta['kind'], label: string, by: string) => void;
   broadcastCastingUpdated: (action: 'upsert' | 'delete', sampleId: string, by: string) => void;
   broadcastDirectorState: (state: DirectorScreenState) => void;
-  updatePresence: (patch: { view: StudioView; selectedCueId: string | null; isDirector: boolean }) => void;
+  updatePresence: (patch: { view: StudioView; selectedCueId: string | null; recordingCueId?: string | null; isDirector: boolean }) => void;
   disconnect: () => void;
 }
 
 export function connectRoomChannel(
   session: CollabSession,
   clientId: string,
-  initialPresence: { view: StudioView; selectedCueId: string | null; isDirector: boolean },
+  initialPresence: { view: StudioView; selectedCueId: string | null; recordingCueId?: string | null; isDirector: boolean },
   callbacks: {
     onPeersChange: (peers: CollabPeer[]) => void;
     onProjectBroadcast: (payload: { project: DubbingProject; version: number; by: string; senderId: string }) => void;
@@ -459,6 +440,7 @@ export function connectRoomChannel(
         color: latest.color || pickPeerColor(key),
         view: latest.view || 'studio',
         selectedCueId: latest.selectedCueId ?? null,
+        recordingCueId: latest.recordingCueId ?? null,
         isDirector: Boolean(latest.isDirector),
         onlineAt: Number(latest.onlineAt) || Date.now(),
       });
@@ -546,6 +528,7 @@ export function connectRoomChannel(
         color: session.color,
         view: patch.view,
         selectedCueId: patch.selectedCueId,
+        recordingCueId: patch.recordingCueId ?? null,
         isDirector: patch.isDirector,
         onlineAt: Date.now(),
       });

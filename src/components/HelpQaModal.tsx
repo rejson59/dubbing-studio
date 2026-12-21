@@ -30,13 +30,13 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[105] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
-      <div className="animate-fade-up flex max-h-[84vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#2c3548] bg-[#121620] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#22293a] px-5 py-3.5">
+      <div className="animate-fade-up flex max-h-[84vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#42202b] bg-[#15090d] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[#321820] px-5 py-3.5">
           <div className="flex items-center gap-4">
             <button
               onClick={() => setTab('shortcuts')}
               className={`flex items-center gap-1.5 text-sm font-bold ${
-                tab === 'shortcuts' ? 'text-[#ffe600]' : 'text-slate-400 hover:text-white'
+                tab === 'shortcuts' ? 'text-[#f6eeee]' : 'text-slate-400 hover:text-white'
               }`}
             >
               <Keyboard className="h-4 w-4" /> Skróty klawiszowe
@@ -44,7 +44,7 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
             <button
               onClick={() => setTab('qa')}
               className={`flex items-center gap-1.5 text-sm font-bold ${
-                tab === 'qa' ? 'text-[#00d8ff]' : 'text-slate-400 hover:text-white'
+                tab === 'qa' ? 'text-[#e35b64]' : 'text-slate-400 hover:text-white'
               }`}
             >
               <ShieldCheck className="h-4 w-4" /> Kontrola jakości (QA: {issues.length})
@@ -61,10 +61,10 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
               {SHORTCUTS.map((s) => (
                 <div
                   key={s.keys + s.description}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-[#242c3e] bg-[#161b26] px-3 py-2"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[#351922] bg-[#1b0c11] px-3 py-2"
                 >
                   <span className="text-slate-200">{s.description}</span>
-                  <kbd className="font-mono-tabular shrink-0 rounded border border-[#303b52] bg-[#0c0f15] px-2 py-0.5 text-[10px] font-bold text-[#ffe600]">
+                  <kbd className="font-mono-tabular shrink-0 rounded border border-[#303b52] bg-[#0c0508] px-2 py-0.5 text-[10px] font-bold text-[#f6eeee]">
                     {s.keys}
                   </kbd>
                 </div>

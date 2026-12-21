@@ -195,8 +195,8 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[105] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm" role="dialog" aria-modal="true">
-      <div className="animate-fade-up flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#2d364b] bg-[#0e1118] shadow-2xl">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#22293a] bg-[#131722] px-5 py-3">
+      <div className="animate-fade-up flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#2d364b] bg-[#0f0609] shadow-2xl">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#321820] bg-[#16090e] px-5 py-3">
           <div>
             <h2 className="font-display text-lg font-bold text-white">Teleprompter & Auto-Cięcie (1 Dubel)</h2>
             <p className="text-xs text-slate-400">
@@ -209,19 +209,19 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
               activeRec?.cancel();
               onClose();
             }}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-[#1e2534] hover:text-white"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-[#29141b] hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1d2433] bg-[#11151f] px-5 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#271319] bg-[#13080b] px-5 py-2.5 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={charFilter}
               disabled={recording}
               onChange={(e) => setCharFilter(e.target.value)}
-              className="rounded-lg border border-[#2a3346] bg-[#0c0f15] px-2.5 py-1.5 text-white"
+              className="rounded-lg border border-[#3e1f28] bg-[#0c0508] px-2.5 py-1.5 text-white"
             >
               <option value="all">Wszystkie postacie</option>
               {project.characters.map((c) => (
@@ -236,7 +236,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                 checked={onlyUnrecorded}
                 disabled={recording}
                 onChange={(e) => setOnlyUnrecorded(e.target.checked)}
-                className="accent-[#ffe600]"
+                className="accent-[#c93b44]"
               />
               Tylko nienagrane ({targetCues.length})
             </label>
@@ -255,11 +255,11 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
 
           <div className="flex items-center gap-2">
             {recording && (
-              <div className="font-mono-tabular flex items-center gap-2 rounded-full border border-[#ff3d1f]/50 bg-[#ff3d1f]/15 px-3 py-1 text-[#ff9f8f]">
-                <span className="h-2 w-2 rounded-full bg-[#ff3d1f] animate-rec" />
+              <div className="font-mono-tabular flex items-center gap-2 rounded-full border border-[#c93b44]/50 bg-[#c93b44]/15 px-3 py-1 text-[#ff9f8f]">
+                <span className="h-2 w-2 rounded-full bg-[#c93b44] animate-rec" />
                 {formatClock(elapsed)}
                 <div className="h-2 w-16 overflow-hidden rounded-full bg-black/50">
-                  <div className="h-full bg-[#ffe600]" style={{ width: `${Math.min(100, level * 120)}%` }} />
+                  <div className="h-full bg-[#f6eeee]" style={{ width: `${Math.min(100, level * 120)}%` }} />
                 </div>
               </div>
             )}
@@ -267,14 +267,14 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
               <button
                 onClick={handleStart}
                 disabled={targetCues.length === 0}
-                className="flex items-center gap-1.5 rounded-xl bg-[#ff3d1f] px-4 py-1.5 font-bold text-white hover:brightness-110 disabled:opacity-40"
+                className="flex items-center gap-1.5 rounded-xl bg-[#c93b44] px-4 py-1.5 font-bold text-white hover:brightness-110 disabled:opacity-40"
               >
                 <Circle className="h-3.5 w-3.5 fill-current" /> Nagraj ciągiem
               </button>
             ) : (
               <button
                 onClick={handleStop}
-                className="flex items-center gap-1.5 rounded-xl bg-white px-4 py-1.5 font-bold text-[#0e1014]"
+                className="flex items-center gap-1.5 rounded-xl bg-white px-4 py-1.5 font-bold text-[#14070a]"
               >
                 <Square className="h-3.5 w-3.5 fill-current" /> Zakończ i potnij
               </button>
@@ -299,10 +299,10 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                   return (
                     <div
                       key={cue.id}
-                      className="rounded-2xl border border-[#232b3d] bg-[#141925] p-4"
-                      style={{ borderLeft: `5px solid ${ch?.color ?? '#ffe600'}` }}
+                      className="rounded-2xl border border-[#341921] bg-[#141925] p-4"
+                      style={{ borderLeft: `5px solid ${ch?.color ?? '#f6eeee'}` }}
                     >
-                      <div className="mb-1 flex items-center gap-2 text-xs font-bold" style={{ color: ch?.color ?? '#ffe600' }}>
+                      <div className="mb-1 flex items-center gap-2 text-xs font-bold" style={{ color: ch?.color ?? '#f6eeee' }}>
                         <span>#{idx + 1}</span>
                         <span>{ch?.avatarEmoji} {ch?.name}</span>
                         {cue.voiceNote && <span className="font-normal italic text-slate-400">({cue.voiceNote})</span>}
@@ -319,18 +319,18 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="text-slate-300">
-                  Nagrano <strong className="text-[#ffe600]">{decoded.duration.toFixed(2)}s</strong> · Wykryto cięć dla{' '}
+                  Nagrano <strong className="text-[#f6eeee]">{decoded.duration.toFixed(2)}s</strong> · Wykryto cięć dla{' '}
                   <strong>{targetCues.length}</strong> kwestii ({rawBlob ? `${(rawBlob.size / 1024).toFixed(0)} KB` : ''})
                 </span>
                 <button
                   onClick={handleRedetect}
-                  className="flex items-center gap-1 rounded-lg border border-[#00d8ff]/50 bg-[#00d8ff]/12 px-3 py-1 font-semibold text-[#00d8ff]"
+                  className="flex items-center gap-1 rounded-lg border border-[#e35b64]/50 bg-[#e35b64]/12 px-3 py-1 font-semibold text-[#e35b64]"
                 >
                   <Scissors className="h-3.5 w-3.5" /> Przelicz automatyczne cięcia
                 </button>
               </div>
 
-              <div className="relative h-24 overflow-hidden rounded-xl border border-[#2c3548] bg-[#0a0d13]">
+              <div className="relative h-24 overflow-hidden rounded-xl border border-[#42202b] bg-[#0a0d13]">
                 <svg viewBox="0 0 1000 100" preserveAspectRatio="none" className="h-full w-full">
                   {peaks.map((p, i) => {
                     const x = (i / Math.max(1, peaks.length)) * 1000;
@@ -342,14 +342,14 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                         y={50 - h / 2}
                         width={Math.max(1.5, 1000 / Math.max(1, peaks.length) - 1)}
                         height={h}
-                        fill="#00d8ff"
+                        fill="#e35b64"
                         opacity={0.75}
                       />
                     );
                   })}
                   {cuts.slice(1, -1).map((t, i) => {
                     const x = (t / decoded.duration) * 1000;
-                    return <line key={i} x1={x} x2={x} y1={0} y2={100} stroke="#ffe600" strokeWidth={2.5} />;
+                    return <line key={i} x1={x} x2={x} y1={0} y2={100} stroke="#f6eeee" strokeWidth={2.5} />;
                   })}
                 </svg>
               </div>
@@ -378,13 +378,13 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                           <>
                             <button
                               onClick={() => adjustCut(idx, -0.15)}
-                              className="rounded border border-[#2b3448] px-1.5 py-1 text-[10px] text-slate-300 hover:border-[#ffe600]"
+                              className="rounded border border-[#2b3448] px-1.5 py-1 text-[10px] text-slate-300 hover:border-[#e35b64]"
                             >
                               Start −0.15s
                             </button>
                             <button
                               onClick={() => adjustCut(idx, 0.15)}
-                              className="rounded border border-[#2b3448] px-1.5 py-1 text-[10px] text-slate-300 hover:border-[#ffe600]"
+                              className="rounded border border-[#2b3448] px-1.5 py-1 text-[10px] text-slate-300 hover:border-[#e35b64]"
                             >
                               Start +0.15s
                             </button>
@@ -392,7 +392,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                         )}
                         <button
                           onClick={() => playSegment(idx)}
-                          className="flex items-center gap-1 rounded-lg bg-[#00d8ff]/15 px-2.5 py-1 font-semibold text-[#00d8ff] hover:bg-[#00d8ff]/25"
+                          className="flex items-center gap-1 rounded-lg bg-[#e35b64]/15 px-2.5 py-1 font-semibold text-[#e35b64] hover:bg-[#e35b64]/25"
                         >
                           <Play className="h-3 w-3" /> Odsłuchaj
                         </button>
@@ -406,7 +406,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
         </div>
 
         {decoded && (
-          <div className="flex items-center justify-between border-t border-[#22293a] bg-[#131722] px-5 py-3">
+          <div className="flex items-center justify-between border-t border-[#321820] bg-[#16090e] px-5 py-3">
             <button
               onClick={() => {
                 setDecoded(null);
@@ -420,7 +420,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
             <button
               onClick={handleApply}
               disabled={applying}
-              className="flex items-center gap-2 rounded-xl bg-[#ffe600] px-5 py-2 text-xs font-bold text-[#0e1014] hover:brightness-105 disabled:opacity-50"
+              className="flex items-center gap-2 rounded-xl bg-[#f6eeee] px-5 py-2 text-xs font-bold text-[#14070a] hover:brightness-105 disabled:opacity-50"
             >
               <CheckCircle2 className="h-4 w-4" />
               {applying ? 'Zapisywanie cięć…' : `Zapisz ${targetCues.length} dubli do kwestii`}

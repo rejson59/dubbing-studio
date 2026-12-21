@@ -249,22 +249,22 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
   return (
     <div ref={wrapRef} className="flex h-full min-h-0 flex-col bg-[#0b0d12]">
       {/* Monitor top strip */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#1f2533] bg-[#101319] px-3 py-1.5 text-[11px]">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#1f2533] bg-[#11070a] px-3 py-1.5 text-[11px]">
         <div className="flex min-w-0 items-center gap-2">
-          <Film className="h-3.5 w-3.5 shrink-0 text-[#00d8ff]" />
+          <Film className="h-3.5 w-3.5 shrink-0 text-[#e35b64]" />
           <span className="truncate font-medium text-slate-300">
             {project.video.fileName || 'Brak pliku wideo'}
           </span>
           <button
             onClick={() => fileInputRef.current?.click()}
-            className="shrink-0 rounded-md border border-[#2a3142] bg-[#181d27] px-2 py-0.5 text-[10px] font-semibold text-[#00d8ff] hover:border-[#00d8ff]/60"
+            className="shrink-0 rounded-md border border-[#3e1e28] bg-[#181d27] px-2 py-0.5 text-[10px] font-semibold text-[#e35b64] hover:border-[#e35b64]/60"
           >
             <Upload className="mr-1 inline h-3 w-3" />
             Wgraj wideo / audio
           </button>
           <button
             onClick={onOpenAutoDub}
-            className="shrink-0 rounded-md border border-[#ffe600]/45 bg-[#ffe600]/12 px-2 py-0.5 text-[10px] font-bold text-[#ffe600] hover:bg-[#ffe600]/22"
+            className="shrink-0 rounded-md border border-[#e35b64]/45 bg-[#c93b44]/16 px-2 py-0.5 text-[10px] font-bold text-[#f6eeee] hover:bg-[#f6eeee]/22"
             title="Wykryj napisy lub wygeneruj je z głosów postaci i przetłumacz na polski"
           >
             <Sparkles className="mr-1 inline h-3 w-3" />
@@ -301,7 +301,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
                 key={r}
                 onClick={() => onUpdateProject({ aspectRatio: r })}
                 className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                  project.aspectRatio === r ? 'bg-[#ffe600] text-[#0e1014]' : 'text-slate-400 hover:text-white'
+                  project.aspectRatio === r ? 'bg-[#f6eeee] text-[#14070a]' : 'text-slate-400 hover:text-white'
                 }`}
               >
                 {r}
@@ -315,7 +315,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
             <select
               value={project.subtitleStyle}
               onChange={(e) => onUpdateProject({ subtitleStyle: e.target.value as SubtitleStyle })}
-              className="rounded-md border border-[#252c3b] bg-[#161a24] px-1.5 py-0.5 text-[10px] text-slate-200 focus:border-[#ffe600] focus:outline-none"
+              className="rounded-md border border-[#252c3b] bg-[#161a24] px-1.5 py-0.5 text-[10px] text-slate-200 focus:border-[#e35b64] focus:outline-none"
               aria-label="Styl napisów"
             >
               {SUB_STYLES.map((s) => (
@@ -330,7 +330,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
             onClick={() => onUpdateProject({ showAdrStreamer: !project.showAdrStreamer })}
             className={`hidden rounded-md border px-1.5 py-0.5 text-[10px] font-semibold lg:inline-flex ${
               project.showAdrStreamer
-                ? 'border-[#ffe600]/50 bg-[#ffe600]/12 text-[#ffe600]'
+                ? 'border-[#e35b64]/50 bg-[#c93b44]/16 text-[#f6eeee]'
                 : 'border-[#252c3b] text-slate-400 hover:text-white'
             }`}
             title="Pasek odliczania ADR przed wejściem kwestii"
@@ -342,7 +342,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
             onClick={() => onUpdateProject({ showSafeZones: !project.showSafeZones })}
             className={`hidden rounded-md border px-1.5 py-0.5 text-[10px] font-semibold lg:inline-flex ${
               project.showSafeZones
-                ? 'border-[#00d8ff]/50 bg-[#00d8ff]/12 text-[#00d8ff]'
+                ? 'border-[#e35b64]/50 bg-[#e35b64]/12 text-[#e35b64]'
                 : 'border-[#252c3b] text-slate-400 hover:text-white'
             }`}
             title="Bezpieczne strefy kadru"
@@ -352,7 +352,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
 
           <button
             onClick={toggleFullscreen}
-            className="rounded p-1 text-slate-400 hover:bg-[#1a1f2b] hover:text-white"
+            className="rounded p-1 text-slate-400 hover:bg-[#221016] hover:text-white"
             title="Pełny ekran (F)"
             aria-label="Pełny ekran"
           >
@@ -364,7 +364,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
       {/* Canvas Stage */}
       <div
         className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-2 sm:p-3 ${
-          dragOver ? 'ring-2 ring-inset ring-[#00d8ff] bg-[#00d8ff]/5' : 'bg-studio-dots'
+          dragOver ? 'ring-2 ring-inset ring-[#e35b64] bg-[#e35b64]/5' : 'bg-studio-dots'
         }`}
         onDragOver={(e) => {
           e.preventDefault();
@@ -377,15 +377,15 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
         <canvas
           ref={canvasRef}
           onClick={onTogglePlay}
-          className={`max-h-full max-w-full cursor-pointer rounded-xl border border-[#2a3142] bg-[#090b10] shadow-2xl ${
+          className={`max-h-full max-w-full cursor-pointer rounded-xl border border-[#3e1e28] bg-[#090b10] shadow-2xl ${
             project.aspectRatio === '9:16' ? 'aspect-[9/16] h-full w-auto' : 'aspect-video w-auto'
           }`}
         />
 
         {/* Active Recording Overlay HUD */}
         {isRecording && (
-          <div className="pointer-events-none absolute top-4 left-4 flex items-center gap-2 rounded-full border border-[#ff3d1f] bg-[#1a0a08]/90 px-3 py-1 text-xs font-bold text-[#ff8672] shadow-lg backdrop-blur">
-            <span className="animate-rec h-2.5 w-2.5 rounded-full bg-[#ff3d1f]" />
+          <div className="pointer-events-none absolute top-4 left-4 flex items-center gap-2 rounded-full border border-[#c93b44] bg-[#1a0a08]/90 px-3 py-1 text-xs font-bold text-[#ff8672] shadow-lg backdrop-blur">
+            <span className="animate-rec h-2.5 w-2.5 rounded-full bg-[#c93b44]" />
             <span>REC {recSec.toFixed(1)}s</span>
             {activeCharForRec && <span className="text-slate-300">· {activeCharForRec.name}</span>}
             <div className="ml-1 h-2 w-16 overflow-hidden rounded-full bg-black/50">
@@ -393,7 +393,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
                 className="h-full rounded-full transition-all duration-75"
                 style={{
                   width: `${Math.min(100, Math.round(micLevel * 140))}%`,
-                  backgroundColor: micLevel > 0.85 ? '#ff3d1f' : '#22c55e',
+                  backgroundColor: micLevel > 0.85 ? '#c93b44' : '#22c55e',
                 }}
               />
             </div>
@@ -401,9 +401,9 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
         )}
 
         {dragOver && (
-          <div className="pointer-events-none absolute inset-4 flex items-center justify-center rounded-2xl border-2 border-dashed border-[#00d8ff] bg-[#0b1520]/85 text-center">
+          <div className="pointer-events-none absolute inset-4 flex items-center justify-center rounded-2xl border-2 border-dashed border-[#e35b64] bg-[#0b1520]/85 text-center">
             <div>
-              <Upload className="mx-auto mb-2 h-8 w-8 text-[#00d8ff]" />
+              <Upload className="mx-auto mb-2 h-8 w-8 text-[#e35b64]" />
               <div className="text-sm font-bold text-white">Upuść plik wideo tutaj</div>
               <div className="text-xs text-slate-400">MP4, WebM, MOV — ścieżka audio wyodrębni się automatycznie</div>
             </div>
@@ -412,11 +412,11 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
       </div>
 
       {/* Transport Bar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#222938] bg-[#11151d] px-3 py-2">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#321820] bg-[#13080b] px-3 py-2">
         <div className="flex items-center gap-1.5">
           <button
             onClick={() => onJumpCue(-1)}
-            className="rounded-lg p-1.5 text-slate-300 hover:bg-[#1e2433] hover:text-white"
+            className="rounded-lg p-1.5 text-slate-300 hover:bg-[#28131a] hover:text-white"
             title="Poprzednia kwestia (←)"
             aria-label="Poprzednia kwestia"
           >
@@ -424,7 +424,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
           </button>
           <button
             onClick={() => onStepFrame(-1)}
-            className="hidden rounded-lg p-1.5 text-slate-400 hover:bg-[#1e2433] hover:text-white sm:inline-flex"
+            className="hidden rounded-lg p-1.5 text-slate-400 hover:bg-[#28131a] hover:text-white sm:inline-flex"
             title="−1 klatka (Shift+←)"
             aria-label="Poprzednia klatka"
           >
@@ -433,7 +433,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
 
           <button
             onClick={onTogglePlay}
-            className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#ffe600] text-[#0e1014] shadow hover:brightness-105 active:scale-95"
+            className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f6eeee] text-[#14070a] shadow hover:brightness-105 active:scale-95"
             title={isBuffering ? 'Przygotowywanie audio…' : 'Odtwórz / pauza (Spacja)'}
             aria-label={isBuffering ? 'Ładowanie audio' : isPlaying ? 'Pauza' : 'Odtwórz'}
           >
@@ -448,7 +448,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
 
           <button
             onClick={() => onStepFrame(1)}
-            className="hidden rounded-lg p-1.5 text-slate-400 hover:bg-[#1e2433] hover:text-white sm:inline-flex"
+            className="hidden rounded-lg p-1.5 text-slate-400 hover:bg-[#28131a] hover:text-white sm:inline-flex"
             title="+1 klatka (Shift+→)"
             aria-label="Następna klatka"
           >
@@ -456,7 +456,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
           </button>
           <button
             onClick={() => onJumpCue(1)}
-            className="rounded-lg p-1.5 text-slate-300 hover:bg-[#1e2433] hover:text-white"
+            className="rounded-lg p-1.5 text-slate-300 hover:bg-[#28131a] hover:text-white"
             title="Następna kwestia (→)"
             aria-label="Następna kwestia"
           >
@@ -467,22 +467,22 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
             onClick={onToggleLoop}
             className={`ml-1 rounded-lg border px-2 py-1.5 text-xs font-semibold transition ${
               loopCue
-                ? 'border-[#00d8ff]/60 bg-[#00d8ff]/15 text-[#00d8ff]'
-                : 'border-transparent text-slate-400 hover:bg-[#1e2433] hover:text-white'
+                ? 'border-[#e35b64]/60 bg-[#e35b64]/15 text-[#e35b64]'
+                : 'border-transparent text-slate-400 hover:bg-[#28131a] hover:text-white'
             }`}
             title="Zapętlaj aktywną kwestię (ADR Loop — L)"
           >
             <Repeat className="h-3.5 w-3.5" />
           </button>
 
-          <div className="h-5 w-px bg-[#262d3d] mx-1" />
+          <div className="h-5 w-px bg-[#381b23] mx-1" />
 
           <button
             onClick={onToggleRecord}
             className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
               isRecording
-                ? 'bg-[#ff3d1f] text-white shadow-[0_0_20px_rgba(255,61,31,0.45)]'
-                : 'border border-[#ff3d1f]/50 bg-[#ff3d1f]/12 text-[#ff9381] hover:bg-[#ff3d1f]/22'
+                ? 'bg-[#c93b44] text-white shadow-[0_0_20px_rgba(255,61,31,0.45)]'
+                : 'border border-[#c93b44]/50 bg-[#c93b44]/12 text-[#f7c4c9] hover:bg-[#c93b44]/22'
             }`}
             title="Nagraj dubel do aktywnej kwestii (R)"
           >
@@ -502,8 +502,8 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
 
         {/* Timecode + Speed + Orig mute */}
         <div className="flex items-center gap-2">
-          <div className="font-mono-tabular rounded-lg border border-[#242c3c] bg-[#0a0c11] px-2.5 py-1 text-xs font-semibold">
-            <span className="text-[#ffe600]">{formatTimecode(playheadSec, project.fps)}</span>
+          <div className="font-mono-tabular rounded-lg border border-[#351922] bg-[#0b0507] px-2.5 py-1 text-xs font-semibold">
+            <span className="text-[#f6eeee]">{formatTimecode(playheadSec, project.fps)}</span>
             <span className="mx-1.5 text-slate-600">/</span>
             <span className="text-slate-400">{formatTimecode(totalDurationSec, project.fps)}</span>
           </div>
@@ -511,7 +511,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
           <select
             value={playbackRate}
             onChange={(e) => onPlaybackRateChange(Number(e.target.value))}
-            className="hidden rounded-lg border border-[#242c3c] bg-[#161b24] px-1.5 py-1 text-[11px] font-medium text-slate-200 focus:border-[#ffe600] focus:outline-none sm:block"
+            className="hidden rounded-lg border border-[#351922] bg-[#161b24] px-1.5 py-1 text-[11px] font-medium text-slate-200 focus:border-[#e35b64] focus:outline-none sm:block"
             aria-label="Prędkość odtwarzania"
           >
             {[0.5, 0.75, 1, 1.25, 1.5, 2].map((r) => (
@@ -526,7 +526,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
             className={`rounded-lg border p-1.5 ${
               project.originalAudio.muted
                 ? 'border-red-500/40 bg-red-500/12 text-red-300'
-                : 'border-[#242c3c] text-slate-300 hover:bg-[#1e2433]'
+                : 'border-[#351922] text-slate-300 hover:bg-[#28131a]'
             }`}
             title={project.originalAudio.muted ? 'Włącz oryginalne audio wideo' : 'Wycisz oryginalne audio wideo'}
             aria-label="Przełącz wyciszenie oryginalnego audio"
