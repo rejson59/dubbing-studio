@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Archive,
   Camera,
+  Check,
+  Clapperboard,
   Copy,
   Download,
   FolderOpen,
@@ -11,9 +13,16 @@ import {
   RotateCcw,
   Trash2,
   Upload,
+  Users,
   X,
 } from 'lucide-react';
 import type { DubbingProject, ProjectSnapshot } from '../types/dubbing';
+import {
+  createBlankSeriesTemplateProject,
+  createEpisodeTemplateProject,
+  findExistingProjectForEpisode,
+  SERIES_CATALOG,
+} from '../lib/seriesCatalog';
 import {
   cleanupOrphanedMedia,
   deleteSnapshotById,
@@ -38,6 +47,7 @@ interface ProjectsModalProps {
   onCreateSnapshot: (label: string) => void;
   onRestoreSnapshot: (snap: ProjectSnapshot) => void;
   onImportProjectJson: (project: DubbingProject) => void;
+  onCreateFromTemplate?: (project: DubbingProject) => void;
 }
 
 export const ProjectsModal: React.FC<ProjectsModalProps> = ({
@@ -52,8 +62,12 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
   onCreateSnapshot,
   onRestoreSnapshot,
   onImportProjectJson,
+  onCreateFromTemplate,
 }) => {
-  const [tab, setTab] = useState<'projects' | 'snapshots'>('projects');
+  const [tab, setTab] = useState<'projects' | 'series' | 'snapshots'>('projects');
+  const [selectedSeriesId, setSelectedSeriesId] = useState<string>(SERIES_CATALOG[0].id);
+  const [selectedSeasonNum, setSelectedSeasonNum] = useState<number>(SERIES_CATALOG[0].seasons[0].seasonNumber);
+  const [includeCast, setIncludeCast] = useState(true);
   const [newTitle, setNewTitle] = useState('');
   const [snapLabel, setSnapLabel] = useState('');
   const [snapshots, setSnapshots] = useState<ProjectSnapshot[]>([]);
@@ -136,11 +150,21 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
     }
   };
 
+  const activeSeries = SERIES_CATALOG.find((s) => s.id === selectedSeriesId) ?? SERIES_CATALOG[0];
+  const activeSeason =
+    activeSeries.seasons.find((s) => s.seasonNumber === selectedSeasonNum) ?? activeSeries.seasons[0];
+
+  const handleLaunchTemplate = (tpl: DubbingProject) => {
+    if (onCreateFromTemplate) onCreateFromTemplate(tpl);
+    else onImportProjectJson(tpl);
+    onClose();
+  };
+
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
-      <div className="animate-fade-up flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/[0.085] bg-[#11080b] shadow-2xl">
+      <div className="animate-fade-up flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-white/[0.085] bg-[#11080b] shadow-2xl">
         <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-3.5">
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4">
             <button
               onClick={() => setTab('projects')}
               className={`flex items-center gap-1.5 text-sm font-bold ${
@@ -148,6 +172,14 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
               }`}
             >
               <FolderOpen className="h-4 w-4" /> Projekty ({projects.length})
+            </button>
+            <button
+              onClick={() => setTab('series')}
+              className={`flex items-center gap-1.5 text-sm font-bold ${
+                tab === 'series' ? 'text-[#e35b64]' : 'text-[#b39498] hover:text-white'
+              }`}
+            >
+              <Clapperboard className="h-4 w-4" /> Seriale &amp; Szablony ({SERIES_CATALOG.length})
             </button>
             <button
               onClick={() => setTab('snapshots')}
@@ -233,8 +265,13 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                         }}
                         className="min-w-0 flex-1 space-y-1.5 text-left"
                       >
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="truncate text-sm font-bold text-[#f6eeee]">{p.title}</span>
+                          {p.episodeCode && (
+                            <span className="font-mono-tabular rounded border border-white/[0.1] bg-white/[0.06] px-1.5 py-0.5 text-[9px] font-bold text-[#ffd2d6]">
+                              {p.episodeCode}
+                            </span>
+                          )}
                           {active && (
                             <span className="rounded bg-[#f6eeee] px-1.5 py-0.5 text-[9px] font-bold text-[#14070a]">
                               Aktywny
@@ -313,6 +350,158 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                 </div>
               )}
             </>
+          ) : tab === 'series' ? (
+            <div className="space-y-4">
+              {/* Karty seriali */}
+              <div className="grid gap-2 sm:grid-cols-3">
+                {SERIES_CATALOG.map((series) => {
+                  const selected = series.id === activeSeries.id;
+                  const totalEp = series.seasons.reduce((sum, s) => sum + s.episodes.length, 0);
+                  return (
+                    <button
+                      key={series.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedSeriesId(series.id);
+                        setSelectedSeasonNum(series.seasons[0].seasonNumber);
+                      }}
+                      className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-left transition ${
+                        selected
+                          ? 'border-[#e35b64]/70 bg-[#c93b44]/16 text-white'
+                          : 'border-white/[0.07] bg-[#160a0e] text-[#d8c0c3] hover:border-[#5a2b37] hover:text-white'
+                      }`}
+                    >
+                      <div className="flex w-full items-center justify-between gap-2">
+                        <span className="truncate text-sm font-bold">{series.title}</span>
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: series.accentColor }}
+                        />
+                      </div>
+                      <span className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#ffd2d6]">
+                        {series.badge}
+                      </span>
+                      <span className="text-[10px] text-[#b39498]">
+                        {totalEp} poz. · {series.characters.length} postaci w obsadzie
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Opcje szablonu + szybki pusty szablon serialu */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#160a0e] px-3 py-2.5">
+                <label className="flex cursor-pointer items-center gap-2 text-[11px] text-[#e5cfd2]">
+                  <input
+                    type="checkbox"
+                    checked={includeCast}
+                    onChange={(e) => setIncludeCast(e.target.checked)}
+                    className="accent-[#e35b64]"
+                  />
+                  <Users className="h-3.5 w-3.5 text-[#e35b64]" />
+                  Dołącz gotową obsadę ({activeSeries.characters.length} postaci) do nowego szablonu
+                </label>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleLaunchTemplate(
+                      createBlankSeriesTemplateProject(activeSeries, 'Pusty szablon', { includeCast })
+                    )
+                  }
+                  className="flex items-center gap-1.5 rounded-lg border border-[#e35b64]/45 bg-[#c93b44]/15 px-3 py-1.5 text-[11px] font-bold text-[#ffe3e5] hover:bg-[#c93b44]/28"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Pusty szablon {activeSeries.title}
+                </button>
+              </div>
+
+              {/* Sezony wybranego serialu */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {activeSeries.seasons.map((season) => {
+                    const selected = season.seasonNumber === activeSeason.seasonNumber;
+                    return (
+                      <button
+                        key={season.seasonNumber}
+                        type="button"
+                        onClick={() => setSelectedSeasonNum(season.seasonNumber)}
+                        className={`rounded-lg border px-3 py-1.5 text-[11px] font-bold transition ${
+                          selected
+                            ? 'border-[#e35b64] bg-[#f6eeee] text-[#14070a]'
+                            : 'border-white/[0.08] bg-[#160a0e] text-[#d8c0c3] hover:text-white'
+                        }`}
+                      >
+                        {season.label} ({season.episodes.length})
+                      </button>
+                    );
+                  })}
+                </div>
+                {activeSeason.note && <p className="text-[11px] text-[#96777c]">{activeSeason.note}</p>}
+              </div>
+
+              {/* Lista odcinków */}
+              <div className="space-y-1.5">
+                {activeSeason.episodes.map((ep) => {
+                  const existing = findExistingProjectForEpisode(projects, activeSeries.id, ep.code);
+                  return (
+                    <div
+                      key={ep.code}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2.5 transition hover:border-white/[0.12] hover:bg-white/[0.04]"
+                    >
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono-tabular rounded bg-[#2a1219] px-1.5 py-0.5 text-[10px] font-bold text-[#ffd2d6]">
+                            {ep.code}
+                          </span>
+                          <span className="truncate text-xs font-bold text-white">{ep.title}</span>
+                          {ep.status === 'upcoming' && (
+                            <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-200">
+                              W produkcji / TBA
+                            </span>
+                          )}
+                          {existing && (
+                            <span className="inline-flex items-center gap-1 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-bold text-emerald-200">
+                              <Check className="h-2.5 w-2.5" /> Utworzony
+                            </span>
+                          )}
+                        </div>
+                        {(ep.airDate || ep.runtimeNote) && (
+                          <div className="text-[10px] text-[#96777c]">
+                            {[ep.airDate ? `Premiera: ${ep.airDate}` : '', ep.runtimeNote ?? '']
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </div>
+                        )}
+                      </div>
+
+                      {existing ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSelectProject(existing.id);
+                            onClose();
+                          }}
+                          className="shrink-0 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-bold text-emerald-100 hover:bg-emerald-500/25"
+                        >
+                          Otwórz
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleLaunchTemplate(
+                              createEpisodeTemplateProject(activeSeries, activeSeason, ep, { includeCast })
+                            )
+                          }
+                          className="flex shrink-0 items-center gap-1 rounded-lg bg-[#f6eeee] px-3 py-1.5 text-[11px] font-bold text-[#14070a] hover:brightness-105"
+                        >
+                          <Plus className="h-3 w-3" /> Pusty szablon
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           ) : (
             <>
               <div className="flex gap-2">
