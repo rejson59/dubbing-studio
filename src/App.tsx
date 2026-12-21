@@ -2791,6 +2791,7 @@ export default function App() {
           <AutoDubModal
             open={autoDubOpen}
             project={project}
+            collabSession={collabSession}
             initialFile={autoDubFile}
             initialScan={autoDubScan}
             onClose={() => setAutoDubOpen(false)}

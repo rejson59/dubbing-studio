@@ -14,6 +14,7 @@ import {
   Play,
   RefreshCw,
   Scissors,
+  ShieldCheck,
   Sparkles,
   Square,
   Subtitles,
@@ -23,7 +24,7 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
-import type { DubbingProject } from '../types/dubbing';
+import type { CollabSession, DubbingProject } from '../types/dubbing';
 import type { EmbeddedSubtitleResult } from '../lib/embeddedSubtitles';
 import { detectEmbeddedSubtitles } from '../lib/embeddedSubtitles';
 import {
@@ -60,6 +61,24 @@ import {
   saveGeminiModel,
   type GeminiModelOption,
 } from '../lib/geminiAutoDub';
+import {
+  GROQ_CHAT_MODELS,
+  loadSavedGroqChatModel,
+  loadSavedGroqKey,
+  runGroqAutoDub,
+  runGroqTranslateCues,
+  saveGroqChatModel,
+  saveGroqKey,
+} from '../lib/groqAutoDub';
+import {
+  deleteTeamPoolKey,
+  fetchTeamPoolStatus,
+  runTeamPoolDub,
+  runTeamPoolTranslate,
+  upsertTeamPoolKey,
+  type TeamAiProvider,
+  type TeamPoolStatus,
+} from '../lib/teamAiPool';
 import { decodeBlobToAudioBuffer } from '../lib/audioEngine';
 import { loadMediaBlob } from '../lib/audioStore';
 import { parseTranscriptAuto } from '../lib/transcript';
@@ -86,6 +105,7 @@ export interface AutoDubApplyPayload {
 interface AutoDubModalProps {
   open: boolean;
   project: DubbingProject;
+  collabSession?: CollabSession | null;
   initialFile?: File | null;
   initialScan?: EmbeddedSubtitleResult | null;
   onClose: () => void;
@@ -102,6 +122,7 @@ const WHISPER_MODELS: Array<{ id: WhisperModelChoice; label: string; size: strin
 export const AutoDubModal: React.FC<AutoDubModalProps> = ({
   open,
   project,
+  collabSession = null,
   initialFile,
   initialScan,
   onClose,
@@ -113,13 +134,31 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
 
   const [model, setModel] = useState<WhisperModelChoice>('Xenova/whisper-base');
   const [translationEngine, setTranslationEngine] = useState<TranslationEngineChoice>('nllb');
-  const [engineMode, setEngineMode] = useState<'cloud' | 'local'>('cloud');
+  const [engineMode, setEngineMode] = useState<'pool' | 'cloud' | 'local'>(() =>
+    collabSession ? 'pool' : 'cloud'
+  );
+  const [cloudProvider, setCloudProvider] = useState<TeamAiProvider>('gemini');
+  const [poolPreferred, setPoolPreferred] = useState<'auto' | TeamAiProvider>('auto');
+
   const [geminiKey, setGeminiKey] = useState<string>(() => loadSavedGeminiKey());
   const [rememberGeminiKey, setRememberGeminiKey] = useState<boolean>(() => Boolean(loadSavedGeminiKey()));
   const [showGeminiKey, setShowGeminiKey] = useState(false);
   const [geminiModel, setGeminiModel] = useState<string>(() => loadSavedGeminiModel());
   const [geminiModels, setGeminiModels] = useState<GeminiModelOption[]>(GEMINI_MODELS);
   const [loadingModels, setLoadingModels] = useState(false);
+
+  const [groqKey, setGroqKey] = useState<string>(() => loadSavedGroqKey());
+  const [rememberGroqKey, setRememberGroqKey] = useState<boolean>(() => Boolean(loadSavedGroqKey()));
+  const [showGroqKey, setShowGroqKey] = useState(false);
+  const [groqChatModel, setGroqChatModel] = useState<string>(() => loadSavedGroqChatModel());
+
+  const [poolStatus, setPoolStatus] = useState<TeamPoolStatus | null>(null);
+  const [poolLoading, setPoolLoading] = useState(false);
+  const [poolKeyProvider, setPoolKeyProvider] = useState<TeamAiProvider>('groq');
+  const [poolKeyInput, setPoolKeyInput] = useState('');
+  const [poolSaving, setPoolSaving] = useState(false);
+  const [poolError, setPoolError] = useState<string | null>(null);
+
   const [sourceLang, setSourceLang] = useState<string>('auto');
   const [speakerMode, setSpeakerMode] = useState<'auto' | 1 | 2 | 3 | 4>('auto');
   const [autoTranslate, setAutoTranslate] = useState(true);
@@ -263,6 +302,76 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
     else saveGeminiKey('');
   }, [geminiKey, rememberGeminiKey]);
 
+  useEffect(() => {
+    if (rememberGroqKey) saveGroqKey(groqKey);
+    else saveGroqKey('');
+  }, [groqKey, rememberGroqKey]);
+
+  const refreshPoolStatus = async () => {
+    if (!collabSession) {
+      setPoolStatus(null);
+      return;
+    }
+    setPoolLoading(true);
+    setPoolError(null);
+    try {
+      const st = await fetchTeamPoolStatus(collabSession);
+      setPoolStatus(st);
+    } catch (e) {
+      setPoolError(e instanceof Error ? e.message : 'Nie udało się pobrać statusu puli pokoju.');
+    } finally {
+      setPoolLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (open && collabSession) {
+      void refreshPoolStatus();
+    } else if (!collabSession && engineMode === 'pool') {
+      setEngineMode('cloud');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, collabSession?.roomId, collabSession?.token]);
+
+  const handleSavePoolKey = async () => {
+    if (!collabSession) return;
+    const raw = poolKeyInput.trim();
+    if (!raw) {
+      setPoolError(`Wklej klucz API ${poolKeyProvider === 'groq' ? 'Groq' : 'Gemini'}.`);
+      return;
+    }
+    setPoolSaving(true);
+    setPoolError(null);
+    try {
+      const st = await upsertTeamPoolKey(collabSession, poolKeyProvider, raw);
+      setPoolStatus(st);
+      setPoolKeyInput('');
+      onNotify(
+        `Dodano Twój klucz ${poolKeyProvider === 'groq' ? 'Groq' : 'Gemini'} do zaszyfrowanej puli pokoju!`,
+        'ok'
+      );
+    } catch (e) {
+      setPoolError(e instanceof Error ? e.message : 'Nie udało się zapisać klucza w puli.');
+    } finally {
+      setPoolSaving(false);
+    }
+  };
+
+  const handleDeletePoolKey = async (provider: TeamAiProvider) => {
+    if (!collabSession) return;
+    setPoolSaving(true);
+    setPoolError(null);
+    try {
+      const st = await deleteTeamPoolKey(collabSession, provider);
+      setPoolStatus(st);
+      onNotify(`Usunięto Twój klucz ${provider === 'groq' ? 'Groq' : 'Gemini'} z puli pokoju.`, 'info');
+    } catch (e) {
+      setPoolError(e instanceof Error ? e.message : 'Nie udało się usunąć klucza z puli.');
+    } finally {
+      setPoolSaving(false);
+    }
+  };
+
   const loadWorkingAudio16k = async (): Promise<Float32Array> => {
     if (audio16kRef.current) return audio16kRef.current;
     let blob: Blob | null = initialFile ?? null;
@@ -369,7 +478,72 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
     let plTexts = resolved.map((r) => r.text);
     let translationFailedMsg: string | null = null;
     if (autoTranslate && langCode !== 'pl') {
-      if (engineMode === 'cloud' && geminiKey.trim()) {
+      if (engineMode === 'pool') {
+        if (!collabSession) {
+          setError('Dołącz do pokoju Collab, aby korzystać z puli kluczy ekipy.');
+        } else if (!poolStatus?.fairShareEligible) {
+          setError('Aby korzystać ze wspólnej puli, dodaj najpierw przynajmniej 1 własny klucz Groq lub Gemini.');
+        } else {
+          try {
+            const ac = new AbortController();
+            cancelRef.current = () => ac.abort();
+            setProgress({
+              stage: 'Tłumaczenie przez wspólną pulę pokoju…',
+              pct: 45,
+              detail: `${resolved.length} kwestii · round-robin (Groq / Gemini)`,
+            });
+            const tr = await runTeamPoolTranslate({
+              session: collabSession,
+              provider: poolPreferred,
+              cues: resolved.map((r) => ({ start: r.start, end: r.end, text: r.text })),
+              sourceLang: langCode,
+              adaptLength,
+              geminiModel,
+              groqChatModel,
+              signal: ac.signal,
+            });
+            plTexts = tr.translations;
+            setProgress({
+              stage: 'Gotowe tłumaczenie PL!',
+              pct: 95,
+              detail: `Klucz: ${tr.ownerLabel} (${tr.providerUsed.toUpperCase()} · ${tr.keyHint})`,
+            });
+            void refreshPoolStatus();
+          } catch (err) {
+            if ((err as Error)?.name === 'AbortError') throw err;
+            translationFailedMsg = err instanceof Error ? err.message : String(err);
+            setError(`Błąd tłumaczenia z puli (${translationFailedMsg}). Zachowano oryginał.`);
+          }
+        }
+      } else if (engineMode === 'cloud' && cloudProvider === 'groq') {
+        if (!groqKey.trim()) {
+          setError('Wklej klucz API Groq powyżej lub przełącz tryb na inny silnik.');
+        } else {
+          try {
+            const ac = new AbortController();
+            cancelRef.current = () => ac.abort();
+            setProgress({
+              stage: `Tłumaczenie w chmurze Groq (${groqChatModel})…`,
+              pct: 40,
+              detail: `${resolved.length} kwestii · bez obciążania laptopa`,
+            });
+            const tr = await runGroqTranslateCues({
+              apiKey: groqKey,
+              model: groqChatModel,
+              cues: resolved.map((r) => ({ start: r.start, end: r.end, text: r.text })),
+              sourceLang: langCode,
+              adaptLength,
+              signal: ac.signal,
+            });
+            plTexts = tr.translations;
+            setProgress({ stage: 'Gotowe tłumaczenie PL!', pct: 95, detail: tr.modelUsed });
+          } catch (err) {
+            if ((err as Error)?.name === 'AbortError') throw err;
+            translationFailedMsg = err instanceof Error ? err.message : String(err);
+            setError(`Nie udało się przetłumaczyć przez Groq (${translationFailedMsg}). Zachowano oryginał.`);
+          }
+        }
+      } else if (engineMode === 'cloud' && cloudProvider === 'gemini' && geminiKey.trim()) {
         try {
           const ac = new AbortController();
           cancelRef.current = () => ac.abort();
@@ -394,11 +568,11 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
             `Nie udało się przetłumaczyć przez Gemini (${translationFailedMsg}). Zachowano oryginał w podglądzie.`
           );
         }
-      } else if (engineMode === 'cloud' && !geminiKey.trim()) {
+      } else if (engineMode === 'cloud') {
         setError(
-          'Aby przetłumaczyć w chmurze, wklej klucz API Google Gemini powyżej lub przełącz tryb na „Lokalnie w przeglądarce”.'
+          `Aby przetłumaczyć w chmurze (${cloudProvider === 'groq' ? 'Groq' : 'Gemini'}), wklej klucz API powyżej lub przełącz tryb na „Lokalnie (offline)”.`
         );
-      } else {
+      } else if (engineMode === 'local') {
         const primary = pickTranslationModel(langCode, translationEngine);
         const fallback = pickTranslationModel(langCode, translationEngine === 'nllb' ? 'm2m100' : 'nllb');
         const candidates = [primary, fallback].filter((x): x is NonNullable<typeof x> => Boolean(x));
@@ -521,16 +695,94 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
     }
   };
 
-  // Ścieżka 2: Chmura Gemini (BYOK, lekkie dla laptopa) lub lokalny Whisper AI + diaryzacja + tłumaczenie
+  // Ścieżka 2: Pula pokoju (fair-share), własny klucz Groq/Gemini BYOK lub lokalny Whisper
   const runFromVoicesAi = async () => {
     setBusy(true);
     setError(null);
     try {
+      if (engineMode === 'pool') {
+        if (!collabSession) {
+          throw new Error('Dołącz do pokoju Collab, aby korzystać ze wspólnej puli kluczy ekipy.');
+        }
+        if (!poolStatus?.fairShareEligible) {
+          throw new Error('Aby korzystać ze wspólnej puli, dodaj najpierw przynajmniej 1 własny klucz Groq lub Gemini.');
+        }
+        let blob: Blob | null = initialFile ?? null;
+        if (!blob) {
+          const mediaId = project.video.videoId ?? project.originalAudio.audioId;
+          if (mediaId) blob = await loadMediaBlob(mediaId);
+        }
+        if (!blob) {
+          throw new Error('Brak pliku wideo lub audio w projekcie. Najpierw wgraj klip.');
+        }
+
+        const ac = new AbortController();
+        cancelRef.current = () => ac.abort();
+
+        const POOL_MAX_BYTES = 12 * 1024 * 1024;
+        const compact = await extractCompactMonoAudio(
+          blob,
+          initialFile?.name ?? project.video.fileName,
+          decodeBlobToAudioBuffer,
+          (stage, pct, detail) => setProgress({ stage, pct, detail }),
+          POOL_MAX_BYTES
+        );
+        if (compact.bytes.byteLength > POOL_MAX_BYTES) {
+          throw new Error(
+            `Audio ma ${(compact.bytes.byteLength / (1024 * 1024)).toFixed(1)} MB — limit wspólnej puli to 12 MB. Przytnij klip lub użyj trybu solo BYOK Gemini (obsługuje większe pliki).`
+          );
+        }
+
+        setProgress({
+          stage: 'Wysyłanie do wspólnej puli pokoju (round-robin)…',
+          pct: 55,
+          detail: poolPreferred === 'auto' ? 'Auto: Groq / Gemini' : poolPreferred.toUpperCase(),
+        });
+
+        const res = await runTeamPoolDub({
+          session: collabSession,
+          provider: poolPreferred,
+          audioBytes: compact.bytes,
+          mimeType: compact.mimeType,
+          fileName: initialFile?.name ?? project.video.fileName,
+          durationSec: compact.durationSec ?? project.video.durationSec,
+          sourceLang,
+          speakerMode,
+          autoTranslate,
+          adaptLength,
+          keepOriginalAlt,
+          geminiModel,
+          groqChatModel,
+          signal: ac.signal,
+        });
+
+        setDetectedLang(res.sourceLang);
+        setSpeakers(res.speakers);
+        setPreviewCues(res.cues);
+        setOriginLabel(
+          `Pula pokoju · klucz: ${res.ownerLabel} (${res.providerUsed.toUpperCase()} ${res.keyHint} · ${res.modelUsed})`
+        );
+        setProgress({
+          stage: 'Gotowe!',
+          pct: 100,
+          detail: `${res.cues.length} kwestii · użyto klucza: ${res.ownerLabel}`,
+        });
+        onNotify(
+          `Wygenerowano ${res.cues.length} kwestii z puli pokoju (klucz: ${res.ownerLabel} · ${res.providerUsed.toUpperCase()}).`,
+          'ok'
+        );
+        void refreshPoolStatus();
+        return;
+      }
+
       if (engineMode === 'cloud') {
-        const key = geminiKey.trim();
+        const isGroq = cloudProvider === 'groq';
+        const key = (isGroq ? groqKey : geminiKey).trim();
         if (!key) {
           throw new Error(
-            'Wklej własny klucz API Google Gemini (z Google AI Studio) lub przełącz tryb na „Lokalnie w przeglądarce”.'
+            isGroq
+              ? 'Wklej własny klucz API Groq (console.groq.com/keys) lub przełącz tryb na inny silnik.'
+              : 'Wklej własny klucz API Google Gemini (z Google AI Studio) lub przełącz tryb na inny silnik.'
           );
         }
         let blob: Blob | null = initialFile ?? null;
@@ -552,29 +804,45 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
           (stage, pct, detail) => setProgress({ stage, pct, detail })
         );
 
-        const res = await runGeminiAutoDub({
-          apiKey: key,
-          model: geminiModel,
-          audioBytes: compact.bytes,
-          mimeType: compact.mimeType,
-          fileName: initialFile?.name ?? project.video.fileName,
-          durationSec: compact.durationSec ?? project.video.durationSec,
-          sourceLang,
-          speakerMode,
-          autoTranslate,
-          adaptLength,
-          keepOriginalAlt,
-          signal: ac.signal,
-          onProgress: (stage, pct, detail) => setProgress({ stage, pct, detail }),
-        });
+        const res = isGroq
+          ? await runGroqAutoDub({
+              apiKey: key,
+              chatModel: groqChatModel,
+              audioBytes: compact.bytes,
+              mimeType: compact.mimeType,
+              fileName: initialFile?.name ?? project.video.fileName,
+              sourceLang,
+              autoTranslate,
+              adaptLength,
+              keepOriginalAlt,
+              signal: ac.signal,
+              onProgress: (stage, pct, detail) => setProgress({ stage, pct, detail }),
+            })
+          : await runGeminiAutoDub({
+              apiKey: key,
+              model: geminiModel,
+              audioBytes: compact.bytes,
+              mimeType: compact.mimeType,
+              fileName: initialFile?.name ?? project.video.fileName,
+              durationSec: compact.durationSec ?? project.video.durationSec,
+              sourceLang,
+              speakerMode,
+              autoTranslate,
+              adaptLength,
+              keepOriginalAlt,
+              signal: ac.signal,
+              onProgress: (stage, pct, detail) => setProgress({ stage, pct, detail }),
+            });
 
         setDetectedLang(res.sourceLang);
         setSpeakers(res.speakers);
         setPreviewCues(res.cues);
-        setOriginLabel(`Chmura Gemini (${res.modelUsed}${compact.directFile ? ' · bezpośrednie audio' : ' · WAV mono'})`);
+        setOriginLabel(
+          `${isGroq ? 'Chmura Groq' : 'Chmura Gemini'} (${res.modelUsed}${compact.directFile ? ' · bezpośrednie audio' : ' · WAV mono'})`
+        );
         setProgress({ stage: 'Gotowe!', pct: 100, detail: `${res.cues.length} kwestii · ${res.speakers.length} mówców` });
         onNotify(
-          `Gemini wygenerowało ${res.cues.length} kwestii (${res.speakers.length} ${res.speakers.length === 1 ? 'postać' : 'postacie'}).`,
+          `${isGroq ? 'Groq' : 'Gemini'} wygenerowało ${res.cues.length} kwestii (${res.speakers.length} ${res.speakers.length === 1 ? 'postać' : 'postacie'}).`,
           'ok'
         );
         return;
@@ -770,7 +1038,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
               Auto-napisy i tłumaczenie PL pod dubbing
             </h2>
             <p className="text-xs text-[#b39498]">
-              Wykrywa napisy w klipie, a gdy ich nie ma — tworzy kwestie PL i podział na mówców lekko w chmurze <strong className="text-[#f6eeee]">Gemini (BYOK)</strong> albo lokalnie w przeglądarce (Whisper + NLLB).
+              Lekki tryb chmurowy: <strong className="text-[#f6eeee]">Pula pokoju</strong> (fair-share round-robin), własny klucz <strong className="text-[#f6eeee]">Gemini / Groq (BYOK)</strong> albo tryb lokalny (Whisper + NLLB).
             </p>
           </div>
           <button
@@ -835,9 +1103,33 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
             )}
           </div>
 
-          {/* Wybór silnika: Chmura Gemini (BYOK) vs Lokalny Whisper */}
+          {/* Wybór silnika: Pula pokoju (fair-share) / Własny klucz (Gemini lub Groq) / Lokalny Whisper */}
           <div className="space-y-3 rounded-xl border border-[#311720] bg-[#180a0f] p-4">
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid gap-2 md:grid-cols-3">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setEngineMode('pool')}
+                className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition ${
+                  engineMode === 'pool'
+                    ? 'border-[#e35b64]/70 bg-[#c93b44]/16 text-[#fff4f4]'
+                    : 'border-white/[0.07] bg-[#12070a] text-[#b39498] hover:border-[#5a2b37] hover:text-[#efe3e3]'
+                }`}
+              >
+                <Users className={`mt-0.5 h-4 w-4 shrink-0 ${engineMode === 'pool' ? 'text-[#e35b64]' : 'text-[#96777c]'}`} />
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+                    Pula pokoju
+                    <span className="rounded bg-[#c93b44]/25 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#ffd2d6]">
+                      Fair-share
+                    </span>
+                  </div>
+                  <div className="mt-0.5 text-[11px] opacity-80">
+                    Każdy dorzuca ≥1 klucz Groq/Gemini — wspólne limity po równo (round-robin).
+                  </div>
+                </div>
+              </button>
+
               <button
                 type="button"
                 disabled={busy}
@@ -850,14 +1142,9 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
               >
                 <Cloud className={`mt-0.5 h-4 w-4 shrink-0 ${engineMode === 'cloud' ? 'text-[#e35b64]' : 'text-[#96777c]'}`} />
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
-                    Chmura Gemini (BYOK)
-                    <span className="rounded bg-[#c93b44]/25 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#ffd2d6]">
-                      Lekki dla laptopa
-                    </span>
-                  </div>
+                  <div className="text-xs font-bold">Własny klucz (BYOK)</div>
                   <div className="mt-0.5 text-[11px] opacity-80">
-                    Zero pobierania modeli i obciążania CPU — transkrypcja, mówcy i adaptacja PL w jednym zapytaniu.
+                    Solo: Gemini lub Groq (Whisper Turbo). Zero obciążania laptopa.
                   </div>
                 </div>
               </button>
@@ -874,102 +1161,365 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
               >
                 <Cpu className={`mt-0.5 h-4 w-4 shrink-0 ${engineMode === 'local' ? 'text-[#e35b64]' : 'text-[#96777c]'}`} />
                 <div className="min-w-0">
-                  <div className="text-xs font-bold">Lokalnie w przeglądarce (offline)</div>
+                  <div className="text-xs font-bold">Lokalnie (offline)</div>
                   <div className="mt-0.5 text-[11px] opacity-80">
-                    Bez klucza API — uruchamia Whisper + NLLB/M2M na Twoim komputerze (~700–970 MB w cache).
+                    Bez klucza — Whisper + NLLB/M2M na Twoim CPU (~700–970 MB).
                   </div>
                 </div>
               </button>
             </div>
 
             <div className="grid gap-3 pt-1 sm:grid-cols-2">
-              {engineMode === 'cloud' ? (
-                <>
-                  <div className="sm:col-span-2">
-                    <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                      <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase text-[#b39498]">
-                        <KeyRound className="h-3 w-3 text-[#e35b64]" />
-                        Twój klucz API Google Gemini (zostaje tylko w Twojej przeglądarce)
-                      </span>
-                      <a
-                        href="https://aistudio.google.com/apikey"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#e35b64] hover:underline"
-                      >
-                        Darmowy klucz w Google AI Studio <ExternalLink className="h-2.5 w-2.5" />
-                      </a>
+              {engineMode === 'pool' ? (
+                <div className="space-y-3 sm:col-span-2">
+                  {!collabSession ? (
+                    <div className="rounded-xl border border-amber-500/35 bg-amber-950/25 p-3 text-[11px] text-amber-100">
+                      Nie jesteś w żadnym pokoju Collab. Dołącz do pokoju ekipy (przycisk <strong>Pokój</strong> w górnym pasku), aby współdzielić pulę kluczy Groq i Gemini — albo użyj karty <strong>Własny klucz (BYOK)</strong>.
                     </div>
-                    <div className="flex items-center gap-2">
-                      <div className="relative flex-1">
-                        <input
-                          type={showGeminiKey ? 'text' : 'password'}
-                          value={geminiKey}
-                          disabled={busy}
-                          onChange={(e) => setGeminiKey(e.target.value)}
-                          placeholder="AIza…"
-                          autoComplete="off"
-                          spellCheck={false}
-                          className="font-mono-tabular w-full rounded-lg border border-[#3c1d26] bg-[#0c0508] py-1.5 pr-9 pl-3 text-xs text-white placeholder:text-[#73575c] focus:border-[#e35b64] focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowGeminiKey((v) => !v)}
-                          className="absolute top-1/2 right-2 -translate-y-1/2 text-[#96777c] hover:text-white"
-                          aria-label={showGeminiKey ? 'Ukryj klucz' : 'Pokaż klucz'}
-                        >
-                          {showGeminiKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                        </button>
+                  ) : (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#12070a] px-3 py-2">
+                        <div className="flex items-center gap-2 text-[11px] text-[#efe3e3]">
+                          <ShieldCheck className="h-4 w-4 shrink-0 text-[#e35b64]" />
+                          <span>
+                            Pokój <strong>{collabSession.roomName}</strong> · aktywne klucze:{' '}
+                            <strong className="font-mono-tabular text-[#ffd2d6]">{poolStatus?.activeCount ?? 0}</strong>
+                            {' · '}Twój status:{' '}
+                            <strong className={poolStatus?.hasOwnKey ? 'text-emerald-300' : 'text-amber-300'}>
+                              {poolStatus?.hasOwnKey ? 'Odblokowane ✓' : 'Dodaj swój klucz'}
+                            </strong>
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <select
+                            value={poolPreferred}
+                            disabled={busy}
+                            onChange={(e) => setPoolPreferred(e.target.value as 'auto' | TeamAiProvider)}
+                            className="rounded-lg border border-[#3c1d26] bg-[#0c0508] px-2 py-1 text-[11px] text-white"
+                          >
+                            <option value="auto">Auto (po równo: Groq + Gemini)</option>
+                            <option value="groq">Tylko Groq (Whisper Turbo)</option>
+                            <option value="gemini">Tylko Gemini (z mówcami)</option>
+                          </select>
+                          <button
+                            type="button"
+                            disabled={poolLoading}
+                            onClick={() => void refreshPoolStatus()}
+                            className="rounded-lg border border-white/[0.08] bg-[#200e14] p-1.5 text-[#d8c0c3] hover:border-[#e35b64] hover:text-white"
+                            title="Odśwież pulę pokoju"
+                          >
+                            <RefreshCw className={`h-3.5 w-3.5 ${poolLoading ? 'animate-spin' : ''}`} />
+                          </button>
+                        </div>
                       </div>
-                      <label className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.07] bg-[#12070a] px-2.5 py-1.5 text-[11px] text-[#d8c0c3]">
-                        <input
-                          type="checkbox"
-                          checked={rememberGeminiKey}
-                          disabled={busy}
-                          onChange={(e) => setRememberGeminiKey(e.target.checked)}
-                          className="accent-[#e35b64]"
-                        />
-                        Zapamiętaj lokalnie
-                      </label>
-                    </div>
-                    <p className="mt-1 text-[10px] text-[#96777c]">
-                      Klucz wysyłany jest bezpośrednio do Google w nagłówku <code className="text-[#d8c0c3]">x-goog-api-key</code> — nie przechodzi przez nasz serwer ani repozytorium.
-                    </p>
+
+                      {poolError && (
+                        <div className="rounded-lg border border-rose-500/40 bg-rose-950/35 px-3 py-2 text-[11px] text-rose-100">
+                          {poolError}
+                        </div>
+                      )}
+
+                      {/* Bezpieczna tabela kluczy w puli (BEZ surowych kluczy) */}
+                      {poolStatus && poolStatus.keys.length > 0 && (
+                        <div className="max-h-36 space-y-1.5 overflow-y-auto pr-1">
+                          {poolStatus.keys.map((k) => {
+                            const cooldownActive = k.cooldownUntil && Date.parse(k.cooldownUntil) > Date.now();
+                            const statusLabel =
+                              k.status === 'invalid'
+                                ? 'Nieprawidłowy'
+                                : cooldownActive
+                                ? 'Limit (przerwa)'
+                                : 'Aktywny';
+                            const statusCls =
+                              k.status === 'invalid'
+                                ? 'bg-rose-500/20 text-rose-200'
+                                : cooldownActive
+                                ? 'bg-amber-500/20 text-amber-200'
+                                : 'bg-emerald-500/20 text-emerald-200';
+                            return (
+                              <div
+                                key={k.id}
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-[#12070a] px-2.5 py-1.5 text-[11px]"
+                              >
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-bold text-[#f6eeee]">
+                                    {k.ownerName}
+                                    {k.isMine && <span className="ml-1 text-[10px] font-normal text-[#e35b64]">(Ty)</span>}
+                                  </span>
+                                  <span className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#d8c0c3]">
+                                    {k.provider}
+                                  </span>
+                                  <span className="font-mono-tabular text-[10px] text-[#96777c]">{k.keyHint}</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <span className="font-mono-tabular text-[10px] text-[#b39498]">
+                                    Użyć: {k.usageCount}
+                                  </span>
+                                  <span className={`rounded px-1.5 py-0.5 text-[9px] font-bold ${statusCls}`}>
+                                    {statusLabel}
+                                  </span>
+                                  {k.isMine && (
+                                    <button
+                                      type="button"
+                                      disabled={poolSaving}
+                                      onClick={() => void handleDeletePoolKey(k.provider)}
+                                      className="rounded p-1 text-[#96777c] hover:bg-rose-500/20 hover:text-rose-300"
+                                      title="Usuń swój klucz z puli"
+                                    >
+                                      <Trash2 className="h-3 w-3" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {/* Formularz dodawania / podmiany swojego klucza w szyfrowanej puli */}
+                      <div className="rounded-xl border border-white/[0.07] bg-[#12070a] p-3">
+                        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold uppercase text-[#b39498]">
+                          <span className="flex items-center gap-1.5">
+                            <KeyRound className="h-3 w-3 text-[#e35b64]" />
+                            {poolStatus?.hasOwnKey
+                              ? 'Dodaj zapasowy klucz lub podmień swój klucz'
+                              : 'Dorzuć swój klucz Groq lub Gemini, aby odblokować wspólną pulę'}
+                          </span>
+                          <span className="flex items-center gap-2 normal-case">
+                            <a href="https://console.groq.com/keys" target="_blank" rel="noreferrer" className="text-[#e35b64] hover:underline">
+                              Groq API ↗
+                            </a>
+                            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" className="text-[#e35b64] hover:underline">
+                              Gemini API ↗
+                            </a>
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <select
+                            value={poolKeyProvider}
+                            disabled={poolSaving}
+                            onChange={(e) => setPoolKeyProvider(e.target.value as TeamAiProvider)}
+                            className="rounded-lg border border-[#3c1d26] bg-[#0c0508] px-2.5 py-1.5 text-xs text-white"
+                          >
+                            <option value="groq">Groq (gsk_…)</option>
+                            <option value="gemini">Gemini (AIza…)</option>
+                          </select>
+                          <input
+                            type="password"
+                            value={poolKeyInput}
+                            disabled={poolSaving}
+                            onChange={(e) => setPoolKeyInput(e.target.value)}
+                            placeholder={poolKeyProvider === 'groq' ? 'gsk_…' : 'AIza…'}
+                            autoComplete="off"
+                            spellCheck={false}
+                            className="font-mono-tabular min-w-[180px] flex-1 rounded-lg border border-[#3c1d26] bg-[#0c0508] px-3 py-1.5 text-xs text-white placeholder:text-[#73575c] focus:border-[#e35b64] focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            disabled={poolSaving || !poolKeyInput.trim()}
+                            onClick={() => void handleSavePoolKey()}
+                            className="flex shrink-0 items-center gap-1.5 rounded-lg bg-[#c93b44] px-3 py-1.5 text-xs font-bold text-[#fff7f7] hover:brightness-110 disabled:opacity-40"
+                          >
+                            {poolSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
+                            Zweryfikuj i dodaj
+                          </button>
+                        </div>
+                        <p className="mt-1.5 text-[10px] text-[#96777c]">
+                          Klucz jest szyfrowany <strong>AES-256-GCM</strong> w Edge Function <code className="text-[#d8c0c3]">haraka-ai</code> — inni członkowie pokoju nigdy nie widzą Twojego klucza, tylko skrót i licznik użyć. Przy limicie 429 pula sama przełącza się na następny klucz. Limit audio dla puli: <strong>≤ 12 MB</strong> (dłuższe klipy kompresujemy automatycznie do WAV 8 kHz mono).
+                        </p>
+                      </div>
+                    </>
+                  )}
+                </div>
+              ) : engineMode === 'cloud' ? (
+                <>
+                  <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+                    <span className="text-[10px] font-semibold uppercase text-[#b39498]">Dostawca chmury:</span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setCloudProvider('gemini')}
+                      className={`rounded-lg border px-3 py-1 text-[11px] font-bold transition ${
+                        cloudProvider === 'gemini'
+                          ? 'border-[#e35b64] bg-[#c93b44]/22 text-white'
+                          : 'border-white/[0.08] bg-[#12070a] text-[#b39498] hover:text-white'
+                      }`}
+                    >
+                      Gemini (z mówcami)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setCloudProvider('groq')}
+                      className={`rounded-lg border px-3 py-1 text-[11px] font-bold transition ${
+                        cloudProvider === 'groq'
+                          ? 'border-[#e35b64] bg-[#c93b44]/22 text-white'
+                          : 'border-white/[0.08] bg-[#12070a] text-[#b39498] hover:text-white'
+                      }`}
+                    >
+                      Groq (Whisper v3 Turbo)
+                    </button>
                   </div>
 
-                  <div className="sm:col-span-2">
-                    <span className="mb-1 block text-[10px] font-semibold uppercase text-[#b39498]">Model Gemini</span>
-                    <div className="flex flex-wrap gap-2">
-                      <select
-                        value={geminiModel}
-                        disabled={busy}
-                        onChange={(e) => {
-                          setGeminiModel(e.target.value);
-                          saveGeminiModel(e.target.value);
-                        }}
-                        className="min-w-[220px] flex-1 rounded-lg border border-[#3c1d26] bg-[#0c0508] px-2.5 py-1.5 text-white"
-                      >
-                        {!geminiModels.some((m) => m.id === geminiModel) && (
-                          <option value={geminiModel}>{geminiModel}</option>
-                        )}
-                        {geminiModels.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.label} · {m.note}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="button"
-                        disabled={busy || loadingModels || !geminiKey.trim()}
-                        onClick={() => void handleRefreshGeminiModels()}
-                        className="flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#200e14] px-3 py-1.5 text-[11px] font-semibold text-[#efe3e3] hover:border-[#e35b64] disabled:opacity-40"
-                        title="Pobiera aktualną listę modeli dostępnych dla Twojego klucza z Google AI Studio"
-                      >
-                        <RefreshCw className={`h-3.5 w-3.5 ${loadingModels ? 'animate-spin' : ''}`} />
-                        Odśwież modele
-                      </button>
-                    </div>
-                  </div>
+                  {cloudProvider === 'gemini' ? (
+                    <>
+                      <div className="sm:col-span-2">
+                        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                          <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase text-[#b39498]">
+                            <KeyRound className="h-3 w-3 text-[#e35b64]" />
+                            Twój klucz API Google Gemini (zostaje tylko w Twojej przeglądarce)
+                          </span>
+                          <a
+                            href="https://aistudio.google.com/apikey"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#e35b64] hover:underline"
+                          >
+                            Darmowy klucz w Google AI Studio <ExternalLink className="h-2.5 w-2.5" />
+                          </a>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div className="relative flex-1">
+                            <input
+                              type={showGeminiKey ? 'text' : 'password'}
+                              value={geminiKey}
+                              disabled={busy}
+                              onChange={(e) => setGeminiKey(e.target.value)}
+                              placeholder="AIza…"
+                              autoComplete="off"
+                              spellCheck={false}
+                              className="font-mono-tabular w-full rounded-lg border border-[#3c1d26] bg-[#0c0508] py-1.5 pr-9 pl-3 text-xs text-white placeholder:text-[#73575c] focus:border-[#e35b64] focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowGeminiKey((v) => !v)}
+                              className="absolute top-1/2 right-2 -translate-y-1/2 text-[#96777c] hover:text-white"
+                              aria-label={showGeminiKey ? 'Ukryj klucz' : 'Pokaż klucz'}
+                            >
+                              {showGeminiKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                            </button>
+                          </div>
+                          <label className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.07] bg-[#12070a] px-2.5 py-1.5 text-[11px] text-[#d8c0c3]">
+                            <input
+                              type="checkbox"
+                              checked={rememberGeminiKey}
+                              disabled={busy}
+                              onChange={(e) => setRememberGeminiKey(e.target.checked)}
+                              className="accent-[#e35b64]"
+                            />
+                            Zapamiętaj lokalnie
+                          </label>
+                        </div>
+                        <p className="mt-1 text-[10px] text-[#96777c]">
+                          Klucz wysyłany jest bezpośrednio do Google w nagłówku <code className="text-[#d8c0c3]">x-goog-api-key</code> — nie przechodzi przez nasz serwer ani repozytorium.
+                        </p>
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <span className="mb-1 block text-[10px] font-semibold uppercase text-[#b39498]">Model Gemini</span>
+                        <div className="flex flex-wrap gap-2">
+                          <select
+                            value={geminiModel}
+                            disabled={busy}
+                            onChange={(e) => {
+                              setGeminiModel(e.target.value);
+                              saveGeminiModel(e.target.value);
+                            }}
+                            className="min-w-[220px] flex-1 rounded-lg border border-[#3c1d26] bg-[#0c0508] px-2.5 py-1.5 text-white"
+                          >
+                            {!geminiModels.some((m) => m.id === geminiModel) && (
+                              <option value={geminiModel}>{geminiModel}</option>
+                            )}
+                            {geminiModels.map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.label} · {m.note}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            disabled={busy || loadingModels || !geminiKey.trim()}
+                            onClick={() => void handleRefreshGeminiModels()}
+                            className="flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#200e14] px-3 py-1.5 text-[11px] font-semibold text-[#efe3e3] hover:border-[#e35b64] disabled:opacity-40"
+                            title="Pobiera aktualną listę modeli dostępnych dla Twojego klucza z Google AI Studio"
+                          >
+                            <RefreshCw className={`h-3.5 w-3.5 ${loadingModels ? 'animate-spin' : ''}`} />
+                            Odśwież modele
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="sm:col-span-2">
+                        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                          <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase text-[#b39498]">
+                            <KeyRound className="h-3 w-3 text-[#e35b64]" />
+                            Twój klucz API Groq (zostaje tylko w Twojej przeglądarce)
+                          </span>
+                          <a
+                            href="https://console.groq.com/keys"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#e35b64] hover:underline"
+                          >
+                            Darmowy klucz w GroqCloud <ExternalLink className="h-2.5 w-2.5" />
+                          </a>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div className="relative flex-1">
+                            <input
+                              type={showGroqKey ? 'text' : 'password'}
+                              value={groqKey}
+                              disabled={busy}
+                              onChange={(e) => setGroqKey(e.target.value)}
+                              placeholder="gsk_…"
+                              autoComplete="off"
+                              spellCheck={false}
+                              className="font-mono-tabular w-full rounded-lg border border-[#3c1d26] bg-[#0c0508] py-1.5 pr-9 pl-3 text-xs text-white placeholder:text-[#73575c] focus:border-[#e35b64] focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowGroqKey((v) => !v)}
+                              className="absolute top-1/2 right-2 -translate-y-1/2 text-[#96777c] hover:text-white"
+                              aria-label={showGroqKey ? 'Ukryj klucz' : 'Pokaż klucz'}
+                            >
+                              {showGroqKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                            </button>
+                          </div>
+                          <label className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.07] bg-[#12070a] px-2.5 py-1.5 text-[11px] text-[#d8c0c3]">
+                            <input
+                              type="checkbox"
+                              checked={rememberGroqKey}
+                              disabled={busy}
+                              onChange={(e) => setRememberGroqKey(e.target.checked)}
+                              className="accent-[#e35b64]"
+                            />
+                            Zapamiętaj lokalnie
+                          </label>
+                        </div>
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <span className="mb-1 block text-[10px] font-semibold uppercase text-[#b39498]">Model tłumaczenia Groq (do whisper-large-v3-turbo)</span>
+                        <select
+                          value={groqChatModel}
+                          disabled={busy}
+                          onChange={(e) => {
+                            setGroqChatModel(e.target.value);
+                            saveGroqChatModel(e.target.value);
+                          }}
+                          className="w-full rounded-lg border border-[#3c1d26] bg-[#0c0508] px-2.5 py-1.5 text-white"
+                        >
+                          {GROQ_CHAT_MODELS.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.label} · {m.note}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </>
+                  )}
                 </>
               ) : (
                 <>
@@ -1090,14 +1640,31 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={runFromVoicesAi}
-              disabled={busy || !hasMedia || (engineMode === 'cloud' && !geminiKey.trim())}
+              disabled={
+                busy ||
+                !hasMedia ||
+                (engineMode === 'pool' && (!collabSession || !poolStatus?.fairShareEligible)) ||
+                (engineMode === 'cloud' && !(cloudProvider === 'groq' ? groqKey.trim() : geminiKey.trim()))
+              }
               className="flex items-center gap-2 rounded-xl bg-[#f6eeee] px-4 py-2.5 text-xs font-bold text-[#14070a] hover:brightness-105 disabled:opacity-40"
             >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : engineMode === 'cloud' ? <Cloud className="h-4 w-4" /> : <Wand2 className="h-4 w-4" />}
-              {engineMode === 'cloud'
+              {busy ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : engineMode === 'pool' ? (
+                <Users className="h-4 w-4" />
+              ) : engineMode === 'cloud' ? (
+                <Cloud className="h-4 w-4" />
+              ) : (
+                <Wand2 className="h-4 w-4" />
+              )}
+              {engineMode === 'pool'
                 ? autoTranslate
-                  ? 'Generuj napisy PL w chmurze (Gemini)'
-                  : 'Rozpoznaj napisy w chmurze (Gemini)'
+                  ? 'Generuj napisy PL z puli pokoju'
+                  : 'Rozpoznaj napisy z puli pokoju'
+                : engineMode === 'cloud'
+                ? autoTranslate
+                  ? `Generuj napisy PL (${cloudProvider === 'groq' ? 'Groq' : 'Gemini'})`
+                  : `Rozpoznaj napisy (${cloudProvider === 'groq' ? 'Groq' : 'Gemini'})`
                 : autoTranslate
                 ? 'Rozpoznaj głosy i przetłumacz na PL (lokalnie)'
                 : 'Rozpoznaj napisy z głosów (lokalnie)'}
