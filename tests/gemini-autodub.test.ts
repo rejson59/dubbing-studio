@@ -2,9 +2,11 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  buildGeminiFallbackModels,
   bytesToBase64,
   encodePcm16MonoWav,
   extractJsonObject,
+  isGeminiOverloadedStatus,
   normalizeGeminiAutoDubPayload,
   parseGeminiTimestamp,
 } from '../src/lib/geminiAutoDub.ts';
@@ -90,5 +92,25 @@ describe('geminiAutoDub pure helpers', () => {
     assert.ok(res.cues[1].start >= res.cues[0].end, 'expected overlap resolved');
     assert.equal(res.cues[0].textAlt, 'Hey, welcome to the hotel!');
     assert.equal(res.cues[1].textAlt, 'Happy to be of service!');
+  });
+
+  it('builds deduplicated Gemini fallback model chains and detects transient overload statuses', () => {
+    const chain = buildGeminiFallbackModels('gemini-4-hydrogen', 4);
+    assert.equal(chain[0], 'gemini-4-hydrogen');
+    assert.equal(new Set(chain).size, chain.length);
+    assert.equal(chain.length, 4);
+    assert.ok(chain.includes('gemini-3.5-flash-lite'));
+    assert.ok(chain.includes('gemini-3-flash-preview'));
+
+    const defaultChain = buildGeminiFallbackModels('gemini-3.5-flash-lite', 3);
+    assert.equal(defaultChain[0], 'gemini-3.5-flash-lite');
+    assert.equal(defaultChain[1], 'gemini-3-flash-preview');
+
+    assert.equal(isGeminiOverloadedStatus(503), true);
+    assert.equal(isGeminiOverloadedStatus(502), true);
+    assert.equal(isGeminiOverloadedStatus(504), true);
+    assert.equal(isGeminiOverloadedStatus(401), false);
+    assert.equal(isGeminiOverloadedStatus(429), false);
+    assert.equal(isGeminiOverloadedStatus(400), false);
   });
 });

@@ -85,6 +85,7 @@ import { ProjectsModal } from './components/ProjectsModal';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { HelpQaModal } from './components/HelpQaModal';
 import type { AutoDubApplyPayload } from './components/AutoDubModal';
+import { RoomAccessGate } from './components/RoomAccessGate';
 import { ToastBar } from './components/ToastBar';
 import { detectEmbeddedSubtitles, type EmbeddedSubtitleResult } from './lib/embeddedSubtitles';
 
@@ -180,6 +181,9 @@ export default function App() {
   // Collaboration (Haraka Studio live rooms + PIN) & Hazbin Hotel Casting samples
   const [collabOpen, setCollabOpen] = useState(false);
   const [collabSession, setCollabSession] = useState<CollabSession | null>(() => loadSavedCollabSession());
+  const [gateState, setGateState] = useState<'checking' | 'verified' | 'error'>('checking');
+  const [gateNotice, setGateNotice] = useState<string | null>(null);
+  const [gateRetryNonce, setGateRetryNonce] = useState(0);
   const [collabStatus, setCollabStatus] = useState<'offline' | 'connecting' | 'connected' | 'error'>('offline');
   const [collabPeers, setCollabPeers] = useState<CollabPeer[]>([]);
   const [followDirector, setFollowDirector] = useState(true);
@@ -430,14 +434,7 @@ export default function App() {
       .catch(() => {});
   }, []);
 
-  // Auto-open join modal if opened via ?room=CODE invite link without matching session
-  useEffect(() => {
-    if (!hydrated || !pendingRoomCode) return;
-    if (collabSession?.roomId?.toUpperCase() === pendingRoomCode.toUpperCase()) return;
-    setCollabOpen(true);
-  }, [hydrated, pendingRoomCode, collabSession?.roomId]);
-
-  // Connect Supabase Realtime channel when a room session is active
+  // Connect Supabase Realtime channel when a room session is active (and verify access gate)
   useEffect(() => {
     if (!hydrated || !collabSession) {
       collabChannelRef.current?.disconnect();
@@ -481,7 +478,6 @@ export default function App() {
           clearVoiceCache();
           mixCacheRef.current = null;
           if (by && by !== collabSession.nickname) {
-            // Subtle sync without spamming
             setSaveStatus('saved');
           }
         },
@@ -510,30 +506,39 @@ export default function App() {
     );
     collabChannelRef.current = handle;
 
-    // Fetch latest room snapshot & voice samples on reconnect
+    // Fetch latest room snapshot & voice samples on reconnect / verify gate token
     (async () => {
-      const snap = await fetchCollabRoom(collabSession.roomId, collabSession.token);
-      if (!alive) return;
-      if (!snap.ok) {
-        if (snap.error === 'unauthorized') {
-          saveCollabSession(null);
-          setCollabSession(null);
-          notify('Sesja pokoju wygasła — wpisz PIN ponownie.', 'warn');
+      try {
+        const snap = await fetchCollabRoom(collabSession.roomId, collabSession.token);
+        if (!alive) return;
+        if (!snap.ok) {
+          if (snap.error === 'unauthorized') {
+            saveCollabSession(null);
+            setCollabSession(null);
+            setGateNotice('Kod pokoju został zmieniony lub sesja wygasła — wpisz aktualny kod Haruka studio.');
+            setGateState('checking');
+          } else {
+            setGateState('error');
+          }
+          return;
         }
-        return;
+        setGateState('verified');
+        setGateNotice(null);
+        if (snap.project_json && typeof snap.project_json === 'object' && Array.isArray(snap.project_json.cues)) {
+          lastRemoteProjectAtRef.current = Date.now();
+          setProject((local) => mergeIncomingCloudProject(local, snap.project_json!));
+          setCollabSession((prev) => {
+            if (!prev) return prev;
+            const next = { ...prev, version: Number(snap.version) || prev.version, roomName: snap.name || prev.roomName };
+            saveCollabSession(next);
+            return next;
+          });
+        }
+        await syncVoiceSamplesFromRoom(collabSession);
+        await syncRoomMediaNow(collabSession, snap.project_json ?? projectRef.current);
+      } catch {
+        if (alive) setGateState('error');
       }
-      if (snap.project_json && typeof snap.project_json === 'object' && Array.isArray(snap.project_json.cues)) {
-        lastRemoteProjectAtRef.current = Date.now();
-        setProject((local) => mergeIncomingCloudProject(local, snap.project_json!));
-        setCollabSession((prev) => {
-          if (!prev) return prev;
-          const next = { ...prev, version: Number(snap.version) || prev.version, roomName: snap.name || prev.roomName };
-          saveCollabSession(next);
-          return next;
-        });
-      }
-      await syncVoiceSamplesFromRoom(collabSession);
-      await syncRoomMediaNow(collabSession, snap.project_json ?? projectRef.current);
     })();
 
     return () => {
@@ -541,9 +546,9 @@ export default function App() {
       handle.disconnect();
       if (collabChannelRef.current === handle) collabChannelRef.current = null;
     };
-    // Only reconnect when room identity or token changes
+    // Only reconnect when room identity, token, or manual retry changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hydrated, collabSession?.roomId, collabSession?.token]);
+  }, [hydrated, collabSession?.roomId, collabSession?.token, gateRetryNonce]);
 
   // Update presence only when view, selected cue, recording state, or director role changes (never on playhead ticks!)
   useEffect(() => {
@@ -628,9 +633,21 @@ export default function App() {
   }, [project, hydrated, collabSession?.roomId, collabSession?.token, notify]);
 
   const handleCollabConnected = useCallback(
-    async (session: CollabSession, remoteProject: DubbingProject | null, isCreator: boolean) => {
-      saveCollabSession(session);
+    async (session: CollabSession, remoteProject: DubbingProject | null, isCreator: boolean, persistLocal?: boolean) => {
+      const keepLocal =
+        persistLocal !== undefined
+          ? persistLocal
+          : (() => {
+              try {
+                return Boolean(localStorage.getItem('haraka_active_room_session_v1'));
+              } catch {
+                return true;
+              }
+            })();
+      saveCollabSession(session, keepLocal);
       setCollabSession(session);
+      setGateState('verified');
+      setGateNotice(null);
       setRoomCodeInUrl(session.roomId);
       setPendingRoomCode(null);
       setCollabOpen(false);
@@ -653,12 +670,14 @@ export default function App() {
     collabChannelRef.current = null;
     saveCollabSession(null);
     setCollabSession(null);
+    setGateState('checking');
+    setGateNotice('Wylogowano z pokoju Haruka studio — wpisz kod, aby wejść ponownie.');
     setCollabStatus('offline');
     setCollabPeers([]);
     setRoomCodeInUrl(null);
     setPendingRoomCode(null);
-    notify('Opuszczono pokój współpracy — wracasz do trybu lokalnego.', 'info');
-  }, [notify]);
+    setCollabOpen(false);
+  }, []);
 
   const handleSaveVoiceSample = useCallback(
     async (sample: VoiceSampleRecord, blob: Blob) => {
@@ -2205,6 +2224,65 @@ export default function App() {
     return (
       <div className="flex h-screen items-center justify-center bg-[#090406] text-sm text-[#d8c0c3]">
         Ładowanie Haraka Studio…
+      </div>
+    );
+  }
+
+  if (!collabSession) {
+    return (
+      <RoomAccessGate
+        notice={gateNotice}
+        onUnlock={(sess, remoteProj) => void handleCollabConnected(sess, remoteProj, false)}
+      />
+    );
+  }
+
+  if (gateState === 'checking') {
+    return (
+      <div className="flex h-screen flex-col items-center justify-center gap-3 bg-[#070405] px-4 text-center text-[#f6eeee]">
+        <img
+          src="./haraka-logo.jpg"
+          alt="Haruka studio"
+          className="h-14 w-14 rounded-full border border-[#f6eeee]/25 object-cover shadow-[0_0_24px_rgba(201,59,68,0.35)]"
+        />
+        <p className="text-sm font-medium text-[#d8c0c3]">Weryfikuję dostęp do Haruka studio…</p>
+      </div>
+    );
+  }
+
+  if (gateState === 'error') {
+    return (
+      <div className="flex h-screen flex-col items-center justify-center gap-4 bg-[#070405] px-4 text-center text-[#f6eeee]">
+        <img
+          src="./haraka-logo.jpg"
+          alt="Haruka studio"
+          className="h-14 w-14 rounded-full border border-[#f6eeee]/25 object-cover"
+        />
+        <div className="max-w-sm space-y-1">
+          <h1 className="font-display text-lg font-bold text-white">Nie udało się zweryfikować dostępu</h1>
+          <p className="text-xs text-[#b39498]">
+            Sprawdź połączenie z internetem i spróbuj ponownie połączyć się z pokojem Haruka studio.
+          </p>
+        </div>
+        <div className="flex flex-wrap justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setGateState('checking');
+              setGateRetryNonce((n) => n + 1);
+            }}
+            className="rounded-xl bg-[#f6eeee] px-4 py-2 text-xs font-bold text-[#14070a] hover:brightness-105"
+          >
+            Spróbuj ponownie
+          </button>
+          <button
+            type="button"
+            onClick={handleLeaveCollab}
+            className="rounded-xl border border-[#3c1d26] bg-[#15090d] px-4 py-2 text-xs font-semibold text-[#d8c0c3] hover:text-white"
+          >
+            Wpisz kod ponownie
+          </button>
+        </div>
       </div>
     );
   }
