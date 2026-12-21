@@ -1,5 +1,5 @@
 {
-  "name": "dubbing-studio",
+  "name": "haraka-studio",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -11,6 +11,7 @@
     "test": "node --experimental-strip-types --test tests/*.test.ts"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
     "lucide-react": "^0.487.0",
     "mp4-muxer": "^5.1.4",
     "react": "^19.0.0",

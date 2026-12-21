@@ -1,11 +1,12 @@
-import type { DubbingProject, ProjectSnapshot, ScratchpadRecording } from '../types/dubbing';
+import type { DubbingProject, ProjectSnapshot, ScratchpadRecording, VoiceSampleRecord } from '../types/dubbing';
 
 const DB_NAME = 'dubbing-studio-db-v1';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const BLOBS = 'media_blobs';
 const PROJECTS = 'projects';
 const SNAPSHOTS = 'snapshots';
 const SCRATCHPAD = 'scratchpad';
+const VOICE_SAMPLES = 'voice_samples';
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -22,6 +23,7 @@ function openDB(): Promise<IDBDatabase> {
         s.createIndex('by_project', 'projectId', { unique: false });
       }
       if (!db.objectStoreNames.contains(SCRATCHPAD)) db.createObjectStore(SCRATCHPAD, { keyPath: 'id' });
+      if (!db.objectStoreNames.contains(VOICE_SAMPLES)) db.createObjectStore(VOICE_SAMPLES, { keyPath: 'id' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => {
@@ -160,6 +162,40 @@ export async function deleteScratchpadItem(id: string): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(SCRATCHPAD, 'readwrite');
     tx.objectStore(SCRATCHPAD).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function saveVoiceSample(sample: VoiceSampleRecord): Promise<void> {
+  const db = await openDB();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(VOICE_SAMPLES, 'readwrite');
+    tx.objectStore(VOICE_SAMPLES).put(sample);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function loadAllVoiceSamples(): Promise<VoiceSampleRecord[]> {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(VOICE_SAMPLES, 'readonly');
+    const req = tx.objectStore(VOICE_SAMPLES).getAll();
+    req.onsuccess = () => {
+      const list = (req.result as VoiceSampleRecord[]) ?? [];
+      list.sort((a, b) => b.createdAt - a.createdAt);
+      resolve(list);
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function deleteVoiceSample(id: string): Promise<void> {
+  const db = await openDB();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(VOICE_SAMPLES, 'readwrite');
+    tx.objectStore(VOICE_SAMPLES).delete(id);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });

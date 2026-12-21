@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   BuiltinSfxId,
+  CollabPeer,
+  CollabSession,
   DubCharacter,
   DubCue,
   DubbingProject,
@@ -10,17 +12,43 @@ import type {
   StudioView,
   VoiceEffectSettings,
   VoicePresetId,
+  VoiceSampleRecord,
 } from './types/dubbing';
 import { createBlankProject } from './lib/demoProject';
 import {
   deleteMediaBlob,
   deleteProjectById,
+  deleteVoiceSample,
   loadAllProjects,
+  loadAllVoiceSamples,
   loadMediaBlob,
   saveMediaBlob,
   saveProject,
   saveSnapshot,
+  saveVoiceSample,
 } from './lib/audioStore';
+import {
+  collectProjectAudioIds,
+  connectRoomChannel,
+  deleteRoomAudio,
+  deleteRoomVoiceSample,
+  downloadRoomAudio,
+  fetchCollabRoom,
+  getOrCreateClientId,
+  listRoomMedia,
+  listRoomVoiceSamples,
+  loadSavedCollabSession,
+  loadSavedNickname,
+  mergeIncomingCloudProject,
+  readRoomCodeFromUrl,
+  saveCollabRoomProject,
+  saveCollabSession,
+  setRoomCodeInUrl,
+  uploadRoomAudio,
+  upsertRoomVoiceSample,
+  type RoomChannelHandle,
+  type RoomMediaMeta,
+} from './lib/collabClient';
 import {
   AUTO_TRIM_KEY,
   clearVoiceCache,
@@ -47,6 +75,8 @@ import { MultiTrackTimeline } from './components/MultiTrackTimeline';
 import { InspectorPanel } from './components/InspectorPanel';
 import { ScriptView } from './components/ScriptView';
 import { CastView } from './components/CastView';
+import { CastingView } from './components/CastingView';
+import { CollabModal } from './components/CollabModal';
 import { ProjectsModal } from './components/ProjectsModal';
 import { TeleprompterModal } from './components/TeleprompterModal';
 import { ScratchpadModal } from './components/ScratchpadModal';
@@ -123,6 +153,28 @@ export default function App() {
   const [autoDubOpen, setAutoDubOpen] = useState(false);
   const [autoDubFile, setAutoDubFile] = useState<File | null>(null);
   const [autoDubScan, setAutoDubScan] = useState<EmbeddedSubtitleResult | null>(null);
+
+  // Collaboration (Haraka Studio live rooms + PIN) & Hazbin Hotel Casting samples
+  const [collabOpen, setCollabOpen] = useState(false);
+  const [collabSession, setCollabSession] = useState<CollabSession | null>(() => loadSavedCollabSession());
+  const [collabStatus, setCollabStatus] = useState<'offline' | 'connecting' | 'connected' | 'error'>('offline');
+  const [collabPeers, setCollabPeers] = useState<CollabPeer[]>([]);
+  const [followDirector, setFollowDirector] = useState(true);
+  const [syncingMedia, setSyncingMedia] = useState(false);
+  const [pendingRoomCode, setPendingRoomCode] = useState<string | null>(() => readRoomCodeFromUrl());
+  const [voiceSamples, setVoiceSamples] = useState<VoiceSampleRecord[]>([]);
+
+  const collabSessionRef = useRef<CollabSession | null>(collabSession);
+  collabSessionRef.current = collabSession;
+  const collabChannelRef = useRef<RoomChannelHandle | null>(null);
+  const clientIdRef = useRef<string>(getOrCreateClientId());
+  const followDirectorRef = useRef(followDirector);
+  followDirectorRef.current = followDirector;
+  const lastRemoteProjectAtRef = useRef(0);
+  const saveRoomTimerRef = useRef<number | null>(null);
+  const broadcastTimerRef = useRef<number | null>(null);
+  const directorTimerRef = useRef<number | null>(null);
+  const uploadedMediaIdsRef = useRef<Set<string>>(new Set());
 
   // Toasts
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -298,6 +350,440 @@ export default function App() {
       return f.slice(1);
     });
   }, [notify]);
+
+  // --- Collaboration & Cloud Sync (Haraka Studio live rooms) ---
+  const syncVoiceSamplesFromRoom = useCallback(async (session: CollabSession) => {
+    try {
+      const remote = await listRoomVoiceSamples(session);
+      setVoiceSamples((local) => {
+        const map = new Map<string, VoiceSampleRecord>();
+        for (const s of local) {
+          if (!s.roomId || s.roomId === session.roomId) map.set(s.id, s);
+        }
+        for (const r of remote) map.set(r.id, r);
+        return Array.from(map.values()).sort((a, b) => b.createdAt - a.createdAt);
+      });
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const downloadSingleRoomAudio = useCallback(
+    async (session: CollabSession, audioId: string) => {
+      try {
+        const existing = await loadMediaBlob(audioId).catch(() => null);
+        if (existing) {
+          uploadedMediaIdsRef.current.add(audioId);
+          return false;
+        }
+        const blob = await downloadRoomAudio(session, audioId);
+        if (!blob) return false;
+        await saveMediaBlob(audioId, blob);
+        uploadedMediaIdsRef.current.add(audioId);
+        evictDecodedMedia(audioId);
+        clearVoiceCache();
+        mixCacheRef.current = null;
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    []
+  );
+
+  const syncRoomMediaNow = useCallback(
+    async (sessionOverride?: CollabSession, projectOverride?: DubbingProject) => {
+      const sess = sessionOverride ?? collabSessionRef.current;
+      if (!sess) return;
+      const proj = projectOverride ?? projectRef.current;
+      setSyncingMedia(true);
+      try {
+        const remoteMeta = await listRoomMedia(sess.roomId, sess.token);
+        const remoteIds = new Set(remoteMeta.map((m) => m.id));
+        let downloaded = 0;
+        let uploaded = 0;
+
+        for (const meta of remoteMeta) {
+          const got = await downloadSingleRoomAudio(sess, meta.id);
+          if (got) downloaded += 1;
+        }
+
+        // Push any local audio from active project that isn't in cloud yet
+        const localAudioItems = collectProjectAudioIds(proj);
+        for (const item of localAudioItems) {
+          if (remoteIds.has(item.id) || uploadedMediaIdsRef.current.has(item.id)) continue;
+          const blob = await loadMediaBlob(item.id).catch(() => null);
+          if (!blob || blob.size > 24 * 1024 * 1024) continue;
+          const res = await uploadRoomAudio(sess, item.id, blob, { kind: item.kind, label: item.label });
+          if (res.ok) {
+            uploadedMediaIdsRef.current.add(item.id);
+            collabChannelRef.current?.broadcastMediaUploaded(item.id, item.kind, item.label, sess.nickname);
+            uploaded += 1;
+          }
+        }
+
+        if (downloaded > 0 || uploaded > 0) {
+          notify(`Zsynchronizowano nagrania (pobrano: ${downloaded}, wysłano: ${uploaded}).`, 'ok');
+          // Nudge playback cache refresh without triggering an outbound room save
+          lastRemoteProjectAtRef.current = Date.now();
+          setProject((p) => ({ ...p }));
+        }
+      } finally {
+        setSyncingMedia(false);
+      }
+    },
+    [downloadSingleRoomAudio, notify]
+  );
+
+  const uploadAndBroadcastAudio = useCallback(
+    async (audioId: string, blob: Blob, kind: RoomMediaMeta['kind'], label: string, durationSec = 0) => {
+      const sess = collabSessionRef.current;
+      if (!sess || blob.size > 24 * 1024 * 1024) return;
+      const res = await uploadRoomAudio(sess, audioId, blob, { kind, label, durationSec });
+      if (res.ok) {
+        uploadedMediaIdsRef.current.add(audioId);
+        collabChannelRef.current?.broadcastMediaUploaded(audioId, kind, label, sess.nickname);
+      } else {
+        notify(`Nie udało się wysłać nagrania do pokoju: ${res.message || 'błąd sieci'}.`, 'warn');
+      }
+    },
+    [notify]
+  );
+
+  // Load local voice casting samples on boot
+  useEffect(() => {
+    loadAllVoiceSamples()
+      .then((list) => setVoiceSamples(list))
+      .catch(() => {});
+  }, []);
+
+  // Auto-open join modal if opened via ?room=CODE invite link without matching session
+  useEffect(() => {
+    if (!hydrated || !pendingRoomCode) return;
+    if (collabSession?.roomId?.toUpperCase() === pendingRoomCode.toUpperCase()) return;
+    setCollabOpen(true);
+  }, [hydrated, pendingRoomCode, collabSession?.roomId]);
+
+  // Connect Supabase Realtime channel when a room session is active
+  useEffect(() => {
+    if (!hydrated || !collabSession) {
+      collabChannelRef.current?.disconnect();
+      collabChannelRef.current = null;
+      setCollabStatus('offline');
+      setCollabPeers([]);
+      return;
+    }
+
+    let alive = true;
+    setRoomCodeInUrl(collabSession.roomId);
+
+    const handle = connectRoomChannel(
+      collabSession,
+      clientIdRef.current,
+      {
+        view,
+        selectedCueId,
+        isDirector: collabSession.isDirector,
+      },
+      {
+        onStatusChange: (st) => {
+          if (alive) setCollabStatus(st);
+        },
+        onPeersChange: (peers) => {
+          if (alive) setCollabPeers(peers);
+        },
+        onProjectBroadcast: ({ project: remoteProj, version, by }) => {
+          if (!alive) return;
+          lastRemoteProjectAtRef.current = Date.now();
+          setProject((local) => {
+            const merged = mergeIncomingCloudProject(local, remoteProj);
+            return merged;
+          });
+          setCollabSession((prev) => {
+            if (!prev) return prev;
+            const next = { ...prev, version: Math.max(prev.version, version || prev.version) };
+            saveCollabSession(next);
+            return next;
+          });
+          clearVoiceCache();
+          mixCacheRef.current = null;
+          if (by && by !== collabSession.nickname) {
+            // Subtle sync without spamming
+            setSaveStatus('saved');
+          }
+        },
+        onMediaUploaded: async ({ audioId, label, by }) => {
+          if (!alive) return;
+          const got = await downloadSingleRoomAudio(collabSession, audioId);
+          if (got && alive) {
+            lastRemoteProjectAtRef.current = Date.now();
+            setProject((p) => ({ ...p }));
+            notify(`${by} dodał(a) nagranie „${label || 'audio'}” — gotowe do odsłuchu!`, 'info');
+          }
+        },
+        onCastingUpdated: async () => {
+          if (!alive) return;
+          await syncVoiceSamplesFromRoom(collabSession);
+        },
+        onDirectorState: (state) => {
+          if (!alive || collabSessionRef.current?.isDirector || !followDirectorRef.current) return;
+          if (state.view) setView(state.view);
+          if (state.selectedCueId !== undefined) setSelectedCueId(state.selectedCueId);
+          if (typeof state.playheadSec === 'number' && Math.abs(state.playheadSec - playheadRef.current) > 0.35) {
+            setPlayheadSec(Math.max(0, state.playheadSec));
+          }
+        },
+      }
+    );
+    collabChannelRef.current = handle;
+
+    // Fetch latest room snapshot & voice samples on reconnect
+    (async () => {
+      const snap = await fetchCollabRoom(collabSession.roomId, collabSession.token);
+      if (!alive) return;
+      if (!snap.ok) {
+        if (snap.error === 'unauthorized') {
+          saveCollabSession(null);
+          setCollabSession(null);
+          notify('Sesja pokoju wygasła — wpisz PIN ponownie.', 'warn');
+        }
+        return;
+      }
+      if (snap.project_json && typeof snap.project_json === 'object' && Array.isArray(snap.project_json.cues)) {
+        lastRemoteProjectAtRef.current = Date.now();
+        setProject((local) => mergeIncomingCloudProject(local, snap.project_json!));
+        setCollabSession((prev) => {
+          if (!prev) return prev;
+          const next = { ...prev, version: Number(snap.version) || prev.version, roomName: snap.name || prev.roomName };
+          saveCollabSession(next);
+          return next;
+        });
+      }
+      await syncVoiceSamplesFromRoom(collabSession);
+      await syncRoomMediaNow(collabSession, snap.project_json ?? projectRef.current);
+    })();
+
+    return () => {
+      alive = false;
+      handle.disconnect();
+      if (collabChannelRef.current === handle) collabChannelRef.current = null;
+    };
+    // Only reconnect when room identity or token changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, collabSession?.roomId, collabSession?.token]);
+
+  // Update presence only when view, selected cue, or director role changes (never on playhead ticks!)
+  useEffect(() => {
+    if (!collabSession || !collabChannelRef.current) return;
+    collabChannelRef.current.updatePresence({
+      view,
+      selectedCueId,
+      isDirector: collabSession.isDirector,
+    });
+    if (!collabSession.isDirector) return;
+    collabChannelRef.current.broadcastDirectorState({
+      view,
+      selectedCueId,
+      playheadSec: playheadRef.current,
+      updatedBy: collabSession.nickname,
+      updatedAt: Date.now(),
+    });
+  }, [collabSession?.roomId, collabSession?.nickname, collabSession?.isDirector, view, selectedCueId]);
+
+  // Throttle playhead broadcasts from director to ~2 Hz
+  useEffect(() => {
+    if (!collabSession?.isDirector || !collabChannelRef.current) return;
+    if (directorTimerRef.current) return;
+    directorTimerRef.current = window.setTimeout(() => {
+      directorTimerRef.current = null;
+      const sess = collabSessionRef.current;
+      if (!sess?.isDirector) return;
+      collabChannelRef.current?.broadcastDirectorState({
+        view,
+        selectedCueId,
+        playheadSec: playheadRef.current,
+        updatedBy: sess.nickname,
+        updatedAt: Date.now(),
+      });
+    }, 500);
+  }, [collabSession?.isDirector, playheadSec, view, selectedCueId]);
+
+  // Broadcast & persist project edits live to the active collaborative room
+  useEffect(() => {
+    if (!hydrated || !collabSession) return;
+    if (Date.now() - lastRemoteProjectAtRef.current < 260) return;
+
+    if (broadcastTimerRef.current) window.clearTimeout(broadcastTimerRef.current);
+    broadcastTimerRef.current = window.setTimeout(() => {
+      const sess = collabSessionRef.current;
+      if (!sess) return;
+      collabChannelRef.current?.broadcastProject(project, sess.version, sess.nickname);
+    }, 140);
+
+    if (saveRoomTimerRef.current) window.clearTimeout(saveRoomTimerRef.current);
+    saveRoomTimerRef.current = window.setTimeout(async () => {
+      const sess = collabSessionRef.current;
+      if (!sess) return;
+      const res = await saveCollabRoomProject(sess.roomId, sess.token, project, sess.version, sess.nickname);
+      if (res.ok && res.version) {
+        setCollabSession((prev) => {
+          if (!prev || prev.roomId !== sess.roomId) return prev;
+          const next = { ...prev, version: Number(res.version) };
+          saveCollabSession(next);
+          return next;
+        });
+        setSaveStatus('saved');
+      } else if (res.conflict && res.project_json) {
+        // Optimistic conflict: accept newer version from room & bump local version
+        lastRemoteProjectAtRef.current = Date.now();
+        setCollabSession((prev) => {
+          if (!prev) return prev;
+          const next = { ...prev, version: Number(res.version) || prev.version + 1 };
+          saveCollabSession(next);
+          return next;
+        });
+        setProject((local) => mergeIncomingCloudProject(local, res.project_json!));
+        notify(`Zsynchronizowano nowszą wersję projektu od ${res.updated_by || 'ekipy'}.`, 'info');
+      }
+    }, 620);
+
+    return () => {
+      if (broadcastTimerRef.current) window.clearTimeout(broadcastTimerRef.current);
+      if (saveRoomTimerRef.current) window.clearTimeout(saveRoomTimerRef.current);
+    };
+  }, [project, hydrated, collabSession?.roomId, collabSession?.token, notify]);
+
+  const handleCollabConnected = useCallback(
+    async (session: CollabSession, remoteProject: DubbingProject | null, isCreator: boolean) => {
+      saveCollabSession(session);
+      setCollabSession(session);
+      setRoomCodeInUrl(session.roomId);
+      setPendingRoomCode(null);
+      setCollabOpen(false);
+      setFollowDirector(!isCreator);
+      if (!isCreator && remoteProject && Array.isArray(remoteProject.cues)) {
+        lastRemoteProjectAtRef.current = Date.now();
+        setProject((local) => mergeIncomingCloudProject(local, remoteProject));
+        setSelectedCueId(remoteProject.cues[0]?.id ?? null);
+      }
+      if (isCreator) {
+        // Upload existing local project takes/media right away so joiners can hear them
+        void syncRoomMediaNow(session, projectRef.current);
+      }
+    },
+    [syncRoomMediaNow]
+  );
+
+  const handleLeaveCollab = useCallback(() => {
+    collabChannelRef.current?.disconnect();
+    collabChannelRef.current = null;
+    saveCollabSession(null);
+    setCollabSession(null);
+    setCollabStatus('offline');
+    setCollabPeers([]);
+    setRoomCodeInUrl(null);
+    setPendingRoomCode(null);
+    notify('Opuszczono pokój współpracy — wracasz do trybu lokalnego.', 'info');
+  }, [notify]);
+
+  const handleSaveVoiceSample = useCallback(
+    async (sample: VoiceSampleRecord, blob: Blob) => {
+      if (sample.audioId) {
+        await saveMediaBlob(sample.audioId, blob);
+      }
+      await saveVoiceSample(sample);
+      setVoiceSamples((prev) => {
+        const rest = prev.filter((x) => x.id !== sample.id);
+        return [sample, ...rest].sort((a, b) => b.createdAt - a.createdAt);
+      });
+      const sess = collabSessionRef.current;
+      if (sess) {
+        if (sample.audioId) {
+          await uploadAndBroadcastAudio(
+            sample.audioId,
+            blob,
+            sample.kind === 'character_ref' ? 'ref_sample' : 'voice_sample',
+            sample.subjectName,
+            sample.durationSec
+          );
+        }
+        const savedRemote = await upsertRoomVoiceSample(sess, sample);
+        if (savedRemote) {
+          collabChannelRef.current?.broadcastCastingUpdated('upsert', savedRemote.id, sess.nickname);
+        }
+      }
+    },
+    [uploadAndBroadcastAudio]
+  );
+
+  const handleDeleteVoiceSample = useCallback(
+    async (sampleId: string) => {
+      const target = voiceSamples.find((s) => s.id === sampleId);
+      await deleteVoiceSample(sampleId).catch(() => {});
+      if (target?.audioId) {
+        await deleteMediaBlob(target.audioId).catch(() => {});
+      }
+      setVoiceSamples((prev) => prev.filter((s) => s.id !== sampleId));
+      const sess = collabSessionRef.current;
+      if (sess) {
+        await deleteRoomVoiceSample(sess, sampleId);
+        if (target?.audioId) await deleteRoomAudio(sess, target.audioId);
+        collabChannelRef.current?.broadcastCastingUpdated('delete', sampleId, sess.nickname);
+      }
+      notify('Usunięto próbkę głosu.', 'info');
+    },
+    [voiceSamples, notify]
+  );
+
+  const handleApplyCastingToProject = useCallback(
+    (
+      assignments: Array<{
+        name: string;
+        role: string;
+        color: string;
+        avatarEmoji: string;
+        defaultVoicePreset: VoicePresetId;
+        actorName: string;
+        suggestedPitchHz: number;
+      }>
+    ) => {
+      commitProject((prev) => {
+        const nextChars = [...prev.characters];
+        for (const a of assignments) {
+          const existingIdx = nextChars.findIndex((c) => c.name.toLowerCase() === a.name.toLowerCase());
+          if (existingIdx >= 0) {
+            nextChars[existingIdx] = {
+              ...nextChars[existingIdx],
+              role: a.role,
+              color: a.color,
+              avatarEmoji: a.avatarEmoji,
+              defaultVoicePreset: a.defaultVoicePreset,
+              demoPitchHz: a.suggestedPitchHz,
+            };
+          } else {
+            nextChars.push({
+              id: uid('char'),
+              name: a.name,
+              role: a.role,
+              color: a.color,
+              avatarEmoji: a.avatarEmoji,
+              defaultVoicePreset: a.defaultVoicePreset,
+              demoPitchHz: a.suggestedPitchHz,
+              muted: false,
+              solo: false,
+              volume: 1,
+              pan: 0,
+              armed: false,
+            });
+          }
+        }
+        return { ...prev, characters: nextChars };
+      });
+      setView('cast');
+      notify(`Zaktualizowano obsadę (${assignments.length} ról z castingu Hazbin Hotel)!`, 'ok');
+    },
+    [commitProject, notify]
+  );
 
   // Stop playback helper (always invalidates any in-flight async mix!)
   const stopPlayback = useCallback((keepPlayingFlag = false) => {
@@ -636,6 +1122,7 @@ export default function App() {
         if (a > peak) peak = a;
       }
       const peakDb = peak > 1e-5 ? 20 * Math.log10(peak) : -60;
+      const resolvedLabel = customLabel || undefined;
 
       commitProject((prev) => ({
         ...prev,
@@ -644,7 +1131,7 @@ export default function App() {
           const takeId = uid('take');
           const take = {
             id: takeId,
-            label: customLabel || `Dubel ${c.takes.length + 1}`,
+            label: resolvedLabel || `Dubel ${c.takes.length + 1}`,
             audioId,
             durationSec: Number(decoded.duration.toFixed(3)),
             waveform,
@@ -662,8 +1149,9 @@ export default function App() {
         }),
       }));
       clearVoiceCache();
+      void uploadAndBroadcastAudio(audioId, blob, 'take', resolvedLabel || 'Nowy dubel', decoded.duration);
     },
-    [commitProject]
+    [commitProject, uploadAndBroadcastAudio]
   );
 
   // Record Toggle
@@ -1127,9 +1615,10 @@ export default function App() {
         const audioId = uid('sfx-aud');
         await saveMediaBlob(audioId, file);
         const decoded = await decodeBlobToAudioBuffer(file);
+        const label = file.name.replace(/\.[^.]+$/, '');
         const clip: SfxClip = {
           id: uid('sfx'),
-          label: file.name.replace(/\.[^.]+$/, ''),
+          label,
           startSec: Number(playheadSec.toFixed(2)),
           durationSec: Number(decoded.duration.toFixed(2)),
           volume: 0.9,
@@ -1140,11 +1629,12 @@ export default function App() {
         commitProject((prev) => ({ ...prev, sfxClips: [...prev.sfxClips, clip] }));
         setSelectedSfxId(clip.id);
         notify(`Dodano własny SFX „${clip.label}”.`, 'ok');
+        void uploadAndBroadcastAudio(audioId, file, 'sfx', label, decoded.duration);
       } catch (e) {
         notify(e instanceof Error ? e.message : 'Nie udało się wczytać pliku SFX.', 'warn');
       }
     },
-    [playheadSec, commitProject, notify]
+    [playheadSec, commitProject, notify, uploadAndBroadcastAudio]
   );
 
   const handleUploadMusic = useCallback(
@@ -1158,11 +1648,12 @@ export default function App() {
         }));
         clearVoiceCache();
         notify(`Załadowano podkład muzyczny: ${file.name}`, 'ok');
+        void uploadAndBroadcastAudio(audioId, file, 'music', file.name);
       } catch (e) {
         notify(e instanceof Error ? e.message : 'Błąd ładowania muzyki.', 'warn');
       }
     },
-    [commitProject, notify]
+    [commitProject, notify, uploadAndBroadcastAudio]
   );
 
   // Import transcript (SRT/VTT/TXT)
@@ -1413,6 +1904,12 @@ export default function App() {
         case 'view.cast':
           setView('cast');
           break;
+        case 'view.casting':
+          setView('casting');
+          break;
+        case 'collab.open':
+          setCollabOpen(true);
+          break;
         case 'inspector.cue':
           setView('studio');
           setInspectorTab('cue');
@@ -1549,7 +2046,7 @@ export default function App() {
   if (!hydrated) {
     return (
       <div className="flex h-screen items-center justify-center bg-[#0d0f13] text-sm text-slate-300">
-        Ładowanie Dubbing Studio…
+        Ładowanie Haraka Studio…
       </div>
     );
   }
@@ -1561,12 +2058,17 @@ export default function App() {
         view={view}
         onViewChange={setView}
         saveStatus={saveStatus}
+        collabSession={collabSession}
+        collabStatus={collabStatus}
+        collabPeers={collabPeers}
+        followDirector={followDirector}
         canUndo={past.length > 0}
         canRedo={future.length > 0}
         qaErrorCount={qaErrorCount}
         qaWarnCount={qaWarnCount}
         onUndo={handleUndo}
         onRedo={handleRedo}
+        onOpenCollab={() => setCollabOpen(true)}
         onOpenProjects={() => setProjectsOpen(true)}
         onOpenTeleprompter={() => setTeleprompterOpen(true)}
         onOpenScratchpad={() => setScratchpadOpen(true)}
@@ -1847,11 +2349,58 @@ export default function App() {
               notify('Zastosowano preset do wszystkich kwestii postaci.', 'ok');
             }}
             onJumpToNextUnrecorded={(charId) => jumpNextUnrecorded(charId)}
+            onOpenCasting={() => setView('casting')}
+          />
+        </div>
+      )}
+
+      {view === 'casting' && (
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <CastingView
+            project={project}
+            samples={voiceSamples}
+            collabSession={collabSession}
+            defaultNickname={collabSession?.nickname || loadSavedNickname()}
+            onSaveSample={handleSaveVoiceSample}
+            onDeleteSample={handleDeleteVoiceSample}
+            onApplyCastingToProject={handleApplyCastingToProject}
+            onNotify={notify}
           />
         </div>
       )}
 
       {/* MODALS */}
+      <CollabModal
+        open={collabOpen}
+        initialRoomCode={pendingRoomCode}
+        project={project}
+        session={collabSession}
+        status={collabStatus}
+        peers={collabPeers}
+        followDirector={followDirector}
+        syncingMedia={syncingMedia}
+        onClose={() => setCollabOpen(false)}
+        onConnected={handleCollabConnected}
+        onLeave={handleLeaveCollab}
+        onToggleDirector={(val) => {
+          setCollabSession((prev) => {
+            if (!prev) return prev;
+            const next = { ...prev, isDirector: val };
+            saveCollabSession(next);
+            return next;
+          });
+          notify(
+            val
+              ? 'Nadajesz teraz wspólny ekran (widok, kwestia i kursor) do całej ekipy.'
+              : 'Wyłączono nadawanie wspólnego ekranu.',
+            'info'
+          );
+        }}
+        onToggleFollowDirector={(val) => setFollowDirector(val)}
+        onSyncMediaNow={() => void syncRoomMediaNow()}
+        onNotify={notify}
+      />
+
       <ProjectsModal
         open={projectsOpen}
         projects={projects}

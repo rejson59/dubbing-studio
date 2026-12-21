@@ -1,32 +1,39 @@
 import React from 'react';
 import {
   AlertCircle,
+  Cloud,
   Download,
   FileText,
   FolderOpen,
   HelpCircle,
   Library,
-  Mic,
   MonitorPlay,
+  Radio,
   Redo2,
   Search,
   Sparkles,
   Undo2,
   Users,
+  Wand2,
 } from 'lucide-react';
-import type { DubbingProject, StudioView } from '../types/dubbing';
+import type { CollabPeer, CollabSession, DubbingProject, StudioView } from '../types/dubbing';
 
 interface StudioHeaderProps {
   project: DubbingProject;
   view: StudioView;
   onViewChange: (view: StudioView) => void;
   saveStatus: 'saved' | 'saving' | 'error';
+  collabSession: CollabSession | null;
+  collabStatus: 'offline' | 'connecting' | 'connected' | 'error';
+  collabPeers: CollabPeer[];
+  followDirector: boolean;
   canUndo: boolean;
   canRedo: boolean;
   qaErrorCount: number;
   qaWarnCount: number;
   onUndo: () => void;
   onRedo: () => void;
+  onOpenCollab: () => void;
   onOpenProjects: () => void;
   onOpenTeleprompter: () => void;
   onOpenScratchpad: () => void;
@@ -41,12 +48,17 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   view,
   onViewChange,
   saveStatus,
+  collabSession,
+  collabStatus,
+  collabPeers,
+  followDirector,
   canUndo,
   canRedo,
   qaErrorCount,
   qaWarnCount,
   onUndo,
   onRedo,
+  onOpenCollab,
   onOpenProjects,
   onOpenTeleprompter,
   onOpenScratchpad,
@@ -59,27 +71,29 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
     { id: 'studio', label: 'Studio', icon: MonitorPlay },
     { id: 'script', label: 'Scenariusz', icon: FileText },
     { id: 'cast', label: 'Obsada', icon: Users },
+    { id: 'casting', label: 'Casting', icon: Wand2 },
   ];
 
   const recorded = project.cues.filter((c) => c.takes.length > 0).length;
+  const onlineCount = Math.max(collabPeers.length, collabSession ? 1 : 0);
 
   return (
     <header className="flex h-13 shrink-0 items-center justify-between gap-2 border-b border-[#262d3c] bg-[#101319] px-3">
       {/* Brand + Project title */}
-      <div className="flex min-w-0 items-center gap-2.5">
-        <div className="comic-badge flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#ffe600] text-[#0e1014]">
-          <Mic className="h-4 w-4 stroke-[2.5]" />
+      <div className="flex min-w-0 items-center gap-2">
+        <div className="comic-badge flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#0f1219] text-[#ffe600] ring-1 ring-[#ffe600]/60">
+          <span className="font-display text-sm font-bold leading-none">H</span>
         </div>
         <div className="hidden leading-none sm:block">
           <div className="font-display text-sm font-bold tracking-tight text-white">
-            Dubbing<span className="text-[#ffe600]">Studio</span>
+            Haraka<span className="text-[#ffe600]">Studio</span>
           </div>
           <div className="font-mono-tabular mt-0.5 text-[10px] text-slate-400">
             {recorded}/{project.cues.length} nagranych
           </div>
         </div>
 
-        <div className="h-5 w-px bg-[#262d3c] hidden sm:block" />
+        <div className="hidden h-5 w-px bg-[#262d3c] sm:block" />
 
         <button
           onClick={onOpenProjects}
@@ -94,11 +108,62 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
           value={project.title}
           onChange={(e) => onRenameProject(e.target.value)}
           aria-label="Nazwa projektu"
-          className="hidden w-40 truncate rounded-lg border border-transparent bg-transparent px-2 py-1 text-xs font-semibold text-white hover:border-[#2a3142] hover:bg-[#171b24] focus:border-[#ffe600] focus:bg-[#171b24] focus:outline-none lg:block xl:w-56"
+          className="hidden w-36 truncate rounded-lg border border-transparent bg-transparent px-2 py-1 text-xs font-semibold text-white hover:border-[#2a3142] hover:bg-[#171b24] focus:border-[#ffe600] focus:bg-[#171b24] focus:outline-none xl:block xl:w-48"
         />
 
+        {/* Collaboration Room Status Pill */}
+        <button
+          onClick={onOpenCollab}
+          className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+            collabSession
+              ? collabStatus === 'connected'
+                ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                : collabStatus === 'error'
+                ? 'border-red-500/45 bg-red-500/15 text-red-200 hover:bg-red-500/25'
+                : 'border-amber-500/45 bg-amber-500/15 text-amber-200'
+              : 'border-[#00d8ff]/40 bg-[#00d8ff]/10 text-[#8ae9ff] hover:bg-[#00d8ff]/20'
+          }`}
+          title={
+            collabSession
+              ? `Pokój ${collabSession.roomId} · ${onlineCount} online${followDirector ? ' · śledzisz wspólny ekran' : ''}`
+              : 'Utwórz lub dołącz do wspólnego pokoju dubbingowego (link + PIN)'
+          }
+        >
+          {collabSession ? (
+            <>
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  collabStatus === 'connected'
+                    ? 'bg-emerald-400 animate-pulse'
+                    : collabStatus === 'error'
+                    ? 'bg-red-400'
+                    : 'bg-amber-400 animate-pulse'
+                }`}
+              />
+              <Radio className="h-3 w-3 shrink-0" />
+              <span className="font-mono-tabular hidden md:inline">{collabSession.roomId}</span>
+              <span className="rounded bg-black/30 px-1 text-[10px] font-bold">{onlineCount}</span>
+              {collabSession.isDirector && (
+                <span className="hidden rounded bg-[#ffe600] px-1 text-[9px] font-bold text-[#0e1014] lg:inline">
+                  LIVE
+                </span>
+              )}
+              {!collabSession.isDirector && followDirector && (
+                <span className="hidden rounded bg-[#00d8ff] px-1 text-[9px] font-bold text-[#0e1014] lg:inline">
+                  SYNC
+                </span>
+              )}
+            </>
+          ) : (
+            <>
+              <Cloud className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Pokój</span>
+            </>
+          )}
+        </button>
+
         <span
-          className={`hidden items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium xl:inline-flex ${
+          className={`hidden items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium 2xl:inline-flex ${
             saveStatus === 'saved'
               ? 'bg-emerald-500/12 text-emerald-300'
               : saveStatus === 'saving'
@@ -111,7 +176,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               saveStatus === 'saved' ? 'bg-emerald-400' : saveStatus === 'saving' ? 'bg-amber-400 animate-pulse' : 'bg-red-400'
             }`}
           />
-          {saveStatus === 'saved' ? 'Lokalnie zapisano' : saveStatus === 'saving' ? 'Zapisuję…' : 'Błąd zapisu'}
+          {saveStatus === 'saved' ? (collabSession ? 'Zapisano w pokoju' : 'Lokalnie zapisano') : saveStatus === 'saving' ? 'Zapisuję…' : 'Błąd zapisu'}
         </span>
       </div>
 
@@ -126,7 +191,9 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               onClick={() => onViewChange(item.id)}
               className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
                 active
-                  ? 'bg-[#ffe600] text-[#0e1014] shadow'
+                  ? item.id === 'casting'
+                    ? 'bg-gradient-to-r from-[#ff3366] to-[#ffe600] text-[#0e1014] shadow'
+                    : 'bg-[#ffe600] text-[#0e1014] shadow'
                   : 'text-slate-300 hover:bg-[#1a1f2b] hover:text-white'
               }`}
             >

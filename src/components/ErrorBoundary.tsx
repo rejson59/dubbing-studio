@@ -14,7 +14,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
   }
 
   componentDidCatch(error: Error) {
-    console.error('Dubbing Studio error:', error);
+    console.error('Haraka Studio error:', error);
   }
 
   render() {

@@ -12,6 +12,7 @@ interface CastViewProps {
   onDeleteCharacter: (charId: string) => void;
   onApplyPresetToCharCues: (charId: string, presetId: VoicePresetId) => void;
   onJumpToNextUnrecorded: (charId: string) => void;
+  onOpenCasting?: () => void;
 }
 
 const EMOJI_CHOICES = ['🎙️', '😅', '😤', '😎', '📻', '🎭', '🧠', '👮', '🤖', '👻', '🐱', '🦊', '🔥', '👩‍💼', '👨‍🔧', '🧙'];
@@ -23,6 +24,7 @@ export const CastView: React.FC<CastViewProps> = ({
   onDeleteCharacter,
   onApplyPresetToCharCues,
   onJumpToNextUnrecorded,
+  onOpenCasting,
 }) => {
   const auditionVoice = (ch: DubCharacter) => {
     try {
@@ -47,12 +49,22 @@ export const CastView: React.FC<CastViewProps> = ({
               Każda postać ma własną ścieżkę na osi czasu, kolor, panoramę stereo i domyślny preset efektów DSP.
             </p>
           </div>
-          <button
-            onClick={onAddCharacter}
-            className="comic-badge flex items-center gap-2 rounded-xl bg-[#ffe600] px-4 py-2 text-sm font-bold text-[#0e1014] hover:brightness-105"
-          >
-            <Plus className="h-4 w-4" /> Dodaj postać
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {onOpenCasting && (
+              <button
+                onClick={onOpenCasting}
+                className="flex items-center gap-2 rounded-xl border border-[#ff3366]/45 bg-[#ff3366]/15 px-3.5 py-2 text-sm font-bold text-[#ff9bb2] hover:bg-[#ff3366]/25"
+              >
+                <Wand2 className="h-4 w-4" /> Casting Hazbin Hotel (%)
+              </button>
+            )}
+            <button
+              onClick={onAddCharacter}
+              className="comic-badge flex items-center gap-2 rounded-xl bg-[#ffe600] px-4 py-2 text-sm font-bold text-[#0e1014] hover:brightness-105"
+            >
+              <Plus className="h-4 w-4" /> Dodaj postać
+            </button>
+          </div>
         </div>
 
         {project.characters.length === 0 ? (

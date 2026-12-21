@@ -1,40 +1,30 @@
-# Dubbing Studio
+# Haraka Studio
 
-Pełne, uniwersalne studio dubbingowe działające w 100% lokalnie w przeglądarce — inspirowane architekturą, silnikiem Web Audio i ergonomią projektu **ODLOTek Studio**.
+Wspólne, przeglądarkowe studio dubbingowe z pokojami na żywo (link + PIN), wielościeżkową osią czasu, DSP, Auto-Dub AI oraz matcherem głosów do castingu **Hazbin Hotel**.
 
 **Live (GitHub Pages):** https://rejson59.github.io/dubbing-studio/
 
 ## Funkcje
 
-- **100% lokalnie w przeglądarce**: start od całkowicie pustego projektu; zapis projektów, migawek (wersji), nagrań, wideo, muzyki i SFX w **IndexedDB** (`dubbing-studio-db-v1`). Brak wymaganego backendu.
-- **Monitor wideo i scena poglądowa**:
-  - Import dowolnego pliku wideo (MP4/WebM/MOV) lub audio z automatyczną ekstrakcją klatek (filmstrip) i fali dźwiękowej oryginału.
-  - Tryb bez wideo z animowanym podglądem postaci, mówiącej buzi i poziomem głośności.
-  - 5 stylów napisów (`Klasyczne`, `Shorts Pop`, `Dymek`, `Kino`, `Wyłączone`), bezpieczne kadry (`9:16` / `16:9`) oraz pasek **ADR Streamer** przed wejściem kwestii.
-  - Kontrola tempa (0.5×–2×), pętla kwestii (**ADR Loop**), krok klatkowy, pełny ekran.
-- **Wielościeżkowa oś czasu (Multi-Track Timeline)**:
-  - Linijka czasu z markerami, filmstripem wideo, falą dźwiękową oryginału, ścieżkami postaci (drag-and-drop, przycinanie lewej/prawej krawędzi, fading, menu kontekstowe, M/S), ścieżką napisów, przeciąganymi klipami **SFX** oraz podkładem muzycznym z wizualizacją **krzywej duckingu SVG**.
-  - Zoom, przyciąganie do siatki/krawędzi (Snap), auto-śledzenie kursora, Split (`S`), duplikowanie (`D`), blokowanie (`lock`).
-- **Nagrywanie i Teleprompter**:
-  - Nagrywanie dubli bezpośrednio z mikrofonu z podglądem poziomu VU, automatycznym przycinaniem ciszy (`detectSpeechBounds`) i wieloma dublami per kwestia (Take Manager).
-  - **Teleprompter & Auto-Cięcie (1 Dubel)**: nagraj wszystkie kwestie w jednym ciągu, a algorytm programowania dynamicznego (`splitContinuousNarration`) potnie ciszę i przypisze duble z możliwością ręcznej korekty cięć.
-  - **Brudnopis nagrań (Scratchpad)**: bank luźnych prób głosowych w IndexedDB z możliwością szybkiego przypisania do kwestii.
-- **Silnik Web Audio DSP i Mikser**:
-  - **17 presetów głosu** (`studio_pro`, `boss`, `radio`, `megaphone`, `phone`, `demon`, `robot`, `chipmunk`, `muffled`, `hall` i inne) + bank własnych presetów w `localStorage`.
-  - Pełny łańcuch: **noise gate, kompresor, de-esser, 4-pasmowy EQ z wykresem SVG, pitch shift (OLA), prędkość, echo, pogłos (5 pomieszczeń), filtry pasmowe/robot, sub-warstwa, A/B bypass**.
-  - **5 proceduralnych podkładów BGM** (`lofi`, `tension`, `elevator`, `action`, `ambient`) lub własny plik audio + automatyczny ducking pod dialogi.
-  - **9 wbudowanych padów SFX** (`Vine Boom`, `Whoosh`, `Cenzura BEEP`, `Pop`, `Pukanie`, `Radio squelch`, `Alarm`, `Rimshot`, `Ding`) + upload własnych plików.
-  - **Vocal-cut (M&E)**: tłumienie środka stereo w oryginalnej ścieżce dźwiękowej.
-  - **Pomiar i normalizacja BS.1770 LUFS** (`-14` / `-16` / `-23` LUFS).
-- **Scenariusz, Obsada, QA i Produktywność**:
-  - **Auto-napisy i tłumaczenie PL pod dubbing** (`AutoDubModal`, `embeddedSubtitles.ts`, `aiDubbing.worker.ts`): po wgraniu klipu automatycznie sprawdza osadzone napisy (`MP4/MOV tx3g/wvtt` strumieniowo przez `Blob.slice()`, skan nagłówka `MKV/WebM`). Gdy napisów nie ma, uruchamia lokalnie w przeglądarce **Whisper AI** (`tiny`/`base`/`small` w Web Workerze przez `@huggingface/transformers`, WebGPU/WASM), grupuje wypowiedzi na **role postaci po wysokości głosu F0**, tłumaczy na polski (**NLLB-200** lub lżejszy **M2M-100**, oba zweryfikowane publicznie pod Transformers.js), zachowuje oryginał w `textAlt` i skraca zbyt długie kwestie pod tempo dubbingu (`≤ 21 zn./s`). Dostępny też szybki tryb offline (VAD po ciszy) oraz tłumaczenie wgranych plików `.SRT`/`.VTT`.
-  - Widok **Scenariusz** z wyszukiwaniem, filtrami, edycją dwujęzyczną, wskaźnikiem CPS (znaki/s) oraz importem **SRT / VTT / TXT** (z automatycznym rozpoznawaniem mówców i reskalowaniem czasu do wideo).
-  - Widok **Obsada** z kolorami, emotikonami, panoramą stereo, testem głosu i masowym nakładaniem presetów.
-  - **Paleta poleceń** (`Ctrl/Cmd + K`) z wyszukiwaniem bez polskich znaków, **Kontrola jakości (QA)**, skróty klawiszowe (`?`), 45-krokowe **Undo/Redo** oraz **Historia wersji (migawki)**.
-- **Eksport (100% w przeglądarce)**:
-  - **Wideo MP4 (H.264/AAC via WebCodecs + `mp4-muxer`)** z automatycznym fallbackiem do **WebM (MediaRecorder)**, opcją wpalenia napisów, wyborem `720p`/`1080p` i `24/30/60 fps`.
-  - **Audio Master WAV 48 kHz** oraz 4 osobne stemy (`dub`, `music`, `sfx`, `original`).
-  - **Napisy `.SRT` / `.VTT`**, **Scenariusz `.TXT`** oraz **kopia projektu `.dubbing.json`**.
+- **Współpraca na żywo (jeden wspólny ekran + zapis głosów)**:
+  - Tworzenie i dołączanie do prywatnych pokoi dubbingowych za pomocą **linku `?room=KOD`, nicku i PIN-u** (hashowanego przez `pgcrypto` bcrypt w Supabase).
+  - **Obecność online (Presence)** — lista aktywnych osób w pokoju, ich widoki i oznaczenie reżysera.
+  - **Synchronizacja na żywo (Realtime Broadcast)** — wszystkie zmiany scenariusza, osi czasu, obsady i efektów pojawiają się natychmiast u wszystkich uczestników.
+  - **Tryb „Wspólny ekran / Śledź reżysera”** — uczestnicy automatycznie śledzą widok, zaznaczoną kwestię i kursor reżysera.
+  - **Zapis nagrań głosów w chmurze (`haraka-audio`)** — każdy nagrany dubel, własny SFX, muzyka i próbka castingowa trafiają do prywatnego bucketu przez autoryzowaną Edge Function `haraka-media` (z tokenem pokoju) i pobierają się automatycznie do lokalnego IndexedDB u pozostałych osób.
+- **Casting Matcher (*Hazbin Hotel*)**:
+  - Gotowa lista **16 postaci z *Hazbin Hotel*** (+ możliwość dodawania własnych postaci).
+  - Zbieranie krótkich próbek głosu każdego współpracownika (nagranie z mikrofonu z polską kwestią próbną lub upload pliku) oraz próbek oryginalnych głosów postaci (wgrywanych samodzielnie lokalnie lub do prywatnego pokoju — aplikacja nie pobiera chronionych nagrań z internetu).
+  - Matematyczna analiza akustyczna w przeglądarce (`src/lib/voiceMatcher.ts`): **wysokość F0 (30%)**, **barwa MFCC + 12 pasm Log-Mel (35%)**, **zakres/ekspresja (12%)**, **jasność widmowa / ZCR (13%)** oraz **dynamika (10%)**.
+  - Macierz dopasowań **0–100%**, szczegółowy rozkład składowych, sugerowana korekta **Pitch / EQ / Preset DSP**, optymalne **Auto-przypisanie ról** i przycisk **„Wrzuć obsadę do Studia”**.
+- **Pełne studio dubbingowe (DAW w przeglądarce)**:
+  - Monitor wideo z filmstripem, napisami, bezpiecznymi kadrami (`9:16` / `16:9`), ADR Streamerem i pętlą kwestii.
+  - Wielościeżkowa oś czasu (drag-and-drop, trim, fade, split, lock, markery, SFX, muzyka z krzywą duckingu).
+  - Nagrywanie z mikrofonu z VU-metrem, auto-przycinaniem ciszy, Teleprompterem (1 ciągłe nagranie → auto-cięcie) i bankiem Scratchpad.
+  - Silnik Web Audio DSP: 17 presetów, noise gate, kompresor, de-esser, 4-pasmowy EQ, pitch shift (OLA), echo, pogłos (5 pomieszczeń), filtry, vocal-cut (M&E), normalizacja BS.1770 LUFS.
+  - **Auto-Dub AI**: wykrywanie osadzonych napisów (`MP4/MOV`, `MKV/WebM`), lokalny Whisper (`wasm`+`q8`), diaryzacja po F0 oraz tłumaczenie PL (`NLLB-200` / `M2M-100`).
+  - Eksport: **MP4 (H.264/AAC via WebCodecs)** / **WebM**, **Master WAV 48 kHz** + stemy, **SRT/VTT/TXT** i `.dubbing.json`.
+- **Tryb lokalny / offline**: działa także całkowicie bez pokoju (IndexedDB `dubbing-studio-db-v1`, wersja 2 z dodatkowym magazynem `voice_samples` dla próbek castingu).
 
 ## Uruchomienie lokalne
 
@@ -51,6 +41,14 @@ npm test
 npm run build
 ```
 
+## Backend (Supabase)
+
+Aplikacja korzysta z odizolowanych zasobów z prefiksem **`haraka_`** w projekcie Supabase `rejson-widgets` (`eu-central-1`):
+- Tabele z włączonym RLS (dostęp wyłącznie przez funkcje `SECURITY DEFINER` RPC): `haraka_rooms`, `haraka_room_attempts`, `haraka_media`, `haraka_voice_samples`.
+- Prywatny bucket Storage: `haraka-audio` (limit 25 MB / plik).
+- Edge Function: `haraka-media` (autoryzacja tokenem pokoju w `x-room-token` / query).
+- W przeglądarce używany jest wyłącznie publiczny klucz `anon` (nigdy `service_role`). Konfigurację można nadpisać zmiennymi `VITE_SUPABASE_URL` i `VITE_SUPABASE_ANON_KEY`.
+
 ## Wdrożenie (GitHub Pages)
 
-Repozytorium używa `base: './'` w `vite.config.ts` oraz workflow `.github/workflows/pages.yml`, które po wypchnięciu / merge do gałęzi `main` uruchamia typecheck, testy, build i publikuje `dist/` pod adresem `https://rejson59.github.io/dubbing-studio/`.
+Workflow `.github/workflows/pages.yml` po merge do gałęzi `main` uruchamia typecheck, testy, build i publikuje `dist/` pod adresem `https://rejson59.github.io/dubbing-studio/`.
