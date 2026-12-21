@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ChevronLeft,
@@ -10,6 +10,7 @@ import {
   Play,
   RotateCcw,
   Square,
+  Star,
   Trash2,
   Volume2,
 } from 'lucide-react';
@@ -153,6 +154,37 @@ export const BoothView: React.FC<BoothViewProps> = ({
     }
     onPlayOriginalWindow(activeCue.startSec, activeCue.startSec + activeCue.durationSec);
   };
+
+  // Booth-specific quick shortcuts for fast actor & director workflow
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!activeCue || e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const k = e.key.toLowerCase();
+      if (k === 'o') {
+        e.preventDefault();
+        handlePlayOrig();
+      } else if (k === 'p') {
+        e.preventDefault();
+        onPreviewCue(activeCue.id);
+      } else if (k === 'a') {
+        e.preventDefault();
+        onUpdateCue(activeCue.id, { reviewStatus: 'approved' });
+      } else if (k === 'x') {
+        e.preventDefault();
+        onUpdateCue(activeCue.id, { reviewStatus: 'retake' });
+      } else if (k === 'j') {
+        e.preventDefault();
+        jumpStep(1);
+      } else if (k === 'k') {
+        e.preventDefault();
+        jumpStep(-1);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   return (
     <div className="flex h-full flex-col overflow-y-auto bg-[#070405] bg-studio-dots p-4 sm:p-6">
@@ -523,25 +555,75 @@ export const BoothView: React.FC<BoothViewProps> = ({
                     Jeszcze brak nagrania. Kliknij „Nagraj (R)”.
                   </p>
                 ) : (
-                  <div className="space-y-1.5">
+                  <div className="space-y-2">
+                    {activeCue.takes.length > 1 && (
+                      <div className="flex flex-wrap items-center gap-1 rounded-xl bg-white/[0.03] p-1 text-[10px]">
+                        <button
+                          type="button"
+                          onClick={handlePlayOrig}
+                          className="rounded-lg px-2 py-1 font-semibold text-[#cbb0b5] hover:bg-white/[0.07] hover:text-white"
+                          title="Odsłuchaj oryginał (O)"
+                        >
+                          Oryg.
+                        </button>
+                        {activeCue.takes.map((t, i) => {
+                          const isAct = t.id === activeCue.activeTakeId;
+                          return (
+                            <button
+                              key={`ab-${t.id}`}
+                              type="button"
+                              onClick={() => {
+                                onSelectTake(activeCue.id, t.id);
+                                window.setTimeout(() => onPreviewCue(activeCue.id), 40);
+                              }}
+                              className={`rounded-lg px-2 py-1 font-bold transition ${
+                                isAct
+                                  ? 'bg-[#f6eeee] text-[#14070a]'
+                                  : 'text-[#d9b4b8] hover:bg-white/[0.08] hover:text-white'
+                              }`}
+                              title={`Porównaj A/B: ${t.label}`}
+                            >
+                              T{i + 1}
+                              {t.starred ? '★' : ''}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                     {activeCue.takes.map((t) => {
                       const active = t.id === activeCue.activeTakeId;
                       return (
                         <div
                           key={t.id}
                           onClick={() => onSelectTake(activeCue.id, t.id)}
-                          className={`flex cursor-pointer items-center justify-between rounded-xl border px-2.5 py-2 text-xs transition ${
+                          className={`flex cursor-pointer items-center justify-between gap-1 rounded-xl border px-2.5 py-2 text-xs transition ${
                             active
                               ? 'border-[#e35b64] bg-[#2a1218] text-white'
-                              : 'border-[#2f171e] bg-[#0e0608] text-[#cfb1b5] hover:border-[#4e2631]'
+                              : 'border-white/[0.07] bg-[#0e0608] text-[#cfb1b5] hover:border-white/[0.16]'
                           }`}
                         >
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1">
                             <div className="truncate font-semibold">{t.label}</div>
                             <div className="font-mono-tabular text-[10px] text-[#a6858a]">
                               {t.durationSec.toFixed(2)}s{typeof t.peakDb === 'number' ? ` · ${t.peakDb.toFixed(0)} dB` : ''}
                             </div>
                           </div>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onUpdateCue(activeCue.id, {
+                                takes: activeCue.takes.map((x) =>
+                                  x.id === t.id ? { ...x, starred: !x.starred } : x
+                                ),
+                              });
+                            }}
+                            className={`rounded-lg p-1 transition ${
+                              t.starred ? 'text-amber-300' : 'text-[#84666b] hover:text-amber-200'
+                            }`}
+                            title={t.starred ? 'Usuń gwiazdkę' : 'Oznacz jako najlepszy dubel'}
+                          >
+                            <Star className={`h-3.5 w-3.5 ${t.starred ? 'fill-current' : ''}`} />
+                          </button>
                           <button
                             onClick={(e) => {
                               e.stopPropagation();

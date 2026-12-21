@@ -103,6 +103,7 @@ export interface DubTake {
   createdAt: number;
   source: 'mic' | 'upload' | 'continuous' | 'scratchpad';
   peakDb?: number;
+  starred?: boolean;
 }
 
 export interface DubCue {

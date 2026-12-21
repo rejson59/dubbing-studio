@@ -10,6 +10,7 @@ import {
   Save,
   Sliders,
   Sparkles,
+  Star,
   Trash2,
   Unlock,
   Upload,
@@ -336,7 +337,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         <div
                           key={t.id}
                           className={`flex items-center justify-between rounded-lg border px-2 py-1.5 ${
-                            active ? 'border-[#e35b64] bg-[#c93b44]/16' : 'border-white/[0.065] bg-[#10141c]'
+                            active ? 'border-[#e35b64] bg-[#c93b44]/16' : 'border-white/[0.065] bg-white/[0.02]'
                           }`}
                         >
                           <button
@@ -345,13 +346,29 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                           >
                             <span
                               className={`flex h-4 w-4 items-center justify-center rounded-full border ${
-                                active ? 'border-[#e35b64] bg-[#f6eeee] text-[#14070a]' : 'border-slate-600'
+                                active ? 'border-[#e35b64] bg-[#f6eeee] text-[#14070a]' : 'border-white/25'
                               }`}
                             >
                               {active && <Check className="h-2.5 w-2.5" />}
                             </span>
                             <span className="font-semibold text-white">{t.label}</span>
-                            <span className="font-mono-tabular text-[10px] text-slate-400">{t.durationSec.toFixed(2)}s</span>
+                            <span className="font-mono-tabular text-[10px] text-[#a8898e]">{t.durationSec.toFixed(2)}s</span>
+                          </button>
+                          <button
+                            onClick={() =>
+                              onUpdateCue(selectedCue.id, {
+                                takes: selectedCue.takes.map((x) =>
+                                  x.id === t.id ? { ...x, starred: !x.starred } : x
+                                ),
+                              })
+                            }
+                            className={`rounded p-1 transition ${
+                              t.starred ? 'text-amber-300' : 'text-[#7f6267] hover:text-amber-200'
+                            }`}
+                            title={t.starred ? 'Usuń gwiazdkę' : 'Oznacz jako najlepszy dubel'}
+                            aria-label="Oznacz jako najlepszy dubel"
+                          >
+                            <Star className={`h-3.5 w-3.5 ${t.starred ? 'fill-current' : ''}`} />
                           </button>
                           <button
                             onClick={() => onDeleteTake(selectedCue.id, t.id)}

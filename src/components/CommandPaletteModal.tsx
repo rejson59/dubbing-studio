@@ -49,11 +49,11 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       aria-modal="true"
     >
       <div
-        className="animate-fade-up w-full max-w-xl overflow-hidden rounded-2xl border border-[#2f394f] bg-[#11080b] shadow-2xl"
+        className="surface-glass animate-fade-up w-full max-w-xl overflow-hidden rounded-2xl shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2.5 border-b border-white/[0.06] px-4 py-3">
-          <Search className="h-4 w-4 shrink-0 text-[#f6eeee]" />
+          <Search className="h-4 w-4 shrink-0 text-[#e35b64]" />
           <input
             ref={inputRef}
             value={query}
@@ -75,14 +75,16 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
               }
             }}
             placeholder="Wpisz polecenie (np. nagraj, eksport, srt, dsp, marker)…"
-            className="w-full bg-transparent text-sm text-white placeholder:text-slate-500 focus:outline-none"
+            className="w-full bg-transparent text-sm text-[#f6eeee] placeholder:text-[#8f7278] focus:outline-none"
           />
-          <kbd className="rounded border border-[#2b3448] bg-[#1a202d] px-1.5 py-0.5 text-[10px] text-slate-400">Esc</kbd>
+          <kbd className="rounded border border-white/[0.1] bg-white/[0.05] px-1.5 py-0.5 text-[10px] text-[#bfa4a9]">
+            Esc
+          </kbd>
         </div>
 
         <div className="max-h-80 overflow-y-auto p-2">
           {filtered.length === 0 ? (
-            <div className="p-6 text-center text-xs text-slate-400">Brak pasujących poleceń.</div>
+            <div className="p-6 text-center text-xs text-[#9e7f85]">Brak pasujących poleceń.</div>
           ) : (
             filtered.map((it, idx) => (
               <button
@@ -90,18 +92,18 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                 onMouseEnter={() => setActiveIdx(idx)}
                 onClick={() => runItem(it)}
                 className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition ${
-                  idx === activeIdx ? 'bg-[#c93b44]/20 text-white' : 'text-slate-300 hover:bg-[#1b2231]'
+                  idx === activeIdx ? 'bg-[#c93b44]/24 text-[#fff7f7]' : 'text-[#dcc6c9] hover:bg-white/[0.05]'
                 }`}
               >
                 <div className="flex min-w-0 flex-1 items-center gap-2">
-                  <span className="rounded bg-[#1e2636] px-1.5 py-0.5 text-[9px] font-semibold uppercase text-slate-400">
+                  <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[9px] font-semibold uppercase text-[#b89a9e]">
                     {it.group}
                   </span>
                   <span className="truncate font-semibold">{it.label}</span>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   {it.shortcut && (
-                    <kbd className="font-mono-tabular rounded border border-[#2d364b] bg-[#0f0609] px-1.5 py-0.5 text-[10px] text-[#f6eeee]">
+                    <kbd className="font-mono-tabular rounded border border-white/[0.1] bg-[#0c0508] px-1.5 py-0.5 text-[10px] text-[#f6eeee]">
                       {it.shortcut}
                     </kbd>
                   )}
