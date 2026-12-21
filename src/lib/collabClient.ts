@@ -14,6 +14,8 @@ import { mergeProjectsSmart } from './projectMerge';
 export const COLLAB_SESSION_KEY = 'haraka_active_room_session_v1';
 export const COLLAB_NICK_KEY = 'haraka_nickname_v1';
 export const COLLAB_CLIENT_ID_KEY = 'haraka_client_id_v1';
+export const PRIMARY_ROOM_ID = 'HARUKA-STUDIO';
+export const PRIMARY_ROOM_NAME = 'Haruka studio';
 
 const PEER_COLORS = ['#e35b64', '#f6eeee', '#c93b44', '#d9a0a4', '#b197fc', '#ffa94d', '#38d9a9', '#f783ac'];
 
@@ -64,33 +66,57 @@ export function saveNickname(nick: string): void {
 }
 
 export function loadSavedCollabSession(): CollabSession | null {
-  try {
-    const raw = sessionStorage.getItem(COLLAB_SESSION_KEY);
+  const parse = (raw: string | null): CollabSession | null => {
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<CollabSession>;
-    if (!parsed.roomId || !parsed.token || !parsed.nickname) return null;
-    return {
-      roomId: parsed.roomId,
-      roomName: parsed.roomName || parsed.roomId,
-      token: parsed.token,
-      nickname: parsed.nickname,
-      color: parsed.color || pickPeerColor(parsed.nickname),
-      isDirector: Boolean(parsed.isDirector),
-      version: Number(parsed.version) || 1,
-      joinedAt: Number(parsed.joinedAt) || Date.now(),
-    };
+    try {
+      const parsed = JSON.parse(raw) as Partial<CollabSession>;
+      if (!parsed.roomId || !parsed.token || !parsed.nickname) return null;
+      return {
+        roomId: parsed.roomId,
+        roomName: parsed.roomName || parsed.roomId,
+        token: parsed.token,
+        nickname: parsed.nickname,
+        color: parsed.color || pickPeerColor(parsed.nickname),
+        isDirector: Boolean(parsed.isDirector),
+        version: Number(parsed.version) || 1,
+        joinedAt: Number(parsed.joinedAt) || Date.now(),
+      };
+    } catch {
+      return null;
+    }
+  };
+  try {
+    return parse(sessionStorage.getItem(COLLAB_SESSION_KEY)) ?? parse(localStorage.getItem(COLLAB_SESSION_KEY));
   } catch {
     return null;
   }
 }
 
-export function saveCollabSession(session: CollabSession | null): void {
+export function saveCollabSession(session: CollabSession | null, persistLocal?: boolean): void {
   try {
-    if (!session) sessionStorage.removeItem(COLLAB_SESSION_KEY);
-    else sessionStorage.setItem(COLLAB_SESSION_KEY, JSON.stringify(session));
+    if (!session) {
+      sessionStorage.removeItem(COLLAB_SESSION_KEY);
+      localStorage.removeItem(COLLAB_SESSION_KEY);
+      return;
+    }
+    const serialized = JSON.stringify(session);
+    sessionStorage.setItem(COLLAB_SESSION_KEY, serialized);
+    const keepLocal = persistLocal !== undefined ? persistLocal : Boolean(localStorage.getItem(COLLAB_SESSION_KEY));
+    if (keepLocal) localStorage.setItem(COLLAB_SESSION_KEY, serialized);
+    else localStorage.removeItem(COLLAB_SESSION_KEY);
   } catch {
     /* ignore */
   }
+}
+
+export function generateAccessCode(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const seg = () => {
+    const bytes = new Uint8Array(4);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+  };
+  return `HS-${seg()}-${seg()}-${seg()}`;
 }
 
 export function generateRoomCode(prefix = 'HRK'): string {
@@ -207,6 +233,24 @@ export async function joinCollabRoom(roomId: string, pin: string): Promise<RoomR
   const { data, error } = await getSupabase().rpc('haraka_join_room', {
     p_room_id: roomId.trim().toUpperCase(),
     p_pin: pin.trim(),
+  });
+  if (error) return { ok: false, error: 'rpc_error', message: error.message };
+  return data as RoomRpcResult;
+}
+
+export async function joinPrimaryStudioRoom(code: string): Promise<RoomRpcResult> {
+  return await joinCollabRoom(PRIMARY_ROOM_ID, code.trim().toUpperCase());
+}
+
+export async function rotateRoomAccessCode(
+  roomId: string,
+  token: string,
+  newCode: string,
+): Promise<RoomRpcResult> {
+  const { data, error } = await getSupabase().rpc('haraka_rotate_room_pin', {
+    p_room_id: roomId.trim().toUpperCase(),
+    p_token: token,
+    p_new_pin: newCode.trim().toUpperCase(),
   });
   if (error) return { ok: false, error: 'rpc_error', message: error.message };
   return data as RoomRpcResult;

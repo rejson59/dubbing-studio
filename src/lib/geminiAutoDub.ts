@@ -32,12 +32,35 @@ export interface GeminiModelOption {
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
+export const GEMINI_FALLBACK_ORDER: readonly string[] = [
+  'gemini-3.5-flash-lite',
+  'gemini-3-flash-preview',
+  'gemini-3.6-flash',
+  'gemini-3.1-flash-lite',
+  'gemini-3.8-flash',
+  'gemini-4-hydrogen',
+  'gemini-2.5-flash',
+];
+
 export const GEMINI_MODELS: GeminiModelOption[] = [
   { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', note: 'Domyślny · szybki, darmowy tier' },
+  { id: 'gemini-3-flash-preview', label: 'Gemini 3 Flash Preview', note: 'Często dostępny przy 503 · darmowy tier' },
+  { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', note: 'Szybki zamiennik · darmowy tier' },
   { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite', note: 'Stabilny · bardzo lekki, darmowy tier' },
   { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', note: 'Wyższa jakość · darmowy tier' },
   { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', note: 'Najnowszy model · darmowy tier' },
 ];
+
+export function isGeminiOverloadedStatus(status: number): boolean {
+  return status === 503 || status === 500 || status === 502 || status === 504;
+}
+
+export function buildGeminiFallbackModels(requestedModel: string, maxModels = 5): string[] {
+  const clean = requestedModel.trim() || DEFAULT_GEMINI_MODEL;
+  return [clean, ...GEMINI_FALLBACK_ORDER]
+    .filter((m, idx, arr) => Boolean(m) && arr.indexOf(m) === idx)
+    .slice(0, Math.max(1, maxModels));
+}
 
 export interface GeminiPreparedCue {
   start: number;
@@ -546,6 +569,101 @@ function buildTranscribePrompt(opts: {
   ].join('\n');
 }
 
+function sleepAbortable(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('Aborted', 'AbortError'));
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+async function fetchGeminiGenerateWithFallback(params: {
+  apiKey: string;
+  requestedModel: string;
+  body: Record<string, unknown>;
+  signal?: AbortSignal;
+  onProgress?: (stage: string, pct: number, detail?: string) => void;
+  basePct?: number;
+}): Promise<{ json: { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }; modelUsed: string }> {
+  const models = buildGeminiFallbackModels(params.requestedModel, 5);
+  const tried: string[] = [];
+  let lastStatus = 0;
+  let lastBody = '';
+  let lastModel = models[0];
+
+  for (let i = 0; i < models.length; i += 1) {
+    const model = models[i];
+    tried.push(model);
+    lastModel = model;
+    const maxAttempts = 2; // 1 quick retry on transient 503 spike
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      if (i > 0 && attempt === 1) {
+        params.onProgress?.(
+          `Poprzedni model przeciążony — próbuję ${model}…`,
+          Math.min(82, (params.basePct ?? 60) + i * 3),
+          `Auto-fallback ${i + 1}/${models.length}`
+        );
+      }
+      const res = await fetch(`${GEMINI_API_BASE}/models/${encodeURIComponent(model)}:generateContent`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': params.apiKey,
+        },
+        body: JSON.stringify(params.body),
+        signal: params.signal,
+      });
+
+      if (res.ok) {
+        const json = (await res.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        return { json, modelUsed: model };
+      }
+
+      lastStatus = res.status;
+      lastBody = await res.text().catch(() => '');
+
+      // Do NOT retry or cycle models for auth / quota / malformed request errors
+      if (res.status === 401 || res.status === 403 || res.status === 429 || res.status === 400) {
+        throw buildGeminiHttpError(res.status, lastBody, model);
+      }
+
+      if (isGeminiOverloadedStatus(res.status) && attempt < maxAttempts) {
+        const delayMs = 850 + Math.floor(Math.random() * 550);
+        params.onProgress?.(
+          `Gemini ${model} przeciążony (${res.status}) — ponawiam za ${(delayMs / 1000).toFixed(1)}s…`,
+          params.basePct ?? 60,
+          'Chwilowy szczyt obciążenia Google'
+        );
+        await sleepAbortable(delayMs, params.signal);
+        continue;
+      }
+
+      // 404 (unavailable/deprecated model) or persistent 503 → try next model
+      break;
+    }
+  }
+
+  if (isGeminiOverloadedStatus(lastStatus)) {
+    throw new Error(
+      `Serwery Google Gemini są chwilowo przeciążone (HTTP ${lastStatus} na wszystkich sprawdzonych modelach: ${tried.join(', ')}). Odczekaj chwilę albo przełącz dostawcę na Groq (Whisper v3 Turbo), który działa na osobnych serwerach.`
+    );
+  }
+  throw buildGeminiHttpError(lastStatus || 503, lastBody, lastModel);
+}
+
 export async function runGeminiAutoDub(params: {
   apiKey: string;
   model: string;
@@ -602,30 +720,22 @@ export async function runGeminiAutoDub(params: {
       adaptLength: params.adaptLength,
     });
 
-    const res = await fetch(`${GEMINI_API_BASE}/models/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': key,
-      },
-      body: JSON.stringify({
+    const { json, modelUsed } = await fetchGeminiGenerateWithFallback({
+      apiKey: key,
+      requestedModel: model,
+      body: {
         contents: [{ parts: [{ text: prompt }, mediaPart] }],
         generationConfig: {
           temperature: 0.2,
           responseMimeType: 'application/json',
         },
-      }),
+      },
       signal: params.signal,
+      onProgress: params.onProgress,
+      basePct: 65,
     });
 
-    if (!res.ok) {
-      throw buildGeminiHttpError(res.status, await res.text(), model);
-    }
-
-    params.onProgress?.('Przetwarzanie gotowych kwestii PL…', 88, model);
-    const json = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
+    params.onProgress?.('Przetwarzanie gotowych kwestii PL…', 88, modelUsed);
     const textOut = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
     if (!textOut.trim()) {
       throw new Error('Gemini zwróciło pustą odpowiedź (być może zadziałał filtr bezpieczeństwa lub brak mowy).');
@@ -640,7 +750,8 @@ export async function runGeminiAutoDub(params: {
       maxDurationSec: params.durationSec,
     });
 
-    return { ...normalized, modelUsed: model };
+    const usedLabel = modelUsed !== model ? `${modelUsed} (auto-fallback z ${model})` : modelUsed;
+    return { ...normalized, modelUsed: usedLabel };
   } finally {
     if (uploadedName) {
       void deleteGeminiFile(uploadedName, key);
@@ -676,28 +787,18 @@ export async function runGeminiTranslateCues(params: {
     JSON.stringify(numbered),
   ].join('\n');
 
-  const res = await fetch(`${GEMINI_API_BASE}/models/${encodeURIComponent(model)}:generateContent`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': key,
-    },
-    body: JSON.stringify({
+  const { json } = await fetchGeminiGenerateWithFallback({
+    apiKey: key,
+    requestedModel: model,
+    body: {
       contents: [{ parts: [{ text: prompt }] }],
       generationConfig: {
         temperature: 0.25,
         responseMimeType: 'application/json',
       },
-    }),
+    },
     signal: params.signal,
   });
-
-  if (!res.ok) {
-    throw buildGeminiHttpError(res.status, await res.text(), model);
-  }
-  const json = (await res.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
   const textOut = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
   const parsed = extractJsonObject(textOut);
   const arr = Array.isArray(parsed.translations) ? parsed.translations.map((x) => cleanSubtitleArtifacts(String(x ?? ''))) : [];

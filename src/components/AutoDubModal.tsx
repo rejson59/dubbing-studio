@@ -1744,19 +1744,49 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
           )}
 
           {error && (
-            <div className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-red-500/45 bg-red-950/45 p-3 text-red-200">
-              <div className="flex min-w-0 flex-1 items-start gap-2">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                <div>{error}</div>
+            <div className="space-y-2 rounded-xl border border-red-500/45 bg-red-950/45 p-3 text-red-200">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="flex min-w-0 flex-1 items-start gap-2">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <div>{error}</div>
+                </div>
+                {previewCues.length > 0 && detectedLang !== 'pl' && (
+                  <button
+                    onClick={retryTranslatePreview}
+                    disabled={busy}
+                    className="shrink-0 rounded-lg border border-red-300/40 bg-red-900/50 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-red-800/60 disabled:opacity-40"
+                  >
+                    Przetłumacz ponownie
+                  </button>
+                )}
               </div>
-              {previewCues.length > 0 && detectedLang !== 'pl' && (
-                <button
-                  onClick={retryTranslatePreview}
-                  disabled={busy}
-                  className="shrink-0 rounded-lg border border-red-300/40 bg-red-900/50 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-red-800/60 disabled:opacity-40"
-                >
-                  Przetłumacz ponownie
-                </button>
+              {/(503|przeciążon|high demand|overloaded)/i.test(error) && (
+                <div className="flex flex-wrap items-center gap-2 border-t border-red-400/20 pt-2">
+                  <span className="text-[11px] text-red-100/90">
+                    Google ma chwilowy szczyt obciążenia — przełącz się od razu:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEngineMode('cloud');
+                      setCloudProvider('groq');
+                      setError(null);
+                    }}
+                    className="rounded-lg bg-[#f6eeee] px-2.5 py-1 text-[11px] font-bold text-[#14070a] hover:brightness-105"
+                  >
+                    Przełącz na Groq (Whisper v3 Turbo)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEngineMode('local');
+                      setError(null);
+                    }}
+                    className="rounded-lg border border-red-300/35 bg-black/25 px-2.5 py-1 text-[11px] font-semibold text-red-100 hover:bg-black/40"
+                  >
+                    Tryb lokalny (offline)
+                  </button>
+                </div>
               )}
             </div>
           )}
