@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { CollabSession, DubbingProject, VoicePresetId } from '../types/dubbing';
 import { VOICE_PRESETS } from '../lib/voicePresets';
+import { CharacterAvatar } from './CharacterAvatar';
 import type { RoomProjectSummary } from '../lib/collabClient';
 import {
   EPISODE_STAGE_META,
@@ -826,12 +827,13 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2.5">
-                              <span
-                                className="flex h-9 w-9 items-center justify-center rounded-xl text-lg"
-                                style={{ backgroundColor: `${ch.color}26` }}
-                              >
-                                {ch.avatarEmoji}
-                              </span>
+                              <CharacterAvatar
+                                name={ch.name}
+                                characterKey={ch.key}
+                                color={ch.color}
+                                size="sm"
+                                rounded="xl"
+                              />
                               <div>
                                 <div className="font-display text-sm font-bold text-[#f6eeee]">{ch.name}</div>
                                 <div className="text-[10px] text-[#a88a8f]">{ch.role}</div>

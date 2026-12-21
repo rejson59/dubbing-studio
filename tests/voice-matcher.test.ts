@@ -8,7 +8,13 @@ import {
   computeBestCastAssignment,
   extractVoiceFeatures,
 } from '../src/lib/voiceMatcher.ts';
-import { HAZBIN_ROSTER } from '../src/lib/hazbinRoster.ts';
+import {
+  HAZBIN_ROSTER,
+  HELLUVA_ROSTER,
+  PAWS_ROSTER,
+  getCastingRosterForSeries,
+} from '../src/lib/hazbinRoster.ts';
+import { getBuiltinCharacterPortraitUrl, inferCharacterKey } from '../src/lib/avatarStore.ts';
 
 /**
  * Generate a harmonic vocal-like test signal (fundamental + harmonics with formant-shaped decay)
@@ -139,5 +145,39 @@ describe('voiceMatcher feature extraction & comparison', () => {
     assert.equal(bars.length, 32);
     assert.ok(bars.some((b) => b > 0.5));
     assert.ok(bars.every((b) => b >= 0 && b <= 1));
+  });
+
+  it('provides full casting rosters for all 3 series and built-in portrait lookup aliases', () => {
+    assert.equal(getCastingRosterForSeries('hazbin-hotel').length, HAZBIN_ROSTER.length);
+    assert.equal(getCastingRosterForSeries('helluva-boss').length, HELLUVA_ROSTER.length);
+    assert.equal(getCastingRosterForSeries('paws-of-purity').length, PAWS_ROSTER.length);
+    assert.equal(inferCharacterKey('Blitzø'), 'blitzo');
+    assert.equal(inferCharacterKey('Charlie Morningstar'), 'charlie');
+    assert.equal(getBuiltinCharacterPortraitUrl('Alastor'), './characters/alastor.jpg');
+    assert.equal(getBuiltinCharacterPortraitUrl('Charlie Morningstar'), './characters/charlie.jpg');
+  });
+
+  it('scores multi-feature profiles with reasons/cautions and rewards FX strategy on shifted pitch', () => {
+    const lowGravelly = extractVoiceFeatures(
+      synthVoice({ f0Hz: 112, durationSec: 5, brightness: 0.35, vibratoSemitones: 0.8 }),
+      48000,
+    );
+    const husk = HAZBIN_ROSTER.find((c) => c.key === 'husk')!;
+    const niffty = HAZBIN_ROSTER.find((c) => c.key === 'niffty')!;
+    const natHusk = compareAgainstProfile(lowGravelly, husk, { strategy: 'natural' });
+    const natNiffty = compareAgainstProfile(lowGravelly, niffty, { strategy: 'natural' });
+
+    assert.ok(natHusk.overall > natNiffty.overall + 25, `Expected Husk >> Niffty (${natHusk.overall} vs ${natNiffty.overall})`);
+    assert.ok(typeof natHusk.textureScore === 'number' && typeof natHusk.energyScore === 'number');
+    assert.ok((natHusk.reasons?.length ?? 0) > 0);
+    assert.equal(natHusk.matchStrategy, 'natural');
+
+    // Voice ~3 semitones below Charlie's min should score higher with FX pitch flexibility
+    const borderline = extractVoiceFeatures(synthVoice({ f0Hz: 178, durationSec: 4.5, brightness: 0.72 }), 48000);
+    const charlie = HAZBIN_ROSTER.find((c) => c.key === 'charlie')!;
+    const nat = compareAgainstProfile(borderline, charlie, { strategy: 'natural' });
+    const fx = compareAgainstProfile(borderline, charlie, { strategy: 'with_fx' });
+    assert.ok(fx.overall >= nat.overall, `Expected with_fx >= natural (${fx.overall} vs ${nat.overall})`);
+    assert.equal(fx.matchStrategy, 'with_fx');
   });
 });

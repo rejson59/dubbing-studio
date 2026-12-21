@@ -1,9 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Award,
+  BookmarkCheck,
   CheckCircle2,
   Copy,
   Download,
+  ImagePlus,
   Mic,
   Play,
   Plus,
@@ -23,10 +26,18 @@ import type {
   VoiceSampleRecord,
 } from '../types/dubbing';
 import {
+  CASTING_SERIES_OPTIONS,
   GENERAL_AUDITION_LINES_PL,
   HAZBIN_ROSTER,
+  getCastingRosterForSeries,
   type HazbinCharacterTemplate,
 } from '../lib/hazbinRoster';
+import {
+  compressAvatarFileToDataUrl,
+  loadCustomAvatarMap,
+  saveCustomAvatar,
+} from '../lib/avatarStore';
+import { CharacterAvatar } from './CharacterAvatar';
 import {
   compareAgainstProfile,
   compareVoiceFeatures,
@@ -53,10 +64,15 @@ interface CastingViewProps {
       role: string;
       color: string;
       avatarEmoji: string;
+      avatarUrl?: string;
       defaultVoicePreset: HazbinCharacterTemplate['defaultVoicePreset'];
       actorName: string;
       suggestedPitchHz: number;
     }>,
+  ) => void;
+  onSaveCastBindingsToSeries?: (
+    seriesId: string,
+    bindings: Record<string, { actorName: string; defaultVoicePreset: HazbinCharacterTemplate['defaultVoicePreset'] }>,
   ) => void;
   onApplySuggestedFx?: (
     characterName: string,
@@ -89,10 +105,19 @@ export const CastingView: React.FC<CastingViewProps> = ({
   onSaveSample,
   onDeleteSample,
   onApplyCastingToProject,
+  onSaveCastBindingsToSeries,
   onApplySuggestedFx,
   onNotify,
 }) => {
   const [tab, setTab] = useState<CastingTab>('matrix');
+  const [selectedSeriesId, setSelectedSeriesId] = useState<string>(() => {
+    const known = CASTING_SERIES_OPTIONS.some((o) => o.id === project.seriesId);
+    return known && project.seriesId ? project.seriesId : 'hazbin-hotel';
+  });
+  const [matchStrategy, setMatchStrategy] = useState<'natural' | 'with_fx'>('natural');
+  const [customAvatars, setCustomAvatars] = useState<Record<string, string>>(() => loadCustomAvatarMap());
+  const avatarFileRef = useRef<HTMLInputElement | null>(null);
+  const pendingAvatarCharRef = useRef<string | null>(null);
   const [customChars, setCustomChars] = useState<HazbinCharacterTemplate[]>([]);
   const [newCharName, setNewCharName] = useState('');
   const [newCollabName, setNewCollabName] = useState(defaultNickname || collabSession?.nickname || '');
@@ -118,12 +143,24 @@ export const CastingView: React.FC<CastingViewProps> = ({
     characterKey?: string;
   } | null>(null);
 
+  const activeSeriesRoster = useMemo(
+    () => getCastingRosterForSeries(selectedSeriesId),
+    [selectedSeriesId],
+  );
+
   const allCharacters = useMemo(() => {
-    // Also surface any custom character references saved in the room that aren't in HAZBIN_ROSTER
-    const baseKeys = new Set([...HAZBIN_ROSTER, ...customChars].map((c) => c.key));
+    const allBuiltInKeys = new Set(
+      CASTING_SERIES_OPTIONS.flatMap((opt) => getCastingRosterForSeries(opt.id).map((c) => c.key)),
+    );
+    const baseKeys = new Set([...activeSeriesRoster, ...customChars].map((c) => c.key));
     const roomExtras: HazbinCharacterTemplate[] = [];
     for (const s of samples) {
-      if (s.kind === 'character_ref' && s.characterKey && !baseKeys.has(s.characterKey)) {
+      if (
+        s.kind === 'character_ref' &&
+        s.characterKey &&
+        !baseKeys.has(s.characterKey) &&
+        !allBuiltInKeys.has(s.characterKey)
+      ) {
         baseKeys.add(s.characterKey);
         roomExtras.push({
           key: s.characterKey,
@@ -140,8 +177,8 @@ export const CastingView: React.FC<CastingViewProps> = ({
         });
       }
     }
-    return [...HAZBIN_ROSTER, ...customChars, ...roomExtras];
-  }, [customChars, samples]);
+    return [...activeSeriesRoster, ...customChars, ...roomExtras];
+  }, [activeSeriesRoster, customChars, samples]);
 
   const collaboratorSamples = useMemo(
     () => samples.filter((s) => s.kind === 'collaborator'),
@@ -167,11 +204,11 @@ export const CastingView: React.FC<CastingViewProps> = ({
         const ref = refByCharKey.get(ch.key);
         matrix[col.id][ch.key] = ref
           ? compareVoiceFeatures(col.features, ref.features, ch.defaultVoicePreset)
-          : compareAgainstProfile(col.features, ch);
+          : compareAgainstProfile(col.features, ch, { strategy: matchStrategy });
       }
     }
     return matrix;
-  }, [collaboratorSamples, allCharacters, refByCharKey]);
+  }, [collaboratorSamples, allCharacters, refByCharKey, matchStrategy]);
 
   const charactersWithRefs = useMemo(
     () => allCharacters.filter((ch) => refByCharKey.has(ch.key)),
@@ -478,6 +515,26 @@ export const CastingView: React.FC<CastingViewProps> = ({
     onNotify('Pobrano raport obsady (.md).', 'ok');
   };
 
+  const handleAvatarFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    const charKey = pendingAvatarCharRef.current;
+    pendingAvatarCharRef.current = null;
+    if (!file || !charKey) return;
+    try {
+      const dataUrl = await compressAvatarFileToDataUrl(file, 224);
+      setCustomAvatars(saveCustomAvatar(charKey, dataUrl));
+      onNotify('Zaktualizowano portret postaci na tym urządzeniu.', 'ok');
+    } catch {
+      onNotify('Nie udało się odczytać wybranego obrazu.', 'warn');
+    }
+  };
+
+  const triggerAvatarUpload = (charKey: string) => {
+    pendingAvatarCharRef.current = charKey;
+    avatarFileRef.current?.click();
+  };
+
   const handleApplyBestCast = () => {
     if (bestAssignments.length === 0) {
       onNotify('Dodaj najpierw co najmniej jedną próbkę współpracownika.', 'warn');
@@ -492,12 +549,25 @@ export const CastingView: React.FC<CastingViewProps> = ({
         role: `${tpl.role} · Głos: ${a.collaboratorName} (${a.score.overall}%)`,
         color: tpl.color,
         avatarEmoji: tpl.avatarEmoji,
+        avatarUrl: customAvatars[tpl.key] ?? tpl.avatarUrl,
         defaultVoicePreset: a.score.suggestedFx.presetId,
         actorName: a.collaboratorName,
         suggestedPitchHz: Math.round(ref?.features.f0MedianHz ?? col?.features.f0MedianHz ?? 165),
       };
     });
     onApplyCastingToProject(items);
+  };
+
+  const handleSaveToSeriesCast = () => {
+    if (!onSaveCastBindingsToSeries || bestAssignments.length === 0) return;
+    const bindings: Record<string, { actorName: string; defaultVoicePreset: HazbinCharacterTemplate['defaultVoicePreset'] }> = {};
+    for (const a of bestAssignments) {
+      bindings[a.characterKey] = {
+        actorName: a.collaboratorName,
+        defaultVoicePreset: a.score.suggestedFx.presetId,
+      };
+    }
+    onSaveCastBindingsToSeries(selectedSeriesId, bindings);
   };
 
   const existingCharNames = new Set(project.characters.map((c: DubCharacter) => c.name.toLowerCase()));
@@ -510,6 +580,13 @@ export const CastingView: React.FC<CastingViewProps> = ({
         accept="audio/*,video/mp4,video/webm,video/quicktime"
         className="hidden"
         onChange={handleFilePicked}
+      />
+      <input
+        ref={avatarFileRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={handleAvatarFilePicked}
       />
 
       <div className="mx-auto max-w-7xl space-y-5">
@@ -524,15 +601,16 @@ export const CastingView: React.FC<CastingViewProps> = ({
               />
               <div>
                 <div className="mb-1.5 inline-flex items-center gap-1.5 rounded-full border border-[#e35b64]/45 bg-[#c93b44]/18 px-2.5 py-0.5 text-[11px] font-bold text-[#ffd2d6]">
-                  <Sparkles className="h-3 w-3" /> Hazbin Hotel · Voice Casting Matcher
+                  <Sparkles className="h-3 w-3" /> Inteligentny Casting bez ręcznych próbek postaci
                 </div>
               <h2 className="font-display text-2xl font-bold text-white sm:text-3xl">
                 Dopasowanie głosów ekipy <span className="text-[#f6eeee]">(%)</span>
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-[#dfc5c8] sm:text-sm">
-                Zbierz krótkie próbki głosów od współpracowników oraz próbki oryginalnych głosów postaci.
-                Algorytm analizuje wysokość głosu (<strong>F0</strong>), barwę (<strong>MFCC + Log-Mel</strong>),
-                ekspresję, jasność i dynamikę — i wylicza dokładny <strong>% dopasowania</strong> oraz sugerowany preset FX.
+                Nie musisz wrzucać próbek postaci! Algorytm porównuje głosy ekipy z pełnymi profilami akustycznymi{' '}
+                (<strong>rejestr P10–P90</strong>, <strong>jasność</strong>, <strong>chrypa/faktura</strong>,{' '}
+                <strong>ekspresja</strong> i <strong>tempo mowy</strong>) dla wszystkich 3 seriali — a jeśli wgrasz
+                oryginał, dodatkowo uruchamia dokładne porównanie <strong>MFCC + Log-Mel</strong>.
               </p>
               </div>
             </div>
@@ -574,15 +652,54 @@ export const CastingView: React.FC<CastingViewProps> = ({
             </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-[11px] text-[#b39498]">
-            <span>
-              {collabSession
-                ? `☁️ Zsynchronizowane z pokojem ${collabSession.roomId} — wszyscy współpracownicy widzą wyniki i mogą dodawać swoje próbki.`
-                : 'Tryb lokalny (IndexedDB). Połącz pokój na górze, aby ekipa wrzucała swoje głosy z własnych komputerów.'}
-            </span>
-            <span className="text-[10px] text-[#96777c]">
-              Próbki oryginalnych postaci wgrywasz samodzielnie (aplikacja nie pobiera chronionych nagrań z sieci).
-            </span>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3 text-[11px] text-[#b39498]">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#9f8286]">Serial:</span>
+              {CASTING_SERIES_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedSeriesId(opt.id);
+                    setSelectedPair(null);
+                  }}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                    selectedSeriesId === opt.id
+                      ? 'bg-[#c93b44] text-white shadow'
+                      : 'border border-white/[0.08] bg-black/35 text-[#d8c0c3] hover:border-[#e35b64]/50 hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#9f8286]">Tryb:</span>
+              <button
+                type="button"
+                onClick={() => setMatchStrategy('natural')}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                  matchStrategy === 'natural'
+                    ? 'bg-[#f6eeee] text-[#14070a]'
+                    : 'border border-white/[0.08] bg-black/35 text-[#d8c0c3] hover:text-white'
+                }`}
+                title="Preferuj role pasujące bez zmiany wysokości głosu"
+              >
+                Naturalny głos
+              </button>
+              <button
+                type="button"
+                onClick={() => setMatchStrategy('with_fx')}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                  matchStrategy === 'with_fx'
+                    ? 'bg-[#f6eeee] text-[#14070a]'
+                    : 'border border-white/[0.08] bg-black/35 text-[#d8c0c3] hover:text-white'
+                }`}
+                title="Uwzględnij lekką korektę pitch ±4 półtony i EQ"
+              >
+                Z korektą FX (±4 st)
+              </button>
+            </div>
           </div>
         </div>
 
@@ -736,12 +853,15 @@ export const CastingView: React.FC<CastingViewProps> = ({
                           <tr key={ch.key} className="hover:bg-[#1d0d12]">
                             <td className="sticky left-0 z-10 bg-[#11080b] px-3 py-2">
                               <div className="flex items-center gap-2">
-                                <span
-                                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-sm"
-                                  style={{ backgroundColor: `${ch.color}28`, border: `1px solid ${ch.color}70` }}
-                                >
-                                  {ch.avatarEmoji}
-                                </span>
+                                <CharacterAvatar
+                                  name={ch.name}
+                                  characterKey={ch.key}
+                                  color={ch.color}
+                                  avatarUrl={ch.avatarUrl}
+                                  customAvatars={customAvatars}
+                                  size="sm"
+                                  rounded="lg"
+                                />
                                 <div className="min-w-0">
                                   <div className="truncate font-bold text-white">{ch.name}</div>
                                   <div className="flex items-center gap-1.5 text-[10px]">
@@ -793,15 +913,26 @@ export const CastingView: React.FC<CastingViewProps> = ({
             <aside className="rounded-2xl border border-white/[0.065] bg-[#11080b] p-4">
               {activeCollab && activeChar && activeScore ? (
                 <div className="space-y-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-[#b39498]">
-                        Szczegóły dopasowania
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <CharacterAvatar
+                        name={activeChar.name}
+                        characterKey={activeChar.key}
+                        color={activeChar.color}
+                        avatarUrl={activeChar.avatarUrl}
+                        customAvatars={customAvatars}
+                        size="lg"
+                        rounded="xl"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-[#b39498]">
+                          Szczegóły dopasowania
+                        </div>
+                        <h3 className="truncate font-display text-base font-bold text-white">
+                          {activeCollab.subjectName} → {activeChar.name}
+                        </h3>
+                        <p className="text-[11px] text-[#b39498]">{activeScore.verdict}</p>
                       </div>
-                      <h3 className="font-display text-lg font-bold text-white">
-                        {activeCollab.subjectName} → {activeChar.avatarEmoji} {activeChar.name}
-                      </h3>
-                      <p className="text-[11px] text-[#b39498]">{activeScore.verdict}</p>
                     </div>
                     <div
                       className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 font-mono-tabular text-lg font-bold"
@@ -816,21 +947,48 @@ export const CastingView: React.FC<CastingViewProps> = ({
                   </div>
 
                   {activeScore.mode === 'profile' && (
-                    <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-2.5 text-[11px] text-amber-200">
-                      To wynik <strong>wstępny</strong> oparty o typowy zakres wysokości/jasności postaci. Wgraj
-                      próbkę oryginalnego głosu <strong>{activeChar.name}</strong>, aby porównać pełną barwę MFCC/Mel!
+                    <div className="rounded-xl border border-[#e35b64]/35 bg-[#c93b44]/12 p-2.5 text-[11px] text-[#f3d4d7]">
+                      Analiza <strong>bez próbki postaci</strong> ({activeScore.matchStrategy === 'with_fx' ? 'tryb Z korektą FX ±4 st' : 'tryb Naturalny głos'}).
+                      Porównuje rejestr P10–P90, jasność, chrypę, ekspresję i tempo mowy.
+                    </div>
+                  )}
+
+                  {/* Reasons & Cautions */}
+                  {((activeScore.reasons?.length ?? 0) > 0 || (activeScore.cautions?.length ?? 0) > 0) && (
+                    <div className="space-y-1.5 rounded-xl border border-white/[0.06] bg-[#0f0609] p-2.5 text-[11px]">
+                      {activeScore.reasons?.map((r, i) => (
+                        <div key={`r-${i}`} className="flex items-start gap-1.5 text-emerald-200">
+                          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                          <span>{r}</span>
+                        </div>
+                      ))}
+                      {activeScore.cautions?.map((c, i) => (
+                        <div key={`c-${i}`} className="flex items-start gap-1.5 text-amber-200">
+                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                          <span>{c}</span>
+                        </div>
+                      ))}
                     </div>
                   )}
 
                   {/* 5 component bars */}
                   <div className="space-y-2.5 text-xs">
-                    {[
-                      { label: 'Barwa (MFCC + Log-Mel, 35%)', value: activeScore.timbreScore },
-                      { label: 'Wysokość tonu F0 (30%)', value: activeScore.pitchScore },
-                      { label: 'Jasność i faktura (13%)', value: activeScore.brightnessScore },
-                      { label: 'Zakres i ekspresja (12%)', value: activeScore.rangeScore },
-                      { label: 'Dynamika głosu (10%)', value: activeScore.dynamicsScore },
-                    ].map((row) => (
+                    {(activeScore.mode === 'profile'
+                      ? [
+                          { label: 'Rejestr F0 (P10–P90)', value: activeScore.pitchScore },
+                          { label: 'Jasność (centroid + rolloff)', value: activeScore.brightnessScore },
+                          { label: 'Faktura / chrypa głosu', value: activeScore.textureScore ?? activeScore.timbreScore },
+                          { label: 'Ekspresja i intonacja', value: activeScore.rangeScore },
+                          { label: 'Energia i tempo mowy', value: activeScore.energyScore ?? activeScore.dynamicsScore },
+                        ]
+                      : [
+                          { label: 'Barwa (MFCC + Log-Mel, 35%)', value: activeScore.timbreScore },
+                          { label: 'Wysokość tonu F0 (30%)', value: activeScore.pitchScore },
+                          { label: 'Jasność i faktura (13%)', value: activeScore.brightnessScore },
+                          { label: 'Zakres i ekspresja (12%)', value: activeScore.rangeScore },
+                          { label: 'Dynamika głosu (10%)', value: activeScore.dynamicsScore },
+                        ]
+                    ).map((row) => (
                       <div key={row.label}>
                         <div className="mb-1 flex justify-between text-[11px]">
                           <span className="text-[#d8c0c3]">{row.label}</span>
@@ -997,12 +1155,25 @@ export const CastingView: React.FC<CastingViewProps> = ({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2.5">
-                        <div
-                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xl"
-                          style={{ backgroundColor: `${ch.color}2a` }}
+                        <button
+                          type="button"
+                          onClick={() => triggerAvatarUpload(ch.key)}
+                          title="Kliknij, aby wgrać własny portret postaci"
+                          className="group relative shrink-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#e35b64]"
                         >
-                          {ch.avatarEmoji}
-                        </div>
+                          <CharacterAvatar
+                            name={ch.name}
+                            characterKey={ch.key}
+                            color={ch.color}
+                            avatarUrl={ch.avatarUrl}
+                            customAvatars={customAvatars}
+                            size="lg"
+                            rounded="xl"
+                          />
+                          <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-black/55 opacity-0 transition group-hover:opacity-100">
+                            <ImagePlus className="h-4 w-4 text-white" />
+                          </span>
+                        </button>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
                             <h4 className="truncate font-display text-sm font-bold text-white">{ch.name}</h4>
@@ -1222,8 +1393,17 @@ export const CastingView: React.FC<CastingViewProps> = ({
                           }}
                           className="flex cursor-pointer items-center justify-between rounded-lg bg-[#0f0609] px-2.5 py-1.5 text-xs hover:bg-[#231017]"
                         >
-                          <span className="text-[#efe3e3]">
-                            {ch.avatarEmoji} {ch.name}
+                          <span className="flex min-w-0 items-center gap-2 text-[#efe3e3]">
+                            <CharacterAvatar
+                              name={ch.name}
+                              characterKey={ch.key}
+                              color={ch.color}
+                              avatarUrl={ch.avatarUrl}
+                              customAvatars={customAvatars}
+                              size="xs"
+                              rounded="md"
+                            />
+                            <span className="truncate">{ch.name}</span>
                           </span>
                           <span
                             className="font-mono-tabular font-bold"
@@ -1256,13 +1436,24 @@ export const CastingView: React.FC<CastingViewProps> = ({
                     : ' (tryb orientacyjny po zakresie F0 — wgraj próbki oryginału, by uwzględnić barwę MFCC/Mel).'}
                 </p>
               </div>
-              <button
-                onClick={handleApplyBestCast}
-                disabled={bestAssignments.length === 0}
-                className="comic-badge flex items-center gap-2 rounded-xl bg-[#f6eeee] px-4 py-2 text-xs font-bold text-[#14070a] hover:brightness-105 disabled:opacity-40"
-              >
-                <Wand2 className="h-4 w-4" /> Zastosuj w zakładce Obsada
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {onSaveCastBindingsToSeries && (
+                  <button
+                    onClick={handleSaveToSeriesCast}
+                    disabled={bestAssignments.length === 0}
+                    className="flex items-center gap-1.5 rounded-xl border border-[#e35b64]/50 bg-[#c93b44]/20 px-3.5 py-2 text-xs font-bold text-[#ffd6d9] hover:bg-[#c93b44]/32 disabled:opacity-40"
+                  >
+                    <BookmarkCheck className="h-4 w-4" /> Zapisz do Stałej obsady serialu
+                  </button>
+                )}
+                <button
+                  onClick={handleApplyBestCast}
+                  disabled={bestAssignments.length === 0}
+                  className="comic-badge flex items-center gap-2 rounded-xl bg-[#f6eeee] px-4 py-2 text-xs font-bold text-[#14070a] hover:brightness-105 disabled:opacity-40"
+                >
+                  <Wand2 className="h-4 w-4" /> Zastosuj w zakładce Obsada
+                </button>
+              </div>
             </div>
 
             {bestAssignments.length === 0 ? (
@@ -1279,13 +1470,24 @@ export const CastingView: React.FC<CastingViewProps> = ({
                       className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#0f0609] p-3.5"
                       style={{ borderLeft: `4px solid ${tpl?.color ?? '#f6eeee'}` }}
                     >
-                      <div className="min-w-0">
-                        <div className="text-[10px] font-bold uppercase text-[#96777c]">Przypisanie #{idx + 1}</div>
-                        <div className="truncate text-sm font-bold text-white">
-                          {a.collaboratorName} → {tpl?.avatarEmoji} {a.characterName}
-                        </div>
-                        <div className="text-[11px] text-[#b39498]">
-                          {a.score.verdict} · Preset: <span className="text-[#efe3e3]">{a.score.suggestedFx.presetId}</span>
+                      <div className="flex min-w-0 items-center gap-3">
+                        <CharacterAvatar
+                          name={a.characterName}
+                          characterKey={a.characterKey}
+                          color={tpl?.color ?? '#f6eeee'}
+                          avatarUrl={tpl?.avatarUrl}
+                          customAvatars={customAvatars}
+                          size="lg"
+                          rounded="xl"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-[10px] font-bold uppercase text-[#96777c]">Przypisanie #{idx + 1}</div>
+                          <div className="truncate text-sm font-bold text-white">
+                            {a.collaboratorName} → {a.characterName}
+                          </div>
+                          <div className="text-[11px] text-[#b39498]">
+                            {a.score.verdict} · Preset: <span className="text-[#efe3e3]">{a.score.suggestedFx.presetId}</span>
+                          </div>
                         </div>
                       </div>
                       <div className="text-right">

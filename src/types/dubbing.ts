@@ -84,6 +84,7 @@ export interface DubCharacter {
   role: string;
   color: string;
   avatarEmoji: string;
+  avatarUrl?: string;
   defaultVoicePreset: VoicePresetId;
   demoPitchHz: number;
   muted: boolean;
@@ -301,10 +302,15 @@ export interface VoiceMatchScore {
   rangeScore: number;
   brightnessScore: number;
   dynamicsScore: number;
+  textureScore?: number;
+  energyScore?: number;
   pitchDiffSemitones: number;
   confidence: 'high' | 'medium' | 'low';
   mode: 'sample' | 'profile';
+  matchStrategy?: 'natural' | 'with_fx';
   verdict: string;
+  reasons?: string[];
+  cautions?: string[];
   suggestedFx: {
     pitchSemitones: number;
     eqLowDb: number;
