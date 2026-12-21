@@ -466,13 +466,14 @@ export async function extractCompactMonoAudio(
   blob: Blob,
   fileName: string | undefined,
   decodeToBuffer: (b: Blob) => Promise<AudioBuffer>,
-  onProgress?: (stage: string, pct: number, detail?: string) => void
+  onProgress?: (stage: string, pct: number, detail?: string) => void,
+  maxDirectBytes = INLINE_SAFE_MAX_BYTES
 ): Promise<{ bytes: Uint8Array; mimeType: string; durationSec?: number; directFile: boolean }> {
   const mime = normalizeMimeType(blob.type, fileName);
   const isAudioFile = blob.type.startsWith('audio/') || /\.(mp3|wav|ogg|opus|m4a|aac|flac)$/i.test(fileName ?? '');
 
-  // Zero-CPU fast path: send compact audio files straight to Gemini without decoding on the laptop
-  if (isAudioFile && blob.size > 0 && blob.size <= INLINE_SAFE_MAX_BYTES) {
+  // Zero-CPU fast path: send compact audio files straight to cloud without decoding on the laptop
+  if (isAudioFile && blob.size > 0 && blob.size <= maxDirectBytes) {
     onProgress?.('Przygotowanie pliku audio do wysyłki (bez obciążania CPU)…', 20, `${(blob.size / (1024 * 1024)).toFixed(1)} MB`);
     const bytes = new Uint8Array(await blob.arrayBuffer());
     return { bytes, mimeType: mime, directFile: true };
@@ -481,8 +482,9 @@ export async function extractCompactMonoAudio(
   onProgress?.('Wycinanie lekkiej ścieżki audio (mono WAV)…', 15, fileName ?? '');
   const decoded = await decodeToBuffer(blob);
   const durationSec = decoded.duration;
-  // Choose 16 kHz for short clips (< 5.5 min) or 8 kHz for longer clips so WAV stays small
-  const targetRate = durationSec > 330 ? 8000 : 16000;
+  // Choose 16 kHz for short clips or 8 kHz so PCM16 mono WAV stays within maxDirectBytes (12 MB for team pool)
+  const wav16kEstimate = durationSec * 16000 * 2 + 44;
+  const targetRate = wav16kEstimate > maxDirectBytes ? 8000 : 16000;
 
   let mono: Float32Array;
   if (typeof OfflineAudioContext !== 'undefined') {
