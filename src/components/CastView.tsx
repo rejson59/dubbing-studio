@@ -1,9 +1,11 @@
-import React from 'react';
-import { Mic, Plus, Trash2, Volume2, Wand2 } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { ImagePlus, Mic, Plus, Trash2, Volume2, Wand2 } from 'lucide-react';
 import type { DubCharacter, DubbingProject, VoicePresetId } from '../types/dubbing';
 import { VOICE_PRESETS, cloneVoicePreset } from '../lib/voicePresets';
 import { renderDemoBabble, getAudioContext } from '../lib/audioEngine';
 import { formatClock, getCueEffectiveDuration } from '../lib/timecode';
+import { compressAvatarFileToDataUrl, loadCustomAvatarMap, saveCustomAvatar } from '../lib/avatarStore';
+import { CharacterAvatar } from './CharacterAvatar';
 
 interface CastViewProps {
   project: DubbingProject;
@@ -26,6 +28,26 @@ export const CastView: React.FC<CastViewProps> = ({
   onJumpToNextUnrecorded,
   onOpenCasting,
 }) => {
+  const [customAvatars, setCustomAvatars] = useState<Record<string, string>>(() => loadCustomAvatarMap());
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
+  const avatarTargetRef = useRef<{ charId: string; charName: string } | null>(null);
+
+  const handleAvatarFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    const target = avatarTargetRef.current;
+    avatarTargetRef.current = null;
+    if (!file || !target) return;
+    try {
+      const dataUrl = await compressAvatarFileToDataUrl(file, 192);
+      const nextMap = saveCustomAvatar(target.charName, dataUrl);
+      setCustomAvatars(nextMap);
+      onUpdateCharacter(target.charId, { avatarUrl: dataUrl });
+    } catch {
+      /* ignore invalid image */
+    }
+  };
+
   const auditionVoice = (ch: DubCharacter) => {
     try {
       const ctx = getAudioContext();
@@ -41,6 +63,13 @@ export const CastView: React.FC<CastViewProps> = ({
 
   return (
     <div className="h-full overflow-y-auto bg-[#070405] p-4 sm:p-6">
+      <input
+        ref={avatarInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={handleAvatarFilePicked}
+      />
       <div className="mx-auto max-w-6xl space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -55,7 +84,7 @@ export const CastView: React.FC<CastViewProps> = ({
                 onClick={onOpenCasting}
                 className="flex items-center gap-2 rounded-xl border border-[#ff3366]/45 bg-[#ff3366]/15 px-3.5 py-2 text-sm font-bold text-[#ff9bb2] hover:bg-[#ff3366]/25"
               >
-                <Wand2 className="h-4 w-4" /> Casting Hazbin Hotel (%)
+                <Wand2 className="h-4 w-4" /> Casting głosów (%)
               </button>
             )}
             <button
@@ -90,12 +119,27 @@ export const CastView: React.FC<CastViewProps> = ({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-3">
-                    <div
-                      className="flex h-11 w-11 items-center justify-center rounded-xl border-2 border-[#14070a] text-2xl shadow"
-                      style={{ backgroundColor: `${ch.color}33` }}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        avatarTargetRef.current = { charId: ch.id, charName: ch.name };
+                        avatarInputRef.current?.click();
+                      }}
+                      title="Kliknij, aby wgrać własny obrazek postaci"
+                      className="group relative shrink-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#e35b64]"
                     >
-                      {ch.avatarEmoji}
-                    </div>
+                      <CharacterAvatar
+                        name={ch.name}
+                        color={ch.color}
+                        avatarUrl={ch.avatarUrl}
+                        customAvatars={customAvatars}
+                        size="lg"
+                        rounded="xl"
+                      />
+                      <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-black/55 opacity-0 transition group-hover:opacity-100">
+                        <ImagePlus className="h-4 w-4 text-white" />
+                      </span>
+                    </button>
                     <div>
                       <input
                         value={ch.name}

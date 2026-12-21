@@ -812,6 +812,7 @@ export default function App() {
         role: string;
         color: string;
         avatarEmoji: string;
+        avatarUrl?: string;
         defaultVoicePreset: VoicePresetId;
         actorName: string;
         suggestedPitchHz: number;
@@ -827,6 +828,8 @@ export default function App() {
               role: a.role,
               color: a.color,
               avatarEmoji: a.avatarEmoji,
+              avatarUrl: a.avatarUrl ?? nextChars[existingIdx].avatarUrl,
+              actorName: a.actorName || nextChars[existingIdx].actorName,
               defaultVoicePreset: a.defaultVoicePreset,
               demoPitchHz: a.suggestedPitchHz,
             };
@@ -837,6 +840,8 @@ export default function App() {
               role: a.role,
               color: a.color,
               avatarEmoji: a.avatarEmoji,
+              avatarUrl: a.avatarUrl,
+              actorName: a.actorName,
               defaultVoicePreset: a.defaultVoicePreset,
               demoPitchHz: a.suggestedPitchHz,
               muted: false,
@@ -2764,7 +2769,7 @@ export default function App() {
           <Suspense
             fallback={
               <div className="flex h-full items-center justify-center bg-[#090406] text-xs text-[#d9a0a4]">
-                Ładowanie Castingu Hazbin Hotel…
+                Ładowanie Castingu…
               </div>
             }
           >
@@ -2776,6 +2781,19 @@ export default function App() {
               onSaveSample={handleSaveVoiceSample}
               onDeleteSample={handleDeleteVoiceSample}
               onApplyCastingToProject={handleApplyCastingToProject}
+              onSaveCastBindingsToSeries={(seriesId, bindings) => {
+                updateCatalogState((prev) => ({
+                  ...prev,
+                  castBindings: {
+                    ...prev.castBindings,
+                    [seriesId]: {
+                      ...(prev.castBindings[seriesId] ?? {}),
+                      ...bindings,
+                    },
+                  },
+                }));
+                notify(`Zapisano ${Object.keys(bindings).length} ról w Stałej obsadzie serialu.`, 'ok');
+              }}
               onApplySuggestedFx={handleApplySuggestedFx}
               onNotify={notify}
             />

@@ -555,53 +555,230 @@ export function compareVoiceFeatures(
   };
 }
 
+export interface ProfileMatchOptions {
+  strategy?: 'natural' | 'with_fx';
+}
+
+function clamp01(v: number): number {
+  return clamp(v, 0, 1);
+}
+
 /**
- * Fallback preliminary match against a Hazbin Hotel character's typical F0/brightness profile
- * before an actual original voice reference sample has been uploaded.
+ * Estimate candidate vocal grit/roughness/noisiness (0..1) from zero-crossing rate,
+ * high-vs-low log-mel energy balance, and spectral rolloff.
+ * Distinguishes husky/gravelly voices (Husk, Striker, Mr. Howl) from smooth ones (Vox, Stolas).
+ */
+function estimateVoiceGravel(f: VoiceFeatures): number {
+  const zcrNorm = clamp01((f.zcr - 0.045) / 0.14);
+  const lowBand =
+    f.logMel12.length >= 12
+      ? (f.logMel12[0] + f.logMel12[1] + f.logMel12[2]) / 3
+      : 0;
+  const highBand =
+    f.logMel12.length >= 12
+      ? (f.logMel12[8] + f.logMel12[9] + f.logMel12[10] + f.logMel12[11]) / 4
+      : 0;
+  // Higher relative high-band energy at low pitch often correlates with fry/gravel/rasp
+  const highLowRatio = clamp01((highBand - lowBand + 3.8) / 4.2);
+  const lowPitchBonus = f.f0MedianHz > 0 && f.f0MedianHz < 145 ? 0.22 : f.f0MedianHz < 180 ? 0.08 : 0;
+  return clamp01(0.42 * zcrNorm + 0.36 * highLowRatio + lowPitchBonus);
+}
+
+/**
+ * Estimate candidate energy/expressiveness (0..1) from pitch range, std and dynamic range.
+ */
+function estimateVoiceEnergy(f: VoiceFeatures): number {
+  const rangeNorm = clamp01(f.f0RangeSemitones / 14);
+  const stdNorm = clamp01(f.f0StdSemitones / 5.2);
+  const dynNorm = clamp01((f.dynamicRangeDb - 5) / 14);
+  return clamp01(0.42 * rangeNorm + 0.3 * stdNorm + 0.28 * dynNorm);
+}
+
+/**
+ * Estimate candidate speaking tempo / articulation pace (0..1) from speechRateHint & voicedRatio.
+ */
+function estimateSpeechPace(f: VoiceFeatures): number {
+  const rateNorm = clamp01((f.speechRateHint - 1.5) / 5.0);
+  const densityNorm = clamp01((f.voicedRatio - 0.25) / 0.6);
+  return clamp01(0.68 * rateNorm + 0.32 * densityNorm);
+}
+
+/**
+ * Multi-feature acoustic match against a character archetype profile (no manual reference audio needed).
+ * Combines P10–P90 register overlap + F0 median, log-scale brightness (centroid + rolloff),
+ * vocal grit/texture (ZCR + high/low log-mel balance), melodic expressiveness, and speaking energy/pace.
  */
 export function compareAgainstProfile(
   candidate: VoiceFeatures,
   profile: HazbinCharacterTemplate,
+  options?: ProfileMatchOptions,
 ): VoiceMatchScore {
+  const strategy = options?.strategy ?? 'natural';
   const [minHz, maxHz] = profile.expectedF0Hz;
   const midHz = Math.sqrt(minHz * maxHz);
-  let pitchDiffSemitones = 0;
-  if (candidate.f0MedianHz < minHz) {
-    pitchDiffSemitones = 12 * Math.log2(minHz / Math.max(40, candidate.f0MedianHz));
-  } else if (candidate.f0MedianHz > maxHz) {
-    pitchDiffSemitones = 12 * Math.log2(maxHz / Math.max(40, candidate.f0MedianHz));
-  }
-  const pitchScore = 100 * Math.exp(-(pitchDiffSemitones * pitchDiffSemitones) / 30);
+  const candMed = Math.max(40, candidate.f0MedianHz);
+  const candP10 = Math.max(40, candidate.f0P10Hz || candMed * 0.85);
+  const candP90 = Math.max(candP10 + 1, candidate.f0P90Hz || candMed * 1.18);
 
-  const candBright = clamp((candidate.spectralCentroidHz - 650) / 2300, 0, 1);
+  // 1) Multi-point pitch & P10–P90 register overlap
+  let edgeDiffSt = 0;
+  if (candMed < minHz) edgeDiffSt = 12 * Math.log2(minHz / candMed);
+  else if (candMed > maxHz) edgeDiffSt = 12 * Math.log2(candMed / maxHz);
+
+  const midDiff = 12 * Math.log2(midHz / candMed);
+  const absMidDiff = Math.abs(midDiff);
+
+  const overlapLo = Math.max(candP10, minHz);
+  const overlapHi = Math.min(candP90, maxHz);
+  const overlapSt = overlapHi > overlapLo ? 12 * Math.log2(overlapHi / overlapLo) : 0;
+  const targetSpanSt = Math.max(3, 12 * Math.log2(maxHz / Math.max(40, minHz)));
+  const overlapRatio = clamp01(overlapSt / Math.min(targetSpanSt, 8));
+
+  // In 'with_fx' mode, allow moderate pitch-shift (±4 semitones) with a softer penalty
+  const fxAdjustedEdge = strategy === 'with_fx' ? Math.max(0, edgeDiffSt - 3.2) : edgeDiffSt;
+  const fxAdjustedMid = strategy === 'with_fx' ? Math.max(0, absMidDiff - 3.5) : absMidDiff;
+  const edgeScore = 100 * Math.exp(-(fxAdjustedEdge * fxAdjustedEdge) / 26);
+  const centerScore = 100 * Math.exp(-(fxAdjustedMid * fxAdjustedMid) / 68);
+  const pitchScore = clamp(0.55 * edgeScore + 0.25 * centerScore + 20 * overlapRatio, 8, 100);
+
+  // 2) Log-scale brightness combining spectral centroid and spectral rolloff
+  const centroidLogBright = clamp01((Math.log2(Math.max(200, candidate.spectralCentroidHz)) - Math.log2(650)) / 2.2);
+  const rolloffLogBright = clamp01((Math.log2(Math.max(500, candidate.spectralRolloffHz || 2200)) - Math.log2(1400)) / 2.4);
+  const candBright = 0.65 * centroidLogBright + 0.35 * rolloffLogBright;
   const brightDiff = Math.abs(candBright - profile.expectedBrightness);
-  const brightnessScore = clamp(100 * (1 - brightDiff * 1.15), 10, 100);
+  const brightnessScore = clamp(100 * (1 - brightDiff * 1.18), 12, 100);
 
+  // 3) Texture / vocal grit / rasp compatibility (proxy for timbre without reference audio)
+  const candGravel = estimateVoiceGravel(candidate);
+  const expectedGravel = profile.expectedGravel ?? 0.35;
+  const gravelDiff = Math.abs(candGravel - expectedGravel);
+  const textureScore = clamp(100 * Math.exp(-(gravelDiff * gravelDiff) / 0.24), 18, 100);
+
+  // 4) Melodic expressiveness & intonation range (lenient floor: short audition reads vary less than full scenes)
   const rangeDiff = Math.abs(candidate.f0RangeSemitones - profile.expectedRangeSemitones);
-  const rangeScore = 100 * Math.exp(-(rangeDiff * rangeDiff) / 38);
+  const stdExpected = profile.expectedRangeSemitones * 0.34;
+  const stdDiff = Math.abs((candidate.f0StdSemitones || rangeDiff * 0.3) - stdExpected);
+  const rangeScore = clamp(
+    0.72 * (100 * Math.exp(-(rangeDiff * rangeDiff) / 68)) +
+      0.28 * (100 * Math.exp(-(stdDiff * stdDiff) / 14)),
+    32,
+    100,
+  );
 
-  const dynamicsScore = clamp(65 + (candidate.dynamicRangeDb >= 8 ? 22 : 0), 30, 92);
-  // Without reference audio we cannot measure vocal-tract MFCC timbre, so report neutral blend
-  const timbreScore = Math.round(0.6 * brightnessScore + 0.4 * pitchScore);
+  // 5) Dynamics, energy & speaking pace (softer penalty so calm natural reads still match expressive roles)
+  const candEnergy = estimateVoiceEnergy(candidate);
+  const expectedEnergy = profile.expectedEnergy ?? 0.6;
+  const energyDiff = Math.abs(candEnergy - expectedEnergy);
+  const candPace = estimateSpeechPace(candidate);
+  const expectedPace = profile.expectedSpeechRate ?? 0.58;
+  const paceDiff = Math.abs(candPace - expectedPace);
+  const dynQuality = candidate.dynamicRangeDb >= 7.5 ? 92 : candidate.dynamicRangeDb >= 4.5 ? 78 : 62;
+  const energyFit = 100 * Math.exp(-(energyDiff * energyDiff) / 0.52);
+  const paceFit = 100 * Math.exp(-(paceDiff * paceDiff) / 0.58);
+  const energyScore = clamp(0.42 * energyFit + 0.28 * paceFit + 0.30 * dynQuality, 35, 98);
+  const dynamicsScore = energyScore;
 
-  const overall = clamp(0.45 * pitchScore + 0.27 * brightnessScore + 0.16 * rangeScore + 0.12 * dynamicsScore, 0, 100);
-  const midDiff = 12 * Math.log2(midHz / Math.max(40, candidate.f0MedianHz));
+  // Composite timbre estimate (without original audio MFCC)
+  const timbreScore = Math.round(0.48 * brightnessScore + 0.34 * textureScore + 0.18 * pitchScore);
+
+  // Overall weighted score — pitch & brightness dominate natural matching; FX mode shifts weight toward timbre/energy
+  const overallRaw =
+    strategy === 'with_fx'
+      ? 0.29 * pitchScore +
+        0.24 * brightnessScore +
+        0.19 * textureScore +
+        0.15 * rangeScore +
+        0.13 * energyScore
+      : 0.43 * pitchScore +
+        0.23 * brightnessScore +
+        0.14 * textureScore +
+        0.11 * rangeScore +
+        0.09 * energyScore;
+  const overall = Math.round(clamp(overallRaw, 0, 100));
+
+  // Real confidence metric based on voiced speech length & cleanliness
+  const confidence: VoiceMatchScore['confidence'] =
+    candidate.voicedDurationSec >= 4.2 && candidate.voicedRatio >= 0.45
+      ? 'high'
+      : candidate.voicedDurationSec >= 1.8
+      ? 'medium'
+      : 'low';
+
+  // Human-readable Polish reasons & cautions
+  const reasons: string[] = [];
+  const cautions: string[] = [];
+
+  if (edgeDiffSt <= 1.2) {
+    reasons.push(`Naturalny rejestr (${Math.round(candMed)} Hz) trafia prosto w zakres ${minHz}–${maxHz} Hz.`);
+  } else if (overlapRatio >= 0.35) {
+    reasons.push(
+      `Zakres głosu (${Math.round(candP10)}–${Math.round(candP90)} Hz) pokrywa część rejestru roli.`,
+    );
+  } else if (strategy === 'with_fx' && absMidDiff <= 4.5) {
+    reasons.push(`Po lekkiej korekcie tonacji (${midDiff > 0 ? '+' : ''}${midDiff.toFixed(1)} st) rejestr siądzie idealnie.`);
+  } else {
+    cautions.push(
+      candMed < minHz
+        ? `Głos niższy od roli o ok. ${edgeDiffSt.toFixed(1)} półt. (${Math.round(candMed)} Hz vs ${minHz}–${maxHz} Hz).`
+        : `Głos wyższy od roli o ok. ${edgeDiffSt.toFixed(1)} półt. (${Math.round(candMed)} Hz vs ${minHz}–${maxHz} Hz).`,
+    );
+  }
+
+  if (brightnessScore >= 76) {
+    reasons.push('Barwa i jasność świetnie odpowiadają charakterowi postaci.');
+  } else if (brightnessScore < 58) {
+    cautions.push(
+      candBright > profile.expectedBrightness
+        ? 'Barwa nieco zbyt jasna — warto zdjąć trochę góry (EQ high -1.5 dB).'
+        : 'Barwa nieco zbyt ciemna — warto rozjaśnić górę (EQ high +1.5 dB).',
+    );
+  }
+
+  if (textureScore >= 76) {
+    reasons.push(
+      expectedGravel >= 0.6
+        ? 'Wyczuwalna faktura / szorstkość pasuje do charakteru głosu.'
+        : 'Czysta, gładka emisja dobrze pasuje do profilu postaci.',
+    );
+  }
+
+  if (rangeScore >= 76) {
+    reasons.push(`Ekspresja i intonacja (${candidate.f0RangeSemitones.toFixed(1)} st) dobrze pasują do roli.`);
+  } else if (candidate.f0RangeSemitones < profile.expectedRangeSemitones - 3.2) {
+    cautions.push('Spróbuj zagrać bardziej teatralnie / z większą zmianą wysokości tonu.');
+  }
+
+  if (candidate.voicedDurationSec < 2.8) {
+    cautions.push('Krótka próbka (< 3 s) — nagraj 6–10 s mowy dla trafniejszego wyniku.');
+  }
+
+  // Smart EQ & pitch suggestions
+  const eqShift = clamp(Math.round((profile.expectedBrightness - candBright) * 5 * 2) / 2, -3, 3);
+  const suggestedPitch =
+    strategy === 'natural'
+      ? clamp(Math.round((Math.abs(midDiff) <= 1.2 ? 0 : midDiff * 0.45) * 2) / 2, -4, 4)
+      : clamp(Math.round(midDiff * 2) / 2, -6, 6);
 
   return {
-    overall: Math.round(overall),
+    overall,
     pitchScore: Math.round(pitchScore),
     timbreScore,
     rangeScore: Math.round(rangeScore),
     brightnessScore: Math.round(brightnessScore),
     dynamicsScore: Math.round(dynamicsScore),
+    textureScore: Math.round(textureScore),
+    energyScore: Math.round(energyScore),
     pitchDiffSemitones: Number(midDiff.toFixed(1)),
-    confidence: candidate.voicedDurationSec >= 1.5 ? 'medium' : 'low',
+    confidence,
     mode: 'profile',
-    verdict: pickVerdict(Math.round(overall), 'profile'),
+    matchStrategy: strategy,
+    verdict: pickVerdict(overall, 'profile'),
+    reasons: reasons.slice(0, 3),
+    cautions: cautions.slice(0, 2),
     suggestedFx: {
-      pitchSemitones: clamp(Math.round(midDiff * 2) / 2, -8, 8),
-      eqLowDb: clamp(Math.round(((0.5 - profile.expectedBrightness) * 4) * 2) / 2, -3, 3),
-      eqHighDb: clamp(Math.round(((profile.expectedBrightness - 0.5) * 4) * 2) / 2, -3, 3),
+      pitchSemitones: suggestedPitch,
+      eqLowDb: clamp(Math.round(-eqShift * 0.7 * 2) / 2, -3, 3),
+      eqHighDb: eqShift,
       presetId: profile.defaultVoicePreset,
     },
   };
