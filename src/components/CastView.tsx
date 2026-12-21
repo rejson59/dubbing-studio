@@ -108,6 +108,13 @@ export const CastView: React.FC<CastViewProps> = ({
                         onChange={(e) => onUpdateCharacter(ch.id, { role: e.target.value })}
                         className="block w-40 rounded bg-transparent text-xs text-[#b39498] hover:bg-[#251218] focus:bg-[#251218] focus:px-1.5 focus:outline-none"
                       />
+                      <input
+                        value={ch.actorName ?? ''}
+                        placeholder="Aktor (nick)…"
+                        onChange={(e) => onUpdateCharacter(ch.id, { actorName: e.target.value })}
+                        className="mt-0.5 block w-40 rounded bg-transparent text-[10px] font-semibold text-emerald-300/90 placeholder:text-[#6e5257] hover:bg-[#251218] focus:bg-[#251218] focus:px-1.5 focus:outline-none"
+                        title="Stały aktor przypisany do tej postaci"
+                      />
                     </div>
                   </div>
                   <div className="flex items-center gap-1">

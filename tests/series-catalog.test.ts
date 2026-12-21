@@ -4,6 +4,8 @@ import {
   createBlankSeriesTemplateProject,
   createEpisodeTemplateProject,
   findExistingProjectForEpisode,
+  makeEpisodeMetaKey,
+  mergeSeriesCatalogs,
   SERIES_CATALOG,
 } from '../src/lib/seriesCatalog.ts';
 
@@ -65,5 +67,63 @@ describe('SERIES_CATALOG & empty episode templates', () => {
     const existing = findExistingProjectForEpisode([withCast, blankSeries], 'hazbin-hotel', 's01e01');
     assert.equal(existing?.id, withCast.id);
     assert.equal(findExistingProjectForEpisode([withCast], 'helluva-boss', 'S01E01'), null);
+  });
+
+  it('merges custom series/seasons/episodes and applies fixed actor cast bindings', () => {
+    const merged = mergeSeriesCatalogs(SERIES_CATALOG, [
+      {
+        id: 'hazbin-hotel',
+        title: 'Hazbin Hotel',
+        tagline: '',
+        accentColor: '#e35b64',
+        badge: 'Sezon 1',
+        defaultAltLang: 'en',
+        characters: [
+          {
+            key: 'custom-cameo',
+            name: 'Gość Specjalny',
+            role: 'Epizod',
+            color: '#fff',
+            avatarEmoji: '🌟',
+            defaultVoicePreset: 'clean',
+            demoPitchHz: 180,
+          },
+        ],
+        seasons: [
+          {
+            seasonNumber: 2,
+            label: 'Sezon 2',
+            episodes: [{ code: 'S02E01', number: 1, title: 'Nowy odcinek' }],
+          },
+        ],
+      },
+      {
+        id: 'my-show',
+        title: 'Mój Serial',
+        tagline: 'Test',
+        accentColor: '#e35b64',
+        badge: 'Własny',
+        defaultAltLang: 'en',
+        characters: [],
+        seasons: [{ seasonNumber: 1, label: 'Sezon 1', episodes: [] }],
+      },
+    ]);
+
+    assert.equal(merged.length, 4);
+    const hazbin = merged.find((s) => s.id === 'hazbin-hotel')!;
+    assert.ok(hazbin.seasons.some((se) => se.seasonNumber === 2 && se.episodes[0].code === 'S02E01'));
+    assert.ok(hazbin.characters.some((c) => c.key === 'custom-cameo'));
+
+    const s1 = hazbin.seasons.find((s) => s.seasonNumber === 1)!;
+    const ep = createEpisodeTemplateProject(hazbin, s1, s1.episodes[0], {
+      includeCast: true,
+      castBindings: {
+        charlie: { actorName: 'Kasia', defaultVoicePreset: 'studio_pro' },
+      },
+    });
+    const charlie = ep.characters.find((c) => c.name.toLowerCase().includes('charlie'));
+    assert.equal(charlie?.actorName, 'Kasia');
+    assert.equal(charlie?.defaultVoicePreset, 'studio_pro');
+    assert.equal(makeEpisodeMetaKey('hazbin-hotel', 's01e01'), 'hazbin-hotel:S01E01');
   });
 });
