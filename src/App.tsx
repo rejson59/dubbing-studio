@@ -149,6 +149,58 @@ export default function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpTab, setHelpTab] = useState<'shortcuts' | 'qa'>('shortcuts');
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
+  const [inspectorOpen, setInspectorOpen] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem('haraka_ui_prefs_v1');
+      if (!raw) return true;
+      const parsed = JSON.parse(raw) as { inspectorOpen?: boolean };
+      return parsed.inspectorOpen !== false;
+    } catch {
+      return true;
+    }
+  });
+  const [timelineHeight, setTimelineHeight] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem('haraka_ui_prefs_v1');
+      if (!raw) return 296;
+      const parsed = JSON.parse(raw) as { timelineHeight?: number };
+      return typeof parsed.timelineHeight === 'number'
+        ? Math.max(168, Math.min(520, parsed.timelineHeight))
+        : 296;
+    } catch {
+      return 296;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'haraka_ui_prefs_v1',
+        JSON.stringify({ inspectorOpen, timelineHeight })
+      );
+    } catch {
+      /* ignore quota */
+    }
+  }, [inspectorOpen, timelineHeight]);
+
+  const startTimelineResize = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      const startY = e.clientY;
+      const startH = timelineHeight;
+      const onMove = (ev: PointerEvent) => {
+        const next = Math.max(168, Math.min(520, Math.round(startH + (startY - ev.clientY))));
+        setTimelineHeight(next);
+      };
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    },
+    [timelineHeight]
+  );
   const [autoDubOpen, setAutoDubOpen] = useState(false);
   const [autoDubFile, setAutoDubFile] = useState<File | null>(null);
   const [autoDubScan, setAutoDubScan] = useState<EmbeddedSubtitleResult | null>(null);
@@ -2202,7 +2254,7 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#090406] text-slate-100">
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#070405] text-[#f5efef]">
       <StudioHeader
         project={project}
         view={view}
@@ -2216,6 +2268,8 @@ export default function App() {
         canRedo={future.length > 0}
         qaErrorCount={qaErrorCount}
         qaWarnCount={qaWarnCount}
+        inspectorOpen={inspectorOpen}
+        onToggleInspector={() => setInspectorOpen((v) => !v)}
         onUndo={handleUndo}
         onRedo={handleRedo}
         onOpenCollab={() => setCollabOpen(true)}
@@ -2234,8 +2288,12 @@ export default function App() {
       {/* MAIN WORKBENCH */}
       {view === 'studio' && (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          {/* Upper split: Stage Monitor + Inspector */}
-          <div className="relative grid min-h-0 flex-1 grid-cols-1 overflow-hidden lg:grid-cols-[minmax(0,1fr)_360px]">
+          {/* Upper split: Stage Monitor + Collapsible Inspector */}
+          <div
+            className={`relative grid min-h-0 flex-1 grid-cols-1 overflow-hidden ${
+              inspectorOpen ? 'lg:grid-cols-[minmax(0,1fr)_356px]' : 'lg:grid-cols-1'
+            }`}
+          >
             <StageMonitor
               project={project}
               videoUrl={videoUrl}
@@ -2249,6 +2307,8 @@ export default function App() {
               loopCue={loopCue}
               playbackRate={playbackRate}
               selectedCue={selectedCue}
+              inspectorOpen={inspectorOpen}
+              onToggleInspector={() => setInspectorOpen((v) => !v)}
               onTogglePlay={togglePlay}
               onStepFrame={(frames) => handleScrub(playheadSec + frames / project.fps)}
               onJumpCue={jumpCue}
@@ -2274,23 +2334,25 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMobileInspectorOpen((v) => !v)}
-              className="absolute right-3 bottom-3 z-30 rounded-full border border-[#e35b64]/60 bg-[#1f0e13]/95 px-3 py-1.5 text-xs font-bold text-[#f6eeee] shadow-lg backdrop-blur lg:hidden"
+              className="surface-glass absolute right-3 bottom-3 z-30 rounded-full px-3 py-1.5 text-xs font-semibold text-[#f6eeee] shadow-lg lg:hidden"
             >
               {mobileInspectorOpen ? 'Ukryj panel' : 'Inspektor / DSP'}
             </button>
 
             <div
-              className={`min-h-0 overflow-hidden border-l border-[#351922] bg-[#15090d] lg:block ${
-                mobileInspectorOpen ? 'fixed inset-x-0 top-13 bottom-0 z-40 flex flex-col' : 'hidden'
+              className={`min-h-0 overflow-hidden border-l border-white/[0.06] bg-[#0e0709] ${
+                inspectorOpen ? 'lg:block' : 'lg:hidden'
+              } ${
+                mobileInspectorOpen ? 'fixed inset-x-0 top-14 bottom-0 z-40 flex flex-col' : 'hidden'
               }`}
             >
               {mobileInspectorOpen && (
-                <div className="flex shrink-0 items-center justify-between border-b border-[#351922] bg-[#0f0609] px-3 py-2 lg:hidden">
+                <div className="flex shrink-0 items-center justify-between border-b border-white/[0.06] bg-[#0c0608] px-3 py-2 lg:hidden">
                   <span className="text-xs font-bold text-[#f6eeee]">Inspektor / DSP</span>
                   <button
                     type="button"
                     onClick={() => setMobileInspectorOpen(false)}
-                    className="rounded-lg bg-[#1d2331] px-2.5 py-1 text-xs font-semibold text-white"
+                    className="rounded-lg bg-white/[0.08] px-2.5 py-1 text-xs font-semibold text-white"
                   >
                     Zamknij
                   </button>
@@ -2361,13 +2423,27 @@ export default function App() {
                 onAddBuiltinSfx={handleAddBuiltinSfx}
                 onPreviewSfx={handlePreviewSfx}
                 onUploadSfx={handleUploadSfx}
+                commentAuthor={collabSession?.nickname || loadSavedNickname() || 'Reżyser'}
               />
               </div>
             </div>
           </div>
 
+          {/* Resizable Timeline Splitter */}
+          <div
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Zmień wysokość osi czasu"
+            title="Przeciągnij, aby zmienić wysokość osi czasu · podwójne kliknięcie = reset"
+            onPointerDown={startTimelineResize}
+            onDoubleClick={() => setTimelineHeight(296)}
+            className="group relative flex h-1.5 shrink-0 cursor-ns-resize items-center justify-center border-t border-white/[0.06] bg-[#0a0507] transition hover:bg-[#c93b44]/25"
+          >
+            <div className="h-0.5 w-10 rounded-full bg-white/[0.14] transition group-hover:w-16 group-hover:bg-[#e35b64]" />
+          </div>
+
           {/* Bottom dock: Multi-Track Timeline */}
-          <div className="h-[290px] shrink-0 overflow-hidden border-t border-[#381b23] sm:h-[315px]">
+          <div className="shrink-0 overflow-hidden" style={{ height: timelineHeight }}>
             <MultiTrackTimeline
               project={project}
               totalDurationSec={totalDurationSec}
@@ -2528,6 +2604,7 @@ export default function App() {
               recSec={recSec}
               micLevel={micLevel}
               peers={collabPeers}
+              commentAuthor={collabSession?.nickname || loadSavedNickname() || 'Aktor'}
               onSelectCue={setSelectedCueId}
               onToggleRecord={(cueId) => toggleRecordForCue(cueId)}
               onPreviewCue={previewCue}

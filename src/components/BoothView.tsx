@@ -20,6 +20,7 @@ import type {
   DubbingProject,
 } from '../types/dubbing';
 import { calcAutoFitSpeed, formatClock, getCueEffectiveDuration } from '../lib/timecode';
+import { CueCommentsSection } from './CueCommentsSection';
 
 interface BoothViewProps {
   project: DubbingProject;
@@ -29,6 +30,7 @@ interface BoothViewProps {
   recSec: number;
   micLevel: number;
   peers: CollabPeer[];
+  commentAuthor?: string;
   onSelectCue: (cueId: string) => void;
   onToggleRecord: (cueId: string) => void;
   onPreviewCue: (cueId: string) => void;
@@ -55,6 +57,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
   recSec,
   micLevel,
   peers,
+  commentAuthor = 'Aktor',
   onSelectCue,
   onToggleRecord,
   onPreviewCue,
@@ -145,7 +148,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
   };
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto bg-[#090406] bg-studio-dots p-4 sm:p-6">
+    <div className="flex h-full flex-col overflow-y-auto bg-[#070405] bg-studio-dots p-4 sm:p-6">
       <input
         ref={fileRef}
         type="file"
@@ -160,7 +163,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
 
       <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4">
         {/* Top role selector bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#381b23] bg-[#13080b]/95 px-4 py-3 shadow-lg">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.065] bg-[#10080b]/95 px-4 py-3 shadow-lg">
           <div className="flex flex-wrap items-center gap-2.5">
             <img
               src="./haraka-logo.jpg"
@@ -179,7 +182,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
             <select
               value={roleFilter}
               onChange={(e) => setRoleFilter(e.target.value)}
-              className="rounded-xl border border-[#3d1f28] bg-[#1b0d11] px-3 py-1.5 font-semibold text-[#f6eeee] focus:border-[#e35b64] focus:outline-none"
+              className="rounded-xl border border-white/[0.075] bg-[#1b0d11] px-3 py-1.5 font-semibold text-[#f6eeee] focus:border-[#e35b64] focus:outline-none"
             >
               <option value="all">Wszystkie role ({project.cues.length})</option>
               {project.characters.map((ch) => (
@@ -192,7 +195,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-              className="rounded-xl border border-[#3d1f28] bg-[#1b0d11] px-3 py-1.5 text-[#f0dcdc] focus:border-[#e35b64] focus:outline-none"
+              className="rounded-xl border border-white/[0.075] bg-[#1b0d11] px-3 py-1.5 text-[#f0dcdc] focus:border-[#e35b64] focus:outline-none"
             >
               <option value="all">Wszystkie statusy</option>
               <option value="todo">Do nagrania</option>
@@ -201,7 +204,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
               <option value="approved">Zatwierdzone</option>
             </select>
 
-            <div className="rounded-xl border border-[#381b23] bg-[#0e0608] px-3 py-1.5 font-mono-tabular text-[11px] text-[#d9a0a4]">
+            <div className="rounded-xl border border-white/[0.065] bg-[#0e0608] px-3 py-1.5 font-mono-tabular text-[11px] text-[#d9a0a4]">
               <strong className="text-[#f6eeee]">{doneCount}</strong>/{filteredCues.length} nagr. ·{' '}
               <span className="text-emerald-300">{approvedCount} zatw.</span>
             </div>
@@ -209,7 +212,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
         </div>
 
         {!activeCue ? (
-          <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-[#44212b] bg-[#13080b]/80 p-12 text-center">
+          <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-[#44212b] bg-[#10080b]/80 p-12 text-center">
             <Mic className="mb-3 h-10 w-10 text-[#c93b44]" />
             <h3 className="font-display text-lg font-bold text-[#f6eeee]">Brak kwestii do wyświetlenia</h3>
             <p className="mt-1 max-w-md text-xs text-[#b8979c]">
@@ -222,7 +225,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
             {/* Main booth stage */}
             <div className="flex flex-col gap-4">
               {/* Video preview or atmospheric Haraka rose card */}
-              <div className="relative overflow-hidden rounded-2xl border border-[#381b23] bg-[#0c0507] shadow-2xl">
+              <div className="relative overflow-hidden rounded-2xl border border-white/[0.065] bg-[#0c0507] shadow-2xl">
                 {videoUrl ? (
                   <video
                     ref={videoRef}
@@ -272,7 +275,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
 
               {/* Big Script Prompt Card */}
               <div
-                className="rounded-2xl border border-[#3d1f28] bg-[#13080b] p-5 shadow-xl"
+                className="rounded-2xl border border-white/[0.075] bg-[#10080b] p-5 shadow-xl"
                 style={{ borderTop: `4px solid ${activeChar?.color ?? '#c93b44'}` }}
               >
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -324,7 +327,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                 {(activeCue.voiceNote || activeCue.collabNote) && (
                   <div className="mt-3 grid gap-2 sm:grid-cols-2">
                     {activeCue.voiceNote && (
-                      <div className="rounded-xl border border-[#3a1c24] bg-[#1a0c10] px-3 py-2 text-xs text-[#e8c6c9]">
+                      <div className="rounded-xl border border-white/[0.07] bg-[#1a0c10] px-3 py-2 text-xs text-[#e8c6c9]">
                         <span className="font-bold text-[#e35b64]">Wskazówka aktorska: </span>
                         {activeCue.voiceNote}
                       </div>
@@ -434,7 +437,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                   <button
                     onClick={() => jumpStep(-1)}
                     disabled={activeIdx <= 0}
-                    className="flex items-center gap-1 rounded-xl border border-[#3a1c24] bg-[#190b0f] px-3 py-1.5 text-xs font-semibold text-[#f0dcdc] hover:border-[#e35b64] disabled:opacity-35"
+                    className="flex items-center gap-1 rounded-xl border border-white/[0.07] bg-[#190b0f] px-3 py-1.5 text-xs font-semibold text-[#f0dcdc] hover:border-[#e35b64] disabled:opacity-35"
                   >
                     <ChevronLeft className="h-4 w-4" /> Poprzednia
                   </button>
@@ -452,7 +455,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                   <button
                     onClick={() => jumpStep(1)}
                     disabled={activeIdx < 0 || activeIdx >= filteredCues.length - 1}
-                    className="flex items-center gap-1 rounded-xl border border-[#3a1c24] bg-[#190b0f] px-3 py-1.5 text-xs font-semibold text-[#f0dcdc] hover:border-[#e35b64] disabled:opacity-35"
+                    className="flex items-center gap-1 rounded-xl border border-white/[0.07] bg-[#190b0f] px-3 py-1.5 text-xs font-semibold text-[#f0dcdc] hover:border-[#e35b64] disabled:opacity-35"
                   >
                     Następna <ChevronRight className="h-4 w-4" />
                   </button>
@@ -463,7 +466,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
             {/* Right sidebar: Takes & Line Queue */}
             <aside className="flex flex-col gap-3">
               {/* Takes for active cue */}
-              <div className="rounded-2xl border border-[#381b23] bg-[#13080b] p-3.5">
+              <div className="rounded-2xl border border-white/[0.065] bg-[#10080b] p-3.5">
                 <div className="mb-2 flex items-center justify-between text-xs font-bold text-[#f6eeee]">
                   <span>Duble tej kwestii ({activeCue.takes.length})</span>
                   {activeCue.voiceEffects.speed !== 1 && (
@@ -520,8 +523,15 @@ export const BoothView: React.FC<BoothViewProps> = ({
                 )}
               </div>
 
+              <CueCommentsSection
+                cue={activeCue}
+                authorName={commentAuthor}
+                onUpdateCue={onUpdateCue}
+                compact
+              />
+
               {/* Compact Cue Queue */}
-              <div className="max-h-80 overflow-y-auto rounded-2xl border border-[#381b23] bg-[#13080b] p-2.5 lg:max-h-[420px]">
+              <div className="max-h-80 overflow-y-auto rounded-2xl border border-white/[0.06] bg-[#12080b] p-2.5 lg:max-h-[380px]">
                 <div className="mb-2 px-1 text-[10px] font-bold uppercase tracking-wider text-[#b8979c]">
                   Kolejka kwestii
                 </div>
@@ -579,6 +589,39 @@ export const BoothView: React.FC<BoothViewProps> = ({
           </div>
         )}
       </div>
+
+      {/* Mobile one-thumb recording dock */}
+      {activeCue && (
+        <div className="surface-chrome sticky right-0 bottom-0 left-0 z-20 flex shrink-0 items-center gap-2 border-t px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] lg:hidden">
+          <button
+            onClick={() => jumpStep(-1)}
+            disabled={activeIdx <= 0}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.05] text-[#f0dcdc] ring-1 ring-white/[0.08] disabled:opacity-30"
+            aria-label="Poprzednia kwestia"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <button
+            onClick={() => onToggleRecord(activeCue.id)}
+            className={`flex h-10 flex-1 items-center justify-center gap-2 rounded-xl text-xs font-bold transition ${
+              isRecording
+                ? 'bg-[#ff4757] text-white shadow-[0_0_24px_rgba(255,71,87,0.5)]'
+                : 'bg-[#c93b44] text-[#fff7f7] shadow-[0_0_20px_rgba(201,59,68,0.4)]'
+            }`}
+          >
+            {isRecording ? <Square className="h-4 w-4 fill-current" /> : <Mic className="h-4 w-4" />}
+            {isRecording ? `Stop (${recSec.toFixed(1)}s)` : 'Nagraj kwestię'}
+          </button>
+          <button
+            onClick={() => jumpStep(1)}
+            disabled={activeIdx < 0 || activeIdx >= filteredCues.length - 1}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.05] text-[#f0dcdc] ring-1 ring-white/[0.08] disabled:opacity-30"
+            aria-label="Następna kwestia"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+      )}
     </div>
   );
 };

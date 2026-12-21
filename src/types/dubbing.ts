@@ -69,6 +69,15 @@ export type CueEmotion =
 
 export type CueReviewStatus = 'todo' | 'review' | 'retake' | 'approved';
 
+export interface CueComment {
+  id: string;
+  author: string;
+  text: string;
+  createdAt: number;
+  resolved?: boolean;
+  updatedAt?: number;
+}
+
 export interface DubCharacter {
   id: string;
   name: string;
@@ -107,6 +116,7 @@ export interface DubCue {
   emotion: CueEmotion;
   voiceNote?: string;    // Acting direction shown in teleprompter
   collabNote?: string;   // Review/director note
+  comments?: CueComment[]; // Threaded director/actor comments synced across collab peers
   reviewStatus?: CueReviewStatus; // Collaborative QA workflow status
   locked?: boolean;
   takes: DubTake[];

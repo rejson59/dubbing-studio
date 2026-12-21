@@ -49,10 +49,10 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       aria-modal="true"
     >
       <div
-        className="animate-fade-up w-full max-w-xl overflow-hidden rounded-2xl border border-[#2f394f] bg-[#15090d] shadow-2xl"
+        className="animate-fade-up w-full max-w-xl overflow-hidden rounded-2xl border border-[#2f394f] bg-[#11080b] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2.5 border-b border-[#321820] px-4 py-3">
+        <div className="flex items-center gap-2.5 border-b border-white/[0.06] px-4 py-3">
           <Search className="h-4 w-4 shrink-0 text-[#f6eeee]" />
           <input
             ref={inputRef}

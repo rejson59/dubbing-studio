@@ -143,8 +143,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
 
   return (
     <div className="fixed inset-0 z-[105] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
-      <div className="animate-fade-up flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#2d364b] bg-[#15090d] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#321820] px-5 py-3.5">
+      <div className="animate-fade-up flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#2d364b] bg-[#11080b] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-3.5">
           <div>
             <h2 className="font-display text-lg font-bold text-white">Eksport & Rendering (100% lokalnie)</h2>
             <p className="text-xs text-slate-400">
@@ -182,7 +182,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                 <select
                   value={resolution}
                   onChange={(e) => setResolution(e.target.value as '720p' | '1080p')}
-                  className="w-full rounded-lg border border-[#3e1f28] bg-[#0f0609] px-2 py-1.5 text-white"
+                  className="w-full rounded-lg border border-white/[0.08] bg-[#0f0609] px-2 py-1.5 text-white"
                 >
                   <option value="720p">720p (szybko)</option>
                   <option value="1080p">1080p Full HD</option>
@@ -193,7 +193,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                 <select
                   value={fps}
                   onChange={(e) => setFps(Number(e.target.value) as 24 | 30 | 60)}
-                  className="w-full rounded-lg border border-[#3e1f28] bg-[#0f0609] px-2 py-1.5 text-white"
+                  className="w-full rounded-lg border border-white/[0.08] bg-[#0f0609] px-2 py-1.5 text-white"
                 >
                   <option value={24}>24 fps (kino)</option>
                   <option value={30}>30 fps (std)</option>
@@ -276,14 +276,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
               <button
                 onClick={() => runMixWav({ kind: 'dub' }, 'dub', 'Głos (dubbing)')}
                 disabled={busy !== null}
-                className="rounded-lg border border-[#3e1f28] bg-[#10141c] py-1.5 text-slate-300 hover:border-[#e35b64]"
+                className="rounded-lg border border-white/[0.08] bg-[#10141c] py-1.5 text-slate-300 hover:border-[#e35b64]"
               >
                 Tylko Dubbing
               </button>
               <button
                 onClick={() => runMixWav({ kind: 'original' }, 'original', 'Tło M&E')}
                 disabled={busy !== null}
-                className="rounded-lg border border-[#3e1f28] bg-[#10141c] py-1.5 text-slate-300 hover:border-[#e35b64]"
+                className="rounded-lg border border-white/[0.08] bg-[#10141c] py-1.5 text-slate-300 hover:border-[#e35b64]"
               >
                 Tylko Oryginał / M&E
               </button>
@@ -320,25 +320,25 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
             <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
               <button
                 onClick={() => exportSubFile('srt')}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-[#3e1f28] bg-[#10141c] py-2.5 font-semibold text-white hover:border-[#e35b64]"
+                className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#10141c] py-2.5 font-semibold text-white hover:border-[#e35b64]"
               >
                 <Subtitles className="h-3.5 w-3.5 text-[#f6eeee]" /> Pobierz .SRT
               </button>
               <button
                 onClick={() => exportSubFile('vtt')}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-[#3e1f28] bg-[#10141c] py-2.5 font-semibold text-white hover:border-[#e35b64]"
+                className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#10141c] py-2.5 font-semibold text-white hover:border-[#e35b64]"
               >
                 <Subtitles className="h-3.5 w-3.5 text-[#e35b64]" /> Pobierz .VTT
               </button>
               <button
                 onClick={() => exportSubFile('txt')}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-[#3e1f28] bg-[#10141c] py-2.5 font-semibold text-white hover:border-emerald-400"
+                className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#10141c] py-2.5 font-semibold text-white hover:border-emerald-400"
               >
                 <Download className="h-3.5 w-3.5 text-emerald-400" /> Scenariusz .TXT
               </button>
               <button
                 onClick={() => exportSubFile('json')}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-[#3e1f28] bg-[#10141c] py-2.5 font-semibold text-white hover:border-violet-400"
+                className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#10141c] py-2.5 font-semibold text-white hover:border-violet-400"
               >
                 <FileCode2 className="h-3.5 w-3.5 text-violet-400" /> Kopia .JSON
               </button>

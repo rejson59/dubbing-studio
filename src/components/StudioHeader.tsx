@@ -1,17 +1,20 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ChevronDown,
   Cloud,
   Download,
   FileText,
-  FolderOpen,
   HelpCircle,
   Library,
   Mic,
   MonitorPlay,
+  PanelRightClose,
+  PanelRightOpen,
   Radio,
   Redo2,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Undo2,
   Users,
@@ -32,6 +35,8 @@ interface StudioHeaderProps {
   canRedo: boolean;
   qaErrorCount: number;
   qaWarnCount: number;
+  inspectorOpen?: boolean;
+  onToggleInspector?: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onOpenCollab: () => void;
@@ -57,6 +62,8 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   canRedo,
   qaErrorCount,
   qaWarnCount,
+  inspectorOpen = true,
+  onToggleInspector,
   onUndo,
   onRedo,
   onOpenCollab,
@@ -68,6 +75,26 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   onOpenExport,
   onRenameProject,
 }) => {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [editingTitle, setEditingTitle] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
+
   const navItems: Array<{ id: StudioView; label: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'studio', label: 'Studio', icon: MonitorPlay },
     { id: 'booth', label: 'Kabina', icon: Mic },
@@ -79,62 +106,85 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   const recorded = project.cues.filter((c) => c.takes.length > 0).length;
   const approved = project.cues.filter((c) => c.reviewStatus === 'approved').length;
   const onlineCount = Math.max(collabPeers.length, collabSession ? 1 : 0);
+  const qaTotal = qaErrorCount + qaWarnCount;
 
   return (
-    <header className="flex h-13 shrink-0 items-center justify-between gap-2 border-b border-[#331820] bg-[#0e0609] px-3">
-      {/* Brand + Project title */}
-      <div className="flex min-w-0 items-center gap-2">
+    <header className="surface-chrome relative z-40 flex h-14 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-4">
+      {/* Zone 1: Brand + Project Switcher + Room pill */}
+      <div className="flex min-w-0 items-center gap-2.5">
         <button
           onClick={() => onViewChange('studio')}
-          className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#f6eeee]/35 shadow-[0_0_16px_rgba(201,59,68,0.42)] transition hover:scale-105"
+          className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full ring-1 ring-white/20 shadow-[0_0_20px_-4px_rgba(201,59,68,0.65)] transition hover:scale-105 hover:ring-[#e35b64]/70"
           title="Haraka Studio"
         >
           <img src="./haraka-logo.jpg" alt="Haraka Studio" className="h-full w-full object-cover" />
         </button>
-        <div className="hidden leading-none sm:block">
-          <div className="font-display text-sm font-bold tracking-tight text-[#f6eeee]">
-            Haraka<span className="text-[#e35b64]">Studio</span>
-          </div>
-          <div className="font-mono-tabular mt-0.5 text-[10px] text-[#b8979c]">
-            {recorded}/{project.cues.length} nagr.
-            {approved > 0 ? ` · ${approved} zatw.` : ''}
+
+        <div className="min-w-0">
+          {editingTitle ? (
+            <input
+              autoFocus
+              value={project.title}
+              onChange={(e) => onRenameProject(e.target.value)}
+              onBlur={() => setEditingTitle(false)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === 'Escape') setEditingTitle(false);
+              }}
+              aria-label="Nazwa projektu"
+              className="w-36 rounded-md border border-[#e35b64]/60 bg-white/[0.06] px-1.5 py-0.5 text-xs font-semibold text-[#f6eeee] focus:outline-none sm:w-48"
+            />
+          ) : (
+            <div className="flex items-center gap-1">
+              <button
+                onClick={onOpenProjects}
+                onDoubleClick={(e) => {
+                  e.preventDefault();
+                  setEditingTitle(true);
+                }}
+                className="group flex max-w-[125px] items-center gap-1 truncate rounded-lg px-1.5 py-0.5 text-left transition hover:bg-white/[0.05] sm:max-w-[180px]"
+                title="Kliknij: Projekty · Podwójne kliknięcie: zmień nazwę"
+              >
+                <span className="font-display truncate text-[13px] font-bold text-[#f6eeee]">
+                  {project.title}
+                </span>
+                <ChevronDown className="h-3 w-3 shrink-0 text-[#9c7e83] transition group-hover:text-[#f6eeee]" />
+              </button>
+            </div>
+          )}
+          <div className="font-mono-tabular hidden items-center gap-1.5 px-1.5 text-[10px] text-[#9c7e83] sm:flex">
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                saveStatus === 'saved'
+                  ? 'bg-emerald-400'
+                  : saveStatus === 'saving'
+                  ? 'bg-amber-400 animate-pulse'
+                  : 'bg-rose-400'
+              }`}
+              title={saveStatus === 'saved' ? (collabSession ? 'Zapisano w chmurze' : 'Zapisano lokalnie') : saveStatus === 'saving' ? 'Zapisuję…' : 'Błąd zapisu'}
+            />
+            <span>
+              {recorded}/{project.cues.length}
+              {approved > 0 ? ` · ${approved} OK` : ''}
+            </span>
           </div>
         </div>
 
-        <div className="hidden h-5 w-px bg-[#331820] sm:block" />
-
-        <button
-          onClick={onOpenProjects}
-          className="flex items-center gap-1.5 rounded-lg border border-[#3a1c24] bg-[#190c10] px-2 py-1 text-xs font-medium text-[#eedada] hover:border-[#e35b64]/70 hover:text-white"
-          title="Zarządzaj projektami i historią wersji"
-        >
-          <FolderOpen className="h-3.5 w-3.5 text-[#e35b64]" />
-          <span className="hidden md:inline">Projekty</span>
-        </button>
-
-        <input
-          value={project.title}
-          onChange={(e) => onRenameProject(e.target.value)}
-          aria-label="Nazwa projektu"
-          className="hidden w-32 truncate rounded-lg border border-transparent bg-transparent px-2 py-1 text-xs font-semibold text-[#f6eeee] hover:border-[#3a1c24] hover:bg-[#190c10] focus:border-[#e35b64] focus:bg-[#190c10] focus:outline-none 2xl:block 2xl:w-44"
-        />
-
-        {/* Collaboration Room Status Pill */}
+        {/* Minimal Room Status Pill */}
         <button
           onClick={onOpenCollab}
-          className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+          className={`flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
             collabSession
               ? collabStatus === 'connected'
-                ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                ? 'bg-emerald-500/12 text-emerald-200 ring-1 ring-emerald-500/30 hover:bg-emerald-500/20'
                 : collabStatus === 'error'
-                ? 'border-rose-500/45 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25'
-                : 'border-amber-500/45 bg-amber-500/15 text-amber-200'
-              : 'border-[#c93b44]/55 bg-[#c93b44]/16 text-[#f6d9dc] hover:bg-[#c93b44]/28'
+                ? 'bg-rose-500/15 text-rose-200 ring-1 ring-rose-500/30'
+                : 'bg-amber-500/12 text-amber-200 ring-1 ring-amber-500/30'
+              : 'bg-white/[0.045] text-[#e8d5d8] ring-1 ring-white/[0.08] hover:bg-[#c93b44]/20 hover:ring-[#e35b64]/45'
           }`}
           title={
             collabSession
-              ? `Pokój ${collabSession.roomId} · ${onlineCount} online${followDirector ? ' · śledzisz wspólny ekran' : ''}`
-              : 'Utwórz lub dołącz do wspólnego pokoju dubbingowego (link + PIN)'
+              ? `Pokój ${collabSession.roomId} · ${onlineCount} online${followDirector ? ' · śledzisz reżysera' : ''}`
+              : 'Otwórz lub utwórz pokój współpracy (link + PIN)'
           }
         >
           {collabSession ? (
@@ -149,48 +199,31 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                 }`}
               />
               <Radio className="h-3 w-3 shrink-0" />
-              <span className="font-mono-tabular hidden md:inline">{collabSession.roomId}</span>
-              <span className="rounded bg-black/35 px-1 text-[10px] font-bold">{onlineCount}</span>
+              <span className="font-mono-tabular hidden xl:inline">{collabSession.roomId}</span>
+              <span className="font-mono-tabular font-semibold">{onlineCount}</span>
               {collabSession.isDirector && (
                 <span className="hidden rounded bg-[#f6eeee] px-1 text-[9px] font-bold text-[#14070a] lg:inline">
                   LIVE
                 </span>
               )}
               {!collabSession.isDirector && followDirector && (
-                <span className="hidden rounded bg-[#e35b64] px-1 text-[9px] font-bold text-white lg:inline">
+                <span className="hidden rounded bg-[#c93b44] px-1 text-[9px] font-bold text-white lg:inline">
                   SYNC
                 </span>
               )}
             </>
           ) : (
             <>
-              <Cloud className="h-3.5 w-3.5 text-[#f6eeee]" />
-              <span className="hidden sm:inline">Pokój</span>
+              <Cloud className="h-3.5 w-3.5 text-[#e35b64]" />
+              <span className="hidden md:inline">Pokój</span>
             </>
           )}
         </button>
-
-        <span
-          className={`hidden items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium 2xl:inline-flex ${
-            saveStatus === 'saved'
-              ? 'bg-emerald-500/12 text-emerald-300'
-              : saveStatus === 'saving'
-              ? 'bg-amber-500/15 text-amber-300'
-              : 'bg-rose-500/15 text-rose-300'
-          }`}
-        >
-          <span
-            className={`h-1.5 w-1.5 rounded-full ${
-              saveStatus === 'saved' ? 'bg-emerald-400' : saveStatus === 'saving' ? 'bg-amber-400 animate-pulse' : 'bg-rose-400'
-            }`}
-          />
-          {saveStatus === 'saved' ? (collabSession ? 'Zapisano' : 'Lokalnie') : saveStatus === 'saving' ? 'Zapisuję…' : 'Błąd'}
-        </span>
       </div>
 
-      {/* Main View Switcher */}
+      {/* Zone 2: Floating View Capsule */}
       <nav
-        className="flex items-center gap-0.5 rounded-xl border border-[#341921] bg-[#090406] p-0.5"
+        className="flex items-center gap-0.5 rounded-xl bg-white/[0.035] p-1 ring-1 ring-white/[0.06]"
         aria-label="Widoki studia"
       >
         {navItems.map((item) => {
@@ -200,101 +233,185 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
             <button
               key={item.id}
               onClick={() => onViewChange(item.id)}
-              className={`flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold transition sm:px-2.5 ${
+              className={`flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition sm:px-2.5 ${
                 active
                   ? item.id === 'casting'
-                    ? 'bg-gradient-to-r from-[#a8323c] to-[#e05b64] text-white shadow-[0_2px_12px_rgba(201,59,68,0.45)]'
+                    ? 'bg-gradient-to-r from-[#a8323c] to-[#d9505a] text-white shadow-[0_2px_14px_-2px_rgba(201,59,68,0.65)]'
                     : item.id === 'booth'
-                    ? 'bg-[#c93b44] text-white shadow-[0_2px_12px_rgba(201,59,68,0.45)]'
-                    : 'bg-[#f6eeee] text-[#14070a] shadow'
-                  : 'text-[#cdb1b5] hover:bg-[#1e0e13] hover:text-[#f6eeee]'
+                    ? 'bg-[#c93b44] text-white shadow-[0_2px_14px_-2px_rgba(201,59,68,0.65)]'
+                    : 'bg-[#f6eeee] font-semibold text-[#14070a] shadow-sm'
+                  : 'text-[#bfa4a9] hover:bg-white/[0.05] hover:text-[#f6eeee]'
               }`}
+              title={item.label}
             >
-              <Icon className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">{item.label}</span>
+              <Icon className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden lg:inline">{item.label}</span>
             </button>
           );
         })}
       </nav>
 
-      {/* Right actions */}
-      <div className="flex items-center gap-1.5">
-        <div className="hidden items-center gap-0.5 lg:flex">
-          <button
-            onClick={onUndo}
-            disabled={!canUndo}
-            className="rounded-lg p-1.5 text-[#cdb1b5] hover:bg-[#1f0e13] hover:text-[#f6eeee] disabled:opacity-30"
-            title="Cofnij (Ctrl+Z)"
-            aria-label="Cofnij"
-          >
-            <Undo2 className="h-4 w-4" />
-          </button>
-          <button
-            onClick={onRedo}
-            disabled={!canRedo}
-            className="rounded-lg p-1.5 text-[#cdb1b5] hover:bg-[#1f0e13] hover:text-[#f6eeee] disabled:opacity-30"
-            title="Ponów (Ctrl+Shift+Z)"
-            aria-label="Ponów"
-          >
-            <Redo2 className="h-4 w-4" />
-          </button>
-        </div>
-
-        <button
-          onClick={onOpenTeleprompter}
-          className="hidden items-center gap-1.5 rounded-lg border border-[#c93b44]/50 bg-[#c93b44]/16 px-2.5 py-1.5 text-xs font-semibold text-[#f7c8cc] hover:bg-[#c93b44]/28 xl:flex"
-          title="Teleprompter — szybkie nagrywanie i cięcie ciągłe (T)"
-        >
-          <Sparkles className="h-3.5 w-3.5" />
-          <span>Prompter</span>
-        </button>
-
-        <button
-          onClick={onOpenScratchpad}
-          className="hidden rounded-lg border border-[#3a1c24] bg-[#190c10] p-1.5 text-[#cdb1b5] hover:border-[#e35b64]/70 hover:text-white lg:flex"
-          title="Bank nagrań ogólnych (B)"
-          aria-label="Bank nagrań ogólnych"
-        >
-          <Library className="h-4 w-4" />
-        </button>
-
+      {/* Zone 3: Command Palette + Tools Popover + Primary Export CTA */}
+      <div className="flex shrink-0 items-center gap-1.5">
         <button
           onClick={onOpenPalette}
-          className="hidden items-center gap-1.5 rounded-lg border border-[#3a1c24] bg-[#190c10] px-2 py-1.5 text-xs text-[#cdb1b5] hover:border-[#f6eeee]/55 hover:text-white sm:flex"
+          className="hidden items-center gap-1.5 rounded-lg bg-white/[0.04] px-2.5 py-1.5 text-xs text-[#bfa4a9] ring-1 ring-white/[0.07] transition hover:bg-white/[0.08] hover:text-[#f6eeee] sm:flex"
           title="Paleta poleceń (Ctrl+K)"
         >
           <Search className="h-3.5 w-3.5" />
-          <kbd className="font-mono-tabular hidden text-[10px] text-[#9b7b80] xl:inline">Ctrl+K</kbd>
+          <kbd className="font-mono-tabular hidden text-[10px] text-[#8f7278] xl:inline">Ctrl+K</kbd>
         </button>
 
-        <button
-          onClick={onOpenHelp}
-          className="relative rounded-lg border border-[#3a1c24] bg-[#190c10] p-1.5 text-[#cdb1b5] hover:border-[#f6eeee]/55 hover:text-white"
-          title="Kontrola jakości (QA), skróty i diagnostyka (?)"
-          aria-label="Pomoc i kontrola jakości"
-        >
-          {qaErrorCount > 0 ? (
-            <AlertCircle className="h-4 w-4 text-rose-400" />
-          ) : (
-            <HelpCircle className="h-4 w-4" />
-          )}
-          {(qaErrorCount > 0 || qaWarnCount > 0) && (
-            <span
-              className={`absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold ${
-                qaErrorCount > 0 ? 'bg-rose-500 text-white' : 'bg-amber-400 text-[#14070a]'
-              }`}
+        {/* Compact Tools Menu */}
+        <div className="relative" ref={menuRef}>
+          <button
+            onClick={() => setMenuOpen((o) => !o)}
+            className={`relative flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium ring-1 transition ${
+              menuOpen
+                ? 'bg-white/[0.1] text-[#f6eeee] ring-white/20'
+                : 'bg-white/[0.04] text-[#d6bcc0] ring-white/[0.07] hover:bg-white/[0.08] hover:text-[#f6eeee]'
+            }`}
+            aria-expanded={menuOpen}
+            aria-haspopup="menu"
+            title="Narzędzia, historia zmian i kontrola jakości"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 text-[#e35b64]" />
+            <span className="hidden xl:inline">Narzędzia</span>
+            {qaTotal > 0 && (
+              <span
+                className={`flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold ${
+                  qaErrorCount > 0 ? 'bg-rose-500 text-white' : 'bg-amber-400 text-[#14070a]'
+                }`}
+              >
+                {qaTotal}
+              </span>
+            )}
+          </button>
+
+          {menuOpen && (
+            <div
+              role="menu"
+              className="surface-glass animate-fade-up absolute top-full right-0 mt-2 w-60 overflow-hidden rounded-2xl p-1.5 text-xs shadow-[0_20px_50px_rgba(0,0,0,0.65)]"
             >
-              {qaErrorCount + qaWarnCount}
-            </span>
+              <div className="mb-1 grid grid-cols-2 gap-1 border-b border-white/[0.06] pb-1.5">
+                <button
+                  onClick={() => {
+                    onUndo();
+                    setMenuOpen(false);
+                  }}
+                  disabled={!canUndo}
+                  className="flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[#e7d4d7] hover:bg-white/[0.07] disabled:opacity-30"
+                >
+                  <Undo2 className="h-3.5 w-3.5" /> Cofnij
+                </button>
+                <button
+                  onClick={() => {
+                    onRedo();
+                    setMenuOpen(false);
+                  }}
+                  disabled={!canRedo}
+                  className="flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[#e7d4d7] hover:bg-white/[0.07] disabled:opacity-30"
+                >
+                  <Redo2 className="h-3.5 w-3.5" /> Ponów
+                </button>
+              </div>
+
+              <button
+                onClick={() => {
+                  onOpenTeleprompter();
+                  setMenuOpen(false);
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[#f0e0e2] hover:bg-white/[0.07]"
+              >
+                <span className="flex items-center gap-2">
+                  <Sparkles className="h-3.5 w-3.5 text-[#e35b64]" /> Teleprompter
+                </span>
+                <kbd className="font-mono-tabular text-[10px] text-[#8f7278]">T</kbd>
+              </button>
+
+              <button
+                onClick={() => {
+                  onOpenScratchpad();
+                  setMenuOpen(false);
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[#f0e0e2] hover:bg-white/[0.07]"
+              >
+                <span className="flex items-center gap-2">
+                  <Library className="h-3.5 w-3.5 text-[#e35b64]" /> Bank nagrań
+                </span>
+                <kbd className="font-mono-tabular text-[10px] text-[#8f7278]">B</kbd>
+              </button>
+
+              {view === 'studio' && onToggleInspector && (
+                <button
+                  onClick={() => {
+                    onToggleInspector();
+                    setMenuOpen(false);
+                  }}
+                  className="hidden w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[#f0e0e2] hover:bg-white/[0.07] lg:flex"
+                >
+                  <span className="flex items-center gap-2">
+                    {inspectorOpen ? (
+                      <PanelRightClose className="h-3.5 w-3.5 text-[#d9a0a4]" />
+                    ) : (
+                      <PanelRightOpen className="h-3.5 w-3.5 text-[#d9a0a4]" />
+                    )}
+                    {inspectorOpen ? 'Ukryj Inspektor' : 'Pokaż Inspektor'}
+                  </span>
+                </button>
+              )}
+
+              <button
+                onClick={() => {
+                  onOpenPalette();
+                  setMenuOpen(false);
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[#f0e0e2] hover:bg-white/[0.07] sm:hidden"
+              >
+                <span className="flex items-center gap-2">
+                  <Search className="h-3.5 w-3.5 text-[#d9a0a4]" /> Paleta poleceń
+                </span>
+              </button>
+
+              <div className="my-1 border-t border-white/[0.06]" />
+
+              <button
+                onClick={() => {
+                  onOpenHelp();
+                  setMenuOpen(false);
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[#f0e0e2] hover:bg-white/[0.07]"
+              >
+                <span className="flex items-center gap-2">
+                  {qaErrorCount > 0 ? (
+                    <AlertCircle className="h-3.5 w-3.5 text-rose-400" />
+                  ) : (
+                    <HelpCircle className="h-3.5 w-3.5 text-[#d9a0a4]" />
+                  )}
+                  Kontrola jakości & Skróty
+                </span>
+                {qaTotal > 0 ? (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${
+                      qaErrorCount > 0 ? 'bg-rose-500 text-white' : 'bg-amber-400 text-[#14070a]'
+                    }`}
+                  >
+                    {qaTotal}
+                  </span>
+                ) : (
+                  <kbd className="font-mono-tabular text-[10px] text-[#8f7278]">?</kbd>
+                )}
+              </button>
+            </div>
           )}
-        </button>
+        </div>
 
         <button
           onClick={onOpenExport}
-          className="comic-badge flex items-center gap-1.5 rounded-lg bg-[#f6eeee] px-3 py-1.5 text-xs font-bold text-[#14070a] hover:bg-white"
+          className="comic-badge flex items-center gap-1.5 rounded-lg bg-[#f6eeee] px-3 py-1.5 text-xs font-semibold text-[#14070a] hover:bg-white"
           title="Eksportuj WAV / Stems / MP4 / WebM / SRT (Ctrl+E)"
         >
-          <Download className="h-3.5 w-3.5 stroke-[2.5]" />
+          <Download className="h-3.5 w-3.5 stroke-[2.25]" />
           <span className="hidden sm:inline">Eksport</span>
         </button>
       </div>

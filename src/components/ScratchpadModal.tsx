@@ -115,8 +115,8 @@ export const ScratchpadModal: React.FC<ScratchpadModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
-      <div className="animate-fade-up flex max-h-[82vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[#42202b] bg-[#15090d] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#321820] px-5 py-3.5">
+      <div className="animate-fade-up flex max-h-[82vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-white/[0.085] bg-[#11080b] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-3.5">
           <div>
             <h2 className="font-display text-base font-bold text-white">Brudnopis nagrań (IndexedDB)</h2>
             <p className="text-[11px] text-slate-400">Szybkie próby głosowe i notatki niezwiązane z konkretną kwestią.</p>
@@ -132,13 +132,13 @@ export const ScratchpadModal: React.FC<ScratchpadModalProps> = ({
           </button>
         </div>
 
-        <div className="space-y-3 border-b border-[#321820] bg-[#0f0609] p-4 text-xs">
+        <div className="space-y-3 border-b border-white/[0.06] bg-[#0f0609] p-4 text-xs">
           <div className="flex gap-2">
             <input
               value={label}
               onChange={(e) => setLabel(e.target.value)}
               placeholder="Nazwa próbnego nagrania…"
-              className="flex-1 rounded-xl border border-[#3e1f28] bg-[#160a0e] px-3 py-2 text-white focus:border-[#e35b64] focus:outline-none"
+              className="flex-1 rounded-xl border border-white/[0.08] bg-[#160a0e] px-3 py-2 text-white focus:border-[#e35b64] focus:outline-none"
             />
             {!recording ? (
               <button
@@ -166,7 +166,7 @@ export const ScratchpadModal: React.FC<ScratchpadModalProps> = ({
             </div>
           ) : (
             items.map((it) => (
-              <div key={it.id} className="flex items-center justify-between gap-2 rounded-xl border border-[#361a23] bg-[#1b0c11] p-3">
+              <div key={it.id} className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.065] bg-[#1b0c11] p-3">
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-bold text-white">{it.label}</div>
                   <div className="font-mono-tabular text-[10px] text-slate-400">

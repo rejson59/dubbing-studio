@@ -1,19 +1,21 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Space Grotesk", system-ui, -apple-system, sans-serif;
-  --font-display: "Fredoka", "Space Grotesk", system-ui, sans-serif;
+  --font-sans: "Inter", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
 :root {
   color-scheme: dark;
-  /* Haraka Studio — Crimson Rose Obsidian & Starlight Ivory (matched to brand logo) */
-  --bg-root: #090406;
-  --bg-panel: #13080b;
-  --bg-card: #1b0d11;
-  --bg-elevated: #261218;
-  --border-subtle: #381b23;
+  /* Haraka Noir — Minimal Obsidian Wine, Crimson Rose & Starlight Ivory */
+  --bg-root: #070405;
+  --bg-chrome: #0c0608;
+  --bg-panel: #10080b;
+  --bg-card: #160c0f;
+  --bg-elevated: #1e1014;
+  --border-subtle: rgba(255, 255, 255, 0.065);
+  --border-strong: rgba(255, 255, 255, 0.12);
   --accent-ivory: #f6eeee;
   --accent-crimson: #c93b44;
   --accent-rose: #e35b64;
@@ -34,8 +36,19 @@ body,
   margin: 0;
   padding: 0;
   background-color: var(--bg-root);
-  color: #f6eeee;
+  color: #f5efef;
   font-family: var(--font-sans);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 button,
@@ -46,18 +59,18 @@ textarea {
 }
 
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #0d0508;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #401f28;
+  background: rgba(255, 255, 255, 0.1);
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #63303d;
+  background: rgba(227, 91, 100, 0.42);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -68,7 +81,7 @@ textarea {
   scrollbar-width: none;
 }
 
-/* Tactile studio range sliders — Crimson Rose & Ivory Starlight */
+/* Tactile minimalist range sliders */
 input[type="range"] {
   accent-color: #d9464f;
   cursor: pointer;
@@ -81,36 +94,41 @@ input[type="range"] {
   background: transparent;
 }
 .studio-range::-webkit-slider-runnable-track {
-  height: 5px;
+  height: 4px;
   border-radius: 999px;
-  background: #3d1e27;
+  background: rgba(255, 255, 255, 0.12);
 }
 .studio-range::-moz-range-track {
-  height: 5px;
+  height: 4px;
   border-radius: 999px;
-  background: #3d1e27;
+  background: rgba(255, 255, 255, 0.12);
 }
 .studio-range::-moz-range-progress {
-  height: 5px;
+  height: 4px;
   border-radius: 999px;
   background: #d9464f;
 }
 .studio-range::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 14px;
-  height: 14px;
-  margin-top: -4.5px;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
   border-radius: 999px;
   background: #f6eeee;
-  border: 2px solid #16090d;
-  box-shadow: 0 0 0 3px rgba(217, 70, 79, 0.34);
+  border: 2px solid #14090c;
+  box-shadow: 0 0 0 3px rgba(201, 59, 68, 0.28);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.studio-range::-webkit-slider-thumb:hover {
+  transform: scale(1.14);
+  box-shadow: 0 0 0 5px rgba(227, 91, 100, 0.34);
 }
 .studio-range::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   border-radius: 999px;
   background: #f6eeee;
-  border: 2px solid #16090d;
+  border: 2px solid #14090c;
 }
 .studio-range:focus-visible {
   outline: 2px solid #e35b64;
@@ -126,22 +144,54 @@ input[type="range"] {
   background: #e35b64;
 }
 
-/* Signature starlight-bevel button accents matching the Haraka rose crest */
-.comic-badge {
-  border: 1px solid rgba(246, 238, 238, 0.26);
-  box-shadow: 0 4px 18px rgba(173, 45, 56, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+/* Surface elevation system — borderless tonal minimalism */
+.surface-chrome {
+  background: rgba(11, 5, 7, 0.88);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-color: var(--border-subtle);
 }
 
+.surface-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.surface-glass {
+  background: rgba(20, 10, 13, 0.72);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--border-strong);
+}
+
+/* Refined starlight CTA button accent (modernized from legacy comic-badge) */
+.comic-badge {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.22) inset,
+    0 6px 20px -6px rgba(201, 59, 68, 0.45);
+  transition: transform 0.12s ease, box-shadow 0.16s ease, filter 0.14s ease;
+}
+.comic-badge:hover:not(:disabled) {
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.3) inset,
+    0 10px 26px -6px rgba(227, 91, 100, 0.52);
+}
+.comic-badge:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* Cinematic ambient glow background for Studio views */
 .bg-studio-dots {
+  background-color: #070405;
   background-image:
-    radial-gradient(circle at 50% 42%, rgba(168, 52, 62, 0.14), transparent 58%),
-    radial-gradient(rgba(246, 238, 238, 0.08) 1px, transparent 1px);
-  background-size: 100% 100%, 24px 24px;
+    radial-gradient(ellipse 68% 48% at 50% 0%, rgba(168, 44, 56, 0.16), transparent 68%),
+    radial-gradient(ellipse 46% 36% at 88% 92%, rgba(112, 24, 34, 0.14), transparent 70%);
 }
 
 @keyframes rec-pulse {
   0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.45; transform: scale(0.93); }
+  50% { opacity: 0.42; transform: scale(0.94); }
 }
 
 .animate-rec {
@@ -149,26 +199,17 @@ input[type="range"] {
 }
 
 @keyframes studio-fade-up {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
 .animate-fade-up {
-  animation: studio-fade-up 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: studio-fade-up 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-rec,
-  .animate-fade-up {
-    animation: none;
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
-}
-
-.font-mono-tabular {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
-.pb-safe {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
