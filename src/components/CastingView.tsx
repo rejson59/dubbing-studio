@@ -35,6 +35,7 @@ import {
 import {
   compressAvatarFileToDataUrl,
   loadCustomAvatarMap,
+  removeCustomAvatar,
   saveCustomAvatar,
 } from '../lib/avatarStore';
 import { CharacterAvatar } from './CharacterAvatar';
@@ -1155,25 +1156,38 @@ export const CastingView: React.FC<CastingViewProps> = ({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => triggerAvatarUpload(ch.key)}
-                          title="Kliknij, aby wgrać własny portret postaci"
-                          className="group relative shrink-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#e35b64]"
-                        >
-                          <CharacterAvatar
-                            name={ch.name}
-                            characterKey={ch.key}
-                            color={ch.color}
-                            avatarUrl={ch.avatarUrl}
-                            customAvatars={customAvatars}
-                            size="lg"
-                            rounded="xl"
-                          />
-                          <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-black/55 opacity-0 transition group-hover:opacity-100">
-                            <ImagePlus className="h-4 w-4 text-white" />
-                          </span>
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => triggerAvatarUpload(ch.key)}
+                            title="Kliknij, aby wgrać własny obrazek postaci (z dysku)"
+                            className="group relative shrink-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#e35b64]"
+                          >
+                            <CharacterAvatar
+                              name={ch.name}
+                              characterKey={ch.key}
+                              color={ch.color}
+                              avatarUrl={ch.avatarUrl}
+                              customAvatars={customAvatars}
+                              size="lg"
+                              rounded="xl"
+                            />
+                            <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-black/55 opacity-0 transition group-hover:opacity-100">
+                              <ImagePlus className="h-4 w-4 text-white" />
+                            </span>
+                          </button>
+                          {customAvatars[ch.key] && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCustomAvatars(removeCustomAvatar(ch.key));
+                                onNotify('Usunięto własny portret — przywrócono monogram.', 'info');
+                              }}
+                              title="Usuń własny portret"
+                              className="rounded-md bg-black/40 px-1 py-0.5 text-[10px] text-[#cbb0b5] hover:bg-rose-500/25 hover:text-rose-200"
+                            >
+                              ×
+                            </button>
+                          )}
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
                             <h4 className="truncate font-display text-sm font-bold text-white">{ch.name}</h4>

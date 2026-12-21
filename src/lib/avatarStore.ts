@@ -1,16 +1,3 @@
-const BUILTIN_PORTRAIT_KEYS = new Set<string>([
-  'charlie',
-  'vaggie',
-  'angel-dust',
-  'alastor',
-  'husk',
-  'niffty',
-  'sir-pentious',
-  'cherri-bomb',
-  'lucifer',
-  'vox',
-]);
-
 const CUSTOM_AVATAR_STORAGE_KEY = 'haraka_character_avatars_v1';
 
 const NAME_TO_KEY_ALIASES: Record<string, string> = {
@@ -78,10 +65,8 @@ export function inferCharacterKey(nameOrKey: string | null | undefined): string 
   return NAME_TO_KEY_ALIASES[slug] ?? slug;
 }
 
-export function getBuiltinCharacterPortraitUrl(keyOrName: string | null | undefined): string | undefined {
-  const key = inferCharacterKey(keyOrName);
-  if (!key || !BUILTIN_PORTRAIT_KEYS.has(key)) return undefined;
-  return `./characters/${key}.jpg`;
+export function getBuiltinCharacterPortraitUrl(_keyOrName: string | null | undefined): string | undefined {
+  return undefined;
 }
 
 export function loadCustomAvatarMap(): Record<string, string> {

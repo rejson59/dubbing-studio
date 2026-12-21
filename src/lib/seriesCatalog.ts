@@ -379,6 +379,7 @@ export interface EpisodeTeamMeta {
 export interface SeriesCastBinding {
   actorName: string;
   defaultVoicePreset?: VoicePresetId;
+  avatarUrl?: string;
 }
 
 export interface CatalogTeamState {
@@ -415,6 +416,7 @@ export function applyCastBindingsToCharacters(
       ...ch,
       ...(binding.actorName?.trim() ? { actorName: binding.actorName.trim() } : {}),
       ...(binding.defaultVoicePreset ? { defaultVoicePreset: binding.defaultVoicePreset } : {}),
+      ...(binding.avatarUrl ? { avatarUrl: binding.avatarUrl } : {}),
     };
   });
 }
