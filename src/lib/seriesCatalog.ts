@@ -310,7 +310,7 @@ export function createEpisodeTemplateProject(
   series: SeriesCatalogEntry,
   season: SeriesSeasonEntry,
   episode: SeriesEpisodeEntry,
-  opts: { includeCast?: boolean } = {}
+  opts: { includeCast?: boolean; castBindings?: Record<string, SeriesCastBinding> } = {}
 ): DubbingProject {
   const includeCast = opts.includeCast !== false;
   const metaParts = [
@@ -328,7 +328,7 @@ export function createEpisodeTemplateProject(
     seasonNumber: season.seasonNumber,
     episodeCode: episode.code,
     episodeTitle: episode.title,
-    characters: includeCast ? buildCharacters(series.characters) : [],
+    characters: includeCast ? applyCastBindingsToCharacters(buildCharacters(series.characters), series.characters, opts.castBindings) : [],
   });
 }
 
@@ -336,7 +336,7 @@ export function createEpisodeTemplateProject(
 export function createBlankSeriesTemplateProject(
   series: SeriesCatalogEntry,
   customSubtitle = 'Pusty szablon',
-  opts: { includeCast?: boolean } = {}
+  opts: { includeCast?: boolean; castBindings?: Record<string, SeriesCastBinding> } = {}
 ): DubbingProject {
   const includeCast = opts.includeCast !== false;
   return makeEmptyProjectBase({
@@ -345,7 +345,7 @@ export function createBlankSeriesTemplateProject(
     altLanguageCode: series.defaultAltLang,
     seriesId: series.id,
     seriesTitle: series.title,
-    characters: includeCast ? buildCharacters(series.characters) : [],
+    characters: includeCast ? applyCastBindingsToCharacters(buildCharacters(series.characters), series.characters, opts.castBindings) : [],
   });
 }
 
@@ -362,4 +362,151 @@ export function findExistingProjectForEpisode(
       (p) => (p.seriesId ?? '').toLowerCase() === cleanSeries && (p.episodeCode ?? '').toUpperCase() === cleanCode
     ) ?? null
   );
+}
+
+// ─── Custom Series, Fixed Cast Bindings & Team Episode Reservations ──────────
+
+export type EpisodeProductionStage = 'empty' | 'translate' | 'record' | 'mix' | 'done';
+
+export interface EpisodeTeamMeta {
+  stage: EpisodeProductionStage;
+  assignee?: string;
+  note?: string;
+  updatedBy?: string;
+  updatedAt?: number;
+}
+
+export interface SeriesCastBinding {
+  actorName: string;
+  defaultVoicePreset?: VoicePresetId;
+}
+
+export interface CatalogTeamState {
+  customSeries: SeriesCatalogEntry[];
+  castBindings: Record<string, Record<string, SeriesCastBinding>>;
+  episodeMeta: Record<string, EpisodeTeamMeta>;
+}
+
+export const EPISODE_STAGE_META: Record<EpisodeProductionStage, { label: string; cls: string }> = {
+  empty: { label: 'Pusty', cls: 'border-white/[0.1] bg-white/[0.04] text-[#cbb0b5]' },
+  translate: { label: 'Tłumaczenie', cls: 'border-sky-500/45 bg-sky-500/15 text-sky-200' },
+  record: { label: 'Nagrania', cls: 'border-amber-500/45 bg-amber-500/15 text-amber-200' },
+  mix: { label: 'Miks', cls: 'border-violet-500/45 bg-violet-500/15 text-violet-200' },
+  done: { label: 'Gotowe', cls: 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200' },
+};
+
+const CATALOG_STATE_STORAGE_KEY = 'haraka_catalog_team_state_v1';
+
+export function makeEpisodeMetaKey(seriesId: string, episodeCode: string): string {
+  return `${seriesId.trim().toLowerCase()}:${episodeCode.trim().toUpperCase()}`;
+}
+
+export function applyCastBindingsToCharacters(
+  chars: DubCharacter[],
+  seeds: readonly SeriesCharacterSeed[],
+  bindings?: Record<string, SeriesCastBinding>
+): DubCharacter[] {
+  if (!bindings) return chars;
+  return chars.map((ch, idx) => {
+    const key = seeds[idx]?.key;
+    const binding = key ? bindings[key] : undefined;
+    if (!binding) return ch;
+    return {
+      ...ch,
+      ...(binding.actorName?.trim() ? { actorName: binding.actorName.trim() } : {}),
+      ...(binding.defaultVoicePreset ? { defaultVoicePreset: binding.defaultVoicePreset } : {}),
+    };
+  });
+}
+
+/**
+ * Merges built-in catalog series with team-added custom series, extra seasons,
+ * extra episodes, and extra characters stored in `haraka_room_catalog_state`.
+ */
+export function mergeSeriesCatalogs(
+  builtIn: readonly SeriesCatalogEntry[],
+  custom: readonly SeriesCatalogEntry[]
+): SeriesCatalogEntry[] {
+  const byId = new Map<string, SeriesCatalogEntry>();
+  for (const s of builtIn) {
+    byId.set(s.id, {
+      ...s,
+      characters: s.characters.map((c) => ({ ...c })),
+      seasons: s.seasons.map((se) => ({
+        ...se,
+        episodes: se.episodes.map((ep) => ({ ...ep })),
+      })),
+    });
+  }
+
+  for (const cs of custom) {
+    if (!cs || !cs.id) continue;
+    const existing = byId.get(cs.id);
+    if (!existing) {
+      byId.set(cs.id, {
+        ...cs,
+        characters: (cs.characters ?? []).map((c) => ({ ...c })),
+        seasons: (cs.seasons ?? []).map((se) => ({
+          ...se,
+          episodes: (se.episodes ?? []).map((ep) => ({ ...ep })),
+        })),
+      });
+      continue;
+    }
+
+    // Merge extra characters by key
+    const charKeys = new Set(existing.characters.map((c) => c.key));
+    for (const c of cs.characters ?? []) {
+      if (!charKeys.has(c.key)) {
+        existing.characters.push({ ...c });
+        charKeys.add(c.key);
+      }
+    }
+
+    // Merge extra seasons and episodes by seasonNumber / episode code
+    for (const cSeason of cs.seasons ?? []) {
+      const targetSeason = existing.seasons.find((s) => s.seasonNumber === cSeason.seasonNumber);
+      if (!targetSeason) {
+        existing.seasons.push({
+          ...cSeason,
+          episodes: (cSeason.episodes ?? []).map((ep) => ({ ...ep })),
+        });
+      } else {
+        const epCodes = new Set(targetSeason.episodes.map((e) => e.code.toUpperCase()));
+        for (const ep of cSeason.episodes ?? []) {
+          if (!epCodes.has(ep.code.toUpperCase())) {
+            targetSeason.episodes.push({ ...ep });
+            epCodes.add(ep.code.toUpperCase());
+          }
+        }
+      }
+    }
+  }
+
+  return Array.from(byId.values());
+}
+
+export function loadLocalCatalogState(): CatalogTeamState {
+  try {
+    const raw = localStorage.getItem(CATALOG_STATE_STORAGE_KEY);
+    if (raw) {
+      const p = JSON.parse(raw) as Partial<CatalogTeamState>;
+      return {
+        customSeries: Array.isArray(p.customSeries) ? p.customSeries : [],
+        castBindings: p.castBindings && typeof p.castBindings === 'object' ? p.castBindings : {},
+        episodeMeta: p.episodeMeta && typeof p.episodeMeta === 'object' ? p.episodeMeta : {},
+      };
+    }
+  } catch {
+    /* ignore */
+  }
+  return { customSeries: [], castBindings: {}, episodeMeta: {} };
+}
+
+export function saveLocalCatalogState(state: CatalogTeamState): void {
+  try {
+    localStorage.setItem(CATALOG_STATE_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    /* ignore */
+  }
 }

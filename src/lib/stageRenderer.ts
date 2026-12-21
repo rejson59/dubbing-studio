@@ -161,11 +161,8 @@ export function drawProceduralStage(
     ctx.textBaseline = 'middle';
     ctx.fillText(pillText, cx, py + 1);
   } else {
-    ctx.font = `500 ${Math.round(height * 0.032)}px "Space Grotesk", sans-serif`;
-    ctx.fillStyle = 'rgba(255,255,255,0.45)';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('Upuść plik wideo (MP4 / WebM / MOV), aby dubbingować obraz', cx, barBaseY + maxBarH * 0.9);
+    // The interactive empty-state glass card in StageMonitor renders the upload prompt.
+    // Leaving canvas text blank here prevents overlapping text behind the card.
   }
 }
 

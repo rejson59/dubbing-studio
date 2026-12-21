@@ -2,9 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ChevronDown,
+  Clapperboard,
   Cloud,
   Download,
   FileText,
+  FolderOpen,
   HelpCircle,
   Library,
   Mic,
@@ -101,6 +103,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
 
   const navItems: Array<{ id: StudioView; label: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'studio', label: 'Studio', icon: MonitorPlay },
+    { id: 'series', label: 'Seriale', icon: Clapperboard },
     { id: 'booth', label: 'Kabina', icon: Mic },
     { id: 'script', label: 'Scenariusz', icon: FileText },
     { id: 'cast', label: 'Obsada', icon: Users },
@@ -138,20 +141,29 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               className="w-36 rounded-md border border-[#e35b64]/60 bg-white/[0.06] px-1.5 py-0.5 text-xs font-semibold text-[#f6eeee] focus:outline-none sm:w-48"
             />
           ) : (
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5">
               <button
                 onClick={onOpenProjects}
                 onDoubleClick={(e) => {
                   e.preventDefault();
                   setEditingTitle(true);
                 }}
-                className="group flex max-w-[125px] items-center gap-1 truncate rounded-lg px-1.5 py-0.5 text-left transition hover:bg-white/[0.05] sm:max-w-[180px]"
+                className="group flex max-w-[125px] items-center gap-1 truncate rounded-lg px-1.5 py-0.5 text-left transition hover:bg-white/[0.05] sm:max-w-[165px]"
                 title="Kliknij: Projekty · Podwójne kliknięcie: zmień nazwę"
               >
                 <span className="font-display truncate text-[13px] font-bold text-[#f6eeee]">
                   {project.title}
                 </span>
                 <ChevronDown className="h-3 w-3 shrink-0 text-[#9c7e83] transition group-hover:text-[#f6eeee]" />
+              </button>
+              <button
+                type="button"
+                onClick={onOpenProjects}
+                className="hidden shrink-0 items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.05] px-2 py-1 text-[11px] font-semibold text-[#f0dcdc] transition hover:border-[#e35b64]/60 hover:bg-[#c93b44]/20 hover:text-white lg:inline-flex"
+                title="Otwórz listę projektów, odcinków w chmurze i historii wersji"
+              >
+                <FolderOpen className="h-3.5 w-3.5 text-[#e35b64]" />
+                <span>Projekty</span>
               </button>
             </div>
           )}

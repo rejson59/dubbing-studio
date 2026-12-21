@@ -91,6 +91,7 @@ export interface DubCharacter {
   volume: number; // 0 .. 1.5
   pan: number;    // -1 .. 1
   armed: boolean;
+  actorName?: string;
   updatedAt?: number;
 }
 
@@ -252,7 +253,7 @@ export interface ScratchpadRecording {
   source: 'mic' | 'upload';
 }
 
-export type StudioView = 'studio' | 'booth' | 'script' | 'cast' | 'casting';
+export type StudioView = 'studio' | 'booth' | 'script' | 'cast' | 'casting' | 'series';
 export type InspectorTab = 'cue' | 'fx' | 'mixer' | 'sfx';
 
 export interface VoiceFeatures {

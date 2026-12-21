@@ -732,3 +732,72 @@ export async function saveRoomGlossary(
   if (!payload?.ok) return { ok: false, error: payload?.message ?? 'Nie udało się zapisać glosariusza.' };
   return { ok: true };
 }
+
+// ─── Shared Room Custom Series Catalog, Cast Bindings & Episode Status ───────
+
+export interface RoomCatalogStatePayload {
+  customSeries: unknown[];
+  castBindings: Record<string, Record<string, { actorName: string; defaultVoicePreset?: string }>>;
+  episodeMeta: Record<
+    string,
+    {
+      stage: 'empty' | 'translate' | 'record' | 'mix' | 'done';
+      assignee?: string;
+      note?: string;
+      updatedBy?: string;
+      updatedAt?: number;
+    }
+  >;
+  updatedBy?: string;
+  updatedAt?: string | null;
+}
+
+export async function fetchRoomCatalogState(session: CollabSession): Promise<{
+  ok: boolean;
+  state?: RoomCatalogStatePayload;
+  error?: string;
+}> {
+  const { data, error } = await getSupabase().rpc('haraka_get_room_catalog_state', {
+    p_room_id: session.roomId.trim().toUpperCase(),
+    p_token: session.token,
+  });
+  if (error) return { ok: false, error: error.message };
+  const payload = data as {
+    ok?: boolean;
+    custom_series_json?: unknown[];
+    cast_bindings_json?: RoomCatalogStatePayload['castBindings'];
+    episode_meta_json?: RoomCatalogStatePayload['episodeMeta'];
+    updated_by?: string;
+    updated_at?: string | null;
+    message?: string;
+  };
+  if (!payload?.ok) return { ok: false, error: payload?.message ?? 'Błąd odczytu katalogu pokoju.' };
+  return {
+    ok: true,
+    state: {
+      customSeries: Array.isArray(payload.custom_series_json) ? payload.custom_series_json : [],
+      castBindings: payload.cast_bindings_json && typeof payload.cast_bindings_json === 'object' ? payload.cast_bindings_json : {},
+      episodeMeta: payload.episode_meta_json && typeof payload.episode_meta_json === 'object' ? payload.episode_meta_json : {},
+      updatedBy: payload.updated_by,
+      updatedAt: payload.updated_at,
+    },
+  };
+}
+
+export async function saveRoomCatalogState(
+  session: CollabSession,
+  state: Pick<RoomCatalogStatePayload, 'customSeries' | 'castBindings' | 'episodeMeta'>
+): Promise<{ ok: boolean; error?: string }> {
+  const { data, error } = await getSupabase().rpc('haraka_save_room_catalog_state', {
+    p_room_id: session.roomId.trim().toUpperCase(),
+    p_token: session.token,
+    p_custom_series_json: state.customSeries,
+    p_cast_bindings_json: state.castBindings,
+    p_episode_meta_json: state.episodeMeta,
+    p_updated_by: session.nickname.trim(),
+  });
+  if (error) return { ok: false, error: error.message };
+  const payload = data as { ok?: boolean; message?: string };
+  if (!payload?.ok) return { ok: false, error: payload?.message ?? 'Nie udało się zapisać katalogu seriali.' };
+  return { ok: true };
+}

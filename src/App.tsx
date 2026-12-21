@@ -40,14 +40,18 @@ import {
   deleteRoomVoiceSample,
   downloadRoomAudio,
   fetchCollabRoom,
+  fetchRoomCatalogState,
+  fetchRoomProject,
   getOrCreateClientId,
   listRoomMedia,
+  listRoomProjects,
   listRoomVoiceSamples,
   loadSavedCollabSession,
   loadSavedNickname,
   mergeIncomingCloudProject,
   readRoomCodeFromUrl,
   saveCollabRoomProject,
+  saveRoomCatalogState,
   saveRoomProjectToLibrary,
   saveCollabSession,
   setRoomCodeInUrl,
@@ -55,7 +59,21 @@ import {
   upsertRoomVoiceSample,
   type RoomChannelHandle,
   type RoomMediaMeta,
+  type RoomProjectSummary,
 } from './lib/collabClient';
+import {
+  SERIES_CATALOG,
+  createBlankSeriesTemplateProject,
+  createEpisodeTemplateProject,
+  loadLocalCatalogState,
+  makeEpisodeMetaKey,
+  mergeSeriesCatalogs,
+  saveLocalCatalogState,
+  type CatalogTeamState,
+  type SeriesCatalogEntry,
+  type SeriesEpisodeEntry,
+  type SeriesSeasonEntry,
+} from './lib/seriesCatalog';
 import {
   AUTO_TRIM_KEY,
   clearVoiceCache,
@@ -93,6 +111,8 @@ import { detectEmbeddedSubtitles, type EmbeddedSubtitleResult } from './lib/embe
 // Code-split heavier studio views & modals for faster initial load
 const BoothView = lazy(() => import('./components/BoothView').then((m) => ({ default: m.BoothView })));
 const CastingView = lazy(() => import('./components/CastingView').then((m) => ({ default: m.CastingView })));
+const SeriesCatalogView = lazy(() => import('./components/SeriesCatalogView').then((m) => ({ default: m.SeriesCatalogView })));
+const StartEpisodeModal = lazy(() => import('./components/StartEpisodeModal').then((m) => ({ default: m.StartEpisodeModal })));
 const CollabModal = lazy(() => import('./components/CollabModal').then((m) => ({ default: m.CollabModal })));
 const TeleprompterModal = lazy(() => import('./components/TeleprompterModal').then((m) => ({ default: m.TeleprompterModal })));
 const ScratchpadModal = lazy(() => import('./components/ScratchpadModal').then((m) => ({ default: m.ScratchpadModal })));
@@ -158,6 +178,19 @@ export default function App() {
 
   // Modals
   const [projectsOpen, setProjectsOpen] = useState(false);
+  const [catalogState, setCatalogState] = useState<CatalogTeamState>(() => loadLocalCatalogState());
+  const [cloudProjects, setCloudProjects] = useState<RoomProjectSummary[]>([]);
+  const [cloudCatalogSyncing, setCloudCatalogSyncing] = useState(false);
+  const [startEpTarget, setStartEpTarget] = useState<{
+    series: SeriesCatalogEntry;
+    season: SeriesSeasonEntry;
+    episode: SeriesEpisodeEntry;
+  } | null>(null);
+  const saveCatalogTimerRef = useRef<number | null>(null);
+  const mergedCatalog = useMemo(
+    () => mergeSeriesCatalogs(SERIES_CATALOG, catalogState.customSeries),
+    [catalogState.customSeries]
+  );
   const [teleprompterOpen, setTeleprompterOpen] = useState(false);
   const [scratchpadOpen, setScratchpadOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -537,6 +570,7 @@ export default function App() {
         }
         await syncVoiceSamplesFromRoom(collabSession);
         await syncRoomMediaNow(collabSession, snap.project_json ?? projectRef.current);
+        void refreshCloudCatalogAndProjects(collabSession);
       } catch {
         if (alive) setGateState('error');
       }
@@ -550,6 +584,47 @@ export default function App() {
     // Only reconnect when room identity, token, or manual retry changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, collabSession?.roomId, collabSession?.token, gateRetryNonce]);
+
+  const refreshCloudCatalogAndProjects = useCallback(async (sessionOverride?: CollabSession | null) => {
+    const sess = sessionOverride ?? collabSessionRef.current;
+    if (!sess) return;
+    setCloudCatalogSyncing(true);
+    try {
+      const [catRes, projRes] = await Promise.all([
+        fetchRoomCatalogState(sess),
+        listRoomProjects(sess),
+      ]);
+      if (catRes.ok && catRes.state) {
+        const next: CatalogTeamState = {
+          customSeries: catRes.state.customSeries as SeriesCatalogEntry[],
+          castBindings: catRes.state.castBindings as CatalogTeamState['castBindings'],
+          episodeMeta: catRes.state.episodeMeta as CatalogTeamState['episodeMeta'],
+        };
+        setCatalogState(next);
+        saveLocalCatalogState(next);
+      }
+      if (projRes.ok) {
+        setCloudProjects(projRes.projects);
+      }
+    } finally {
+      setCloudCatalogSyncing(false);
+    }
+  }, []);
+
+  const updateCatalogState = useCallback((updater: (prev: CatalogTeamState) => CatalogTeamState) => {
+    setCatalogState((prev) => {
+      const next = updater(prev);
+      saveLocalCatalogState(next);
+      const sess = collabSessionRef.current;
+      if (sess) {
+        if (saveCatalogTimerRef.current) window.clearTimeout(saveCatalogTimerRef.current);
+        saveCatalogTimerRef.current = window.setTimeout(() => {
+          void saveRoomCatalogState(sess, next);
+        }, 550);
+      }
+      return next;
+    });
+  }, []);
 
   // Update presence only when view, selected cue, recording state, or director role changes (never on playhead ticks!)
   useEffect(() => {
@@ -2706,6 +2781,151 @@ export default function App() {
             />
           </Suspense>
         </div>
+      )}
+
+      {view === 'series' && (
+        <div className="min-h-0 flex-1 overflow-hidden flex flex-col">
+          <Suspense
+            fallback={
+              <div className="flex h-full items-center justify-center bg-[#090406] text-xs text-[#d9a0a4]">
+                Ładowanie katalogu seriali i sezonów…
+              </div>
+            }
+          >
+            <SeriesCatalogView
+              catalog={mergedCatalog}
+              catalogState={catalogState}
+              localProjects={projects}
+              cloudProjects={cloudProjects}
+              collabSession={collabSession}
+              cloudSyncing={cloudCatalogSyncing}
+              onRefreshCloud={() => void refreshCloudCatalogAndProjects()}
+              onUpdateCatalogState={updateCatalogState}
+              onOpenLocalProject={(projectId) => {
+                const found = projects.find((p) => p.id === projectId);
+                if (!found) return;
+                stopPlayback();
+                setProject(found);
+                setSelectedCueId(found.cues[0]?.id ?? null);
+                clearHistory();
+                setPlayheadSec(0);
+                setView('studio');
+                notify(`Otwarto projekt „${found.title}”.`, 'ok');
+              }}
+              onOpenCloudProject={async (projectId) => {
+                if (!collabSession) return;
+                const got = await fetchRoomProject(collabSession, projectId);
+                if (!got.ok || !got.project) {
+                  notify(got.error ?? 'Nie udało się pobrać odcinka z chmury.', 'warn');
+                  return;
+                }
+                stopPlayback();
+                const existingLocal = projects.find((p) => p.id === got.project!.id);
+                const merged = existingLocal ? mergeIncomingCloudProject(existingLocal, got.project) : got.project;
+                await saveProject(merged);
+                setProjects((prev) => [merged, ...prev.filter((p) => p.id !== merged.id)]);
+                setProject(merged);
+                setSelectedCueId(merged.cues[0]?.id ?? null);
+                clearHistory();
+                setPlayheadSec(0);
+                setView('studio');
+                void syncRoomMediaNow(collabSession, merged);
+                notify(`Pobrano i otwarto „${merged.title}” z chmury.`, 'ok');
+              }}
+              onOpenStartEpisode={(series, season, episode) => {
+                setStartEpTarget({ series, season, episode });
+              }}
+              onCreateBlankSeasonTemplate={async (series, season, castBindings) => {
+                const tpl = createBlankSeriesTemplateProject(series, `${season.label} — pusty szablon`, {
+                  includeCast: true,
+                  castBindings,
+                });
+                const clean: DubbingProject = { ...tpl, id: uid('proj'), updatedAt: Date.now() };
+                await saveProject(clean);
+                setProjects((prev) => [clean, ...prev]);
+                setProject(clean);
+                setSelectedCueId(null);
+                clearHistory();
+                setPlayheadSec(0);
+                setView('studio');
+                notify(`Utworzono pusty szablon „${clean.title}”.`, 'ok');
+              }}
+              onOpenProjectsModal={() => setProjectsOpen(true)}
+            />
+          </Suspense>
+        </div>
+      )}
+
+      {startEpTarget && (
+        <Suspense fallback={null}>
+          <StartEpisodeModal
+            open={Boolean(startEpTarget)}
+            series={startEpTarget.series}
+            season={startEpTarget.season}
+            episode={startEpTarget.episode}
+            castBindings={catalogState.castBindings[startEpTarget.series.id] ?? {}}
+            hasCloudRoom={Boolean(collabSession)}
+            myNickname={collabSession?.nickname || loadSavedNickname()}
+            onClose={() => setStartEpTarget(null)}
+            onConfirm={async ({ customTitle, includeCast, videoFile, launchAutoDub, saveToCloud, reserveForMe }) => {
+              const target = startEpTarget;
+              setStartEpTarget(null);
+              const tpl = createEpisodeTemplateProject(target.series, target.season, target.episode, {
+                includeCast,
+                castBindings: catalogState.castBindings[target.series.id] ?? {},
+              });
+              const clean: DubbingProject = {
+                ...tpl,
+                id: uid('proj'),
+                title: customTitle,
+                updatedAt: Date.now(),
+              };
+              stopPlayback();
+              await saveProject(clean);
+              setProjects((prev) => [clean, ...prev]);
+              setProject(clean);
+              setSelectedCueId(null);
+              clearHistory();
+              setPlayheadSec(0);
+              setView('studio');
+
+              if (reserveForMe) {
+                const myNick = collabSession?.nickname || loadSavedNickname();
+                const metaKey = makeEpisodeMetaKey(target.series.id, target.episode.code);
+                updateCatalogState((prev) => ({
+                  ...prev,
+                  episodeMeta: {
+                    ...prev.episodeMeta,
+                    [metaKey]: {
+                      ...(prev.episodeMeta[metaKey] ?? { stage: 'empty' }),
+                      stage: launchAutoDub ? 'translate' : 'empty',
+                      assignee: myNick || prev.episodeMeta[metaKey]?.assignee,
+                      updatedBy: myNick,
+                      updatedAt: Date.now(),
+                    },
+                  },
+                }));
+              }
+
+              if (saveToCloud && collabSession) {
+                void saveRoomProjectToLibrary(collabSession, clean, null).then(() => {
+                  void refreshCloudCatalogAndProjects(collabSession);
+                });
+              }
+
+              if (videoFile) {
+                await handleImportVideo(videoFile);
+                if (launchAutoDub) {
+                  setAutoDubFile(videoFile);
+                  setAutoDubScan(null);
+                  setAutoDubOpen(true);
+                }
+              } else {
+                notify(`Utworzono pusty szablon „${clean.title}”.`, 'ok');
+              }
+            }}
+          />
+        </Suspense>
       )}
 
       {/* MODALS */}
