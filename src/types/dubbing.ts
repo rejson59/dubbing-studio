@@ -206,6 +206,11 @@ export interface DubbingProject {
   id: string;
   title: string;
   description: string;
+  seriesId?: string;
+  seriesTitle?: string;
+  seasonNumber?: number;
+  episodeCode?: string;
+  episodeTitle?: string;
   fps: 24 | 25 | 30 | 60;
   aspectRatio: AspectRatio;
   durationSec: number;      // Total project duration (auto-extends to fit video/cues)

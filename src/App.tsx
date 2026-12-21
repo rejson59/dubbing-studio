@@ -2817,6 +2817,17 @@ export default function App() {
           setProjectsOpen(false);
           notify(`Zaimportowano projekt „${clean.title}”.`, 'ok');
         }}
+        onCreateFromTemplate={async (template) => {
+          const clean: DubbingProject = { ...template, id: uid('proj'), updatedAt: Date.now() };
+          await saveProject(clean);
+          setProjects((prev) => [clean, ...prev]);
+          setProject(clean);
+          setSelectedCueId(null);
+          clearHistory();
+          setPlayheadSec(0);
+          setProjectsOpen(false);
+          notify(`Utworzono pusty szablon „${clean.title}”. Wgraj klip i uruchom Auto-napisy!`, 'ok');
+        }}
       />
 
       {teleprompterOpen && (
