@@ -43,7 +43,9 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
   onUpdateProject,
 }) => {
   const [query, setQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'unrecorded' | 'recorded' | 'review' | 'retake' | 'approved' | 'locked'>('all');
+  const [statusFilter, setStatusFilter] = useState<
+    'all' | 'unrecorded' | 'recorded' | 'review' | 'retake' | 'approved' | 'comments' | 'locked'
+  >('all');
   const [charFilter, setCharFilter] = useState<string>('all');
   const [showAlt, setShowAlt] = useState(false);
 
@@ -71,6 +73,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
         if (statusFilter === 'review' && (c.reviewStatus ?? (c.takes.length > 0 ? 'review' : 'todo')) !== 'review') return false;
         if (statusFilter === 'retake' && c.reviewStatus !== 'retake') return false;
         if (statusFilter === 'approved' && c.reviewStatus !== 'approved') return false;
+        if (statusFilter === 'comments' && !(c.comments?.some((cm) => !cm.resolved) ?? false)) return false;
         if (statusFilter === 'locked' && !c.locked) return false;
         if (q) {
           const chName = charMap.get(c.characterId)?.name.toLowerCase() ?? '';
@@ -141,6 +144,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
             <option value="review">Do sprawdzenia</option>
             <option value="retake">Do poprawki</option>
             <option value="approved">Zatwierdzone</option>
+            <option value="comments">Z uwagami</option>
             <option value="locked">Zablokowane</option>
           </select>
 

@@ -1,5 +1,5 @@
 import type { DubbingProject, QaIssue } from '../types/dubbing';
-import { computeCps, getCueEffectiveDuration } from './timecode';
+import { computeCps, getCueEffectiveDuration } from './timecode.ts';
 
 export function runProjectQa(project: DubbingProject): QaIssue[] {
   const issues: QaIssue[] = [];
@@ -17,6 +17,9 @@ export function runProjectQa(project: DubbingProject): QaIssue[] {
   }
 
   let unrecorded = 0;
+  let retakeCount = 0;
+  let openCommentsCount = 0;
+
   for (let i = 0; i < sorted.length; i += 1) {
     const cue = sorted[i];
     const ch = charMap.get(cue.characterId);
@@ -35,6 +38,31 @@ export function runProjectQa(project: DubbingProject): QaIssue[] {
     }
 
     if (cue.takes.length === 0) unrecorded += 1;
+
+    if (cue.reviewStatus === 'retake') {
+      retakeCount += 1;
+      issues.push({
+        id: `retake-${cue.id}`,
+        severity: 'warn',
+        code: 'RETAKE_NEEDED',
+        message: `Kwestia #${i + 1} (${ch?.name ?? '?'}) oznaczona do poprawki (retake).`,
+        cueId: cue.id,
+        timeSec: cue.startSec,
+      });
+    }
+
+    const openComments = (cue.comments ?? []).filter((c) => !c.resolved).length;
+    if (openComments > 0) {
+      openCommentsCount += openComments;
+      issues.push({
+        id: `comments-${cue.id}`,
+        severity: 'info',
+        code: 'OPEN_COMMENTS',
+        message: `Kwestia #${i + 1} (${ch?.name ?? '?'}) ma ${openComments} otwart${openComments === 1 ? 'ą uwagę' : 'e uwagi'}.`,
+        cueId: cue.id,
+        timeSec: cue.startSec,
+      });
+    }
 
     const cps = computeCps(cue.text, dur);
     if (cps > 22) {
@@ -60,6 +88,20 @@ export function runProjectQa(project: DubbingProject): QaIssue[] {
     }
 
     const activeTake = cue.takes.find((t) => t.id === cue.activeTakeId);
+    if (activeTake && cue.durationSec > 0.35) {
+      const ratio = dur / cue.durationSec;
+      if (ratio > 1.25) {
+        issues.push({
+          id: `drift-${cue.id}`,
+          severity: 'warn',
+          code: 'LIPSYNC_DRIFT',
+          message: `Rozjazd lip-sync w kwestii #${i + 1}: dubel (${dur.toFixed(1)}s) jest o ${Math.round((ratio - 1) * 100)}% dłuższy od okna (${cue.durationSec.toFixed(1)}s) — użyj Auto-Fit.`,
+          cueId: cue.id,
+          timeSec: cue.startSec,
+        });
+      }
+    }
+
     if (activeTake?.peakDb !== undefined && activeTake.peakDb > -0.3) {
       issues.push({
         id: `clip-${cue.id}`,
@@ -94,6 +136,15 @@ export function runProjectQa(project: DubbingProject): QaIssue[] {
       severity: 'info',
       code: 'UNRECORDED',
       message: `${unrecorded} z ${sorted.length} kwestii nie ma jeszcze własnego nagrania (w podglądzie działa głos demo).`,
+    });
+  }
+
+  if (retakeCount === 0 && openCommentsCount === 0 && unrecorded === 0) {
+    issues.push({
+      id: 'all-clean',
+      severity: 'info',
+      code: 'ALL_RECORDED',
+      message: 'Wszystkie kwestie są nagrane i nie mają uwag do poprawy.',
     });
   }
 

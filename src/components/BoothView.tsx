@@ -31,6 +31,9 @@ interface BoothViewProps {
   micLevel: number;
   peers: CollabPeer[];
   commentAuthor?: string;
+  adrCountInEnabled?: boolean;
+  onToggleAdrCountIn?: () => void;
+  adrCountdown?: number | null;
   onSelectCue: (cueId: string) => void;
   onToggleRecord: (cueId: string) => void;
   onPreviewCue: (cueId: string) => void;
@@ -58,6 +61,9 @@ export const BoothView: React.FC<BoothViewProps> = ({
   micLevel,
   peers,
   commentAuthor = 'Aktor',
+  adrCountInEnabled = true,
+  onToggleAdrCountIn,
+  adrCountdown = null,
   onSelectCue,
   onToggleRecord,
   onPreviewCue,
@@ -69,7 +75,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
   onImportVideo,
 }) => {
   const [roleFilter, setRoleFilter] = useState<string>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'todo' | 'retake' | 'review' | 'approved'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'todo' | 'retake' | 'review' | 'approved' | 'comments'>('all');
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
@@ -81,6 +87,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
       .filter((c) => (roleFilter === 'all' ? true : c.characterId === roleFilter))
       .filter((c) => {
         if (statusFilter === 'all') return true;
+        if (statusFilter === 'comments') return c.comments?.some((cm) => !cm.resolved) ?? false;
         const st: CueReviewStatus = c.reviewStatus ?? (c.takes.length > 0 ? 'review' : 'todo');
         return st === statusFilter;
       });
@@ -202,7 +209,23 @@ export const BoothView: React.FC<BoothViewProps> = ({
               <option value="retake">Do poprawki</option>
               <option value="review">Do sprawdzenia</option>
               <option value="approved">Zatwierdzone</option>
+              <option value="comments">Z uwagami</option>
             </select>
+
+            {onToggleAdrCountIn && (
+              <button
+                type="button"
+                onClick={onToggleAdrCountIn}
+                className={`rounded-xl border px-3 py-1.5 text-[11px] font-semibold transition ${
+                  adrCountInEnabled
+                    ? 'border-[#e35b64]/50 bg-[#c93b44]/20 text-[#ffd9dc]'
+                    : 'border-white/[0.075] bg-[#1b0d11] text-[#a8898e] hover:text-white'
+                }`}
+                title="Odliczanie 3-2-1 przed startem mikrofonu"
+              >
+                3-2-1: {adrCountInEnabled ? 'WŁ.' : 'WYŁ.'}
+              </button>
+            )}
 
             <div className="rounded-xl border border-white/[0.065] bg-[#0e0608] px-3 py-1.5 font-mono-tabular text-[11px] text-[#d9a0a4]">
               <strong className="text-[#f6eeee]">{doneCount}</strong>/{filteredCues.length} nagr. ·{' '}
@@ -257,6 +280,19 @@ export const BoothView: React.FC<BoothViewProps> = ({
                     >
                       <Film className="h-3.5 w-3.5 text-[#e35b64]" /> Wskaż plik wideo z dysku
                     </button>
+                  </div>
+                )}
+
+                {adrCountdown !== null && adrCountdown > 0 && (
+                  <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/45 backdrop-blur-[2px]">
+                    <div className="flex flex-col items-center gap-2">
+                      <div className="font-display flex h-24 w-24 items-center justify-center rounded-full bg-[#c93b44] text-5xl font-extrabold text-[#fff7f7] shadow-[0_0_50px_rgba(201,59,68,0.8)] ring-4 ring-[#f6eeee]/50">
+                        {adrCountdown}
+                      </div>
+                      <span className="rounded-full bg-black/75 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#ffd9dc]">
+                        Wchodzisz…
+                      </span>
+                    </div>
                   </div>
                 )}
 
