@@ -67,6 +67,8 @@ export type CueEmotion =
   | 'laugh'
   | 'serious';
 
+export type CueReviewStatus = 'todo' | 'review' | 'retake' | 'approved';
+
 export interface DubCharacter {
   id: string;
   name: string;
@@ -80,6 +82,7 @@ export interface DubCharacter {
   volume: number; // 0 .. 1.5
   pan: number;    // -1 .. 1
   armed: boolean;
+  updatedAt?: number;
 }
 
 export interface DubTake {
@@ -104,6 +107,7 @@ export interface DubCue {
   emotion: CueEmotion;
   voiceNote?: string;    // Acting direction shown in teleprompter
   collabNote?: string;   // Review/director note
+  reviewStatus?: CueReviewStatus; // Collaborative QA workflow status
   locked?: boolean;
   takes: DubTake[];
   activeTakeId?: string;
@@ -113,6 +117,7 @@ export interface DubCue {
   fadeOutSec: number;    // 0 .. 1.5
   clipGain: number;      // 0.2 .. 2.0
   voiceEffects: VoiceEffectSettings;
+  updatedAt?: number;
 }
 
 export type BuiltinSfxId =
@@ -137,6 +142,7 @@ export interface SfxClip {
   audioId?: string;      // IndexedDB blob key when custom
   waveform?: number[];
   color?: string;
+  updatedAt?: number;
 }
 
 export type BuiltinBgmId = 'none' | 'lofi' | 'tension' | 'elevator' | 'action' | 'ambient' | 'custom';
@@ -207,6 +213,7 @@ export interface DubbingProject {
   cues: DubCue[];
   sfxClips: SfxClip[];
   markers: TimelineMarker[];
+  deletedCueIds?: string[]; // Tombstones for conflict-free collaborative deletion sync
   updatedAt: number;
   createdAt: number;
 }
@@ -229,7 +236,7 @@ export interface ScratchpadRecording {
   source: 'mic' | 'upload';
 }
 
-export type StudioView = 'studio' | 'script' | 'cast' | 'casting';
+export type StudioView = 'studio' | 'booth' | 'script' | 'cast' | 'casting';
 export type InspectorTab = 'cue' | 'fx' | 'mixer' | 'sfx';
 
 export interface VoiceFeatures {
@@ -306,6 +313,7 @@ export interface CollabPeer {
   color: string;
   view: StudioView;
   selectedCueId: string | null;
+  recordingCueId?: string | null;
   isDirector: boolean;
   onlineAt: number;
 }

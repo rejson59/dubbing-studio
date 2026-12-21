@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   BuiltinSfxId,
   CollabPeer,
@@ -65,7 +65,7 @@ import { startMicSession, type ActiveMicSession } from './lib/micRecorder';
 import { extractVideoMetadataAndThumbnails } from './lib/videoThumbnails';
 import { runProjectQa } from './lib/qa';
 import { cloneVoicePreset } from './lib/voicePresets';
-import { clamp, estimatePolishDuration, getCueEffectiveDuration, uid } from './lib/timecode';
+import { calcAutoFitSpeed, calcProjectTotalDuration, clamp, estimatePolishDuration, getCueEffectiveDuration, uid } from './lib/timecode';
 import type { TranscriptCue } from './lib/transcript';
 import { STUDIO_COMMANDS } from './lib/commandPalette';
 
@@ -75,31 +75,30 @@ import { MultiTrackTimeline } from './components/MultiTrackTimeline';
 import { InspectorPanel } from './components/InspectorPanel';
 import { ScriptView } from './components/ScriptView';
 import { CastView } from './components/CastView';
-import { CastingView } from './components/CastingView';
-import { CollabModal } from './components/CollabModal';
 import { ProjectsModal } from './components/ProjectsModal';
-import { TeleprompterModal } from './components/TeleprompterModal';
-import { ScratchpadModal } from './components/ScratchpadModal';
-import { ExportModal } from './components/ExportModal';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { HelpQaModal } from './components/HelpQaModal';
-import { AutoDubModal, type AutoDubApplyPayload } from './components/AutoDubModal';
+import type { AutoDubApplyPayload } from './components/AutoDubModal';
 import { ToastBar, type ToastItem } from './components/ToastBar';
 import { detectEmbeddedSubtitles, type EmbeddedSubtitleResult } from './lib/embeddedSubtitles';
+
+// Code-split heavier studio views & modals for faster initial load
+const BoothView = lazy(() => import('./components/BoothView').then((m) => ({ default: m.BoothView })));
+const CastingView = lazy(() => import('./components/CastingView').then((m) => ({ default: m.CastingView })));
+const CollabModal = lazy(() => import('./components/CollabModal').then((m) => ({ default: m.CollabModal })));
+const TeleprompterModal = lazy(() => import('./components/TeleprompterModal').then((m) => ({ default: m.TeleprompterModal })));
+const ScratchpadModal = lazy(() => import('./components/ScratchpadModal').then((m) => ({ default: m.ScratchpadModal })));
+const ExportModal = lazy(() => import('./components/ExportModal').then((m) => ({ default: m.ExportModal })));
+const AutoDubModal = lazy(() => import('./components/AutoDubModal').then((m) => ({ default: m.AutoDubModal })));
 
 const ACTIVE_PROJECT_KEY = 'dubbing_studio_active_project_v1';
 const MAX_HISTORY = 45;
 
-const CHAR_PALETTE = ['#ffe600', '#00d8ff', '#ff5b7f', '#38d9a9', '#b197fc', '#ffa94d', '#74c0fc', '#f783ac'];
+// Distinct role colors harmonized with Haraka Studio's crimson rose & starlight palette
+const CHAR_PALETTE = ['#e35b64', '#f6eeee', '#d9a0a4', '#b197fc', '#ffa94d', '#38d9a9', '#f06595', '#74c0fc'];
 
 function calcTotalDuration(p: DubbingProject): number {
-  return Math.max(
-    8,
-    p.durationSec || 0,
-    p.video.durationSec || 0,
-    ...p.cues.map((c) => c.startSec + getCueEffectiveDuration(c) + 1.0),
-    ...p.sfxClips.map((s) => s.startSec + s.durationSec + 0.5)
-  );
+  return calcProjectTotalDuration(p);
 }
 
 export default function App() {
@@ -572,12 +571,13 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, collabSession?.roomId, collabSession?.token]);
 
-  // Update presence only when view, selected cue, or director role changes (never on playhead ticks!)
+  // Update presence only when view, selected cue, recording state, or director role changes (never on playhead ticks!)
   useEffect(() => {
     if (!collabSession || !collabChannelRef.current) return;
     collabChannelRef.current.updatePresence({
       view,
       selectedCueId,
+      recordingCueId: isRecording ? recCueIdRef.current : null,
       isDirector: collabSession.isDirector,
     });
     if (!collabSession.isDirector) return;
@@ -588,7 +588,7 @@ export default function App() {
       updatedBy: collabSession.nickname,
       updatedAt: Date.now(),
     });
-  }, [collabSession?.roomId, collabSession?.nickname, collabSession?.isDirector, view, selectedCueId]);
+  }, [collabSession?.roomId, collabSession?.nickname, collabSession?.isDirector, view, selectedCueId, isRecording]);
 
   // Throttle playhead broadcasts from director to ~2 Hz
   useEffect(() => {
@@ -785,6 +785,120 @@ export default function App() {
     [commitProject, notify]
   );
 
+  const handleApplySuggestedFx = useCallback(
+    (
+      characterName: string,
+      suggestedFx: { pitchSemitones: number; eqLowDb: number; eqHighDb: number; presetId: VoicePresetId }
+    ) => {
+      const target = projectRef.current.characters.find(
+        (c) => c.name.toLowerCase() === characterName.toLowerCase()
+      );
+      if (!target) {
+        notify(`Najpierw dodaj postać „${characterName}” do obsady (np. przyciskiem „Wrzuć najlepszą obsadę”).`, 'info');
+        return;
+      }
+      const nextFx: VoiceEffectSettings = {
+        ...cloneVoicePreset(suggestedFx.presetId),
+        pitchSemitones: suggestedFx.pitchSemitones,
+        eqLowDb: suggestedFx.eqLowDb,
+        eqHighDb: suggestedFx.eqHighDb,
+      };
+      commitProject((prev) => ({
+        ...prev,
+        characters: prev.characters.map((ch) =>
+          ch.id === target.id
+            ? { ...ch, defaultVoicePreset: suggestedFx.presetId, updatedAt: Date.now() }
+            : ch
+        ),
+        cues: prev.cues.map((q) =>
+          q.characterId === target.id ? { ...q, voiceEffects: { ...nextFx }, updatedAt: Date.now() } : q
+        ),
+      }));
+      clearVoiceCache();
+      notify(`Zastosowano sugerowane FX do roli „${target.name}” (${suggestedFx.presetId}, ${suggestedFx.pitchSemitones > 0 ? '+' : ''}${suggestedFx.pitchSemitones} st).`, 'ok');
+    },
+    [commitProject, notify]
+  );
+
+  const handleAutoFitCueSpeed = useCallback(
+    (cueId: string) => {
+      const cue = projectRef.current.cues.find((c) => c.id === cueId);
+      if (!cue) return;
+      const fit = calcAutoFitSpeed(cue);
+      if (!fit) {
+        notify('Ta kwestia nie ma jeszcze dubla do dopasowania.', 'info');
+        return;
+      }
+      commitProject((prev) => ({
+        ...prev,
+        cues: prev.cues.map((c) =>
+          c.id === cueId
+            ? { ...c, voiceEffects: { ...c.voiceEffects, speed: fit.speed }, updatedAt: Date.now() }
+            : c
+        ),
+      }));
+      clearVoiceCache();
+      notify(
+        fit.clamped
+          ? `Dopasowano tempo do bezpiecznego limitu ${fit.speed.toFixed(2)}× (z ${fit.rawDurSec}s → ${fit.fittedDurSec}s).`
+          : `Idealnie dopasowano tempo ${fit.speed.toFixed(2)}× (${fit.rawDurSec}s → ${fit.fittedDurSec}s / okno ${fit.slotDurSec}s).`,
+        'ok'
+      );
+    },
+    [commitProject, notify]
+  );
+
+  const handleAutoMasterScene = useCallback(() => {
+    commitProject((prev) => {
+      const charPeaks = new Map<string, number[]>();
+      for (const cue of prev.cues) {
+        const take = cue.takes.find((t) => t.id === cue.activeTakeId) ?? cue.takes[cue.takes.length - 1];
+        if (!take || typeof take.peakDb !== 'number' || !Number.isFinite(take.peakDb)) continue;
+        const arr = charPeaks.get(cue.characterId) ?? [];
+        arr.push(take.peakDb);
+        charPeaks.set(cue.characterId, arr);
+      }
+
+      const nextChars = prev.characters.map((ch) => {
+        const peaks = charPeaks.get(ch.id);
+        if (!peaks || peaks.length === 0) return ch;
+        const avgPeak = peaks.reduce((a, b) => a + b, 0) / peaks.length;
+        // Aim voices near -6 dBFS average peak before master limiter
+        const deltaDb = clamp(-6 - avgPeak, -6, 7);
+        const linear = clamp(Math.pow(10, deltaDb / 20), 0.65, 1.45);
+        return { ...ch, volume: Number(linear.toFixed(2)), updatedAt: Date.now() };
+      });
+
+      const nextCues = prev.cues.map((c) => ({
+        ...c,
+        voiceEffects: {
+          ...c.voiceEffects,
+          noiseGate: true,
+          compressor: true,
+          deEsser: true,
+          studioEnhance: true,
+          normalize: true,
+        },
+        updatedAt: Date.now(),
+      }));
+
+      return {
+        ...prev,
+        targetLufs: prev.targetLufs ?? -14,
+        characters: nextChars,
+        cues: nextCues,
+        music: {
+          ...prev.music,
+          duckingEnabled: prev.music.id !== 'none' ? true : prev.music.duckingEnabled,
+          duckAmountDb: prev.music.id !== 'none' ? Math.max(prev.music.duckAmountDb, 12) : prev.music.duckAmountDb,
+        },
+      };
+    });
+    clearVoiceCache();
+    mixCacheRef.current = null;
+    notify('Auto-Mastering gotowy: wyrównano poziomy aktorów, włączono bramkę/kompresor/de-esser i cel −14 LUFS!', 'ok');
+  }, [commitProject, notify]);
+
   // Stop playback helper (always invalidates any in-flight async mix!)
   const stopPlayback = useCallback((keepPlayingFlag = false) => {
     playTokenRef.current += 1;
@@ -825,6 +939,33 @@ export default function App() {
     }
     previewSourceRef.current = null;
   }, []);
+
+  const handlePlayOriginalWindow = useCallback(
+    async (startSec: number, endSec: number) => {
+      const origId = projectRef.current.originalAudio.audioId;
+      if (!origId) {
+        notify('Brak wgranej ścieżki oryginału — wskaż plik wideo lub audio, aby go odsłuchać.', 'info');
+        return;
+      }
+      stopPreview();
+      try {
+        const blob = await loadMediaBlob(origId);
+        if (!blob) return;
+        const ctx = getAudioContext();
+        if (ctx.state === 'suspended') await ctx.resume();
+        const buf = await decodeBlobToAudioBuffer(blob);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ctx.destination);
+        previewSourceRef.current = src;
+        const dur = Math.max(0.4, endSec - startSec);
+        src.start(0, clamp(startSec, 0, Math.max(0, buf.duration - 0.1)), dur);
+      } catch (e) {
+        notify(e instanceof Error ? e.message : 'Nie udało się odtworzyć oryginału.', 'warn');
+      }
+    },
+    [stopPreview, notify]
+  );
 
   const totalDurationSec = useMemo(() => calcTotalDuration(project), [project]);
 
@@ -1215,12 +1356,13 @@ export default function App() {
     [isRecording, selectedCueId, stopPlayback, attachTakeToCue, notify]
   );
 
-  // Cue CRUD
+  // Cue CRUD (stamps updatedAt on modified entities for conflict-free collaborative merge)
   const updateCue = useCallback(
     (cueId: string, patch: Partial<DubCue>) => {
+      const now = Date.now();
       commitProject((prev) => ({
         ...prev,
-        cues: prev.cues.map((c) => (c.id === cueId ? { ...c, ...patch } : c)),
+        cues: prev.cues.map((c) => (c.id === cueId ? { ...c, ...patch, updatedAt: now } : c)),
       }));
     },
     [commitProject]
@@ -1228,10 +1370,11 @@ export default function App() {
 
   const updateCueFx = useCallback(
     (cueId: string, patch: Partial<VoiceEffectSettings>) => {
+      const now = Date.now();
       commitProject((prev) => ({
         ...prev,
         cues: prev.cues.map((c) =>
-          c.id === cueId ? { ...c, voiceEffects: { ...c.voiceEffects, ...patch } } : c
+          c.id === cueId ? { ...c, voiceEffects: { ...c.voiceEffects, ...patch }, updatedAt: now } : c
         ),
       }));
       clearVoiceCache();
@@ -1309,6 +1452,7 @@ export default function App() {
       commitProject((prev) => ({
         ...prev,
         cues: prev.cues.filter((c) => c.id !== cueId),
+        deletedCueIds: [...(prev.deletedCueIds ?? []), cueId].slice(-200),
       }));
       if (selectedCueId === cueId) setSelectedCueId(null);
       notify('Usunięto kwestię.', 'info');
@@ -1885,7 +2029,7 @@ export default function App() {
             ...p,
             markers: [
               ...p.markers,
-              { id: uid('m'), timeSec: Number(playheadSec.toFixed(2)), label: `Marker ${p.markers.length + 1}`, color: '#ffe600' },
+              { id: uid('m'), timeSec: Number(playheadSec.toFixed(2)), label: `Marker ${p.markers.length + 1}`, color: '#f6eeee' },
             ],
           }));
           break;
@@ -1898,6 +2042,9 @@ export default function App() {
         case 'view.studio':
           setView('studio');
           break;
+        case 'view.booth':
+          setView('booth');
+          break;
         case 'view.script':
           setView('script');
           break;
@@ -1906,6 +2053,9 @@ export default function App() {
           break;
         case 'view.casting':
           setView('casting');
+          break;
+        case 'audio.autoMaster':
+          handleAutoMasterScene();
           break;
         case 'collab.open':
           setCollabOpen(true);
@@ -2004,7 +2154,7 @@ export default function App() {
       } else if (e.key === 'm' || e.key === 'M') {
         commitProject((p) => ({
           ...p,
-          markers: [...p.markers, { id: uid('m'), timeSec: Number(playheadSec.toFixed(2)), label: `Marker ${p.markers.length + 1}`, color: '#ffe600' }],
+          markers: [...p.markers, { id: uid('m'), timeSec: Number(playheadSec.toFixed(2)), label: `Marker ${p.markers.length + 1}`, color: '#f6eeee' }],
         }));
       } else if (e.key === 'ArrowLeft') {
         if (e.shiftKey) handleScrub(playheadSec - 1 / projectRef.current.fps);
@@ -2045,14 +2195,14 @@ export default function App() {
 
   if (!hydrated) {
     return (
-      <div className="flex h-screen items-center justify-center bg-[#0d0f13] text-sm text-slate-300">
+      <div className="flex h-screen items-center justify-center bg-[#090406] text-sm text-slate-300">
         Ładowanie Haraka Studio…
       </div>
     );
   }
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#0d0f13] text-slate-100">
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#090406] text-slate-100">
       <StudioHeader
         project={project}
         view={view}
@@ -2124,19 +2274,19 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMobileInspectorOpen((v) => !v)}
-              className="absolute right-3 bottom-3 z-30 rounded-full border border-[#ffe600]/60 bg-[#181c26]/95 px-3 py-1.5 text-xs font-bold text-[#ffe600] shadow-lg backdrop-blur lg:hidden"
+              className="absolute right-3 bottom-3 z-30 rounded-full border border-[#e35b64]/60 bg-[#1f0e13]/95 px-3 py-1.5 text-xs font-bold text-[#f6eeee] shadow-lg backdrop-blur lg:hidden"
             >
               {mobileInspectorOpen ? 'Ukryj panel' : 'Inspektor / DSP'}
             </button>
 
             <div
-              className={`min-h-0 overflow-hidden border-l border-[#242b3b] bg-[#121620] lg:block ${
+              className={`min-h-0 overflow-hidden border-l border-[#351922] bg-[#15090d] lg:block ${
                 mobileInspectorOpen ? 'fixed inset-x-0 top-13 bottom-0 z-40 flex flex-col' : 'hidden'
               }`}
             >
               {mobileInspectorOpen && (
-                <div className="flex shrink-0 items-center justify-between border-b border-[#242b3b] bg-[#0e1118] px-3 py-2 lg:hidden">
-                  <span className="text-xs font-bold text-[#ffe600]">Inspektor / DSP</span>
+                <div className="flex shrink-0 items-center justify-between border-b border-[#351922] bg-[#0f0609] px-3 py-2 lg:hidden">
+                  <span className="text-xs font-bold text-[#f6eeee]">Inspektor / DSP</span>
                   <button
                     type="button"
                     onClick={() => setMobileInspectorOpen(false)}
@@ -2176,6 +2326,8 @@ export default function App() {
                   }
                 }}
                 onAutoTrimCue={autoTrimCue}
+                onAutoFitSpeed={handleAutoFitCueSpeed}
+                onAutoMasterScene={handleAutoMasterScene}
                 onSelectTake={(cueId, takeId) => {
                   updateCue(cueId, { activeTakeId: takeId, trimStart: 0, trimEnd: 0 });
                   clearVoiceCache();
@@ -2215,7 +2367,7 @@ export default function App() {
           </div>
 
           {/* Bottom dock: Multi-Track Timeline */}
-          <div className="h-[290px] shrink-0 overflow-hidden border-t border-[#262d3d] sm:h-[315px]">
+          <div className="h-[290px] shrink-0 overflow-hidden border-t border-[#381b23] sm:h-[315px]">
             <MultiTrackTimeline
               project={project}
               totalDurationSec={totalDurationSec}
@@ -2244,7 +2396,7 @@ export default function App() {
                   ...p,
                   markers: [
                     ...p.markers,
-                    { id: uid('m'), timeSec: Number(playheadSec.toFixed(2)), label: `Marker ${p.markers.length + 1}`, color: '#ffe600' },
+                    { id: uid('m'), timeSec: Number(playheadSec.toFixed(2)), label: `Marker ${p.markers.length + 1}`, color: '#f6eeee' },
                   ],
                 }))
               }
@@ -2266,8 +2418,13 @@ export default function App() {
               }
               onUpdateOrig={(patch) => commitProject((p) => ({ ...p, originalAudio: { ...p.originalAudio, ...patch } }))}
               onUpdateMusic={(patch) => commitProject((p) => ({ ...p, music: { ...p.music, ...patch } }))}
-              onRecordCue={(cueId) => toggleRecordForCue(cueId)}
-            />
+            onRecordCue={(cueId) => toggleRecordForCue(cueId)}
+            recordingCueByPeer={Object.fromEntries(
+              collabPeers
+                .filter((p) => p.recordingCueId)
+                .map((p) => [p.recordingCueId as string, p.nickname])
+            )}
+          />
           </div>
         </div>
       )}
@@ -2354,52 +2511,117 @@ export default function App() {
         </div>
       )}
 
+      {view === 'booth' && (
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <Suspense
+            fallback={
+              <div className="flex h-full items-center justify-center bg-[#090406] text-xs text-[#d9a0a4]">
+                Ładowanie Kabiny Aktora…
+              </div>
+            }
+          >
+            <BoothView
+              project={project}
+              videoUrl={videoUrl}
+              selectedCueId={selectedCueId}
+              isRecording={isRecording}
+              recSec={recSec}
+              micLevel={micLevel}
+              peers={collabPeers}
+              onSelectCue={setSelectedCueId}
+              onToggleRecord={(cueId) => toggleRecordForCue(cueId)}
+              onPreviewCue={previewCue}
+              onPlayOriginalWindow={handlePlayOriginalWindow}
+              onUpdateCue={updateCue}
+              onAutoFitSpeed={handleAutoFitCueSpeed}
+              onSelectTake={(cueId, takeId) => {
+                updateCue(cueId, { activeTakeId: takeId, trimStart: 0, trimEnd: 0 });
+                clearVoiceCache();
+              }}
+              onDeleteTake={async (cueId, takeId) => {
+                const cue = projectRef.current.cues.find((c) => c.id === cueId);
+                const take = cue?.takes.find((t) => t.id === takeId);
+                commitProject((prev) => ({
+                  ...prev,
+                  cues: prev.cues.map((c) => {
+                    if (c.id !== cueId) return c;
+                    const rest = c.takes.filter((t) => t.id !== takeId);
+                    return {
+                      ...c,
+                      takes: rest,
+                      activeTakeId: c.activeTakeId === takeId ? rest[rest.length - 1]?.id : c.activeTakeId,
+                      updatedAt: Date.now(),
+                    };
+                  }),
+                }));
+                if (take) await deleteMediaBlob(take.audioId).catch(() => {});
+                clearVoiceCache();
+              }}
+              onImportVideo={handleImportVideo}
+            />
+          </Suspense>
+        </div>
+      )}
+
       {view === 'casting' && (
         <div className="min-h-0 flex-1 overflow-hidden">
-          <CastingView
-            project={project}
-            samples={voiceSamples}
-            collabSession={collabSession}
-            defaultNickname={collabSession?.nickname || loadSavedNickname()}
-            onSaveSample={handleSaveVoiceSample}
-            onDeleteSample={handleDeleteVoiceSample}
-            onApplyCastingToProject={handleApplyCastingToProject}
-            onNotify={notify}
-          />
+          <Suspense
+            fallback={
+              <div className="flex h-full items-center justify-center bg-[#090406] text-xs text-[#d9a0a4]">
+                Ładowanie Castingu Hazbin Hotel…
+              </div>
+            }
+          >
+            <CastingView
+              project={project}
+              samples={voiceSamples}
+              collabSession={collabSession}
+              defaultNickname={collabSession?.nickname || loadSavedNickname()}
+              onSaveSample={handleSaveVoiceSample}
+              onDeleteSample={handleDeleteVoiceSample}
+              onApplyCastingToProject={handleApplyCastingToProject}
+              onApplySuggestedFx={handleApplySuggestedFx}
+              onNotify={notify}
+            />
+          </Suspense>
         </div>
       )}
 
       {/* MODALS */}
-      <CollabModal
-        open={collabOpen}
-        initialRoomCode={pendingRoomCode}
-        project={project}
-        session={collabSession}
-        status={collabStatus}
-        peers={collabPeers}
-        followDirector={followDirector}
-        syncingMedia={syncingMedia}
-        onClose={() => setCollabOpen(false)}
-        onConnected={handleCollabConnected}
-        onLeave={handleLeaveCollab}
-        onToggleDirector={(val) => {
-          setCollabSession((prev) => {
-            if (!prev) return prev;
-            const next = { ...prev, isDirector: val };
-            saveCollabSession(next);
-            return next;
-          });
-          notify(
-            val
-              ? 'Nadajesz teraz wspólny ekran (widok, kwestia i kursor) do całej ekipy.'
-              : 'Wyłączono nadawanie wspólnego ekranu.',
-            'info'
-          );
-        }}
-        onToggleFollowDirector={(val) => setFollowDirector(val)}
-        onSyncMediaNow={() => void syncRoomMediaNow()}
-        onNotify={notify}
-      />
+      {collabOpen && (
+        <Suspense fallback={null}>
+          <CollabModal
+            open={collabOpen}
+            initialRoomCode={pendingRoomCode}
+            project={project}
+            session={collabSession}
+            status={collabStatus}
+            peers={collabPeers}
+            followDirector={followDirector}
+            syncingMedia={syncingMedia}
+            onClose={() => setCollabOpen(false)}
+            onConnected={handleCollabConnected}
+            onLeave={handleLeaveCollab}
+            onToggleDirector={(val) => {
+              setCollabSession((prev) => {
+                if (!prev) return prev;
+                const next = { ...prev, isDirector: val };
+                saveCollabSession(next);
+                return next;
+              });
+              notify(
+                val
+                  ? 'Nadajesz teraz wspólny ekran (widok, kwestia i kursor) do całej ekipy.'
+                  : 'Wyłączono nadawanie wspólnego ekranu.',
+                'info'
+              );
+            }}
+            onToggleFollowDirector={(val) => setFollowDirector(val)}
+            onSyncMediaNow={() => void syncRoomMediaNow()}
+            onNotify={notify}
+          />
+        </Suspense>
+      )}
 
       <ProjectsModal
         open={projectsOpen}
@@ -2480,48 +2702,64 @@ export default function App() {
         }}
       />
 
-      <TeleprompterModal
-        open={teleprompterOpen}
-        project={project}
-        onClose={() => setTeleprompterOpen(false)}
-        onApplySegments={async (segments) => {
-          for (const seg of segments) {
-            await attachTakeToCue(seg.cueId, seg.blob, 'continuous', seg.name, false);
-          }
-          notify(`Przypisano ${segments.length} dubli z nagrania ciągłego!`, 'ok');
-        }}
-      />
+      {teleprompterOpen && (
+        <Suspense fallback={null}>
+          <TeleprompterModal
+            open={teleprompterOpen}
+            project={project}
+            onClose={() => setTeleprompterOpen(false)}
+            onApplySegments={async (segments) => {
+              for (const seg of segments) {
+                await attachTakeToCue(seg.cueId, seg.blob, 'continuous', seg.name, false);
+              }
+              notify(`Przypisano ${segments.length} dubli z nagrania ciągłego!`, 'ok');
+            }}
+          />
+        </Suspense>
+      )}
 
-      <ScratchpadModal
-        open={scratchpadOpen}
-        onClose={() => setScratchpadOpen(false)}
-        onAssignToSelectedCue={async (blob, _dur, label) => {
-          const targetId = selectedCueId ?? project.cues[0]?.id;
-          if (!targetId) {
-            notify('Najpierw wybierz kwestię na osi czasu.', 'warn');
-            return;
-          }
-          await attachTakeToCue(targetId, blob, 'scratchpad', label, false);
-          notify(`Przypisano nagranie „${label}” do kwestii.`, 'ok');
-        }}
-      />
+      {scratchpadOpen && (
+        <Suspense fallback={null}>
+          <ScratchpadModal
+            open={scratchpadOpen}
+            onClose={() => setScratchpadOpen(false)}
+            onAssignToSelectedCue={async (blob, _dur, label) => {
+              const targetId = selectedCueId ?? project.cues[0]?.id;
+              if (!targetId) {
+                notify('Najpierw wybierz kwestię na osi czasu.', 'warn');
+                return;
+              }
+              await attachTakeToCue(targetId, blob, 'scratchpad', label, false);
+              notify(`Przypisano nagranie „${label}” do kwestii.`, 'ok');
+            }}
+          />
+        </Suspense>
+      )}
 
-      <ExportModal
-        open={exportOpen}
-        project={project}
-        onClose={() => setExportOpen(false)}
-        onNotify={notify}
-      />
+      {exportOpen && (
+        <Suspense fallback={null}>
+          <ExportModal
+            open={exportOpen}
+            project={project}
+            onClose={() => setExportOpen(false)}
+            onNotify={notify}
+          />
+        </Suspense>
+      )}
 
-      <AutoDubModal
-        open={autoDubOpen}
-        project={project}
-        initialFile={autoDubFile}
-        initialScan={autoDubScan}
-        onClose={() => setAutoDubOpen(false)}
-        onApply={handleApplyAutoDub}
-        onNotify={notify}
-      />
+      {autoDubOpen && (
+        <Suspense fallback={null}>
+          <AutoDubModal
+            open={autoDubOpen}
+            project={project}
+            initialFile={autoDubFile}
+            initialScan={autoDubScan}
+            onClose={() => setAutoDubOpen(false)}
+            onApply={handleApplyAutoDub}
+            onNotify={notify}
+          />
+        </Suspense>
+      )}
 
       <CommandPaletteModal
         open={paletteOpen}

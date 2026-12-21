@@ -75,13 +75,13 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
-      <div className="animate-fade-up flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#2c3548] bg-[#121620] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#22293a] px-5 py-3.5">
+      <div className="animate-fade-up flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#42202b] bg-[#15090d] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[#321820] px-5 py-3.5">
           <div className="flex items-center gap-4">
             <button
               onClick={() => setTab('projects')}
               className={`flex items-center gap-1.5 text-sm font-bold ${
-                tab === 'projects' ? 'text-[#ffe600]' : 'text-slate-400 hover:text-white'
+                tab === 'projects' ? 'text-[#f6eeee]' : 'text-slate-400 hover:text-white'
               }`}
             >
               <FolderOpen className="h-4 w-4" /> Projekty ({projects.length})
@@ -89,13 +89,13 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
             <button
               onClick={() => setTab('snapshots')}
               className={`flex items-center gap-1.5 text-sm font-bold ${
-                tab === 'snapshots' ? 'text-[#00d8ff]' : 'text-slate-400 hover:text-white'
+                tab === 'snapshots' ? 'text-[#e35b64]' : 'text-slate-400 hover:text-white'
               }`}
             >
               <History className="h-4 w-4" /> Historia wersji
             </button>
           </div>
-          <button onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-[#1e2534] hover:text-white">
+          <button onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-[#29141b] hover:text-white">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -108,22 +108,22 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
                   placeholder="Nazwa nowego projektu…"
-                  className="flex-1 rounded-xl border border-[#2a3346] bg-[#0c0f15] px-3 py-2 text-white focus:border-[#ffe600] focus:outline-none"
+                  className="flex-1 rounded-xl border border-[#3e1f28] bg-[#0c0508] px-3 py-2 text-white focus:border-[#e35b64] focus:outline-none"
                 />
                 <button
                   onClick={() => {
                     onCreateProject(newTitle.trim() || `Projekt ${projects.length + 1}`);
                     setNewTitle('');
                   }}
-                  className="flex items-center gap-1.5 rounded-xl bg-[#ffe600] px-4 py-2 font-bold text-[#0e1014]"
+                  className="flex items-center gap-1.5 rounded-xl bg-[#f6eeee] px-4 py-2 font-bold text-[#14070a]"
                 >
                   <Plus className="h-4 w-4" /> Nowy
                 </button>
                 <button
                   onClick={() => fileRef.current?.click()}
-                  className="flex items-center gap-1.5 rounded-xl border border-[#2f3a52] bg-[#191f2b] px-3 py-2 font-semibold text-slate-200 hover:border-[#00d8ff]"
+                  className="flex items-center gap-1.5 rounded-xl border border-[#2f3a52] bg-[#191f2b] px-3 py-2 font-semibold text-slate-200 hover:border-[#e35b64]"
                 >
-                  <Upload className="h-4 w-4 text-[#00d8ff]" /> Import JSON
+                  <Upload className="h-4 w-4 text-[#e35b64]" /> Import JSON
                 </button>
                 <input
                   ref={fileRef}
@@ -146,7 +146,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                     <div
                       key={p.id}
                       className={`flex items-center justify-between gap-3 rounded-xl border p-3 ${
-                        active ? 'border-[#ffe600] bg-[#ffe600]/8' : 'border-[#252d3e] bg-[#161b26]'
+                        active ? 'border-[#e35b64] bg-[#f6eeee]/8' : 'border-[#361a23] bg-[#1b0c11]'
                       }`}
                     >
                       <button
@@ -159,7 +159,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                         <div className="flex items-center gap-2">
                           <span className="truncate text-sm font-bold text-white">{p.title}</span>
                           {active && (
-                            <span className="rounded bg-[#ffe600] px-1.5 py-0.5 text-[9px] font-bold text-[#0e1014]">
+                            <span className="rounded bg-[#f6eeee] px-1.5 py-0.5 text-[9px] font-bold text-[#14070a]">
                               Aktywny
                             </span>
                           )}
@@ -173,7 +173,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                       <div className="flex shrink-0 items-center gap-1">
                         <button
                           onClick={() => handleExportJson(p)}
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-[#232a3c] hover:text-[#00d8ff]"
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-[#232a3c] hover:text-[#e35b64]"
                           title="Pobierz kopię JSON"
                         >
                           <Download className="h-4 w-4" />
@@ -207,7 +207,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                   value={snapLabel}
                   onChange={(e) => setSnapLabel(e.target.value)}
                   placeholder="Opis migawki (np. Po nagraniu Marka)…"
-                  className="flex-1 rounded-xl border border-[#2a3346] bg-[#0c0f15] px-3 py-2 text-white focus:border-[#00d8ff] focus:outline-none"
+                  className="flex-1 rounded-xl border border-[#3e1f28] bg-[#0c0508] px-3 py-2 text-white focus:border-[#e35b64] focus:outline-none"
                 />
                 <button
                   onClick={() => {
@@ -217,7 +217,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                       loadSnapshots(currentProject.id).then(setSnapshots).catch(() => {});
                     }, 120);
                   }}
-                  className="flex items-center gap-1.5 rounded-xl bg-[#00d8ff] px-4 py-2 font-bold text-[#0e1014]"
+                  className="flex items-center gap-1.5 rounded-xl bg-[#c93b44] px-4 py-2 font-bold text-[#fff7f7]"
                 >
                   <Camera className="h-4 w-4" /> Zapisz migawkę
                 </button>
@@ -232,7 +232,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                   {snapshots.map((snap) => (
                     <div
                       key={snap.id}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-[#252d3e] bg-[#161b26] p-3"
+                      className="flex items-center justify-between gap-2 rounded-xl border border-[#361a23] bg-[#1b0c11] p-3"
                     >
                       <div>
                         <div className="font-bold text-white">{snap.label}</div>
@@ -246,7 +246,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                             onRestoreSnapshot(snap);
                             onClose();
                           }}
-                          className="flex items-center gap-1 rounded-lg bg-[#00d8ff]/15 px-3 py-1.5 font-semibold text-[#00d8ff] hover:bg-[#00d8ff]/25"
+                          className="flex items-center gap-1 rounded-lg bg-[#e35b64]/15 px-3 py-1.5 font-semibold text-[#e35b64] hover:bg-[#e35b64]/25"
                         >
                           <RotateCcw className="h-3.5 w-3.5" /> Przywróć
                         </button>

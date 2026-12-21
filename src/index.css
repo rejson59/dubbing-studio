@@ -8,14 +8,17 @@
 
 :root {
   color-scheme: dark;
-  --bg-root: #0d0f13;
-  --bg-panel: #14171e;
-  --bg-card: #1b1f29;
-  --bg-elevated: #232836;
-  --border-subtle: #2a3040;
-  --accent-yellow: #ffe600;
-  --accent-red: #ff3d1f;
-  --accent-cyan: #00d8ff;
+  /* Haraka Studio — Crimson Rose Obsidian & Starlight Ivory (matched to brand logo) */
+  --bg-root: #090406;
+  --bg-panel: #13080b;
+  --bg-card: #1b0d11;
+  --bg-elevated: #261218;
+  --border-subtle: #381b23;
+  --accent-ivory: #f6eeee;
+  --accent-crimson: #c93b44;
+  --accent-rose: #e35b64;
+  --accent-blush: #d9a0a4;
+  --accent-red: #ff4757;
 }
 
 * {
@@ -31,7 +34,7 @@ body,
   margin: 0;
   padding: 0;
   background-color: var(--bg-root);
-  color: #f4f5f7;
+  color: #f6eeee;
   font-family: var(--font-sans);
 }
 
@@ -47,14 +50,14 @@ textarea {
   height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: #101319;
+  background: #0d0508;
 }
 ::-webkit-scrollbar-thumb {
-  background: #2f374a;
+  background: #401f28;
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #485470;
+  background: #63303d;
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -65,9 +68,9 @@ textarea {
   scrollbar-width: none;
 }
 
-/* Tactile studio range sliders inspired by ODLOTek Studio */
+/* Tactile studio range sliders — Crimson Rose & Ivory Starlight */
 input[type="range"] {
-  accent-color: #ffe600;
+  accent-color: #d9464f;
   cursor: pointer;
 }
 
@@ -80,17 +83,17 @@ input[type="range"] {
 .studio-range::-webkit-slider-runnable-track {
   height: 5px;
   border-radius: 999px;
-  background: #30394d;
+  background: #3d1e27;
 }
 .studio-range::-moz-range-track {
   height: 5px;
   border-radius: 999px;
-  background: #30394d;
+  background: #3d1e27;
 }
 .studio-range::-moz-range-progress {
   height: 5px;
   border-radius: 999px;
-  background: #ffe600;
+  background: #d9464f;
 }
 .studio-range::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -98,45 +101,47 @@ input[type="range"] {
   height: 14px;
   margin-top: -4.5px;
   border-radius: 999px;
-  background: #ffe600;
-  border: 2px solid #0d0f13;
-  box-shadow: 0 0 0 3px rgba(255, 230, 0, 0.16);
+  background: #f6eeee;
+  border: 2px solid #16090d;
+  box-shadow: 0 0 0 3px rgba(217, 70, 79, 0.34);
 }
 .studio-range::-moz-range-thumb {
   width: 14px;
   height: 14px;
   border-radius: 999px;
-  background: #ffe600;
-  border: 2px solid #0d0f13;
+  background: #f6eeee;
+  border: 2px solid #16090d;
 }
 .studio-range:focus-visible {
-  outline: 2px solid #ffe600;
+  outline: 2px solid #e35b64;
   outline-offset: 2px;
   border-radius: 999px;
 }
 
 .studio-range-cyan::-webkit-slider-thumb {
-  background: #00d8ff;
-  box-shadow: 0 0 0 3px rgba(0, 216, 255, 0.18);
+  background: #e35b64;
+  box-shadow: 0 0 0 3px rgba(227, 91, 100, 0.28);
 }
 .studio-range-cyan::-moz-range-thumb {
-  background: #00d8ff;
+  background: #e35b64;
 }
 
-/* Signature comic-crisp button accents from ODLOTek */
+/* Signature starlight-bevel button accents matching the Haraka rose crest */
 .comic-badge {
-  border: 2px solid #0e1014;
-  box-shadow: 3px 3px 0 #0e1014;
+  border: 1px solid rgba(246, 238, 238, 0.26);
+  box-shadow: 0 4px 18px rgba(173, 45, 56, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .bg-studio-dots {
-  background-image: radial-gradient(rgba(255, 230, 0, 0.11) 1.2px, transparent 1.2px);
-  background-size: 20px 20px;
+  background-image:
+    radial-gradient(circle at 50% 42%, rgba(168, 52, 62, 0.14), transparent 58%),
+    radial-gradient(rgba(246, 238, 238, 0.08) 1px, transparent 1px);
+  background-size: 100% 100%, 24px 24px;
 }
 
 @keyframes rec-pulse {
   0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.4; transform: scale(0.92); }
+  50% { opacity: 0.45; transform: scale(0.93); }
 }
 
 .animate-rec {

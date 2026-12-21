@@ -10,6 +10,7 @@ import type {
 import { loadMediaBlob } from './audioStore';
 import { mixMusicIntoChannels, type SpeechInterval } from './ducking';
 import { measurePeakDb, normalizeLoudnessInPlace, type LoudnessResult } from './loudness';
+import { calcProjectTotalDuration } from './timecode';
 import { REVERB_ROOMS } from './voicePresets';
 
 let sharedCtx: AudioContext | null = null;
@@ -1168,13 +1169,7 @@ export async function mixProjectAudio(
   const anySolo =
     project.characters.some((c) => c.solo) || project.music.solo || project.originalAudio.solo;
 
-  const totalDur = Math.max(
-    1,
-    project.durationSec,
-    ...project.cues.map((c) => c.startSec + c.durationSec + 0.5),
-    ...project.sfxClips.map((s) => s.startSec + s.durationSec + 0.2),
-    project.video.durationSec ?? 0
-  );
+  const totalDur = Math.max(1, calcProjectTotalDuration(project));
   const fullLen = Math.ceil(totalDur * sampleRate);
   const dstL = new Float32Array(fullLen);
   const dstR = new Float32Array(fullLen);

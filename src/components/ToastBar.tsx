@@ -18,7 +18,7 @@ export const ToastBar: React.FC<{ toasts: ToastItem[]; onDismiss: (id: string) =
             ? 'border-emerald-500/50 bg-[#0f1f18] text-emerald-100'
             : tone === 'warn'
             ? 'border-amber-500/50 bg-[#231b0e] text-amber-100'
-            : 'border-[#00d8ff]/40 bg-[#101824] text-slate-100';
+            : 'border-[#e35b64]/40 bg-[#101824] text-slate-100';
         const Icon = tone === 'ok' ? CheckCircle2 : tone === 'warn' ? AlertTriangle : Info;
         return (
           <div

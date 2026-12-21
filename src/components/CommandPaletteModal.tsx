@@ -49,11 +49,11 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       aria-modal="true"
     >
       <div
-        className="animate-fade-up w-full max-w-xl overflow-hidden rounded-2xl border border-[#2f394f] bg-[#121620] shadow-2xl"
+        className="animate-fade-up w-full max-w-xl overflow-hidden rounded-2xl border border-[#2f394f] bg-[#15090d] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2.5 border-b border-[#22293a] px-4 py-3">
-          <Search className="h-4 w-4 shrink-0 text-[#ffe600]" />
+        <div className="flex items-center gap-2.5 border-b border-[#321820] px-4 py-3">
+          <Search className="h-4 w-4 shrink-0 text-[#f6eeee]" />
           <input
             ref={inputRef}
             value={query}
@@ -90,7 +90,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                 onMouseEnter={() => setActiveIdx(idx)}
                 onClick={() => runItem(it)}
                 className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition ${
-                  idx === activeIdx ? 'bg-[#ffe600]/18 text-white' : 'text-slate-300 hover:bg-[#1b2231]'
+                  idx === activeIdx ? 'bg-[#c93b44]/20 text-white' : 'text-slate-300 hover:bg-[#1b2231]'
                 }`}
               >
                 <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -101,11 +101,11 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   {it.shortcut && (
-                    <kbd className="font-mono-tabular rounded border border-[#2d364b] bg-[#0e1118] px-1.5 py-0.5 text-[10px] text-[#ffe600]">
+                    <kbd className="font-mono-tabular rounded border border-[#2d364b] bg-[#0f0609] px-1.5 py-0.5 text-[10px] text-[#f6eeee]">
                       {it.shortcut}
                     </kbd>
                   )}
-                  {idx === activeIdx && <CornerDownLeft className="h-3.5 w-3.5 text-[#ffe600]" />}
+                  {idx === activeIdx && <CornerDownLeft className="h-3.5 w-3.5 text-[#f6eeee]" />}
                 </div>
               </button>
             ))
