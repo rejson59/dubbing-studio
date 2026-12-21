@@ -219,6 +219,52 @@ export async function runGroqTranslateCues(params: {
   throw lastErr ?? new Error('Tłumaczenie Groq nie powiodło się.');
 }
 
+export function normalizeGroqMimeType(mimeType: string): string {
+  const clean = (mimeType || '').split(';')[0].trim().toLowerCase();
+  if (clean === 'audio/mp3' || clean === 'audio/x-mpeg' || clean === 'audio/mpeg' || clean === 'audio/mpga') {
+    return 'audio/mpeg';
+  }
+  if (clean === 'audio/x-wav' || clean === 'audio/wave' || clean === 'audio/vnd.wave' || clean === 'audio/wav') {
+    return 'audio/wav';
+  }
+  if (clean === 'audio/x-flac' || clean === 'audio/flac') return 'audio/flac';
+  if (clean === 'audio/x-m4a' || clean === 'audio/m4a' || clean === 'audio/mp4') return 'audio/mp4';
+  if (clean === 'video/mp4') return 'video/mp4';
+  if (clean === 'audio/ogg' || clean === 'application/ogg') return 'audio/ogg';
+  if (clean === 'audio/opus') return 'audio/opus';
+  if (clean === 'audio/webm' || clean === 'video/webm') return 'audio/webm';
+  return 'audio/wav';
+}
+
+/**
+ * Ensures the multipart filename extension always matches the ACTUAL audio payload
+ * bytes and belongs to Groq Whisper's allowlist:
+ * [flac, mp3, mp4, mpeg, mpga, m4a, ogg, opus, wav, webm].
+ * Prevents HTTP 400 when a video file like `episode.mkv` or `clip.mov` was transcoded
+ * to `audio/wav` locally before upload.
+ */
+export function buildGroqSafeAudioFilename(mimeType: string, originalFileName?: string): string {
+  const normMime = normalizeGroqMimeType(mimeType);
+  const extByMime: Record<string, string> = {
+    'audio/flac': 'flac',
+    'audio/mpeg': 'mp3',
+    'audio/mp4': 'm4a',
+    'video/mp4': 'mp4',
+    'audio/ogg': 'ogg',
+    'audio/opus': 'opus',
+    'audio/wav': 'wav',
+    'audio/webm': 'webm',
+  };
+  const ext = extByMime[normMime] ?? 'wav';
+  const base = (originalFileName ?? 'audio')
+    .replace(/^.*[\\/]/, '')
+    .replace(/\.[a-z0-9]{1,8}$/i, '')
+    .replace(/[^a-zA-Z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+  return `${base || 'audio'}.${ext}`;
+}
+
 export async function runGroqAutoDub(params: {
   apiKey: string;
   chatModel: string;
@@ -236,19 +282,11 @@ export async function runGroqAutoDub(params: {
   if (!key) throw new Error('Wklej własny klucz Groq API (z console.groq.com/keys).');
 
   params.onProgress?.('Groq Whisper v3 Turbo rozpoznaje mowę…', 45, DEFAULT_GROQ_WHISPER_MODEL);
-  const ext = params.mimeType.includes('mp3') || params.mimeType.includes('mpeg')
-    ? 'mp3'
-    : params.mimeType.includes('ogg')
-    ? 'ogg'
-    : params.mimeType.includes('m4a') || params.mimeType.includes('mp4')
-    ? 'm4a'
-    : params.mimeType.includes('webm')
-    ? 'webm'
-    : 'wav';
-  const safeName = params.fileName && /\.[a-z0-9]{2,5}$/i.test(params.fileName) ? params.fileName : `audio.${ext}`;
+  const safeMime = normalizeGroqMimeType(params.mimeType);
+  const safeName = buildGroqSafeAudioFilename(safeMime, params.fileName);
 
   const form = new FormData();
-  form.append('file', new Blob([params.audioBytes as unknown as BlobPart], { type: params.mimeType }), safeName);
+  form.append('file', new Blob([params.audioBytes as unknown as BlobPart], { type: safeMime }), safeName);
   form.append('model', DEFAULT_GROQ_WHISPER_MODEL);
   form.append('response_format', 'verbose_json');
   form.append('timestamp_granularities[]', 'segment');
