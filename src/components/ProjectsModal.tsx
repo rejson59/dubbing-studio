@@ -4,6 +4,7 @@ import {
   Copy,
   Download,
   FolderOpen,
+  HardDrive,
   History,
   Plus,
   RotateCcw,
@@ -12,7 +13,13 @@ import {
   X,
 } from 'lucide-react';
 import type { DubbingProject, ProjectSnapshot } from '../types/dubbing';
-import { loadSnapshots, deleteSnapshotById } from '../lib/audioStore';
+import {
+  cleanupOrphanedMedia,
+  deleteSnapshotById,
+  formatBytes,
+  inspectOrphanedMedia,
+  loadSnapshots,
+} from '../lib/audioStore';
 import { triggerBlobDownload } from '../lib/audioEngine';
 import { PLURAL, withCountPl } from '../lib/pluralizePl';
 import { ProjectProgressBar } from './ProjectProgressBar';
@@ -48,13 +55,33 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
   const [newTitle, setNewTitle] = useState('');
   const [snapLabel, setSnapLabel] = useState('');
   const [snapshots, setSnapshots] = useState<ProjectSnapshot[]>([]);
+  const [storageInfo, setStorageInfo] = useState<{
+    totalCount: number;
+    orphanCount: number;
+    orphanBytes: number;
+    totalBytes: number;
+  } | null>(null);
+  const [cleaning, setCleaning] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    if (open) {
+      inspectOrphanedMedia().then(setStorageInfo).catch(() => setStorageInfo(null));
+    }
     if (open && tab === 'snapshots') {
       loadSnapshots(currentProject.id).then(setSnapshots).catch(() => setSnapshots([]));
     }
   }, [open, tab, currentProject.id]);
+
+  const handleCleanupStorage = async () => {
+    setCleaning(true);
+    try {
+      await cleanupOrphanedMedia();
+      setStorageInfo(await inspectOrphanedMedia());
+    } finally {
+      setCleaning(false);
+    }
+  };
 
   if (!open) return null;
 
@@ -209,6 +236,32 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                   );
                 })}
               </div>
+
+              {storageInfo && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-[11px]">
+                  <div className="flex items-center gap-2 text-[#cbb0b5]">
+                    <HardDrive className="h-3.5 w-3.5 text-[#e35b64]" />
+                    <span>
+                      Pamięć lokalna:{' '}
+                      <strong className="font-mono-tabular text-[#f6eeee]">
+                        {formatBytes(storageInfo.totalBytes)}
+                      </strong>{' '}
+                      ({storageInfo.totalCount} plików
+                      {storageInfo.orphanCount > 0
+                        ? ` · ${storageInfo.orphanCount} nieużyw., ${formatBytes(storageInfo.orphanBytes)}`
+                        : ' · wszystko w użyciu'})
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={cleaning || storageInfo.orphanCount === 0}
+                    onClick={handleCleanupStorage}
+                    className="rounded-lg border border-white/[0.08] bg-white/[0.05] px-2.5 py-1 font-semibold text-[#f6eeee] transition hover:border-[#e35b64] hover:bg-[#c93b44]/20 disabled:opacity-35"
+                  >
+                    {cleaning ? 'Czyszczenie…' : 'Wyczyść nieużywane'}
+                  </button>
+                </div>
+              )}
             </>
           ) : (
             <>

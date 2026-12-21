@@ -217,3 +217,109 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
+
+function collectProjectMediaIds(p: DubbingProject, out: Set<string>) {
+  if (p.video?.videoId) out.add(p.video.videoId);
+  if (p.originalAudio?.audioId) out.add(p.originalAudio.audioId);
+  if (p.music?.customAudioId) out.add(p.music.customAudioId);
+  for (const cue of p.cues ?? []) {
+    for (const take of cue.takes ?? []) {
+      if (take.audioId) out.add(take.audioId);
+    }
+  }
+  for (const sfx of p.sfxClips ?? []) {
+    if (sfx.audioId) out.add(sfx.audioId);
+  }
+}
+
+async function listReferencedIds(db: IDBDatabase): Promise<Set<string>> {
+  const ids = new Set<string>();
+  const readAll = <T>(store: string): Promise<T[]> =>
+    new Promise((resolve) => {
+      if (!db.objectStoreNames.contains(store)) return resolve([]);
+      const tx = db.transaction(store, 'readonly');
+      const req = tx.objectStore(store).getAll();
+      req.onsuccess = () => resolve((req.result as T[]) ?? []);
+      req.onerror = () => resolve([]);
+    });
+
+  const [projects, snapshots, scratchpad, samples] = await Promise.all([
+    readAll<DubbingProject>(PROJECTS),
+    readAll<ProjectSnapshot>(SNAPSHOTS),
+    readAll<ScratchpadRecording>(SCRATCHPAD),
+    readAll<VoiceSampleRecord>(VOICE_SAMPLES),
+  ]);
+
+  for (const p of projects) collectProjectMediaIds(p, ids);
+  for (const s of snapshots) if (s.project) collectProjectMediaIds(s.project, ids);
+  for (const rec of scratchpad) if (rec.audioId) ids.add(rec.audioId);
+  for (const vs of samples) if (vs.audioId) ids.add(vs.audioId);
+  return ids;
+}
+
+export async function inspectOrphanedMedia(): Promise<{
+  totalCount: number;
+  orphanCount: number;
+  orphanBytes: number;
+  totalBytes: number;
+}> {
+  const db = await openDB();
+  const referenced = await listReferencedIds(db);
+
+  const keys = await new Promise<string[]>((resolve) => {
+    const tx = db.transaction(BLOBS, 'readonly');
+    const req = tx.objectStore(BLOBS).getAllKeys();
+    req.onsuccess = () => resolve((req.result as IDBValidKey[]).map(String));
+    req.onerror = () => resolve([]);
+  });
+
+  let totalBytes = 0;
+  let orphanCount = 0;
+  let orphanBytes = 0;
+
+  for (const key of keys) {
+    const blob = await new Promise<Blob | null>((resolve) => {
+      const tx = db.transaction(BLOBS, 'readonly');
+      const req = tx.objectStore(BLOBS).get(key);
+      req.onsuccess = () => resolve((req.result as Blob) ?? null);
+      req.onerror = () => resolve(null);
+    });
+    const size = blob?.size ?? 0;
+    totalBytes += size;
+    if (!referenced.has(key)) {
+      orphanCount += 1;
+      orphanBytes += size;
+    }
+  }
+
+  return { totalCount: keys.length, orphanCount, orphanBytes, totalBytes };
+}
+
+export async function cleanupOrphanedMedia(): Promise<{ removedCount: number; freedBytes: number }> {
+  const db = await openDB();
+  const referenced = await listReferencedIds(db);
+  const keys = await new Promise<string[]>((resolve) => {
+    const tx = db.transaction(BLOBS, 'readonly');
+    const req = tx.objectStore(BLOBS).getAllKeys();
+    req.onsuccess = () => resolve((req.result as IDBValidKey[]).map(String));
+    req.onerror = () => resolve([]);
+  });
+
+  let removedCount = 0;
+  let freedBytes = 0;
+
+  for (const key of keys) {
+    if (referenced.has(key)) continue;
+    const blob = await new Promise<Blob | null>((resolve) => {
+      const tx = db.transaction(BLOBS, 'readonly');
+      const req = tx.objectStore(BLOBS).get(key);
+      req.onsuccess = () => resolve((req.result as Blob) ?? null);
+      req.onerror = () => resolve(null);
+    });
+    await deleteMediaBlob(key);
+    removedCount += 1;
+    freedBytes += blob?.size ?? 0;
+  }
+
+  return { removedCount, freedBytes };
+}

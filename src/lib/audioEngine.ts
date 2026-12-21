@@ -7,11 +7,11 @@ import type {
   ReverbRoom,
   VoiceEffectSettings,
 } from '../types/dubbing';
-import { loadMediaBlob } from './audioStore';
-import { mixMusicIntoChannels, type SpeechInterval } from './ducking';
-import { measurePeakDb, normalizeLoudnessInPlace, type LoudnessResult } from './loudness';
-import { calcProjectTotalDuration } from './timecode';
-import { REVERB_ROOMS } from './voicePresets';
+import { loadMediaBlob } from './audioStore.ts';
+import { mixMusicIntoChannels, type SpeechInterval } from './ducking.ts';
+import { measurePeakDb, normalizeLoudnessInPlace, type LoudnessResult } from './loudness.ts';
+import { calcProjectTotalDuration } from './timecode.ts';
+import { REVERB_ROOMS } from './voicePresets.ts';
 
 let sharedCtx: AudioContext | null = null;
 
