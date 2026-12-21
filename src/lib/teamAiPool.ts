@@ -10,6 +10,7 @@
 import type { CollabSession } from '../types/dubbing.ts';
 import { HARAKA_AI_FUNCTION_URL } from './supabaseConfig.ts';
 import { normalizeGeminiAutoDubPayload, type GeminiAutoDubResult } from './geminiAutoDub.ts';
+import { buildGroqSafeAudioFilename, normalizeGroqMimeType } from './groqAutoDub.ts';
 
 export type TeamAiProvider = 'gemini' | 'groq';
 
@@ -149,8 +150,9 @@ export async function runTeamPoolDub(params: {
   form.append('gemini_model', params.geminiModel);
   form.append('groq_chat_model', params.groqChatModel);
 
-  const safeName = params.fileName && /\.[a-z0-9]{2,5}$/i.test(params.fileName) ? params.fileName : 'audio.wav';
-  form.append('audio', new Blob([params.audioBytes as unknown as BlobPart], { type: params.mimeType }), safeName);
+  const safeMime = normalizeGroqMimeType(params.mimeType);
+  const safeName = buildGroqSafeAudioFilename(safeMime, params.fileName);
+  form.append('audio', new Blob([params.audioBytes as unknown as BlobPart], { type: safeMime }), safeName);
 
   const res = await fetch(HARAKA_AI_FUNCTION_URL, {
     method: 'POST',

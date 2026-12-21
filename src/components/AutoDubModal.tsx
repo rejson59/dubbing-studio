@@ -725,7 +725,8 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
           initialFile?.name ?? project.video.fileName,
           decodeBlobToAudioBuffer,
           (stage, pct, detail) => setProgress({ stage, pct, detail }),
-          POOL_MAX_BYTES
+          POOL_MAX_BYTES,
+          true
         );
         if (compact.bytes.byteLength > POOL_MAX_BYTES) {
           throw new Error(
@@ -801,7 +802,9 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
           blob,
           initialFile?.name ?? project.video.fileName,
           decodeBlobToAudioBuffer,
-          (stage, pct, detail) => setProgress({ stage, pct, detail })
+          (stage, pct, detail) => setProgress({ stage, pct, detail }),
+          undefined,
+          isGroq
         );
 
         const res = isGroq

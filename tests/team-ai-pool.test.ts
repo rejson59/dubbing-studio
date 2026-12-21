@@ -1,7 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { maskApiKeyHint, selectNextPoolKey, type TeamPoolKeyInfo } from '../src/lib/teamAiPool.ts';
-import { normalizeGroqWhisperSegments } from '../src/lib/groqAutoDub.ts';
+import {
+  buildGroqSafeAudioFilename,
+  normalizeGroqMimeType,
+  normalizeGroqWhisperSegments,
+} from '../src/lib/groqAutoDub.ts';
 
 describe('Team AI pool fair-share round-robin', () => {
   const baseKeys: TeamPoolKeyInfo[] = [
@@ -86,5 +90,19 @@ describe('Groq Whisper segment normalization', () => {
     assert.equal(res.cues.length, 2);
     assert.equal(res.cues[0].textAlt, 'Wait a minute, are you sure?');
     assert.ok(res.cues[0].end <= res.cues[1].start);
+  });
+
+  it('normalizes MIME types and filenames to Groq Whisper allowlist', () => {
+    assert.equal(normalizeGroqMimeType('audio/mp3'), 'audio/mpeg');
+    assert.equal(normalizeGroqMimeType('audio/x-wav; codecs=1'), 'audio/wav');
+    assert.equal(normalizeGroqMimeType('audio/x-m4a'), 'audio/mp4');
+    assert.equal(normalizeGroqMimeType('audio/aac'), 'audio/wav');
+
+    // Transcoded video files must lose .mkv / .mov / .avi and match audio/wav payload
+    assert.equal(buildGroqSafeAudioFilename('audio/wav', 'Hazbin.Hotel.S01E01.mkv'), 'Hazbin-Hotel-S01E01.wav');
+    assert.equal(buildGroqSafeAudioFilename('audio/wav', 'klip z telefonu.mov'), 'klip-z-telefonu.wav');
+    assert.equal(buildGroqSafeAudioFilename('audio/mp3', 'voice.mp3'), 'voice.mp3');
+    assert.equal(buildGroqSafeAudioFilename('audio/x-m4a', 'sample.m4a'), 'sample.m4a');
+    assert.equal(buildGroqSafeAudioFilename('audio/wav', ''), 'audio.wav');
   });
 });

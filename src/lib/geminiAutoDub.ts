@@ -490,10 +490,17 @@ export async function extractCompactMonoAudio(
   fileName: string | undefined,
   decodeToBuffer: (b: Blob) => Promise<AudioBuffer>,
   onProgress?: (stage: string, pct: number, detail?: string) => void,
-  maxDirectBytes = INLINE_SAFE_MAX_BYTES
+  maxDirectBytes = INLINE_SAFE_MAX_BYTES,
+  requireGroqFormat = false
 ): Promise<{ bytes: Uint8Array; mimeType: string; durationSec?: number; directFile: boolean }> {
   const mime = normalizeMimeType(blob.type, fileName);
-  const isAudioFile = blob.type.startsWith('audio/') || /\.(mp3|wav|ogg|opus|m4a|aac|flac)$/i.test(fileName ?? '');
+  const directRegex = requireGroqFormat
+    ? /\.(mp3|mpeg|mpga|wav|ogg|opus|m4a|flac|webm)$/i
+    : /\.(mp3|wav|ogg|opus|m4a|aac|flac)$/i;
+  const groqAllowedMime = /^audio\/(mpeg|mp3|wav|x-wav|wave|ogg|opus|mp4|m4a|x-m4a|flac|x-flac|webm)$/i.test(mime);
+  const isAudioFile =
+    (blob.type.startsWith('audio/') || directRegex.test(fileName ?? '')) &&
+    (!requireGroqFormat || (groqAllowedMime && !/\.aac$/i.test(fileName ?? '')));
 
   // Zero-CPU fast path: send compact audio files straight to cloud without decoding on the laptop
   if (isAudioFile && blob.size > 0 && blob.size <= maxDirectBytes) {
