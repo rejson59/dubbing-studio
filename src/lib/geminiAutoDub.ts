@@ -548,6 +548,7 @@ function buildTranscribePrompt(opts: {
   speakerMode: 'auto' | 1 | 2 | 3 | 4;
   autoTranslate: boolean;
   adaptLength: boolean;
+  glossaryPrompt?: string;
 }): string {
   const langHint =
     opts.sourceLang && opts.sourceLang !== 'auto'
@@ -557,6 +558,9 @@ function buildTranscribePrompt(opts: {
     opts.speakerMode === 'auto'
       ? 'Identify distinct speakers consistently starting from speakerIndex 0 (e.g. "Postać 1", "Postać 2", or a clear role name like "Narrator").'
       : `There are at most ${opts.speakerMode} speaker(s). Assign speakerIndex values from 0 to ${opts.speakerMode - 1}.`;
+  const glossaryBlock = opts.glossaryPrompt?.trim()
+    ? `Follow this series glossary strictly for names and recurring terms:\n${opts.glossaryPrompt.trim().slice(0, 2200)}`
+    : '';
   const transHint = opts.autoTranslate
     ? opts.adaptLength
       ? 'Translate and adapt every cue into natural spoken Polish dubbing dialogue ("text") that fits comfortably inside the time window (aim for <= 20 characters per second). Preserve the exact original utterance in "textAlt".'
@@ -569,11 +573,14 @@ function buildTranscribePrompt(opts: {
     langHint,
     spkHint,
     transHint,
+    glossaryBlock,
     'Split long monologues into natural short dubbing cues (roughly 1–6 seconds each).',
     'Provide accurate timestamps in seconds (numbers, e.g. 1.25 and 3.80) relative to the start of the audio.',
     'Return ONLY valid JSON matching this exact shape:',
     '{"sourceLang":"en","speakers":[{"index":0,"label":"Postać 1"}],"cues":[{"startSec":0.5,"endSec":2.8,"speakerIndex":0,"text":"Polski tekst","textAlt":"Original text"}]}',
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 function sleepAbortable(ms: number, signal?: AbortSignal): Promise<void> {
@@ -683,6 +690,7 @@ export async function runGeminiAutoDub(params: {
   autoTranslate: boolean;
   adaptLength: boolean;
   keepOriginalAlt: boolean;
+  glossaryPrompt?: string;
   signal?: AbortSignal;
   onProgress?: (stage: string, pct: number, detail?: string) => void;
 }): Promise<GeminiAutoDubResult> {
@@ -725,6 +733,7 @@ export async function runGeminiAutoDub(params: {
       speakerMode: params.speakerMode,
       autoTranslate: params.autoTranslate,
       adaptLength: params.adaptLength,
+      glossaryPrompt: params.glossaryPrompt,
     });
 
     const { json, modelUsed } = await fetchGeminiGenerateWithFallback({
@@ -772,6 +781,7 @@ export async function runGeminiTranslateCues(params: {
   cues: Array<{ start: number; end: number; text: string }>;
   sourceLang: string;
   adaptLength: boolean;
+  glossaryPrompt?: string;
   signal?: AbortSignal;
 }): Promise<string[]> {
   const key = params.apiKey.trim();
@@ -783,16 +793,22 @@ export async function runGeminiTranslateCues(params: {
     durSec: Number(Math.max(0.4, c.end - c.start).toFixed(2)),
     text: c.text,
   }));
+  const glossaryBlock = params.glossaryPrompt?.trim()
+    ? `Follow this series glossary strictly for names and recurring terms:\n${params.glossaryPrompt.trim().slice(0, 2200)}`
+    : '';
 
   const prompt = [
     `Translate these dialogue subtitles from "${params.sourceLang || 'auto'}" into natural spoken Polish suitable for dubbing.`,
     params.adaptLength
       ? 'Keep each line concise so it fits naturally within its "durSec" duration (target <= 20 characters per second).'
       : 'Keep translations natural and faithful.',
+    glossaryBlock,
     'Preserve the exact count and order of items.',
     'Return ONLY valid JSON: {"translations":["pierwsza kwestia","druga kwestia",...]}',
     JSON.stringify(numbered),
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 
   const { json } = await fetchGeminiGenerateWithFallback({
     apiKey: key,

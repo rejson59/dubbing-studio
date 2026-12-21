@@ -36,8 +36,31 @@ export interface TeamPoolStatus {
 
 export interface TeamPoolDubResponse extends GeminiAutoDubResult {
   providerUsed: TeamAiProvider;
+  fallbackFrom?: TeamAiProvider | null;
   ownerLabel: string;
   keyHint: string;
+}
+
+export interface TeamPoolKeyTestResult {
+  keyId: string;
+  provider: TeamAiProvider;
+  ownerName: string;
+  keyHint: string;
+  status: 'active' | 'rate_limited' | 'invalid';
+  latencyMs: number;
+  detail: string;
+  pool: TeamPoolStatus;
+}
+
+export function formatCooldownRemaining(cooldownUntil: string | null, nowMs = Date.now()): string | null {
+  if (!cooldownUntil) return null;
+  const target = Date.parse(cooldownUntil);
+  if (!Number.isFinite(target) || target <= nowMs) return null;
+  const sec = Math.ceil((target - nowMs) / 1000);
+  if (sec < 60) return `${sec}s`;
+  const mins = Math.floor(sec / 60);
+  const rem = sec % 60;
+  return rem > 0 ? `${mins}m ${rem}s` : `${mins}m`;
 }
 
 /** Pure helper: mirrors server-side round-robin fairness selection for unit tests and UI previews. */
@@ -122,9 +145,25 @@ export async function deleteTeamPoolKey(
   });
 }
 
+export async function testTeamPoolKey(
+  session: CollabSession,
+  provider: TeamAiProvider,
+  keyId?: string
+): Promise<TeamPoolKeyTestResult> {
+  return await callPoolJson<TeamPoolKeyTestResult>({
+    action: 'test_key',
+    room_id: session.roomId,
+    token: session.token,
+    nickname: session.nickname,
+    provider,
+    ...(keyId ? { key_id: keyId } : {}),
+  });
+}
+
 export async function runTeamPoolDub(params: {
   session: CollabSession;
   provider: 'auto' | TeamAiProvider;
+  allowFallback?: boolean;
   audioBytes: Uint8Array;
   mimeType: string;
   fileName?: string;
@@ -136,6 +175,7 @@ export async function runTeamPoolDub(params: {
   keepOriginalAlt: boolean;
   geminiModel: string;
   groqChatModel: string;
+  glossaryPrompt?: string;
   signal?: AbortSignal;
 }): Promise<TeamPoolDubResponse> {
   const form = new FormData();
@@ -143,12 +183,16 @@ export async function runTeamPoolDub(params: {
   form.append('token', params.session.token);
   form.append('nickname', params.session.nickname);
   form.append('provider', params.provider);
+  form.append('allow_fallback', String(params.allowFallback !== false));
   form.append('source_lang', params.sourceLang);
   form.append('speaker_mode', String(params.speakerMode));
   form.append('auto_translate', String(params.autoTranslate));
   form.append('adapt_length', String(params.adaptLength));
   form.append('gemini_model', params.geminiModel);
   form.append('groq_chat_model', params.groqChatModel);
+  if (params.glossaryPrompt?.trim()) {
+    form.append('glossary_prompt', params.glossaryPrompt.trim().slice(0, 2200));
+  }
 
   const safeMime = normalizeGroqMimeType(params.mimeType);
   const safeName = buildGroqSafeAudioFilename(safeMime, params.fileName);
@@ -163,6 +207,7 @@ export async function runTeamPoolDub(params: {
     ok?: boolean;
     error?: string;
     providerUsed?: TeamAiProvider;
+    fallbackFrom?: TeamAiProvider | null;
     modelUsed?: string;
     ownerLabel?: string;
     keyHint?: string;
@@ -184,6 +229,7 @@ export async function runTeamPoolDub(params: {
   return {
     ...normalized,
     providerUsed: data.providerUsed ?? 'gemini',
+    fallbackFrom: data.fallbackFrom ?? null,
     modelUsed: data.modelUsed ?? '',
     ownerLabel: data.ownerLabel ?? 'Ekipa',
     keyHint: data.keyHint ?? '',
@@ -193,13 +239,21 @@ export async function runTeamPoolDub(params: {
 export async function runTeamPoolTranslate(params: {
   session: CollabSession;
   provider: 'auto' | TeamAiProvider;
+  allowFallback?: boolean;
   cues: Array<{ start: number; end: number; text: string }>;
   sourceLang: string;
   adaptLength: boolean;
   geminiModel: string;
   groqChatModel: string;
+  glossaryPrompt?: string;
   signal?: AbortSignal;
-}): Promise<{ translations: string[]; providerUsed: TeamAiProvider; ownerLabel: string; keyHint: string }> {
+}): Promise<{
+  translations: string[];
+  providerUsed: TeamAiProvider;
+  fallbackFrom?: TeamAiProvider | null;
+  ownerLabel: string;
+  keyHint: string;
+}> {
   return await callPoolJson(
     {
       action: 'translate',
@@ -207,11 +261,15 @@ export async function runTeamPoolTranslate(params: {
       token: params.session.token,
       nickname: params.session.nickname,
       provider: params.provider,
+      allowFallback: params.allowFallback !== false,
       cues: params.cues,
       sourceLang: params.sourceLang,
       adaptLength: params.adaptLength,
       geminiModel: params.geminiModel,
       groqChatModel: params.groqChatModel,
+      ...(params.glossaryPrompt?.trim()
+        ? { glossaryPrompt: params.glossaryPrompt.trim().slice(0, 2200) }
+        : {}),
     },
     params.signal
   );

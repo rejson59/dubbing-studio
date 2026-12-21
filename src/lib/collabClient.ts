@@ -582,3 +582,153 @@ export function connectRoomChannel(
     },
   };
 }
+
+// ─── Shared Room Multi-Episode Project Library & Series Glossaries ───────────
+
+export interface RoomProjectSummary {
+  project_id: string;
+  name: string;
+  series_id: string | null;
+  series_title: string | null;
+  episode_code: string | null;
+  episode_title: string | null;
+  progress_recorded: number;
+  progress_approved: number;
+  progress_total: number;
+  version: number;
+  updated_by: string;
+  updated_at: string;
+}
+
+export interface RoomGlossaryRecord {
+  series_key: string;
+  entries_json: Array<{ source: string; target: string; note?: string }>;
+  updated_by: string;
+  updated_at: string;
+}
+
+export async function listRoomProjects(session: CollabSession): Promise<{
+  ok: boolean;
+  projects: RoomProjectSummary[];
+  error?: string;
+}> {
+  const { data, error } = await getSupabase().rpc('haraka_list_room_projects', {
+    p_room_id: session.roomId.trim().toUpperCase(),
+    p_token: session.token,
+  });
+  if (error) return { ok: false, projects: [], error: error.message };
+  const payload = data as { ok?: boolean; projects?: RoomProjectSummary[]; message?: string };
+  if (!payload?.ok) return { ok: false, projects: [], error: payload?.message ?? 'Nie udało się pobrać listy odcinków.' };
+  return { ok: true, projects: Array.isArray(payload.projects) ? payload.projects : [] };
+}
+
+export async function fetchRoomProject(
+  session: CollabSession,
+  projectId: string
+): Promise<{
+  ok: boolean;
+  project?: DubbingProject;
+  version?: number;
+  updatedBy?: string;
+  updatedAt?: string;
+  error?: string;
+}> {
+  const { data, error } = await getSupabase().rpc('haraka_get_room_project', {
+    p_room_id: session.roomId.trim().toUpperCase(),
+    p_token: session.token,
+    p_project_id: projectId,
+  });
+  if (error) return { ok: false, error: error.message };
+  const payload = data as {
+    ok?: boolean;
+    project_json?: DubbingProject;
+    version?: number;
+    updated_by?: string;
+    updated_at?: string;
+    message?: string;
+  };
+  if (!payload?.ok || !payload.project_json) {
+    return { ok: false, error: payload?.message ?? 'Nie znaleziono projektu w chmurze.' };
+  }
+  return {
+    ok: true,
+    project: payload.project_json,
+    version: payload.version,
+    updatedBy: payload.updated_by,
+    updatedAt: payload.updated_at,
+  };
+}
+
+export async function saveRoomProjectToLibrary(
+  session: CollabSession,
+  project: DubbingProject,
+  expectedVersion: number | null = null
+): Promise<{ ok: boolean; version?: number; conflict?: boolean; error?: string }> {
+  const { data, error } = await getSupabase().rpc('haraka_save_room_project', {
+    p_room_id: session.roomId.trim().toUpperCase(),
+    p_token: session.token,
+    p_project_id: project.id,
+    p_project_json: serializeProjectForCloud(project),
+    p_expected_version: expectedVersion,
+    p_updated_by: session.nickname.trim(),
+  });
+  if (error) return { ok: false, error: error.message };
+  const payload = data as { ok?: boolean; version?: number; conflict?: boolean; message?: string };
+  if (!payload?.ok) {
+    return {
+      ok: false,
+      conflict: Boolean(payload?.conflict),
+      version: payload?.version,
+      error: payload?.message ?? 'Nie udało się zapisać odcinka do biblioteki pokoju.',
+    };
+  }
+  return { ok: true, version: payload.version };
+}
+
+export async function deleteRoomProject(
+  session: CollabSession,
+  projectId: string
+): Promise<{ ok: boolean; error?: string }> {
+  const { data, error } = await getSupabase().rpc('haraka_delete_room_project', {
+    p_room_id: session.roomId.trim().toUpperCase(),
+    p_token: session.token,
+    p_project_id: projectId,
+  });
+  if (error) return { ok: false, error: error.message };
+  const payload = data as { ok?: boolean; message?: string };
+  if (!payload?.ok) return { ok: false, error: payload?.message ?? 'Nie udało się usunąć odcinka.' };
+  return { ok: true };
+}
+
+export async function listRoomGlossaries(session: CollabSession): Promise<{
+  ok: boolean;
+  glossaries: RoomGlossaryRecord[];
+  error?: string;
+}> {
+  const { data, error } = await getSupabase().rpc('haraka_list_room_glossaries', {
+    p_room_id: session.roomId.trim().toUpperCase(),
+    p_token: session.token,
+  });
+  if (error) return { ok: false, glossaries: [], error: error.message };
+  const payload = data as { ok?: boolean; glossaries?: RoomGlossaryRecord[]; message?: string };
+  if (!payload?.ok) return { ok: false, glossaries: [], error: payload?.message ?? 'Błąd pobierania glosariusza.' };
+  return { ok: true, glossaries: Array.isArray(payload.glossaries) ? payload.glossaries : [] };
+}
+
+export async function saveRoomGlossary(
+  session: CollabSession,
+  seriesKey: string,
+  entries: Array<{ source: string; target: string; note?: string }>
+): Promise<{ ok: boolean; error?: string }> {
+  const { data, error } = await getSupabase().rpc('haraka_save_room_glossary', {
+    p_room_id: session.roomId.trim().toUpperCase(),
+    p_token: session.token,
+    p_series_key: seriesKey,
+    p_entries_json: entries.slice(0, 250),
+    p_updated_by: session.nickname.trim(),
+  });
+  if (error) return { ok: false, error: error.message };
+  const payload = data as { ok?: boolean; message?: string };
+  if (!payload?.ok) return { ok: false, error: payload?.message ?? 'Nie udało się zapisać glosariusza.' };
+  return { ok: true };
+}

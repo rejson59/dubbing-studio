@@ -23,6 +23,7 @@ import {
 import { runProjectQa } from '../lib/qa';
 import { exportDubbedVideo, probeBrowserCapabilities } from '../lib/videoExporter';
 import { calcProjectTotalDuration, formatClock } from '../lib/timecode';
+import { buildZip } from '../lib/projectArchive';
 
 interface ExportModalProps {
   open: boolean;
@@ -112,6 +113,38 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
       onNotify('Pobrano 4 ścieżki WAV (dub, music, sfx, original).', 'ok');
     } catch (e) {
       onNotify(e instanceof Error ? e.message : 'Błąd eksportu stemów.', 'warn');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const runAllStemsZip = async () => {
+    setBusy('stems-zip');
+    try {
+      const range = getActiveRange();
+      const stems: Array<{ mode: MixStemMode; name: string }> = [
+        { mode: { kind: 'dub' }, name: 'dub' },
+        { mode: { kind: 'music' }, name: 'music' },
+        { mode: { kind: 'sfx' }, name: 'sfx' },
+        { mode: { kind: 'original' }, name: 'original' },
+      ];
+      const entries: Array<{ name: string; data: Uint8Array }> = [];
+      for (const st of stems) {
+        const mixed = await mixProjectAudio(project, st.mode, 48000, range);
+        const wavBlob = audioBufferToWavBlob(mixed.buffer);
+        entries.push({
+          name: `${slug}-stem-${st.name}.wav`,
+          data: new Uint8Array(await wavBlob.arrayBuffer()),
+        });
+      }
+      const zipBytes = buildZip(entries);
+      triggerBlobDownload(
+        new Blob([zipBytes as unknown as BlobPart], { type: 'application/zip' }),
+        `${slug}-stems.zip`
+      );
+      onNotify('Spakowano i pobrano 4 stemy WAV w jednym archiwum .ZIP.', 'ok');
+    } catch (e) {
+      onNotify(e instanceof Error ? e.message : 'Błąd pakowania stemów ZIP.', 'warn');
     } finally {
       setBusy(null);
     }
@@ -370,14 +403,24 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                 {busy === 'master' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                 Eksportuj Master WAV (48 kHz)
               </button>
-              <button
-                onClick={runAllStems}
-                disabled={busy !== null}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.04] py-2 text-xs font-semibold text-[#f6eeee] hover:bg-white/[0.08] disabled:opacity-50"
-              >
-                {busy === 'stems' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Layers className="h-4 w-4 text-[#e35b64]" />}
-                Pobierz 4 stemy WAV (Dub / BGM / SFX / Oryg)
-              </button>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  onClick={runAllStemsZip}
+                  disabled={busy !== null}
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-[#e35b64]/45 bg-[#c93b44]/18 py-2 text-[11px] font-bold text-[#ffd9dc] hover:bg-[#c93b44]/30 disabled:opacity-50"
+                >
+                  {busy === 'stems-zip' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Layers className="h-3.5 w-3.5 text-[#ff8f96]" />}
+                  4 stemy (.ZIP)
+                </button>
+                <button
+                  onClick={runAllStems}
+                  disabled={busy !== null}
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] py-2 text-[11px] font-semibold text-[#f6eeee] hover:bg-white/[0.08] disabled:opacity-50"
+                >
+                  {busy === 'stems' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5 text-[#e35b64]" />}
+                  Osobne WAV
+                </button>
+              </div>
               <div className="grid grid-cols-2 gap-1.5 text-[11px]">
                 <button
                   onClick={() => runMixWav({ kind: 'dub' }, 'dub', 'Głos (dubbing)')}

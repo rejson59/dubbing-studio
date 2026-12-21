@@ -51,6 +51,7 @@ import {
 import { aiDubbingClient, type AiProgressInfo, type WhisperModelChoice } from '../lib/aiDubbingClient';
 import {
   GEMINI_MODELS,
+  encodePcm16MonoWav,
   extractCompactMonoAudio,
   listAvailableGeminiModels,
   loadSavedGeminiKey,
@@ -73,12 +74,28 @@ import {
 import {
   deleteTeamPoolKey,
   fetchTeamPoolStatus,
+  formatCooldownRemaining,
   runTeamPoolDub,
   runTeamPoolTranslate,
+  testTeamPoolKey,
   upsertTeamPoolKey,
   type TeamAiProvider,
   type TeamPoolStatus,
 } from '../lib/teamAiPool';
+import {
+  estimateMonoWavBytes,
+  mergeChunkedDubCues,
+  planAudioChunkRanges,
+} from '../lib/audioChunking';
+import {
+  formatGlossaryForPrompt,
+  loadLocalGlossary,
+  parseGlossaryText,
+  resolveGlossaryKey,
+  saveLocalGlossary,
+  stringifyGlossaryEntries,
+} from '../lib/seriesGlossary';
+import { listRoomGlossaries, saveRoomGlossary } from '../lib/collabClient';
 import { decodeBlobToAudioBuffer } from '../lib/audioEngine';
 import { loadMediaBlob } from '../lib/audioStore';
 import { parseTranscriptAuto } from '../lib/transcript';
@@ -158,6 +175,49 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
   const [poolKeyInput, setPoolKeyInput] = useState('');
   const [poolSaving, setPoolSaving] = useState(false);
   const [poolError, setPoolError] = useState<string | null>(null);
+  const [testingKeyId, setTestingKeyId] = useState<string | null>(null);
+  const [keyTestNotes, setKeyTestNotes] = useState<Record<string, { ok: boolean; text: string }>>({});
+  const [fallbackNotice, setFallbackNotice] = useState<string | null>(null);
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
+
+  const glossaryKey = useMemo(() => resolveGlossaryKey(project), [project.id, project.seriesId]);
+  const [glossaryOpen, setGlossaryOpen] = useState(false);
+  const [glossaryText, setGlossaryText] = useState<string>(() => stringifyGlossaryEntries(loadLocalGlossary(resolveGlossaryKey(project))));
+  const [glossarySaving, setGlossarySaving] = useState(false);
+  const [glossarySyncLabel, setGlossarySyncLabel] = useState<string | null>(null);
+
+  const glossaryEntries = useMemo(() => parseGlossaryText(glossaryText), [glossaryText]);
+  const glossaryPrompt = useMemo(() => formatGlossaryForPrompt(glossaryEntries, 2000), [glossaryEntries]);
+
+  useEffect(() => {
+    if (!open) return;
+    setFallbackNotice(null);
+    setKeyTestNotes({});
+    const local = loadLocalGlossary(glossaryKey);
+    setGlossaryText(stringifyGlossaryEntries(local));
+    setGlossarySyncLabel(null);
+    if (collabSession) {
+      void listRoomGlossaries(collabSession).then((res) => {
+        if (!res.ok) return;
+        const found = res.glossaries.find((g) => g.series_key === glossaryKey);
+        if (found && Array.isArray(found.entries_json) && found.entries_json.length > 0) {
+          saveLocalGlossary(glossaryKey, found.entries_json);
+          setGlossaryText(stringifyGlossaryEntries(found.entries_json));
+          setGlossarySyncLabel(`Zsynchronizowano z pokojem (${found.updated_by || 'ekipa'})`);
+        }
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, glossaryKey, collabSession?.roomId, collabSession?.token]);
+
+  // Tick every second while any pool key is in cooldown
+  useEffect(() => {
+    if (!open || !poolStatus?.keys.some((k) => k.cooldownUntil && Date.parse(k.cooldownUntil) > Date.now())) {
+      return undefined;
+    }
+    const timer = window.setInterval(() => setNowTick(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [open, poolStatus]);
 
   const [sourceLang, setSourceLang] = useState<string>('auto');
   const [speakerMode, setSpeakerMode] = useState<'auto' | 1 | 2 | 3 | 4>('auto');
@@ -372,6 +432,50 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
     }
   };
 
+  const handleTestPoolKey = async (keyId: string, provider: TeamAiProvider) => {
+    if (!collabSession) return;
+    setTestingKeyId(keyId);
+    try {
+      const res = await testTeamPoolKey(collabSession, provider, keyId);
+      setPoolStatus(res.pool);
+      setKeyTestNotes((prev) => ({
+        ...prev,
+        [keyId]: {
+          ok: res.status === 'active',
+          text: `${res.status === 'active' ? 'OK' : res.status === 'rate_limited' ? '429' : 'BŁĄD'} · ${res.latencyMs}ms`,
+        },
+      }));
+      onNotify(`${res.ownerName} (${provider.toUpperCase()}): ${res.detail} (${res.latencyMs} ms)`, res.status === 'active' ? 'ok' : 'warn');
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Błąd testu klucza.';
+      setKeyTestNotes((prev) => ({ ...prev, [keyId]: { ok: false, text: 'Błąd' } }));
+      onNotify(msg, 'warn');
+    } finally {
+      setTestingKeyId(null);
+    }
+  };
+
+  const handleSaveGlossary = async (syncCloud: boolean) => {
+    const entries = parseGlossaryText(glossaryText);
+    saveLocalGlossary(glossaryKey, entries);
+    if (!syncCloud || !collabSession) {
+      onNotify(`Zapisano lokalnie ${entries.length} haseł w glosariuszu serii.`, 'ok');
+      return;
+    }
+    setGlossarySaving(true);
+    try {
+      const res = await saveRoomGlossary(collabSession, glossaryKey, entries);
+      if (res.ok) {
+        setGlossarySyncLabel(`Zapisano dla ekipy (${entries.length} haseł)`);
+        onNotify(`Zsynchronizowano glosariusz (${entries.length} haseł) z pokojem Haruka studio!`, 'ok');
+      } else {
+        onNotify(res.error ?? 'Nie udało się wysłać glosariusza do pokoju.', 'warn');
+      }
+    } finally {
+      setGlossarySaving(false);
+    }
+  };
+
   const loadWorkingAudio16k = async (): Promise<Float32Array> => {
     if (audio16kRef.current) return audio16kRef.current;
     let blob: Blob | null = initialFile ?? null;
@@ -495,14 +599,21 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
             const tr = await runTeamPoolTranslate({
               session: collabSession,
               provider: poolPreferred,
+              allowFallback: true,
               cues: resolved.map((r) => ({ start: r.start, end: r.end, text: r.text })),
               sourceLang: langCode,
               adaptLength,
               geminiModel,
               groqChatModel,
+              glossaryPrompt,
               signal: ac.signal,
             });
             plTexts = tr.translations;
+            if (tr.fallbackFrom) {
+              setFallbackNotice(
+                `Automatyczny fallback w puli: ${tr.fallbackFrom.toUpperCase()} → ${tr.providerUsed.toUpperCase()} (${tr.ownerLabel})`
+              );
+            }
             setProgress({
               stage: 'Gotowe tłumaczenie PL!',
               pct: 95,
@@ -533,6 +644,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
               cues: resolved.map((r) => ({ start: r.start, end: r.end, text: r.text })),
               sourceLang: langCode,
               adaptLength,
+              glossaryPrompt,
               signal: ac.signal,
             });
             plTexts = tr.translations;
@@ -558,6 +670,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
             cues: resolved.map((r) => ({ start: r.start, end: r.end, text: r.text })),
             sourceLang: langCode,
             adaptLength,
+            glossaryPrompt,
             signal: ac.signal,
           });
           setProgress({ stage: 'Gotowe tłumaczenie PL!', pct: 95, detail: geminiModel });
@@ -728,10 +841,129 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
           POOL_MAX_BYTES,
           true
         );
-        if (compact.bytes.byteLength > POOL_MAX_BYTES) {
-          throw new Error(
-            `Audio ma ${(compact.bytes.byteLength / (1024 * 1024)).toFixed(1)} MB — limit wspólnej puli to 12 MB. Przytnij klip lub użyj trybu solo BYOK Gemini (obsługuje większe pliki).`
+
+        const totalEstBytes = compact.bytes.byteLength;
+        setFallbackNotice(null);
+
+        // Long episode path (20–26+ min): silence-aware chunking under 12 MB per request
+        if (totalEstBytes > POOL_MAX_BYTES || (compact.durationSec ?? 0) > 300) {
+          setProgress({
+            stage: 'Dzielenie długiego odcinka po pauzach…',
+            pct: 25,
+            detail: `${((compact.durationSec ?? 0) / 60).toFixed(1)} min audio · podział na segmenty ≤ 4 min`,
+          });
+          const audio16k = await loadWorkingAudio16k();
+          const ranges = planAudioChunkRanges(audio16k, 16000, {
+            targetSec: 230,
+            maxSec: 280,
+            searchWindowSec: 28,
+            fallbackOverlapSec: 2,
+          });
+          const chunkResults: Array<{ offsetSec: number; cues: AutoDubPreparedCue[] }> = [];
+          const owners = new Set<string>();
+          const providers = new Set<string>();
+          let chunkLang = sourceLang !== 'auto' ? sourceLang : 'en';
+          let fallbackMsg: string | null = null;
+
+          for (let i = 0; i < ranges.length; i += 1) {
+            const r = ranges[i];
+            const slice = audio16k.subarray(r.startSample, r.endSample);
+            const wavBytes = encodePcm16MonoWav(slice, 16000);
+            const chunkPct = 28 + Math.round((i / ranges.length) * 60);
+            setProgress({
+              stage: `Pula pokoju: część ${i + 1} / ${ranges.length}…`,
+              pct: chunkPct,
+              detail: `${formatClock(r.startSec)}–${formatClock(r.endSec)} · ${(wavBytes.byteLength / (1024 * 1024)).toFixed(1)} MB`,
+            });
+            const res = await runTeamPoolDub({
+              session: collabSession,
+              provider: poolPreferred,
+              allowFallback: true,
+              audioBytes: wavBytes,
+              mimeType: 'audio/wav',
+              fileName: `${(initialFile?.name ?? project.video.fileName ?? 'odcinek').replace(/\.[a-z0-9]+$/i, '')}-part${i + 1}.wav`,
+              durationSec: r.endSec - r.startSec,
+              sourceLang,
+              speakerMode,
+              autoTranslate,
+              adaptLength,
+              keepOriginalAlt,
+              geminiModel,
+              groqChatModel,
+              glossaryPrompt,
+              signal: ac.signal,
+            });
+            if (i === 0 && res.sourceLang) chunkLang = res.sourceLang;
+            owners.add(res.ownerLabel);
+            providers.add(res.providerUsed.toUpperCase());
+            if (res.fallbackFrom) {
+              fallbackMsg = `Automatyczny fallback w puli: ${res.fallbackFrom.toUpperCase()} → ${res.providerUsed.toUpperCase()} (${res.ownerLabel})`;
+            }
+            chunkResults.push({
+              offsetSec: r.startSec,
+              cues: res.cues.map((c) => ({
+                ...c,
+                startSec: c.start,
+                endSec: c.end,
+              })) as unknown as AutoDubPreparedCue[],
+            });
+          }
+
+          if (fallbackMsg) setFallbackNotice(fallbackMsg);
+          const mergedRaw = mergeChunkedDubCues(
+            chunkResults.map((ch) => ({
+              offsetSec: ch.offsetSec,
+              cues: ch.cues.map((c) => ({
+                startSec: (c as unknown as { startSec: number }).startSec,
+                endSec: (c as unknown as { endSec: number }).endSec,
+                text: c.text,
+                textAlt: c.textAlt,
+                speakerIndex: c.speakerIndex,
+                tooFast: c.tooFast,
+                shortened: c.shortened,
+              })),
+            }))
           );
+
+          setProgress({
+            stage: 'Rozpoznawanie głosów postaci w całym odcinku…',
+            pct: 92,
+            detail: `${mergedRaw.length} kwestii z ${ranges.length} części`,
+          });
+          const diarized = assignSpeakersByVoice(
+            audio16k,
+            16000,
+            mergedRaw.map((c) => ({ start: c.startSec, end: c.endSec, text: c.text })),
+            speakerMode
+          );
+          const finalCues: AutoDubPreparedCue[] = mergedRaw.map((c, idx) => ({
+            start: c.startSec,
+            end: c.endSec,
+            text: c.text,
+            textAlt: c.textAlt,
+            speakerIndex: diarized.segments[idx]?.speakerIndex ?? c.speakerIndex ?? 0,
+            pitchHz: diarized.segments[idx]?.pitchHz,
+            tooFast: c.tooFast ?? false,
+            shortened: c.shortened ?? false,
+          }));
+
+          setDetectedLang(chunkLang);
+          setSpeakers(diarized.profiles);
+          setPreviewCues(finalCues);
+          setOriginLabel(
+            `Pula pokoju (${ranges.length} cz. · ${[...providers].join('/')} · klucze: ${[...owners].join(', ')})`
+          );
+          setProgress({
+            stage: 'Gotowe!',
+            pct: 100,
+            detail: `${finalCues.length} kwestii · ${diarized.profiles.length} ról · ${ranges.length} części`,
+          });
+          onNotify(
+            `Przetworzono cały odcinek (${ranges.length} cz., ${finalCues.length} kwestii) z puli pokoju!`,
+            'ok'
+          );
+          void refreshPoolStatus();
+          return;
         }
 
         setProgress({
@@ -743,6 +975,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
         const res = await runTeamPoolDub({
           session: collabSession,
           provider: poolPreferred,
+          allowFallback: true,
           audioBytes: compact.bytes,
           mimeType: compact.mimeType,
           fileName: initialFile?.name ?? project.video.fileName,
@@ -754,9 +987,15 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
           keepOriginalAlt,
           geminiModel,
           groqChatModel,
+          glossaryPrompt,
           signal: ac.signal,
         });
 
+        if (res.fallbackFrom) {
+          setFallbackNotice(
+            `Automatyczny fallback w puli: ${res.fallbackFrom.toUpperCase()} → ${res.providerUsed.toUpperCase()} (${res.ownerLabel})`
+          );
+        }
         setDetectedLang(res.sourceLang);
         setSpeakers(res.speakers);
         setPreviewCues(res.cues);
@@ -807,6 +1046,94 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
           isGroq
         );
 
+        const GROQ_SINGLE_LIMIT_BYTES = 18 * 1024 * 1024;
+        if (isGroq && (compact.bytes.byteLength > GROQ_SINGLE_LIMIT_BYTES || (compact.durationSec ?? 0) > 480)) {
+          const audio16k = await loadWorkingAudio16k();
+          const ranges = planAudioChunkRanges(audio16k, 16000, {
+            targetSec: 260,
+            maxSec: 320,
+            searchWindowSec: 30,
+            fallbackOverlapSec: 2,
+          });
+          const chunkResults: Array<{
+            offsetSec: number;
+            cues: Array<{
+              startSec: number;
+              endSec: number;
+              text: string;
+              textAlt?: string;
+              speakerIndex: number;
+              tooFast: boolean;
+              shortened: boolean;
+            }>;
+          }> = [];
+          let chunkLang = sourceLang !== 'auto' ? sourceLang : 'en';
+          for (let i = 0; i < ranges.length; i += 1) {
+            const r = ranges[i];
+            const slice = audio16k.subarray(r.startSample, r.endSample);
+            const wavBytes = encodePcm16MonoWav(slice, 16000);
+            setProgress({
+              stage: `Groq Whisper: część ${i + 1} / ${ranges.length}…`,
+              pct: 25 + Math.round((i / ranges.length) * 62),
+              detail: `${formatClock(r.startSec)}–${formatClock(r.endSec)} (${(estimateMonoWavBytes(r.endSec - r.startSec) / (1024 * 1024)).toFixed(1)} MB)`,
+            });
+            const res = await runGroqAutoDub({
+              apiKey: key,
+              chatModel: groqChatModel,
+              audioBytes: wavBytes,
+              mimeType: 'audio/wav',
+              fileName: `part-${i + 1}.wav`,
+              sourceLang,
+              autoTranslate,
+              adaptLength,
+              keepOriginalAlt,
+              glossaryPrompt,
+              signal: ac.signal,
+            });
+            if (i === 0 && res.sourceLang) chunkLang = res.sourceLang;
+            chunkResults.push({
+              offsetSec: r.startSec,
+              cues: res.cues.map((c) => ({
+                startSec: c.start,
+                endSec: c.end,
+                text: c.text,
+                textAlt: c.textAlt,
+                speakerIndex: c.speakerIndex,
+                tooFast: c.tooFast ?? false,
+                shortened: c.shortened ?? false,
+              })),
+            });
+          }
+          const mergedRaw = mergeChunkedDubCues(chunkResults);
+          const diarized = assignSpeakersByVoice(
+            audio16k,
+            16000,
+            mergedRaw.map((c) => ({ start: c.startSec, end: c.endSec, text: c.text })),
+            speakerMode
+          );
+          const finalCues: AutoDubPreparedCue[] = mergedRaw.map((c, idx) => ({
+            start: c.startSec,
+            end: c.endSec,
+            text: c.text,
+            textAlt: c.textAlt,
+            speakerIndex: diarized.segments[idx]?.speakerIndex ?? c.speakerIndex ?? 0,
+            pitchHz: diarized.segments[idx]?.pitchHz,
+            tooFast: c.tooFast,
+            shortened: c.shortened,
+          }));
+          setDetectedLang(chunkLang);
+          setSpeakers(diarized.profiles);
+          setPreviewCues(finalCues);
+          setOriginLabel(`Chmura Groq (${ranges.length} cz. · ${groqChatModel})`);
+          setProgress({
+            stage: 'Gotowe!',
+            pct: 100,
+            detail: `${finalCues.length} kwestii z ${ranges.length} części`,
+          });
+          onNotify(`Przetworzono cały odcinek w Groq (${ranges.length} cz., ${finalCues.length} kwestii)!`, 'ok');
+          return;
+        }
+
         const res = isGroq
           ? await runGroqAutoDub({
               apiKey: key,
@@ -818,6 +1145,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
               autoTranslate,
               adaptLength,
               keepOriginalAlt,
+              glossaryPrompt,
               signal: ac.signal,
               onProgress: (stage, pct, detail) => setProgress({ stage, pct, detail }),
             })
@@ -833,6 +1161,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
               autoTranslate,
               adaptLength,
               keepOriginalAlt,
+              glossaryPrompt,
               signal: ac.signal,
               onProgress: (stage, pct, detail) => setProgress({ stage, pct, detail }),
             });
@@ -1201,8 +1530,8 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                             className="rounded-lg border border-[#3c1d26] bg-[#0c0508] px-2 py-1 text-[11px] text-white"
                           >
                             <option value="auto">Auto (po równo: Groq + Gemini)</option>
-                            <option value="groq">Tylko Groq (Whisper Turbo)</option>
-                            <option value="gemini">Tylko Gemini (z mówcami)</option>
+                            <option value="groq">Groq (fallback → Gemini)</option>
+                            <option value="gemini">Gemini (fallback → Groq)</option>
                           </select>
                           <button
                             type="button"
@@ -1216,6 +1545,12 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                         </div>
                       </div>
 
+                      {fallbackNotice && (
+                        <div className="rounded-lg border border-sky-500/40 bg-sky-950/30 px-3 py-2 text-[11px] text-sky-100">
+                          {fallbackNotice}
+                        </div>
+                      )}
+
                       {poolError && (
                         <div className="rounded-lg border border-rose-500/40 bg-rose-950/35 px-3 py-2 text-[11px] text-rose-100">
                           {poolError}
@@ -1224,19 +1559,20 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
 
                       {/* Bezpieczna tabela kluczy w puli (BEZ surowych kluczy) */}
                       {poolStatus && poolStatus.keys.length > 0 && (
-                        <div className="max-h-36 space-y-1.5 overflow-y-auto pr-1">
+                        <div className="max-h-40 space-y-1.5 overflow-y-auto pr-1">
                           {poolStatus.keys.map((k) => {
-                            const cooldownActive = k.cooldownUntil && Date.parse(k.cooldownUntil) > Date.now();
+                            const cooldownRem = formatCooldownRemaining(k.cooldownUntil, nowTick);
+                            const testNote = keyTestNotes[k.id];
                             const statusLabel =
                               k.status === 'invalid'
                                 ? 'Nieprawidłowy'
-                                : cooldownActive
-                                ? 'Limit (przerwa)'
+                                : cooldownRem
+                                ? `Cooldown ${cooldownRem}`
                                 : 'Aktywny';
                             const statusCls =
                               k.status === 'invalid'
                                 ? 'bg-rose-500/20 text-rose-200'
-                                : cooldownActive
+                                : cooldownRem
                                 ? 'bg-amber-500/20 text-amber-200'
                                 : 'bg-emerald-500/20 text-emerald-200';
                             return (
@@ -1254,13 +1590,31 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                                   </span>
                                   <span className="font-mono-tabular text-[10px] text-[#96777c]">{k.keyHint}</span>
                                 </div>
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-1.5">
                                   <span className="font-mono-tabular text-[10px] text-[#b39498]">
                                     Użyć: {k.usageCount}
                                   </span>
-                                  <span className={`rounded px-1.5 py-0.5 text-[9px] font-bold ${statusCls}`}>
+                                  {testNote && (
+                                    <span
+                                      className={`rounded px-1.5 py-0.5 font-mono-tabular text-[9px] font-bold ${
+                                        testNote.ok ? 'bg-sky-500/20 text-sky-200' : 'bg-rose-500/20 text-rose-200'
+                                      }`}
+                                    >
+                                      {testNote.text}
+                                    </span>
+                                  )}
+                                  <span className={`rounded px-1.5 py-0.5 font-mono-tabular text-[9px] font-bold ${statusCls}`}>
                                     {statusLabel}
                                   </span>
+                                  <button
+                                    type="button"
+                                    disabled={testingKeyId === k.id || poolSaving}
+                                    onClick={() => void handleTestPoolKey(k.id, k.provider)}
+                                    className="rounded border border-white/[0.09] bg-[#1e0e13] px-1.5 py-0.5 text-[9px] font-bold text-[#d8c0c3] hover:border-sky-400 hover:text-white disabled:opacity-45"
+                                    title="Sprawdź połączenie i opóźnienie API"
+                                  >
+                                    {testingKeyId === k.id ? '…' : 'Testuj'}
+                                  </button>
                                   {k.isMine && (
                                     <button
                                       type="button"
@@ -1328,7 +1682,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                           </button>
                         </div>
                         <p className="mt-1.5 text-[10px] text-[#96777c]">
-                          Klucz jest szyfrowany <strong>AES-256-GCM</strong> w Edge Function <code className="text-[#d8c0c3]">haraka-ai</code> — inni członkowie pokoju nigdy nie widzą Twojego klucza, tylko skrót i licznik użyć. Przy limicie 429 pula sama przełącza się na następny klucz. Limit audio dla puli: <strong>≤ 12 MB</strong> (dłuższe klipy kompresujemy automatycznie do WAV 8 kHz mono).
+                          Klucz jest szyfrowany <strong>AES-256-GCM</strong> w Edge Function <code className="text-[#d8c0c3]">haraka-ai</code> — inni członkowie pokoju nigdy nie widzą Twojego klucza, tylko skrót i licznik użyć. Przy limicie 429 pula sama przełącza się na następny klucz oraz automatycznie między <strong>Groq ↔ Gemini</strong>. Długie odcinki (20–60+ min) są automatycznie dzielone po pauzach na fragmenty ~4 min i scalane ze spójnymi rolami postaci.
                         </p>
                       </div>
                     </>
@@ -1636,6 +1990,70 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                 </label>
               )}
             </div>
+
+            {/* Glosariusz serii dla spójnych tłumaczeń AI */}
+            {autoTranslate && engineMode !== 'local' && (
+              <div className="rounded-xl border border-white/[0.07] bg-[#12070a] p-3 sm:col-span-2">
+                <button
+                  type="button"
+                  onClick={() => setGlossaryOpen((v) => !v)}
+                  className="flex w-full items-center justify-between gap-2 text-left text-[11px]"
+                >
+                  <span className="flex items-center gap-2 font-bold text-[#f6eeee]">
+                    <Languages className="h-3.5 w-3.5 text-[#e35b64]" />
+                    Glosariusz serii ({glossaryEntries.length} haseł)
+                    {project.seriesTitle && (
+                      <span className="rounded bg-[#c93b44]/25 px-1.5 py-0.5 text-[9px] font-semibold text-[#ffd2d6]">
+                        {project.seriesTitle}
+                      </span>
+                    )}
+                    {glossarySyncLabel && (
+                      <span className="text-[10px] font-normal text-emerald-300">{glossarySyncLabel}</span>
+                    )}
+                  </span>
+                  <span className="text-[10px] font-semibold text-[#b39498]">
+                    {glossaryOpen ? 'Zwiń ▲' : 'Edytuj ▼'}
+                  </span>
+                </button>
+                {glossaryOpen && (
+                  <div className="mt-2.5 space-y-2">
+                    <p className="text-[10px] text-[#a88a8f]">
+                      Format: <code className="text-[#f0dcdc]">angielski = polski | notatka</code> (po jednym haśle w linii). Automatycznie wstrzykiwane do promptu tłumaczenia w <strong>Puli pokoju</strong>, <strong>Groq</strong> i <strong>Gemini</strong>.
+                    </p>
+                    <textarea
+                      value={glossaryText}
+                      disabled={busy || glossarySaving}
+                      onChange={(e) => setGlossaryText(e.target.value)}
+                      rows={5}
+                      spellCheck={false}
+                      placeholder={'Radio Demon = Radiowy Demon | pseudonim Alastora\nOverlord = Suweren'}
+                      className="font-mono-tabular w-full rounded-lg border border-[#3c1d26] bg-[#0c0508] px-3 py-2 text-[11px] text-[#f6eeee] placeholder:text-[#6b5055] focus:border-[#e35b64] focus:outline-none"
+                    />
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={glossarySaving}
+                        onClick={() => void handleSaveGlossary(false)}
+                        className="rounded-lg border border-white/[0.1] bg-[#1b0d11] px-2.5 py-1 text-[10px] font-semibold text-[#e6d1d4] hover:border-[#e35b64]"
+                      >
+                        Zapisz lokalnie
+                      </button>
+                      {collabSession && (
+                        <button
+                          type="button"
+                          disabled={glossarySaving}
+                          onClick={() => void handleSaveGlossary(true)}
+                          className="flex items-center gap-1 rounded-lg bg-[#c93b44] px-3 py-1 text-[10px] font-bold text-[#fff7f7] hover:brightness-110 disabled:opacity-50"
+                        >
+                          {glossarySaving && <Loader2 className="h-3 w-3 animate-spin" />}
+                          Zapisz dla całej ekipy
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
             </div>
           </div>
 

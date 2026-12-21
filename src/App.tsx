@@ -48,6 +48,7 @@ import {
   mergeIncomingCloudProject,
   readRoomCodeFromUrl,
   saveCollabRoomProject,
+  saveRoomProjectToLibrary,
   saveCollabSession,
   setRoomCodeInUrl,
   uploadRoomAudio,
@@ -605,6 +606,7 @@ export default function App() {
       if (!sess) return;
       const res = await saveCollabRoomProject(sess.roomId, sess.token, project, sess.version, sess.nickname);
       if (res.ok && res.version) {
+        void saveRoomProjectToLibrary(sess, project, null).catch(() => {});
         setCollabSession((prev) => {
           if (!prev || prev.roomId !== sess.roomId) return prev;
           const next = { ...prev, version: Number(res.version) };
@@ -2746,7 +2748,25 @@ export default function App() {
         open={projectsOpen}
         projects={projects}
         currentProject={project}
+        collabSession={collabSession}
         onClose={() => setProjectsOpen(false)}
+        onNotify={notify}
+        onOpenCloudProject={async (cloudProj) => {
+          stopPlayback();
+          const existingLocal = projects.find((p) => p.id === cloudProj.id);
+          const merged = existingLocal ? mergeIncomingCloudProject(existingLocal, cloudProj) : cloudProj;
+          await saveProject(merged);
+          setProjects((prev) => [merged, ...prev.filter((p) => p.id !== merged.id)]);
+          setProject(merged);
+          setSelectedCueId(merged.cues[0]?.id ?? null);
+          clearHistory();
+          setPlayheadSec(0);
+          setProjectsOpen(false);
+          if (collabSession) {
+            void syncRoomMediaNow(collabSession, merged);
+          }
+          notify(`Otwarto wspólny odcinek z chmury: „${merged.title}”.`, 'ok');
+        }}
         onSelectProject={(id) => {
           const found = projects.find((p) => p.id === id);
           if (found) {
