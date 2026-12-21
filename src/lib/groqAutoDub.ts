@@ -160,6 +160,7 @@ export async function runGroqTranslateCues(params: {
   cues: Array<{ start: number; end: number; text: string }>;
   sourceLang: string;
   adaptLength: boolean;
+  glossaryPrompt?: string;
   signal?: AbortSignal;
 }): Promise<{ translations: string[]; modelUsed: string }> {
   const key = params.apiKey.trim();
@@ -172,6 +173,9 @@ export async function runGroqTranslateCues(params: {
     durSec: Number(Math.max(0.4, c.end - c.start).toFixed(2)),
     text: c.text,
   }));
+  const glossaryBlock = params.glossaryPrompt?.trim()
+    ? `Follow this series glossary strictly for names and recurring terms:\n${params.glossaryPrompt.trim().slice(0, 2200)}`
+    : '';
 
   let lastErr: Error | null = null;
   for (const model of models) {
@@ -193,8 +197,11 @@ export async function runGroqTranslateCues(params: {
             content: [
               `Translate from "${params.sourceLang || 'auto'}" into natural spoken Polish for dubbing.`,
               params.adaptLength ? 'Fit each line into durSec (<= 20 chars/sec).' : 'Keep translations faithful.',
+              glossaryBlock,
               JSON.stringify(numbered),
-            ].join('\n'),
+            ]
+              .filter(Boolean)
+              .join('\n'),
           },
         ],
       }),
@@ -275,6 +282,7 @@ export async function runGroqAutoDub(params: {
   autoTranslate: boolean;
   adaptLength: boolean;
   keepOriginalAlt: boolean;
+  glossaryPrompt?: string;
   signal?: AbortSignal;
   onProgress?: (stage: string, pct: number, detail?: string) => void;
 }): Promise<GeminiAutoDubResult> {
@@ -329,6 +337,7 @@ export async function runGroqAutoDub(params: {
       })),
       sourceLang: detectedLang,
       adaptLength: params.adaptLength,
+      glossaryPrompt: params.glossaryPrompt,
       signal: params.signal,
     });
     translations = tr.translations;

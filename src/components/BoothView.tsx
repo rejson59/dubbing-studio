@@ -77,8 +77,29 @@ export const BoothView: React.FC<BoothViewProps> = ({
 }) => {
   const [roleFilter, setRoleFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'todo' | 'retake' | 'review' | 'approved' | 'comments'>('all');
+  const [autoAdvance, setAutoAdvance] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('haraka_booth_auto_advance_v1') !== '0';
+    } catch {
+      return true;
+    }
+  });
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const prevRecordingRef = useRef<boolean>(false);
+  const prevTakeCountRef = useRef<number>(0);
+
+  const toggleAutoAdvance = () => {
+    setAutoAdvance((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('haraka_booth_auto_advance_v1', next ? '1' : '0');
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  };
 
   const charMap = useMemo(() => new Map(project.characters.map((c) => [c.id, c])), [project.characters]);
 
@@ -117,6 +138,41 @@ export const BoothView: React.FC<BoothViewProps> = ({
 
   const doneCount = filteredCues.filter((c) => c.takes.length > 0).length;
   const approvedCount = filteredCues.filter((c) => c.reviewStatus === 'approved').length;
+  const pendingQueueCount = filteredCues.filter((c) => {
+    const st: CueReviewStatus = c.reviewStatus ?? (c.takes.length > 0 ? 'review' : 'todo');
+    return st === 'todo' || st === 'retake';
+  }).length;
+
+  const findNextPendingCueId = (fromCueId?: string | null): string | null => {
+    if (filteredCues.length === 0) return null;
+    const startIdx = fromCueId ? filteredCues.findIndex((c) => c.id === fromCueId) : activeIdx;
+    for (let offset = 1; offset <= filteredCues.length; offset += 1) {
+      const candidate = filteredCues[(Math.max(-1, startIdx) + offset) % filteredCues.length];
+      if (candidate.id === fromCueId) continue;
+      const st: CueReviewStatus = candidate.reviewStatus ?? (candidate.takes.length > 0 ? 'review' : 'todo');
+      if (st === 'todo' || st === 'retake') return candidate.id;
+    }
+    return null;
+  };
+
+  // Auto-advance after recording stops with a newly added take
+  useEffect(() => {
+    const prevRec = prevRecordingRef.current;
+    const curCount = activeCue?.takes.length ?? 0;
+    const prevCount = prevTakeCountRef.current;
+    prevRecordingRef.current = isRecording;
+    prevTakeCountRef.current = curCount;
+
+    if (autoAdvance && prevRec && !isRecording && curCount > prevCount && activeCue) {
+      const nextId = findNextPendingCueId(activeCue.id);
+      if (nextId) {
+        const timer = window.setTimeout(() => onSelectCue(nextId), 450);
+        return () => window.clearTimeout(timer);
+      }
+    }
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isRecording, activeCue?.id, activeCue?.takes.length, autoAdvance]);
 
   // Seek preview video gently when active cue changes
   React.useEffect(() => {
@@ -133,6 +189,11 @@ export const BoothView: React.FC<BoothViewProps> = ({
     if (filteredCues.length === 0) return;
     const nextIdx = Math.max(0, Math.min(filteredCues.length - 1, (activeIdx < 0 ? 0 : activeIdx) + delta));
     onSelectCue(filteredCues[nextIdx].id);
+  };
+
+  const jumpNextPending = () => {
+    const nextId = findNextPendingCueId(activeCue?.id);
+    if (nextId) onSelectCue(nextId);
   };
 
   const handlePlayOrig = () => {
@@ -259,6 +320,30 @@ export const BoothView: React.FC<BoothViewProps> = ({
               </button>
             )}
 
+            <button
+              type="button"
+              onClick={toggleAutoAdvance}
+              className={`rounded-xl border px-3 py-1.5 text-[11px] font-semibold transition ${
+                autoAdvance
+                  ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200'
+                  : 'border-white/[0.075] bg-[#1b0d11] text-[#a8898e] hover:text-white'
+              }`}
+              title="Automatycznie przeskakuj do kolejnej kwestii do nagrania lub poprawki po zapisie/zatwierdzeniu"
+            >
+              Auto-dalej: {autoAdvance ? 'WŁ.' : 'WYŁ.'}
+            </button>
+
+            {pendingQueueCount > 0 && (
+              <button
+                type="button"
+                onClick={jumpNextPending}
+                className="flex items-center gap-1 rounded-xl border border-[#e35b64]/50 bg-[#c93b44]/22 px-3 py-1.5 text-[11px] font-bold text-[#ffe2e5] hover:bg-[#c93b44]/35"
+                title="Skocz do następnej kwestii do nagrania lub poprawki"
+              >
+                Następna ({pendingQueueCount}) <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            )}
+
             <div className="rounded-xl border border-white/[0.065] bg-[#0e0608] px-3 py-1.5 font-mono-tabular text-[11px] text-[#d9a0a4]">
               <strong className="text-[#f6eeee]">{doneCount}</strong>/{filteredCues.length} nagr. ·{' '}
               <span className="text-emerald-300">{approvedCount} zatw.</span>
@@ -370,7 +455,13 @@ export const BoothView: React.FC<BoothViewProps> = ({
                     {(['todo', 'review', 'retake', 'approved'] as CueReviewStatus[]).map((st) => (
                       <button
                         key={st}
-                        onClick={() => onUpdateCue(activeCue.id, { reviewStatus: st })}
+                        onClick={() => {
+                          onUpdateCue(activeCue.id, { reviewStatus: st });
+                          if (autoAdvance && st === 'approved') {
+                            const nextId = findNextPendingCueId(activeCue.id);
+                            if (nextId) window.setTimeout(() => onSelectCue(nextId), 260);
+                          }
+                        }}
                         className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold transition ${
                           activeStatus === st
                             ? STATUS_META[st].cls + ' ring-1 ring-white/40'

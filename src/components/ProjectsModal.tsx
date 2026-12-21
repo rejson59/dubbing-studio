@@ -4,19 +4,29 @@ import {
   Camera,
   Check,
   Clapperboard,
+  Cloud,
   Copy,
   Download,
   FolderOpen,
   HardDrive,
   History,
+  Loader2,
   Plus,
+  RefreshCw,
   RotateCcw,
   Trash2,
   Upload,
   Users,
   X,
 } from 'lucide-react';
-import type { DubbingProject, ProjectSnapshot } from '../types/dubbing';
+import type { CollabSession, DubbingProject, ProjectSnapshot } from '../types/dubbing';
+import {
+  deleteRoomProject,
+  fetchRoomProject,
+  listRoomProjects,
+  saveRoomProjectToLibrary,
+  type RoomProjectSummary,
+} from '../lib/collabClient';
 import {
   createBlankSeriesTemplateProject,
   createEpisodeTemplateProject,
@@ -39,6 +49,7 @@ interface ProjectsModalProps {
   open: boolean;
   projects: DubbingProject[];
   currentProject: DubbingProject;
+  collabSession?: CollabSession | null;
   onClose: () => void;
   onSelectProject: (id: string) => void;
   onCreateProject: (title: string) => void;
@@ -48,12 +59,15 @@ interface ProjectsModalProps {
   onRestoreSnapshot: (snap: ProjectSnapshot) => void;
   onImportProjectJson: (project: DubbingProject) => void;
   onCreateFromTemplate?: (project: DubbingProject) => void;
+  onOpenCloudProject?: (project: DubbingProject) => void;
+  onNotify?: (text: string, tone?: 'ok' | 'warn' | 'info') => void;
 }
 
 export const ProjectsModal: React.FC<ProjectsModalProps> = ({
   open,
   projects,
   currentProject,
+  collabSession = null,
   onClose,
   onSelectProject,
   onCreateProject,
@@ -63,8 +77,14 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
   onRestoreSnapshot,
   onImportProjectJson,
   onCreateFromTemplate,
+  onOpenCloudProject,
+  onNotify,
 }) => {
-  const [tab, setTab] = useState<'projects' | 'series' | 'snapshots'>('projects');
+  const [tab, setTab] = useState<'projects' | 'cloud' | 'series' | 'snapshots'>('projects');
+  const [cloudProjects, setCloudProjects] = useState<RoomProjectSummary[]>([]);
+  const [cloudLoading, setCloudLoading] = useState(false);
+  const [cloudBusyId, setCloudBusyId] = useState<string | null>(null);
+  const [cloudError, setCloudError] = useState<string | null>(null);
   const [selectedSeriesId, setSelectedSeriesId] = useState<string>(SERIES_CATALOG[0].id);
   const [selectedSeasonNum, setSelectedSeasonNum] = useState<number>(SERIES_CATALOG[0].seasons[0].seasonNumber);
   const [includeCast, setIncludeCast] = useState(true);
@@ -82,15 +102,30 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
   const [archiveNotice, setArchiveNotice] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
+  const refreshCloudProjects = async () => {
+    if (!collabSession) return;
+    setCloudLoading(true);
+    setCloudError(null);
+    try {
+      const res = await listRoomProjects(collabSession);
+      if (res.ok) setCloudProjects(res.projects);
+      else setCloudError(res.error ?? 'Nie udało się odczytać biblioteki odcinków.');
+    } finally {
+      setCloudLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (open) {
       inspectOrphanedMedia().then(setStorageInfo).catch(() => setStorageInfo(null));
       setArchiveNotice(null);
+      if (collabSession) void refreshCloudProjects();
     }
     if (open && tab === 'snapshots') {
       loadSnapshots(currentProject.id).then(setSnapshots).catch(() => setSnapshots([]));
     }
-  }, [open, tab, currentProject.id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, tab, currentProject.id, collabSession?.roomId, collabSession?.token]);
 
   const handleCleanupStorage = async () => {
     setCleaning(true);
@@ -172,6 +207,14 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
               }`}
             >
               <FolderOpen className="h-4 w-4" /> Projekty ({projects.length})
+            </button>
+            <button
+              onClick={() => setTab('cloud')}
+              className={`flex items-center gap-1.5 text-sm font-bold ${
+                tab === 'cloud' ? 'text-sky-300' : 'text-[#b39498] hover:text-white'
+              }`}
+            >
+              <Cloud className="h-4 w-4" /> W chmurze ({cloudProjects.length})
             </button>
             <button
               onClick={() => setTab('series')}
@@ -350,6 +393,177 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                 </div>
               )}
             </>
+          ) : tab === 'cloud' ? (
+            <div className="space-y-3">
+              {!collabSession ? (
+                <div className="rounded-xl border border-dashed border-[#3c1d26] p-8 text-center text-[#b39498]">
+                  Połącz się z pokojem <strong>Haruka studio</strong>, aby współdzielić wiele odcinków w chmurze.
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-500/30 bg-sky-950/20 px-3.5 py-2.5">
+                    <div>
+                      <div className="font-bold text-sky-200">Biblioteka odcinków — {collabSession.roomName || collabSession.roomId}</div>
+                      <div className="text-[11px] text-sky-100/75">
+                        Każdy odcinek ma osobny wpis w chmurze — nie nadpiszesz pracy nad innym serialem.
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void refreshCloudProjects()}
+                        disabled={cloudLoading}
+                        className="flex items-center gap-1 rounded-lg border border-white/[0.1] bg-[#160a0d] px-2.5 py-1.5 font-semibold text-[#f0dcdc] hover:border-sky-400 disabled:opacity-50"
+                      >
+                        <RefreshCw className={`h-3.5 w-3.5 ${cloudLoading ? 'animate-spin' : ''}`} /> Odśwież
+                      </button>
+                      <button
+                        type="button"
+                        disabled={cloudBusyId === 'save-active'}
+                        onClick={async () => {
+                          setCloudBusyId('save-active');
+                          setCloudError(null);
+                          try {
+                            const res = await saveRoomProjectToLibrary(collabSession, currentProject, null);
+                            if (res.ok) {
+                              onNotify?.(`Zapisano „${currentProject.title}” w bibliotece pokoju (v${res.version ?? 1}).`, 'ok');
+                              await refreshCloudProjects();
+                            } else {
+                              setCloudError(res.error ?? 'Nie udało się zapisać projektu.');
+                            }
+                          } finally {
+                            setCloudBusyId(null);
+                          }
+                        }}
+                        className="flex items-center gap-1 rounded-lg bg-sky-500 px-3 py-1.5 font-bold text-[#07131d] hover:brightness-110 disabled:opacity-50"
+                      >
+                        {cloudBusyId === 'save-active' ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Cloud className="h-3.5 w-3.5" />
+                        )}
+                        Zapisz aktywny
+                      </button>
+                    </div>
+                  </div>
+
+                  {cloudError && (
+                    <div className="rounded-xl border border-rose-500/40 bg-rose-950/30 px-3 py-2 text-[11px] text-rose-200">
+                      {cloudError}
+                    </div>
+                  )}
+
+                  {cloudLoading && cloudProjects.length === 0 ? (
+                    <div className="flex items-center justify-center gap-2 py-10 text-[#b39498]">
+                      <Loader2 className="h-4 w-4 animate-spin" /> Pobieranie biblioteki odcinków…
+                    </div>
+                  ) : cloudProjects.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-[#3c1d26] p-8 text-center text-[#b39498]">
+                      Brak zapisanych odcinków w chmurze. Kliknij <strong>Zapisz aktywny</strong>, aby dodać pierwszy.
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {cloudProjects.map((cp) => {
+                        const isCurrent = cp.project_id === currentProject.id;
+                        const pct = cp.progress_total > 0 ? Math.round((cp.progress_recorded / cp.progress_total) * 100) : 0;
+                        return (
+                          <div
+                            key={cp.project_id}
+                            className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 ${
+                              isCurrent ? 'border-sky-400/50 bg-sky-950/20' : 'border-white/[0.065] bg-[#1b0c11]'
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {cp.episode_code && (
+                                  <span className="rounded bg-[#c93b44]/25 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#ffd2d6]">
+                                    {cp.episode_code}
+                                  </span>
+                                )}
+                                <span className="truncate font-bold text-[#f6eeee]">{cp.name}</span>
+                                {isCurrent && (
+                                  <span className="rounded-full bg-sky-500/20 px-2 py-0.5 text-[10px] font-semibold text-sky-200">
+                                    Aktywny
+                                  </span>
+                                )}
+                              </div>
+                              <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[#b39498]">
+                                {cp.series_title && <span>{cp.series_title}</span>}
+                                <span>
+                                  {cp.progress_recorded}/{cp.progress_total} nagr. ({pct}%) · {cp.progress_approved} zatw.
+                                </span>
+                                <span>
+                                  v{cp.version} · {cp.updated_by || 'Ekipa'} ·{' '}
+                                  {new Date(cp.updated_at).toLocaleString('pl-PL')}
+                                </span>
+                              </div>
+                              {cp.progress_total > 0 && (
+                                <div className="mt-1.5 h-1.5 max-w-xs overflow-hidden rounded-full bg-white/[0.08]">
+                                  <div className="h-full bg-sky-400" style={{ width: `${pct}%` }} />
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={cloudBusyId === cp.project_id}
+                                onClick={async () => {
+                                  setCloudBusyId(cp.project_id);
+                                  setCloudError(null);
+                                  try {
+                                    const got = await fetchRoomProject(collabSession, cp.project_id);
+                                    if (got.ok && got.project) {
+                                      if (onOpenCloudProject) onOpenCloudProject(got.project);
+                                      else onImportProjectJson(got.project);
+                                      onClose();
+                                    } else {
+                                      setCloudError(got.error ?? 'Nie udało się otworzyć odcinka.');
+                                    }
+                                  } finally {
+                                    setCloudBusyId(null);
+                                  }
+                                }}
+                                className="flex items-center gap-1 rounded-lg bg-[#f6eeee] px-3 py-1.5 text-[11px] font-bold text-[#14070a] hover:brightness-105 disabled:opacity-50"
+                              >
+                                {cloudBusyId === cp.project_id ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Download className="h-3.5 w-3.5" />
+                                )}
+                                Otwórz
+                              </button>
+                              <button
+                                type="button"
+                                disabled={cloudBusyId === cp.project_id}
+                                onClick={async () => {
+                                  setCloudBusyId(cp.project_id);
+                                  try {
+                                    const del = await deleteRoomProject(collabSession, cp.project_id);
+                                    if (del.ok) {
+                                      setCloudProjects((prev) => prev.filter((x) => x.project_id !== cp.project_id));
+                                      onNotify?.(`Usunięto „${cp.name}” z biblioteki chmury.`, 'info');
+                                    } else {
+                                      setCloudError(del.error ?? 'Nie udało się usunąć odcinka.');
+                                    }
+                                  } finally {
+                                    setCloudBusyId(null);
+                                  }
+                                }}
+                                title="Usuń z biblioteki pokoju"
+                                className="rounded-lg p-1.5 text-[#96777c] hover:bg-red-500/15 hover:text-red-400"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
           ) : tab === 'series' ? (
             <div className="space-y-4">
               {/* Karty seriali */}
