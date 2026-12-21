@@ -1,0 +1,557 @@
+import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
+import type {
+  CollabPeer,
+  CollabSession,
+  DirectorScreenState,
+  DubbingProject,
+  StudioView,
+  VoiceSampleKind,
+  VoiceSampleRecord,
+} from '../types/dubbing';
+import { HARAKA_MEDIA_FUNCTION_URL, SUPABASE_ANON_KEY, SUPABASE_URL } from './supabaseConfig';
+
+export const COLLAB_SESSION_KEY = 'haraka_active_room_session_v1';
+export const COLLAB_NICK_KEY = 'haraka_nickname_v1';
+export const COLLAB_CLIENT_ID_KEY = 'haraka_client_id_v1';
+
+const PEER_COLORS = ['#ffe600', '#00d8ff', '#ff5b7f', '#38d9a9', '#b197fc', '#ffa94d', '#74c0fc', '#f783ac'];
+
+let supabaseClient: SupabaseClient | null = null;
+
+export function getSupabase(): SupabaseClient {
+  if (!supabaseClient) {
+    supabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      realtime: { params: { eventsPerSecond: 10 } },
+    });
+  }
+  return supabaseClient;
+}
+
+export function getOrCreateClientId(): string {
+  try {
+    const existing = sessionStorage.getItem(COLLAB_CLIENT_ID_KEY);
+    if (existing) return existing;
+    const id = `c_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+    sessionStorage.setItem(COLLAB_CLIENT_ID_KEY, id);
+    return id;
+  } catch {
+    return `c_${Math.random().toString(36).slice(2, 10)}`;
+  }
+}
+
+export function pickPeerColor(seed: string): string {
+  let h = 0;
+  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+  return PEER_COLORS[h % PEER_COLORS.length];
+}
+
+export function loadSavedNickname(): string {
+  try {
+    return localStorage.getItem(COLLAB_NICK_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveNickname(nick: string): void {
+  try {
+    localStorage.setItem(COLLAB_NICK_KEY, nick.trim().slice(0, 40));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function loadSavedCollabSession(): CollabSession | null {
+  try {
+    const raw = sessionStorage.getItem(COLLAB_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CollabSession>;
+    if (!parsed.roomId || !parsed.token || !parsed.nickname) return null;
+    return {
+      roomId: parsed.roomId,
+      roomName: parsed.roomName || parsed.roomId,
+      token: parsed.token,
+      nickname: parsed.nickname,
+      color: parsed.color || pickPeerColor(parsed.nickname),
+      isDirector: Boolean(parsed.isDirector),
+      version: Number(parsed.version) || 1,
+      joinedAt: Number(parsed.joinedAt) || Date.now(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveCollabSession(session: CollabSession | null): void {
+  try {
+    if (!session) sessionStorage.removeItem(COLLAB_SESSION_KEY);
+    else sessionStorage.setItem(COLLAB_SESSION_KEY, JSON.stringify(session));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function generateRoomCode(prefix = 'HRK'): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  for (let i = 0; i < 4; i++) {
+    code += alphabet[Math.floor(Math.random() * alphabet.length)];
+  }
+  return `${prefix}-${code}`;
+}
+
+export function buildRoomInviteUrl(roomId: string): string {
+  const url = new URL(window.location.href);
+  url.searchParams.set('room', roomId.toUpperCase());
+  return url.toString();
+}
+
+export function readRoomCodeFromUrl(): string | null {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('room');
+    return code ? code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '') : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setRoomCodeInUrl(roomId: string | null): void {
+  try {
+    const url = new URL(window.location.href);
+    if (roomId) url.searchParams.set('room', roomId.toUpperCase());
+    else url.searchParams.delete('room');
+    window.history.replaceState({}, '', url.toString());
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Strip heavy local-only video filmstrip base64 thumbnails before syncing JSON to Supabase. */
+export function serializeProjectForCloud(project: DubbingProject): DubbingProject {
+  return {
+    ...project,
+    video: {
+      ...project.video,
+      thumbnails: [],
+    },
+  };
+}
+
+/** Preserve local filmstrip thumbnails if both projects point at the same local videoId. */
+export function mergeIncomingCloudProject(local: DubbingProject, remote: DubbingProject): DubbingProject {
+  const keepLocalThumbs =
+    local.video.videoId &&
+    remote.video?.videoId &&
+    local.video.videoId === remote.video.videoId &&
+    (!remote.video.thumbnails || remote.video.thumbnails.length === 0) &&
+    local.video.thumbnails &&
+    local.video.thumbnails.length > 0;
+
+  return {
+    ...remote,
+    video: {
+      ...(remote.video ?? {}),
+      thumbnails: keepLocalThumbs ? local.video.thumbnails : remote.video?.thumbnails ?? [],
+    },
+    originalAudio: remote.originalAudio ?? local.originalAudio,
+    music: remote.music ?? local.music,
+    characters: Array.isArray(remote.characters) ? remote.characters : [],
+    cues: Array.isArray(remote.cues) ? remote.cues : [],
+    sfxClips: Array.isArray(remote.sfxClips) ? remote.sfxClips : [],
+    markers: Array.isArray(remote.markers) ? remote.markers : [],
+  };
+}
+
+export function collectProjectAudioIds(project: DubbingProject): Array<{ id: string; kind: 'take' | 'sfx' | 'music' | 'original'; label: string }> {
+  const list: Array<{ id: string; kind: 'take' | 'sfx' | 'music' | 'original'; label: string }> = [];
+  const seen = new Set<string>();
+  const push = (id: string | undefined, kind: 'take' | 'sfx' | 'music' | 'original', label: string) => {
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    list.push({ id, kind, label });
+  };
+  for (const cue of project.cues) {
+    for (const take of cue.takes) {
+      push(take.audioId, 'take', take.label);
+    }
+  }
+  for (const sfx of project.sfxClips) {
+    if (sfx.sourceType === 'custom' && sfx.audioId) push(sfx.audioId, 'sfx', sfx.label);
+  }
+  if (project.music.id === 'custom' && project.music.customAudioId) {
+    push(project.music.customAudioId, 'music', project.music.customFileName || 'Muzyka');
+  }
+  // Only sync standalone audio files (not large video containers used as originalAudio)
+  if (project.originalAudio.audioId && project.originalAudio.audioId !== project.video.videoId) {
+    push(project.originalAudio.audioId, 'original', project.video.fileName || 'Oryginał audio');
+  }
+  return list;
+}
+
+export interface RoomRpcResult {
+  ok: boolean;
+  error?: string;
+  message?: string;
+  conflict?: boolean;
+  room_id?: string;
+  name?: string;
+  channel_secret?: string;
+  version?: number;
+  updated_by?: string;
+  updated_at?: string;
+  project_json?: DubbingProject;
+}
+
+export async function createCollabRoom(
+  roomId: string,
+  name: string,
+  pin: string,
+  initialProject: DubbingProject,
+  nickname: string,
+): Promise<RoomRpcResult> {
+  const { data, error } = await getSupabase().rpc('haraka_create_room', {
+    p_room_id: roomId.trim().toUpperCase(),
+    p_name: name.trim(),
+    p_pin: pin.trim(),
+    p_project_json: serializeProjectForCloud(initialProject),
+    p_created_by: nickname.trim(),
+  });
+  if (error) return { ok: false, error: 'rpc_error', message: error.message };
+  return data as RoomRpcResult;
+}
+
+export async function joinCollabRoom(roomId: string, pin: string): Promise<RoomRpcResult> {
+  const { data, error } = await getSupabase().rpc('haraka_join_room', {
+    p_room_id: roomId.trim().toUpperCase(),
+    p_pin: pin.trim(),
+  });
+  if (error) return { ok: false, error: 'rpc_error', message: error.message };
+  return data as RoomRpcResult;
+}
+
+export async function fetchCollabRoom(roomId: string, token: string): Promise<RoomRpcResult> {
+  const { data, error } = await getSupabase().rpc('haraka_get_room', {
+    p_room_id: roomId.trim().toUpperCase(),
+    p_token: token,
+  });
+  if (error) return { ok: false, error: 'rpc_error', message: error.message };
+  return data as RoomRpcResult;
+}
+
+export async function saveCollabRoomProject(
+  roomId: string,
+  token: string,
+  project: DubbingProject,
+  expectedVersion: number | null,
+  updatedBy: string,
+  roomName?: string,
+): Promise<RoomRpcResult> {
+  const { data, error } = await getSupabase().rpc('haraka_save_room', {
+    p_room_id: roomId.trim().toUpperCase(),
+    p_token: token,
+    p_project_json: serializeProjectForCloud(project),
+    p_expected_version: expectedVersion,
+    p_updated_by: updatedBy.trim(),
+    p_name: roomName ?? null,
+  });
+  if (error) return { ok: false, error: 'rpc_error', message: error.message };
+  return data as RoomRpcResult;
+}
+
+export interface RoomMediaMeta {
+  id: string;
+  kind: 'take' | 'sfx' | 'music' | 'original' | 'voice_sample' | 'ref_sample';
+  mime_type: string;
+  size_bytes: number;
+  duration_sec: number;
+  label: string;
+  uploaded_by: string;
+  created_at: string;
+}
+
+export async function listRoomMedia(roomId: string, token: string): Promise<RoomMediaMeta[]> {
+  const { data, error } = await getSupabase().rpc('haraka_list_media', {
+    p_room_id: roomId.trim().toUpperCase(),
+    p_token: token,
+  });
+  if (error || !data?.ok || !Array.isArray(data.items)) return [];
+  return data.items as RoomMediaMeta[];
+}
+
+export async function uploadRoomAudio(
+  session: CollabSession,
+  audioId: string,
+  blob: Blob,
+  meta: {
+    kind: RoomMediaMeta['kind'];
+    label?: string;
+    durationSec?: number;
+  },
+): Promise<{ ok: boolean; message?: string }> {
+  try {
+    const mime = (blob.type || 'audio/webm').split(';')[0].trim();
+    const res = await fetch(HARAKA_MEDIA_FUNCTION_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': mime || 'application/octet-stream',
+        'x-room-id': session.roomId,
+        'x-room-token': session.token,
+        'x-audio-id': audioId,
+        'x-kind': meta.kind,
+        'x-mime-type': mime || 'audio/webm',
+        'x-label': encodeURIComponent(meta.label || ''),
+        'x-uploader': encodeURIComponent(session.nickname || ''),
+        'x-duration': String(meta.durationSec || 0),
+      },
+      body: blob,
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok || !payload?.ok) {
+      return { ok: false, message: payload?.message || `Błąd wysyłki audio (${res.status}).` };
+    }
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : 'Błąd sieci przy wysyłaniu audio.' };
+  }
+}
+
+export async function downloadRoomAudio(session: CollabSession, audioId: string): Promise<Blob | null> {
+  try {
+    const url = `${HARAKA_MEDIA_FUNCTION_URL}?room_id=${encodeURIComponent(session.roomId)}&token=${encodeURIComponent(
+      session.token,
+    )}&audio_id=${encodeURIComponent(audioId)}`;
+    const res = await fetch(url, { method: 'GET' });
+    if (!res.ok) return null;
+    return await res.blob();
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteRoomAudio(session: CollabSession, audioId: string): Promise<void> {
+  try {
+    const url = `${HARAKA_MEDIA_FUNCTION_URL}?room_id=${encodeURIComponent(session.roomId)}&token=${encodeURIComponent(
+      session.token,
+    )}&audio_id=${encodeURIComponent(audioId)}`;
+    await fetch(url, { method: 'DELETE' });
+  } catch {
+    /* ignore */
+  }
+}
+
+interface RawVoiceSampleRow {
+  id: string;
+  room_id: string;
+  kind: VoiceSampleKind;
+  subject_name: string;
+  character_key: string | null;
+  audio_id: string | null;
+  mime_type: string | null;
+  duration_sec: number;
+  features_json: VoiceSampleRecord['features'];
+  waveform_json: number[];
+  uploaded_by: string;
+  notes: string;
+  created_at: string;
+}
+
+function mapRawSample(row: RawVoiceSampleRow): VoiceSampleRecord {
+  return {
+    id: row.id,
+    roomId: row.room_id,
+    kind: row.kind,
+    subjectName: row.subject_name,
+    characterKey: row.character_key,
+    audioId: row.audio_id,
+    mimeType: row.mime_type,
+    durationSec: Number(row.duration_sec) || 0,
+    features: row.features_json,
+    waveform: Array.isArray(row.waveform_json) ? row.waveform_json : [],
+    uploadedBy: row.uploaded_by || '',
+    notes: row.notes || '',
+    createdAt: Date.parse(row.created_at) || Date.now(),
+  };
+}
+
+export async function listRoomVoiceSamples(session: CollabSession): Promise<VoiceSampleRecord[]> {
+  const { data, error } = await getSupabase().rpc('haraka_list_voice_samples', {
+    p_room_id: session.roomId,
+    p_token: session.token,
+  });
+  if (error || !data?.ok || !Array.isArray(data.items)) return [];
+  return (data.items as RawVoiceSampleRow[]).map(mapRawSample);
+}
+
+export async function upsertRoomVoiceSample(
+  session: CollabSession,
+  sample: VoiceSampleRecord,
+): Promise<VoiceSampleRecord | null> {
+  const { data, error } = await getSupabase().rpc('haraka_upsert_voice_sample', {
+    p_room_id: session.roomId,
+    p_token: session.token,
+    p_sample_id: sample.id,
+    p_kind: sample.kind,
+    p_subject_name: sample.subjectName,
+    p_character_key: sample.characterKey ?? null,
+    p_audio_id: sample.audioId ?? null,
+    p_mime_type: sample.mimeType ?? null,
+    p_duration_sec: sample.durationSec,
+    p_features_json: sample.features,
+    p_waveform_json: sample.waveform,
+    p_uploaded_by: sample.uploadedBy || session.nickname,
+    p_notes: sample.notes ?? '',
+  });
+  if (error || !data?.ok || !data.sample) return null;
+  return mapRawSample(data.sample as RawVoiceSampleRow);
+}
+
+export async function deleteRoomVoiceSample(session: CollabSession, sampleId: string): Promise<boolean> {
+  const { data, error } = await getSupabase().rpc('haraka_delete_voice_sample', {
+    p_room_id: session.roomId,
+    p_token: session.token,
+    p_sample_id: sampleId,
+  });
+  return !error && Boolean(data?.ok);
+}
+
+export interface RoomChannelHandle {
+  channel: RealtimeChannel;
+  broadcastProject: (project: DubbingProject, version: number, by: string) => void;
+  broadcastMediaUploaded: (audioId: string, kind: RoomMediaMeta['kind'], label: string, by: string) => void;
+  broadcastCastingUpdated: (action: 'upsert' | 'delete', sampleId: string, by: string) => void;
+  broadcastDirectorState: (state: DirectorScreenState) => void;
+  updatePresence: (patch: { view: StudioView; selectedCueId: string | null; isDirector: boolean }) => void;
+  disconnect: () => void;
+}
+
+export function connectRoomChannel(
+  session: CollabSession,
+  clientId: string,
+  initialPresence: { view: StudioView; selectedCueId: string | null; isDirector: boolean },
+  callbacks: {
+    onPeersChange: (peers: CollabPeer[]) => void;
+    onProjectBroadcast: (payload: { project: DubbingProject; version: number; by: string; senderId: string }) => void;
+    onMediaUploaded: (payload: { audioId: string; kind: RoomMediaMeta['kind']; label: string; by: string; senderId: string }) => void;
+    onCastingUpdated: (payload: { action: 'upsert' | 'delete'; sampleId: string; by: string; senderId: string }) => void;
+    onDirectorState: (payload: DirectorScreenState & { senderId: string }) => void;
+    onStatusChange?: (status: 'connecting' | 'connected' | 'error') => void;
+  },
+): RoomChannelHandle {
+  const topic = `haraka-room-${session.roomId}-${session.token.slice(0, 16)}`;
+  const channel = getSupabase().channel(topic, {
+    config: {
+      presence: { key: clientId },
+      broadcast: { self: false, ack: false },
+    },
+  });
+
+  const emitPeers = () => {
+    const raw = channel.presenceState<Omit<CollabPeer, 'clientId'>>();
+    const peers: CollabPeer[] = [];
+    for (const [key, list] of Object.entries(raw)) {
+      const latest = list[list.length - 1];
+      if (!latest) continue;
+      peers.push({
+        clientId: key,
+        nickname: latest.nickname || 'Gość',
+        color: latest.color || pickPeerColor(key),
+        view: latest.view || 'studio',
+        selectedCueId: latest.selectedCueId ?? null,
+        isDirector: Boolean(latest.isDirector),
+        onlineAt: Number(latest.onlineAt) || Date.now(),
+      });
+    }
+    peers.sort((a, b) => Number(b.isDirector) - Number(a.isDirector) || a.nickname.localeCompare(b.nickname, 'pl'));
+    callbacks.onPeersChange(peers);
+  };
+
+  channel
+    .on('presence', { event: 'sync' }, emitPeers)
+    .on('presence', { event: 'join' }, emitPeers)
+    .on('presence', { event: 'leave' }, emitPeers)
+    .on('broadcast', { event: 'project_update' }, ({ payload }) => {
+      if (!payload || payload.senderId === clientId || !payload.project) return;
+      callbacks.onProjectBroadcast(payload);
+    })
+    .on('broadcast', { event: 'media_uploaded' }, ({ payload }) => {
+      if (!payload || payload.senderId === clientId || !payload.audioId) return;
+      callbacks.onMediaUploaded(payload);
+    })
+    .on('broadcast', { event: 'casting_updated' }, ({ payload }) => {
+      if (!payload || payload.senderId === clientId) return;
+      callbacks.onCastingUpdated(payload);
+    })
+    .on('broadcast', { event: 'director_state' }, ({ payload }) => {
+      if (!payload || payload.senderId === clientId) return;
+      callbacks.onDirectorState(payload);
+    });
+
+  callbacks.onStatusChange?.('connecting');
+  channel.subscribe(async (status) => {
+    if (status === 'SUBSCRIBED') {
+      callbacks.onStatusChange?.('connected');
+      await channel.track({
+        nickname: session.nickname,
+        color: session.color,
+        view: initialPresence.view,
+        selectedCueId: initialPresence.selectedCueId,
+        isDirector: initialPresence.isDirector,
+        onlineAt: Date.now(),
+      });
+    } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+      callbacks.onStatusChange?.('error');
+    }
+  });
+
+  return {
+    channel,
+    broadcastProject(project, version, by) {
+      channel.send({
+        type: 'broadcast',
+        event: 'project_update',
+        payload: {
+          project: serializeProjectForCloud(project),
+          version,
+          by,
+          senderId: clientId,
+        },
+      });
+    },
+    broadcastMediaUploaded(audioId, kind, label, by) {
+      channel.send({
+        type: 'broadcast',
+        event: 'media_uploaded',
+        payload: { audioId, kind, label, by, senderId: clientId },
+      });
+    },
+    broadcastCastingUpdated(action, sampleId, by) {
+      channel.send({
+        type: 'broadcast',
+        event: 'casting_updated',
+        payload: { action, sampleId, by, senderId: clientId },
+      });
+    },
+    broadcastDirectorState(state) {
+      channel.send({
+        type: 'broadcast',
+        event: 'director_state',
+        payload: { ...state, senderId: clientId },
+      });
+    },
+    updatePresence(patch) {
+      channel.track({
+        nickname: session.nickname,
+        color: session.color,
+        view: patch.view,
+        selectedCueId: patch.selectedCueId,
+        isDirector: patch.isDirector,
+        onlineAt: Date.now(),
+      });
+    },
+    disconnect() {
+      getSupabase().removeChannel(channel);
+    },
+  };
+}

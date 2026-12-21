@@ -1,0 +1,481 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Check,
+  Cloud,
+  Copy,
+  Crown,
+  Link2,
+  Lock,
+  LogOut,
+  MonitorCheck,
+  Radio,
+  RefreshCw,
+  Shuffle,
+  Users,
+  X,
+} from 'lucide-react';
+import type { CollabPeer, CollabSession, DubbingProject } from '../types/dubbing';
+import {
+  buildRoomInviteUrl,
+  createCollabRoom,
+  generateRoomCode,
+  joinCollabRoom,
+  loadSavedNickname,
+  pickPeerColor,
+  saveNickname,
+} from '../lib/collabClient';
+
+interface CollabModalProps {
+  open: boolean;
+  initialRoomCode?: string | null;
+  project: DubbingProject;
+  session: CollabSession | null;
+  status: 'offline' | 'connecting' | 'connected' | 'error';
+  peers: CollabPeer[];
+  followDirector: boolean;
+  syncingMedia: boolean;
+  onClose: () => void;
+  onConnected: (session: CollabSession, remoteProject: DubbingProject | null, isCreator: boolean) => void;
+  onLeave: () => void;
+  onToggleDirector: (val: boolean) => void;
+  onToggleFollowDirector: (val: boolean) => void;
+  onSyncMediaNow: () => void;
+  onNotify: (text: string, tone?: 'ok' | 'warn' | 'info') => void;
+}
+
+export const CollabModal: React.FC<CollabModalProps> = ({
+  open,
+  initialRoomCode,
+  project,
+  session,
+  status,
+  peers,
+  followDirector,
+  syncingMedia,
+  onClose,
+  onConnected,
+  onLeave,
+  onToggleDirector,
+  onToggleFollowDirector,
+  onSyncMediaNow,
+  onNotify,
+}) => {
+  const [mode, setMode] = useState<'join' | 'create'>(initialRoomCode ? 'join' : 'create');
+  const [nickname, setNickname] = useState(() => loadSavedNickname() || '');
+  const [roomCode, setRoomCode] = useState(() => initialRoomCode || generateRoomCode('HZB'));
+  const [roomName, setRoomName] = useState(() => project.title || 'Hazbin Hotel — Dubbing');
+  const [pin, setPin] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setError(null);
+    if (initialRoomCode && !session) {
+      setMode('join');
+      setRoomCode(initialRoomCode);
+    }
+  }, [open, initialRoomCode, session]);
+
+  if (!open) return null;
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanNick = nickname.trim();
+    const cleanCode = roomCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const cleanPin = pin.trim();
+    if (!cleanNick) return setError('Wpisz swój nick, żeby ekipa Cię widziała.');
+    if (!/^[A-Z0-9][A-Z0-9_-]{3,31}$/.test(cleanCode)) {
+      return setError('Kod pokoju musi mieć 4–32 znaki (litery A–Z, cyfry, - lub _).');
+    }
+    if (cleanPin.length < 4) return setError('PIN pokoju musi mieć co najmniej 4 znaki.');
+
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await createCollabRoom(cleanCode, roomName.trim() || cleanCode, cleanPin, project, cleanNick);
+      if (!res.ok || !res.channel_secret || !res.room_id) {
+        setError(res.message || 'Nie udało się utworzyć pokoju.');
+        return;
+      }
+      saveNickname(cleanNick);
+      const nextSession: CollabSession = {
+        roomId: res.room_id,
+        roomName: res.name || roomName.trim() || res.room_id,
+        token: res.channel_secret,
+        nickname: cleanNick,
+        color: pickPeerColor(cleanNick),
+        isDirector: true,
+        version: Number(res.version) || 1,
+        joinedAt: Date.now(),
+      };
+      onConnected(nextSession, null, true);
+      onNotify(`Utworzono wspólny pokój ${nextSession.roomId}! Podaj ekipie link i PIN.`, 'ok');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleJoin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanNick = nickname.trim();
+    const cleanCode = roomCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const cleanPin = pin.trim();
+    if (!cleanNick) return setError('Wpisz swój nick przed wejściem do pokoju.');
+    if (cleanCode.length < 4) return setError('Podaj poprawny kod pokoju.');
+    if (cleanPin.length < 4) return setError('Wpisz PIN pokoju (min. 4 znaki).');
+
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await joinCollabRoom(cleanCode, cleanPin);
+      if (!res.ok || !res.channel_secret || !res.room_id) {
+        setError(res.message || 'Nie udało się dołączyć do pokoju.');
+        return;
+      }
+      saveNickname(cleanNick);
+      const nextSession: CollabSession = {
+        roomId: res.room_id,
+        roomName: res.name || res.room_id,
+        token: res.channel_secret,
+        nickname: cleanNick,
+        color: pickPeerColor(cleanNick),
+        isDirector: false,
+        version: Number(res.version) || 1,
+        joinedAt: Date.now(),
+      };
+      onConnected(nextSession, res.project_json ?? null, false);
+      onNotify(`Dołączono do pokoju ${nextSession.roomId} — synchronizacja na żywo aktywna!`, 'ok');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copyInvite = async () => {
+    if (!session) return;
+    const url = buildRoomInviteUrl(session.roomId);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 1800);
+      onNotify('Skopiowano link zaproszenia do pokoju (PIN przekaż osobno).', 'ok');
+    } catch {
+      onNotify(`Link pokoju: ${url}`, 'info');
+    }
+  };
+
+  const viewLabel = (v: string) => {
+    if (v === 'studio') return 'Studio';
+    if (v === 'script') return 'Scenariusz';
+    if (v === 'cast') return 'Obsada';
+    if (v === 'casting') return 'Casting';
+    return v;
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm" onClick={onClose}>
+      <div
+        className="w-full max-w-lg overflow-hidden rounded-2xl border border-[#2c3448] bg-[#121620] shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-[#252d3e] bg-[#0e1118] px-5 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#00d8ff]/15 text-[#00d8ff]">
+              <Radio className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="font-display text-base font-bold text-white">Wspólny pokój Haraka Studio</h3>
+              <p className="text-[11px] text-slate-400">
+                Jeden wspólny ekran, live zmiany i zapis nagrań głosów w chmurze (chronione PIN-em)
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-[#1e2534] hover:text-white"
+            aria-label="Zamknij"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="p-5">
+          {session ? (
+            <div className="space-y-4">
+              {/* Active Room Card */}
+              <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          status === 'connected'
+                            ? 'bg-emerald-400 animate-pulse'
+                            : status === 'error'
+                            ? 'bg-red-400'
+                            : 'bg-amber-400 animate-pulse'
+                        }`}
+                      />
+                      <span className="text-sm font-bold text-white">{session.roomName}</span>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-300">
+                      <span className="font-mono-tabular rounded bg-black/40 px-2 py-0.5 font-bold text-[#ffe600]">
+                        {session.roomId}
+                      </span>
+                      <span className="text-slate-400">Wersja v{session.version}</span>
+                      <span className="text-emerald-300">
+                        {status === 'connected'
+                          ? 'Połączono na żywo'
+                          : status === 'connecting'
+                          ? 'Łączenie…'
+                          : 'Problem z łączem'}
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    onClick={copyInvite}
+                    className="flex shrink-0 items-center gap-1.5 rounded-lg bg-[#ffe600] px-3 py-1.5 text-xs font-bold text-[#0e1014] hover:brightness-105"
+                  >
+                    {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copiedLink ? 'Skopiowano' : 'Kopiuj link'}
+                  </button>
+                </div>
+
+                <div className="mt-3 flex items-center gap-2 rounded-lg bg-black/30 px-2.5 py-2 text-[11px] text-slate-300">
+                  <Link2 className="h-3.5 w-3.5 shrink-0 text-[#00d8ff]" />
+                  <span className="truncate font-mono-tabular">{buildRoomInviteUrl(session.roomId)}</span>
+                </div>
+                <p className="mt-1.5 text-[10px] text-slate-400">
+                  Link nie zawiera PIN-u — przekaż znajomym PIN osobno, aby nikt niepowołany nie wszedł do pokoju.
+                </p>
+              </div>
+
+              {/* Shared Screen / Director mode */}
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <button
+                  onClick={() => onToggleDirector(!session.isDirector)}
+                  className={`flex items-center gap-2.5 rounded-xl border p-3 text-left transition ${
+                    session.isDirector
+                      ? 'border-[#ffe600]/60 bg-[#ffe600]/12 text-white'
+                      : 'border-[#273044] bg-[#161b26] text-slate-300 hover:border-[#3b4761]'
+                  }`}
+                >
+                  <Crown className={`h-4 w-4 shrink-0 ${session.isDirector ? 'text-[#ffe600]' : 'text-slate-500'}`} />
+                  <div className="leading-tight">
+                    <div className="text-xs font-bold">
+                      {session.isDirector ? 'Nadajesz wspólny ekran' : 'Zostań reżyserem (LIVE)'}
+                    </div>
+                    <div className="mt-0.5 text-[10px] text-slate-400">
+                      Wysyłaj swój widok, kwestię i kursor do ekipy
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  onClick={() => onToggleFollowDirector(!followDirector)}
+                  disabled={session.isDirector}
+                  className={`flex items-center gap-2.5 rounded-xl border p-3 text-left transition disabled:opacity-45 ${
+                    !session.isDirector && followDirector
+                      ? 'border-[#00d8ff]/60 bg-[#00d8ff]/12 text-white'
+                      : 'border-[#273044] bg-[#161b26] text-slate-300 hover:border-[#3b4761]'
+                  }`}
+                >
+                  <MonitorCheck className={`h-4 w-4 shrink-0 ${followDirector ? 'text-[#00d8ff]' : 'text-slate-500'}`} />
+                  <div className="leading-tight">
+                    <div className="text-xs font-bold">
+                      {followDirector ? 'Śledzisz ekran reżysera' : 'Włącz śledzenie ekranu'}
+                    </div>
+                    <div className="mt-0.5 text-[10px] text-slate-400">
+                      Automatycznie przełącza widok i zaznaczoną kwestię
+                    </div>
+                  </div>
+                </button>
+              </div>
+
+              {/* Online Peers */}
+              <div className="rounded-xl border border-[#242c3e] bg-[#0e1118] p-3">
+                <div className="mb-2 flex items-center justify-between text-xs font-semibold text-slate-300">
+                  <span className="flex items-center gap-1.5">
+                    <Users className="h-3.5 w-3.5 text-[#00d8ff]" /> Obecni w pokoju ({Math.max(peers.length, 1)})
+                  </span>
+                  <span className="text-[10px] text-slate-500">Jako: {session.nickname}</span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {(peers.length > 0
+                    ? peers
+                    : [
+                        {
+                          clientId: 'self',
+                          nickname: session.nickname,
+                          color: session.color,
+                          view: 'studio',
+                          selectedCueId: null,
+                          isDirector: session.isDirector,
+                          onlineAt: Date.now(),
+                        },
+                      ]
+                  ).map((peer) => (
+                    <div
+                      key={peer.clientId}
+                      className="flex items-center gap-2 rounded-full border border-[#273044] bg-[#161b26] px-2.5 py-1 text-xs"
+                    >
+                      <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: peer.color }} />
+                      <span className="font-semibold text-white">{peer.nickname}</span>
+                      {peer.isDirector && <Crown className="h-3 w-3 text-[#ffe600]" />}
+                      <span className="text-[10px] text-slate-400">{viewLabel(peer.view)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Actions */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <button
+                  onClick={onSyncMediaNow}
+                  disabled={syncingMedia}
+                  className="flex items-center gap-1.5 rounded-xl border border-[#00d8ff]/45 bg-[#00d8ff]/12 px-3.5 py-2 text-xs font-semibold text-[#91ebff] hover:bg-[#00d8ff]/22 disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${syncingMedia ? 'animate-spin' : ''}`} />
+                  {syncingMedia ? 'Synchronizuję głosy…' : 'Synchronizuj nagrania teraz'}
+                </button>
+
+                <button
+                  onClick={onLeave}
+                  className="flex items-center gap-1.5 rounded-xl border border-red-500/40 bg-red-500/12 px-3.5 py-2 text-xs font-semibold text-red-300 hover:bg-red-500/22"
+                >
+                  <LogOut className="h-3.5 w-3.5" /> Opuść pokój
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {/* Tabs */}
+              <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#242c3e] bg-[#0c0f15] p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('join');
+                    setError(null);
+                  }}
+                  className={`rounded-lg py-2 text-xs font-bold transition ${
+                    mode === 'join' ? 'bg-[#ffe600] text-[#0e1014]' : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Dołącz do pokoju
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('create');
+                    setError(null);
+                  }}
+                  className={`rounded-lg py-2 text-xs font-bold transition ${
+                    mode === 'create' ? 'bg-[#ffe600] text-[#0e1014]' : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Utwórz nowy pokój
+                </button>
+              </div>
+
+              <form onSubmit={mode === 'create' ? handleCreate : handleJoin} className="space-y-3">
+                <label className="block text-xs">
+                  <span className="mb-1 block font-semibold text-slate-300">Twój nick (widoczny dla ekipy)</span>
+                  <input
+                    value={nickname}
+                    onChange={(e) => setNickname(e.target.value)}
+                    placeholder="np. Kacper, Ania, Reżyser"
+                    maxLength={40}
+                    className="w-full rounded-xl border border-[#2a3348] bg-[#0e1118] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-[#ffe600] focus:outline-none"
+                    required
+                  />
+                </label>
+
+                {mode === 'create' && (
+                  <label className="block text-xs">
+                    <span className="mb-1 block font-semibold text-slate-300">Nazwa pokoju / odcinka</span>
+                    <input
+                      value={roomName}
+                      onChange={(e) => setRoomName(e.target.value)}
+                      placeholder="np. Hazbin Hotel — Odcinek 1 (PL)"
+                      maxLength={120}
+                      className="w-full rounded-xl border border-[#2a3348] bg-[#0e1118] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-[#ffe600] focus:outline-none"
+                      required
+                    />
+                  </label>
+                )}
+
+                <label className="block text-xs">
+                  <span className="mb-1 block font-semibold text-slate-300">Kod pokoju</span>
+                  <div className="flex gap-2">
+                    <input
+                      value={roomCode}
+                      onChange={(e) => setRoomCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))}
+                      placeholder="HZB-4K9P"
+                      maxLength={32}
+                      className="font-mono-tabular flex-1 rounded-xl border border-[#2a3348] bg-[#0e1118] px-3 py-2 text-sm font-bold tracking-wider text-[#ffe600] placeholder:text-slate-600 focus:border-[#ffe600] focus:outline-none"
+                      required
+                    />
+                    {mode === 'create' && (
+                      <button
+                        type="button"
+                        onClick={() => setRoomCode(generateRoomCode('HZB'))}
+                        className="flex items-center gap-1 rounded-xl border border-[#2a3348] bg-[#171c28] px-3 text-xs text-slate-300 hover:border-[#ffe600] hover:text-white"
+                        title="Wylosuj nowy kod"
+                      >
+                        <Shuffle className="h-3.5 w-3.5" /> Losuj
+                      </button>
+                    )}
+                  </div>
+                </label>
+
+                <label className="block text-xs">
+                  <span className="mb-1 flex items-center gap-1 font-semibold text-slate-300">
+                    <Lock className="h-3.5 w-3.5 text-[#00d8ff]" />
+                    {mode === 'create' ? 'Ustaw PIN pokoju (min. 4 znaki)' : 'PIN pokoju'}
+                  </span>
+                  <input
+                    type="password"
+                    value={pin}
+                    onChange={(e) => setPin(e.target.value)}
+                    placeholder="••••"
+                    maxLength={24}
+                    className="font-mono-tabular w-full rounded-xl border border-[#2a3348] bg-[#0e1118] px-3 py-2 text-sm tracking-widest text-white placeholder:text-slate-600 focus:border-[#00d8ff] focus:outline-none"
+                    required
+                  />
+                </label>
+
+                {mode === 'create' && (
+                  <p className="rounded-xl bg-[#0e1118] px-3 py-2 text-[11px] leading-relaxed text-slate-400">
+                    Twój obecny projekt zostanie wrzucony jako stan początkowy pokoju. Nagrane duble, próbki do castingu
+                    Hazbin Hotel oraz wszystkie zmiany będą zapisywane w prywatnym pokoju i synchronizowane na żywo.
+                  </p>
+                )}
+
+                {error && (
+                  <div className="rounded-xl border border-red-500/40 bg-red-500/12 px-3 py-2 text-xs text-red-200">
+                    {error}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="comic-badge flex w-full items-center justify-center gap-2 rounded-xl bg-[#ffe600] py-2.5 text-sm font-bold text-[#0e1014] hover:brightness-105 disabled:opacity-60"
+                >
+                  <Cloud className="h-4 w-4" />
+                  {busy
+                    ? 'Łączenie…'
+                    : mode === 'create'
+                    ? 'Utwórz wspólny pokój i wejdź'
+                    : 'Wejdź do pokoju'}
+                </button>
+              </form>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

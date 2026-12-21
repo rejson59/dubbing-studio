@@ -58,6 +58,8 @@ export const STUDIO_COMMANDS: CommandDef[] = [
   { id: 'view.studio', label: 'Widok: Studio (Oś czasu + Monitor)', group: 'Widok', keywords: ['daw', 'timeline', 'glowny'] },
   { id: 'view.script', label: 'Widok: Scenariusz i napisy SRT', group: 'Widok', keywords: ['script', 'srt', 'vtt', 'tabela'] },
   { id: 'view.cast', label: 'Widok: Obsada i role postaci', group: 'Widok', keywords: ['cast', 'postacie', 'aktorzy', 'role'] },
+  { id: 'view.casting', label: 'Widok: Casting Hazbin Hotel (Dopasowanie głosu %)', group: 'Widok', keywords: ['casting', 'hazbin', 'hotel', 'dopasowanie', 'probka', 'glos', 'matcher', 'procent'] },
+  { id: 'collab.open', label: 'Pokój współpracy na żywo (Wspólny ekran + PIN)', group: 'Współpraca', keywords: ['pokoj', 'room', 'collab', 'wspolpraca', 'link', 'pin', 'ekipa', 'live', 'online', 'haraka'] },
   { id: 'inspector.cue', label: 'Inspektor: Kwestia i duble', group: 'Widok', keywords: ['kwestia', 'trim', 'fade', 'take'] },
   { id: 'inspector.fx', label: 'Inspektor: Efekty głosu DSP i EQ', group: 'Widok', keywords: ['voice', 'eq', 'pitch', 'reverb', 'efekty'] },
   { id: 'inspector.mixer', label: 'Inspektor: Mikser, Muzyka, Ducking i LUFS', group: 'Widok', keywords: ['mixer', 'glosnosc', 'lufs', 'muzyka', 'ducking'] },

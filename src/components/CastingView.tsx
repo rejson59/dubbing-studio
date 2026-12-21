@@ -1,0 +1,1164 @@
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  Award,
+  CheckCircle2,
+  Mic,
+  Play,
+  Plus,
+  Sparkles,
+  Square,
+  Trash2,
+  Upload,
+  Users,
+  Volume2,
+  Wand2,
+} from 'lucide-react';
+import type {
+  CollabSession,
+  DubCharacter,
+  DubbingProject,
+  VoiceMatchScore,
+  VoiceSampleRecord,
+} from '../types/dubbing';
+import {
+  GENERAL_AUDITION_LINES_PL,
+  HAZBIN_ROSTER,
+  type HazbinCharacterTemplate,
+} from '../lib/hazbinRoster';
+import {
+  compareAgainstProfile,
+  compareVoiceFeatures,
+  computeBestCastAssignment,
+  extractVoiceFeaturesFromAudioBuffer,
+} from '../lib/voiceMatcher';
+import { decodeBlobToAudioBuffer, getAudioContext } from '../lib/audioEngine';
+import { startMicSession, type ActiveMicSession } from '../lib/micRecorder';
+import { loadMediaBlob, saveMediaBlob } from '../lib/audioStore';
+import { downloadRoomAudio } from '../lib/collabClient';
+import { uid } from '../lib/timecode';
+
+interface CastingViewProps {
+  project: DubbingProject;
+  samples: VoiceSampleRecord[];
+  collabSession: CollabSession | null;
+  defaultNickname: string;
+  onSaveSample: (sample: VoiceSampleRecord, blob: Blob) => Promise<void>;
+  onDeleteSample: (sampleId: string) => Promise<void>;
+  onApplyCastingToProject: (
+    assignments: Array<{
+      name: string;
+      role: string;
+      color: string;
+      avatarEmoji: string;
+      defaultVoicePreset: HazbinCharacterTemplate['defaultVoicePreset'];
+      actorName: string;
+      suggestedPitchHz: number;
+    }>,
+  ) => void;
+  onNotify: (text: string, tone?: 'ok' | 'warn' | 'info') => void;
+}
+
+type CastingTab = 'matrix' | 'characters' | 'team' | 'best';
+
+function scoreTone(pct: number): string {
+  if (pct >= 82) return 'bg-emerald-500/20 text-emerald-200 border-emerald-400/45';
+  if (pct >= 68) return 'bg-[#ffe600]/18 text-[#ffe600] border-[#ffe600]/45';
+  if (pct >= 52) return 'bg-amber-500/18 text-amber-200 border-amber-400/40';
+  return 'bg-rose-500/16 text-rose-200 border-rose-400/35';
+}
+
+function scoreBarColor(pct: number): string {
+  if (pct >= 82) return '#38d9a9';
+  if (pct >= 68) return '#ffe600';
+  if (pct >= 52) return '#ffa94d';
+  return '#ff5b7f';
+}
+
+export const CastingView: React.FC<CastingViewProps> = ({
+  project,
+  samples,
+  collabSession,
+  defaultNickname,
+  onSaveSample,
+  onDeleteSample,
+  onApplyCastingToProject,
+  onNotify,
+}) => {
+  const [tab, setTab] = useState<CastingTab>('matrix');
+  const [customChars, setCustomChars] = useState<HazbinCharacterTemplate[]>([]);
+  const [newCharName, setNewCharName] = useState('');
+  const [newCollabName, setNewCollabName] = useState(defaultNickname || collabSession?.nickname || '');
+  const [selectedLineIdx, setSelectedLineIdx] = useState(0);
+  const [selectedPair, setSelectedPair] = useState<{ collabId: string; charKey: string } | null>(null);
+
+  // Recording state (shared mic recorder for either collaborator or character reference)
+  const [recordingTarget, setRecordingTarget] = useState<{
+    kind: 'collaborator' | 'character_ref';
+    subjectName: string;
+    characterKey?: string;
+  } | null>(null);
+  const [recSec, setRecSec] = useState(0);
+  const [micLevel, setMicLevel] = useState(0);
+  const [busyAnalysis, setBusyAnalysis] = useState(false);
+  const micRef = useRef<ActiveMicSession | null>(null);
+  const timerRef = useRef<number | null>(null);
+  const playSrcRef = useRef<AudioBufferSourceNode | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const pendingUploadRef = useRef<{
+    kind: 'collaborator' | 'character_ref';
+    subjectName: string;
+    characterKey?: string;
+  } | null>(null);
+
+  const allCharacters = useMemo(() => {
+    // Also surface any custom character references saved in the room that aren't in HAZBIN_ROSTER
+    const baseKeys = new Set([...HAZBIN_ROSTER, ...customChars].map((c) => c.key));
+    const roomExtras: HazbinCharacterTemplate[] = [];
+    for (const s of samples) {
+      if (s.kind === 'character_ref' && s.characterKey && !baseKeys.has(s.characterKey)) {
+        baseKeys.add(s.characterKey);
+        roomExtras.push({
+          key: s.characterKey,
+          name: s.subjectName,
+          role: 'Własna postać z pokoju',
+          color: '#00d8ff',
+          avatarEmoji: '🎭',
+          voiceArchetype: 'Profil na podstawie wgranej próbki',
+          auditionLinePl: GENERAL_AUDITION_LINES_PL[0],
+          defaultVoicePreset: 'studio_pro',
+          expectedF0Hz: [110, 260],
+          expectedBrightness: 0.55,
+          expectedRangeSemitones: 8,
+        });
+      }
+    }
+    return [...HAZBIN_ROSTER, ...customChars, ...roomExtras];
+  }, [customChars, samples]);
+
+  const collaboratorSamples = useMemo(
+    () => samples.filter((s) => s.kind === 'collaborator'),
+    [samples],
+  );
+
+  const refByCharKey = useMemo(() => {
+    const map = new Map<string, VoiceSampleRecord>();
+    for (const s of samples) {
+      if (s.kind === 'character_ref' && s.characterKey && !map.has(s.characterKey)) {
+        map.set(s.characterKey, s);
+      }
+    }
+    return map;
+  }, [samples]);
+
+  // Compute full % match matrix (collaboratorId -> charKey -> VoiceMatchScore)
+  const scoreMatrix = useMemo(() => {
+    const matrix: Record<string, Record<string, VoiceMatchScore>> = {};
+    for (const col of collaboratorSamples) {
+      matrix[col.id] = {};
+      for (const ch of allCharacters) {
+        const ref = refByCharKey.get(ch.key);
+        matrix[col.id][ch.key] = ref
+          ? compareVoiceFeatures(col.features, ref.features, ch.defaultVoicePreset)
+          : compareAgainstProfile(col.features, ch);
+      }
+    }
+    return matrix;
+  }, [collaboratorSamples, allCharacters, refByCharKey]);
+
+  const charactersWithRefs = useMemo(
+    () => allCharacters.filter((ch) => refByCharKey.has(ch.key)),
+    [allCharacters, refByCharKey],
+  );
+
+  const bestAssignments = useMemo(() => {
+    const pool = charactersWithRefs.length > 0 ? charactersWithRefs : allCharacters;
+    return computeBestCastAssignment(
+      collaboratorSamples.map((c) => ({ id: c.id, name: c.subjectName })),
+      pool.map((ch) => ({ key: ch.key, name: ch.name })),
+      scoreMatrix,
+    );
+  }, [collaboratorSamples, charactersWithRefs, allCharacters, scoreMatrix]);
+
+  const activeCollab = selectedPair
+    ? collaboratorSamples.find((c) => c.id === selectedPair.collabId) ?? null
+    : collaboratorSamples[0] ?? null;
+  const activeChar = selectedPair
+    ? allCharacters.find((c) => c.key === selectedPair.charKey) ?? null
+    : charactersWithRefs[0] ?? allCharacters[0] ?? null;
+  const activeScore =
+    activeCollab && activeChar ? scoreMatrix[activeCollab.id]?.[activeChar.key] ?? null : null;
+  const activeRef = activeChar ? refByCharKey.get(activeChar.key) ?? null : null;
+
+  const stopPlay = () => {
+    try {
+      playSrcRef.current?.stop();
+    } catch {
+      /* ignore */
+    }
+    playSrcRef.current = null;
+  };
+
+  const playSample = async (sample: VoiceSampleRecord) => {
+    stopPlay();
+    if (!sample.audioId) {
+      onNotify('Ta próbka nie ma jeszcze zapisanego pliku audio.', 'info');
+      return;
+    }
+    let blob = await loadMediaBlob(sample.audioId).catch(() => null);
+    if (!blob && collabSession) {
+      blob = await downloadRoomAudio(collabSession, sample.audioId);
+      if (blob) await saveMediaBlob(sample.audioId, blob).catch(() => {});
+    }
+    if (!blob) {
+      onNotify('Nie udało się odtworzyć pliku audio tej próbki.', 'warn');
+      return;
+    }
+    try {
+      const ctx = getAudioContext();
+      if (ctx.state === 'suspended') await ctx.resume();
+      const buf = await decodeBlobToAudioBuffer(blob);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      playSrcRef.current = src;
+      src.start();
+    } catch (e) {
+      onNotify(e instanceof Error ? e.message : 'Błąd odtwarzania próbki.', 'warn');
+    }
+  };
+
+  const analyzeAndSaveBlob = async (
+    blob: Blob,
+    target: { kind: 'collaborator' | 'character_ref'; subjectName: string; characterKey?: string },
+    note = '',
+  ) => {
+    setBusyAnalysis(true);
+    try {
+      const decoded = await decodeBlobToAudioBuffer(blob);
+      if (decoded.duration < 0.4) {
+        onNotify('Próbka jest zbyt krótka (minimum ~0.5 s mowy).', 'warn');
+        return;
+      }
+      const { features, waveform } = extractVoiceFeaturesFromAudioBuffer(decoded);
+      const audioId = `${target.kind === 'character_ref' ? 'ref' : 'vsmp'}_${uid('a')}`;
+      const existingRef =
+        target.kind === 'character_ref' && target.characterKey
+          ? refByCharKey.get(target.characterKey)
+          : undefined;
+      const sample: VoiceSampleRecord = {
+        id: existingRef?.id ?? uid(target.kind === 'character_ref' ? 'cref' : 'csmp'),
+        roomId: collabSession?.roomId,
+        kind: target.kind,
+        subjectName: target.subjectName.trim() || 'Nieznany',
+        characterKey: target.characterKey ?? null,
+        audioId,
+        mimeType: blob.type || 'audio/webm',
+        durationSec: Number(decoded.duration.toFixed(2)),
+        features,
+        waveform,
+        uploadedBy: collabSession?.nickname || defaultNickname || 'Ja',
+        notes: note,
+        createdAt: Date.now(),
+      };
+      await onSaveSample(sample, blob);
+      onNotify(
+        target.kind === 'character_ref'
+          ? `Zapisano referencję postaci „${sample.subjectName}” (F0 ${Math.round(features.f0MedianHz)} Hz).`
+          : `Zapisano próbkę głosu „${sample.subjectName}” (F0 ${Math.round(features.f0MedianHz)} Hz)!`,
+        'ok',
+      );
+      if (target.kind === 'collaborator') {
+        setSelectedPair((prev) => ({
+          collabId: sample.id,
+          charKey: prev?.charKey || activeChar?.key || HAZBIN_ROSTER[0].key,
+        }));
+      } else if (target.characterKey) {
+        setSelectedPair((prev) => ({
+          collabId: prev?.collabId || collaboratorSamples[0]?.id || '',
+          charKey: target.characterKey!,
+        }));
+      }
+    } catch (e) {
+      onNotify(e instanceof Error ? e.message : 'Nie udało się przeanalizować pliku audio.', 'warn');
+    } finally {
+      setBusyAnalysis(false);
+    }
+  };
+
+  const toggleRecording = async (target: {
+    kind: 'collaborator' | 'character_ref';
+    subjectName: string;
+    characterKey?: string;
+  }) => {
+    if (recordingTarget) {
+      const sess = micRef.current;
+      const prevTarget = recordingTarget;
+      if (timerRef.current) window.clearInterval(timerRef.current);
+      setRecordingTarget(null);
+      setMicLevel(0);
+      micRef.current = null;
+      if (!sess) return;
+      try {
+        const blob = await sess.stop();
+        await analyzeAndSaveBlob(blob, prevTarget);
+      } catch (e) {
+        onNotify(e instanceof Error ? e.message : 'Błąd nagrywania próbki.', 'warn');
+      }
+      return;
+    }
+
+    if (!target.subjectName.trim()) {
+      onNotify('Najpierw wpisz imię/nick współpracownika.', 'warn');
+      return;
+    }
+
+    try {
+      stopPlay();
+      const sess = await startMicSession((lv) => setMicLevel(lv));
+      micRef.current = sess;
+      setRecordingTarget(target);
+      setRecSec(0);
+      const t0 = performance.now();
+      timerRef.current = window.setInterval(() => setRecSec((performance.now() - t0) / 1000), 80);
+    } catch (e) {
+      onNotify(e instanceof Error ? e.message : 'Brak dostępu do mikrofonu.', 'warn');
+    }
+  };
+
+  const triggerFileUpload = (target: {
+    kind: 'collaborator' | 'character_ref';
+    subjectName: string;
+    characterKey?: string;
+  }) => {
+    if (!target.subjectName.trim()) {
+      onNotify('Najpierw wpisz imię/nick współpracownika.', 'warn');
+      return;
+    }
+    pendingUploadRef.current = target;
+    fileRef.current?.click();
+  };
+
+  const handleFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    const target = pendingUploadRef.current;
+    pendingUploadRef.current = null;
+    if (!file || !target) return;
+    await analyzeAndSaveBlob(file, target, file.name);
+  };
+
+  const handleAddCustomChar = () => {
+    const clean = newCharName.trim();
+    if (!clean) return;
+    const key = `custom-${clean.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36).slice(-3)}`;
+    setCustomChars((prev) => [
+      ...prev,
+      {
+        key,
+        name: clean,
+        role: 'Własna postać',
+        color: '#00d8ff',
+        avatarEmoji: '🎭',
+        voiceArchetype: 'Wgraj próbkę referencyjną, aby obliczyć dopasowanie %',
+        auditionLinePl: GENERAL_AUDITION_LINES_PL[0],
+        defaultVoicePreset: 'studio_pro',
+        expectedF0Hz: [120, 240],
+        expectedBrightness: 0.55,
+        expectedRangeSemitones: 8,
+      },
+    ]);
+    setNewCharName('');
+    onNotify(`Dodano postać „${clean}”. Wgraj jej próbkę referencyjną!`, 'ok');
+  };
+
+  const handleApplyBestCast = () => {
+    if (bestAssignments.length === 0) {
+      onNotify('Dodaj najpierw co najmniej jedną próbkę współpracownika.', 'warn');
+      return;
+    }
+    const items = bestAssignments.map((a) => {
+      const tpl = allCharacters.find((c) => c.key === a.characterKey) ?? HAZBIN_ROSTER[0];
+      const ref = refByCharKey.get(a.characterKey);
+      const col = collaboratorSamples.find((c) => c.id === a.collaboratorId);
+      return {
+        name: tpl.name,
+        role: `${tpl.role} · Głos: ${a.collaboratorName} (${a.score.overall}%)`,
+        color: tpl.color,
+        avatarEmoji: tpl.avatarEmoji,
+        defaultVoicePreset: a.score.suggestedFx.presetId,
+        actorName: a.collaboratorName,
+        suggestedPitchHz: Math.round(ref?.features.f0MedianHz ?? col?.features.f0MedianHz ?? 165),
+      };
+    });
+    onApplyCastingToProject(items);
+  };
+
+  const existingCharNames = new Set(project.characters.map((c: DubCharacter) => c.name.toLowerCase()));
+
+  return (
+    <div className="h-full overflow-y-auto bg-[#0d0f13] p-4 sm:p-6">
+      <input
+        ref={fileRef}
+        type="file"
+        accept="audio/*,video/mp4,video/webm,video/quicktime"
+        className="hidden"
+        onChange={handleFilePicked}
+      />
+
+      <div className="mx-auto max-w-7xl space-y-5">
+        {/* Hero Banner */}
+        <div className="relative overflow-hidden rounded-2xl border border-[#ff3366]/35 bg-gradient-to-br from-[#23101a] via-[#131521] to-[#111926] p-5 shadow-xl">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="max-w-2xl">
+              <div className="mb-1.5 inline-flex items-center gap-1.5 rounded-full border border-[#ff3366]/45 bg-[#ff3366]/15 px-2.5 py-0.5 text-[11px] font-bold text-[#ff8aa8]">
+                <Sparkles className="h-3 w-3" /> Hazbin Hotel · Voice Casting Matcher
+              </div>
+              <h2 className="font-display text-2xl font-bold text-white sm:text-3xl">
+                Dopasowanie głosów ekipy <span className="text-[#ffe600]">(%)</span>
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-slate-300 sm:text-sm">
+                Zbierz krótkie próbki głosów od współpracowników oraz próbki oryginalnych głosów postaci.
+                Algorytm analizuje wysokość głosu (<strong>F0</strong>), barwę (<strong>MFCC + Log-Mel</strong>),
+                ekspresję, jasność i dynamikę — i wylicza dokładny <strong>% dopasowania</strong> oraz sugerowany preset FX.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="rounded-xl border border-[#2b3347] bg-black/35 px-3 py-2 text-center">
+                <div className="font-mono-tabular text-lg font-bold text-[#ffe600]">{collaboratorSamples.length}</div>
+                <div className="text-[10px] text-slate-400">Próbki ekipy</div>
+              </div>
+              <div className="rounded-xl border border-[#2b3347] bg-black/35 px-3 py-2 text-center">
+                <div className="font-mono-tabular text-lg font-bold text-[#ff5b7f]">
+                  {charactersWithRefs.length}/{allCharacters.length}
+                </div>
+                <div className="text-[10px] text-slate-400">Próbki postaci</div>
+              </div>
+              <button
+                onClick={handleApplyBestCast}
+                disabled={bestAssignments.length === 0}
+                className="comic-badge flex items-center gap-1.5 rounded-xl bg-[#ffe600] px-3.5 py-2.5 text-xs font-bold text-[#0e1014] hover:brightness-105 disabled:opacity-40"
+              >
+                <Wand2 className="h-4 w-4" /> Wrzuć najlepszą obsadę do Studia
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-[11px] text-slate-400">
+            <span>
+              {collabSession
+                ? `☁️ Zsynchronizowane z pokojem ${collabSession.roomId} — wszyscy współpracownicy widzą wyniki i mogą dodawać swoje próbki.`
+                : 'Tryb lokalny (IndexedDB). Połącz pokój na górze, aby ekipa wrzucała swoje głosy z własnych komputerów.'}
+            </span>
+            <span className="text-[10px] text-slate-500">
+              Próbki oryginalnych postaci wgrywasz samodzielnie (aplikacja nie pobiera chronionych nagrań z sieci).
+            </span>
+          </div>
+        </div>
+
+        {/* Recording Live Bar */}
+        {recordingTarget && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#ff3d1f] bg-[#ff3d1f]/15 px-4 py-3">
+            <div className="flex items-center gap-3">
+              <span className="h-3 w-3 animate-pulse rounded-full bg-[#ff3d1f]" />
+              <div>
+                <div className="text-sm font-bold text-white">
+                  Nagrywanie: {recordingTarget.subjectName}{' '}
+                  <span className="font-mono-tabular text-[#ffe600]">({recSec.toFixed(1)} s)</span>
+                </div>
+                <div className="text-xs text-slate-300">
+                  Mów wyraźnie przez 4–10 sekund (najlepiej w swoim naturalnym tonie lub wczuwając się w rolę).
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="h-2.5 w-32 overflow-hidden rounded-full bg-black/50">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-emerald-400 via-[#ffe600] to-[#ff3d1f] transition-all"
+                  style={{ width: `${Math.min(100, Math.round(micLevel * 180))}%` }}
+                />
+              </div>
+              <button
+                onClick={() => toggleRecording(recordingTarget)}
+                className="flex items-center gap-1.5 rounded-lg bg-[#ff3d1f] px-3.5 py-2 text-xs font-bold text-white hover:brightness-110"
+              >
+                <Square className="h-3.5 w-3.5 fill-current" /> Stop i analizuj
+              </button>
+            </div>
+          </div>
+        )}
+
+        {busyAnalysis && (
+          <div className="rounded-xl border border-[#00d8ff]/40 bg-[#00d8ff]/10 px-4 py-2.5 text-xs font-semibold text-[#91ebff]">
+            Analizuję widmo akustyczne, wysokość F0, 12 pasm Log-Mel oraz współczynniki MFCC…
+          </div>
+        )}
+
+        {/* Tabs */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-1 rounded-xl border border-[#242c3e] bg-[#0e1118] p-1">
+            {(
+              [
+                { id: 'matrix', label: 'Macierz dopasowań %' },
+                { id: 'characters', label: `Postacie & Referencje (${allCharacters.length})` },
+                { id: 'team', label: `Głosy ekipy (${collaboratorSamples.length})` },
+                { id: 'best', label: 'Auto-obsada' },
+              ] as Array<{ id: CastingTab; label: string }>
+            ).map((t) => (
+              <button
+                key={t.id}
+                onClick={() => setTab(t.id)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                  tab === t.id ? 'bg-[#ffe600] text-[#0e1014]' : 'text-slate-300 hover:bg-[#1a2030] hover:text-white'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Quick Add Collaborator Sample */}
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              value={newCollabName}
+              onChange={(e) => setNewCollabName(e.target.value)}
+              placeholder="Nick współpracownika…"
+              maxLength={40}
+              className="w-44 rounded-lg border border-[#2a3346] bg-[#121620] px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-[#ffe600] focus:outline-none"
+            />
+            <button
+              onClick={() =>
+                toggleRecording({
+                  kind: 'collaborator',
+                  subjectName: newCollabName || collabSession?.nickname || 'Kandydat',
+                })
+              }
+              className="flex items-center gap-1 rounded-lg bg-[#ff3d1f] px-3 py-1.5 text-xs font-bold text-white hover:brightness-110"
+            >
+              <Mic className="h-3.5 w-3.5" /> Nagraj swój głos
+            </button>
+            <button
+              onClick={() =>
+                triggerFileUpload({
+                  kind: 'collaborator',
+                  subjectName: newCollabName || collabSession?.nickname || 'Kandydat',
+                })
+              }
+              className="flex items-center gap-1 rounded-lg border border-[#2c364d] bg-[#181d29] px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-[#00d8ff]"
+            >
+              <Upload className="h-3.5 w-3.5 text-[#00d8ff]" /> Wgraj próbkę
+            </button>
+          </div>
+        </div>
+
+        {/* Audition line prompt */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#232b3d] bg-[#11151f] px-4 py-2.5 text-xs">
+          <div>
+            <span className="font-semibold text-[#ffe600]">Kwestia próbna do nagrania: </span>
+            <span className="italic text-slate-200">
+              „{GENERAL_AUDITION_LINES_PL[selectedLineIdx % GENERAL_AUDITION_LINES_PL.length]}”
+            </span>
+          </div>
+          <button
+            onClick={() => setSelectedLineIdx((i) => i + 1)}
+            className="text-[11px] font-semibold text-[#00d8ff] hover:underline"
+          >
+            Losuj inną kwestię →
+          </button>
+        </div>
+
+        {/* TAB: MATRIX */}
+        {tab === 'matrix' && (
+          <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+            <div className="overflow-hidden rounded-2xl border border-[#262e40] bg-[#121620]">
+              {collaboratorSamples.length === 0 ? (
+                <div className="flex flex-col items-center justify-center gap-3 p-12 text-center">
+                  <Users className="h-10 w-10 text-slate-600" />
+                  <div className="text-sm font-bold text-white">Dodaj pierwszą próbkę głosu z ekipy</div>
+                  <p className="max-w-md text-xs text-slate-400">
+                    Wpisz nick u góry i kliknij <strong>„Nagraj swój głos”</strong> lub <strong>„Wgraj próbkę”</strong>.
+                    Następnie przejdź do zakładki <strong>„Postacie & Referencje”</strong> i wrzuć oryginalne klipy
+                    głosowe postaci z <em>Hazbin Hotel</em>, aby porównać realną barwę MFCC/Mel i wysokość F0!
+                  </p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[680px] border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-[#242c3e] bg-[#0e1118]">
+                        <th className="sticky left-0 z-10 bg-[#0e1118] px-3 py-2.5 font-bold text-slate-300">
+                          Postać \ Współpracownik
+                        </th>
+                        {collaboratorSamples.map((col) => (
+                          <th key={col.id} className="px-2.5 py-2.5 text-center">
+                            <div className="font-bold text-white">{col.subjectName}</div>
+                            <div className="font-mono-tabular text-[10px] font-normal text-slate-400">
+                              {Math.round(col.features.f0MedianHz)} Hz · {col.durationSec.toFixed(1)}s
+                            </div>
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#1d2433]">
+                      {allCharacters.map((ch) => {
+                        const ref = refByCharKey.get(ch.key);
+                        return (
+                          <tr key={ch.key} className="hover:bg-[#171c29]">
+                            <td className="sticky left-0 z-10 bg-[#121620] px-3 py-2">
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-sm"
+                                  style={{ backgroundColor: `${ch.color}28`, border: `1px solid ${ch.color}70` }}
+                                >
+                                  {ch.avatarEmoji}
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="truncate font-bold text-white">{ch.name}</div>
+                                  <div className="flex items-center gap-1.5 text-[10px]">
+                                    {ref ? (
+                                      <span className="text-emerald-300">
+                                        ● Oryginał {Math.round(ref.features.f0MedianHz)} Hz
+                                      </span>
+                                    ) : (
+                                      <span className="text-slate-500">
+                                        ○ Profil {ch.expectedF0Hz[0]}–{ch.expectedF0Hz[1]} Hz
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+                            {collaboratorSamples.map((col) => {
+                              const sc = scoreMatrix[col.id]?.[ch.key];
+                              const selected = activeCollab?.id === col.id && activeChar?.key === ch.key;
+                              if (!sc) return <td key={col.id} />;
+                              return (
+                                <td key={col.id} className="px-2 py-2 text-center">
+                                  <button
+                                    onClick={() => setSelectedPair({ collabId: col.id, charKey: ch.key })}
+                                    className={`inline-flex min-w-16 flex-col items-center rounded-lg border px-2.5 py-1 transition ${scoreTone(
+                                      sc.overall,
+                                    )} ${selected ? 'ring-2 ring-white' : 'hover:brightness-110'}`}
+                                  >
+                                    <span className="font-mono-tabular text-sm font-bold leading-none">
+                                      {sc.overall}%
+                                    </span>
+                                    <span className="mt-0.5 text-[9px] opacity-80">
+                                      {sc.mode === 'sample' ? 'audio' : 'profil'}
+                                    </span>
+                                  </button>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Detail comparison sidebar */}
+            <aside className="rounded-2xl border border-[#262e40] bg-[#121620] p-4">
+              {activeCollab && activeChar && activeScore ? (
+                <div className="space-y-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Szczegóły dopasowania
+                      </div>
+                      <h3 className="font-display text-lg font-bold text-white">
+                        {activeCollab.subjectName} → {activeChar.avatarEmoji} {activeChar.name}
+                      </h3>
+                      <p className="text-[11px] text-slate-400">{activeScore.verdict}</p>
+                    </div>
+                    <div
+                      className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 font-mono-tabular text-lg font-bold"
+                      style={{
+                        borderColor: scoreBarColor(activeScore.overall),
+                        color: scoreBarColor(activeScore.overall),
+                        backgroundColor: `${scoreBarColor(activeScore.overall)}1a`,
+                      }}
+                    >
+                      {activeScore.overall}%
+                    </div>
+                  </div>
+
+                  {activeScore.mode === 'profile' && (
+                    <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-2.5 text-[11px] text-amber-200">
+                      To wynik <strong>wstępny</strong> oparty o typowy zakres wysokości/jasności postaci. Wgraj
+                      próbkę oryginalnego głosu <strong>{activeChar.name}</strong>, aby porównać pełną barwę MFCC/Mel!
+                    </div>
+                  )}
+
+                  {/* 5 component bars */}
+                  <div className="space-y-2.5 text-xs">
+                    {[
+                      { label: 'Barwa (MFCC + Log-Mel, 35%)', value: activeScore.timbreScore },
+                      { label: 'Wysokość tonu F0 (30%)', value: activeScore.pitchScore },
+                      { label: 'Jasność i faktura (13%)', value: activeScore.brightnessScore },
+                      { label: 'Zakres i ekspresja (12%)', value: activeScore.rangeScore },
+                      { label: 'Dynamika głosu (10%)', value: activeScore.dynamicsScore },
+                    ].map((row) => (
+                      <div key={row.label}>
+                        <div className="mb-1 flex justify-between text-[11px]">
+                          <span className="text-slate-300">{row.label}</span>
+                          <span className="font-mono-tabular font-bold text-white">{row.value}%</span>
+                        </div>
+                        <div className="h-2 overflow-hidden rounded-full bg-[#1d2332]">
+                          <div
+                            className="h-full rounded-full transition-all"
+                            style={{ width: `${row.value}%`, backgroundColor: scoreBarColor(row.value) }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Quick stats */}
+                  <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#0e1118] p-2.5 text-[11px]">
+                    <div>
+                      <div className="text-slate-500">F0 {activeCollab.subjectName}</div>
+                      <div className="font-mono-tabular font-bold text-white">
+                        {Math.round(activeCollab.features.f0MedianHz)} Hz
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500">
+                        {activeRef ? `F0 ${activeChar.name}` : 'Zakres postaci'}
+                      </div>
+                      <div className="font-mono-tabular font-bold text-white">
+                        {activeRef
+                          ? `${Math.round(activeRef.features.f0MedianHz)} Hz`
+                          : `${activeChar.expectedF0Hz[0]}–${activeChar.expectedF0Hz[1]} Hz`}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500">Różnica tonacji</div>
+                      <div className="font-mono-tabular font-bold text-[#00d8ff]">
+                        {activeScore.pitchDiffSemitones > 0 ? '+' : ''}
+                        {activeScore.pitchDiffSemitones} st
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-slate-500">Pewność pomiaru</div>
+                      <div className="font-bold text-white">
+                        {activeScore.confidence === 'high'
+                          ? 'Wysoka'
+                          : activeScore.confidence === 'medium'
+                          ? 'Średnia'
+                          : 'Niska (krótka próbka)'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Suggested FX */}
+                  <div className="rounded-xl border border-[#2a3347] bg-[#161b27] p-3 text-[11px]">
+                    <div className="mb-1 font-bold text-[#ffe600]">Sugerowana korekta w inspektorze DSP</div>
+                    <div className="text-slate-300">
+                      Preset: <strong className="text-white">{activeScore.suggestedFx.presetId}</strong> · Pitch:{' '}
+                      <strong className="text-white">
+                        {activeScore.suggestedFx.pitchSemitones > 0 ? '+' : ''}
+                        {activeScore.suggestedFx.pitchSemitones} st
+                      </strong>{' '}
+                      · EQ Low:{' '}
+                      <strong className="text-white">
+                        {activeScore.suggestedFx.eqLowDb > 0 ? '+' : ''}
+                        {activeScore.suggestedFx.eqLowDb} dB
+                      </strong>{' '}
+                      · EQ High:{' '}
+                      <strong className="text-white">
+                        {activeScore.suggestedFx.eqHighDb > 0 ? '+' : ''}
+                        {activeScore.suggestedFx.eqHighDb} dB
+                      </strong>
+                    </div>
+                  </div>
+
+                  {/* Side-by-side playback & upload ref */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      onClick={() => playSample(activeCollab)}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-[#2a3346] bg-[#181e2c] py-2 text-xs font-semibold text-white hover:border-[#ffe600]"
+                    >
+                      <Play className="h-3.5 w-3.5 text-[#ffe600]" /> Kandydat
+                    </button>
+                    {activeRef ? (
+                      <button
+                        onClick={() => playSample(activeRef)}
+                        className="flex items-center justify-center gap-1.5 rounded-xl border border-[#2a3346] bg-[#181e2c] py-2 text-xs font-semibold text-white hover:border-[#ff5b7f]"
+                      >
+                        <Volume2 className="h-3.5 w-3.5 text-[#ff5b7f]" /> Oryginał
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() =>
+                          triggerFileUpload({
+                            kind: 'character_ref',
+                            subjectName: activeChar.name,
+                            characterKey: activeChar.key,
+                          })
+                        }
+                        className="flex items-center justify-center gap-1.5 rounded-xl border border-[#ff5b7f]/45 bg-[#ff5b7f]/12 py-2 text-xs font-semibold text-[#ff9bb2] hover:bg-[#ff5b7f]/22"
+                      >
+                        <Upload className="h-3.5 w-3.5" /> Wgraj oryginał
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="py-10 text-center text-xs text-slate-500">
+                  Kliknij dowolny wynik <strong>%</strong> w tabeli, aby zobaczyć rozkład barwy, wysokości i sugerowany preset FX.
+                </div>
+              )}
+            </aside>
+          </div>
+        )}
+
+        {/* TAB: CHARACTERS & REFERENCES */}
+        {tab === 'characters' && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                value={newCharName}
+                onChange={(e) => setNewCharName(e.target.value)}
+                placeholder="Dodaj własną postać spoza listy…"
+                className="w-64 rounded-lg border border-[#2a3346] bg-[#121620] px-3 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-[#00d8ff] focus:outline-none"
+              />
+              <button
+                onClick={handleAddCustomChar}
+                className="flex items-center gap-1 rounded-lg border border-[#00d8ff]/45 bg-[#00d8ff]/12 px-3 py-1.5 text-xs font-bold text-[#91ebff] hover:bg-[#00d8ff]/22"
+              >
+                <Plus className="h-3.5 w-3.5" /> Dodaj postać
+              </button>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {allCharacters.map((ch) => {
+                const ref = refByCharKey.get(ch.key);
+                const ranking = collaboratorSamples
+                  .map((col) => ({ col, score: scoreMatrix[col.id]?.[ch.key] }))
+                  .filter((x): x is { col: VoiceSampleRecord; score: VoiceMatchScore } => Boolean(x.score))
+                  .sort((a, b) => b.score.overall - a.score.overall);
+
+                return (
+                  <div
+                    key={ch.key}
+                    className="flex flex-col gap-3 rounded-2xl border border-[#252d3e] bg-[#131722] p-4 shadow"
+                    style={{ borderTop: `3px solid ${ch.color}` }}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <div
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xl"
+                          style={{ backgroundColor: `${ch.color}2a` }}
+                        >
+                          {ch.avatarEmoji}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <h4 className="truncate font-display text-sm font-bold text-white">{ch.name}</h4>
+                            {existingCharNames.has(ch.name.toLowerCase()) && (
+                              <span title="Postać jest już w projekcie">
+                                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                              </span>
+                            )}
+                          </div>
+                          <p className="truncate text-[11px] text-slate-400">{ch.role}</p>
+                        </div>
+                      </div>
+                      <span className="rounded bg-black/35 px-1.5 py-0.5 text-[10px] text-slate-400">
+                        {ch.expectedF0Hz[0]}–{ch.expectedF0Hz[1]} Hz
+                      </span>
+                    </div>
+
+                    <p className="text-[11px] leading-relaxed text-slate-300">{ch.voiceArchetype}</p>
+
+                    {/* Reference sample status */}
+                    {ref ? (
+                      <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-[11px]">
+                        <div className="min-w-0">
+                          <div className="font-bold text-emerald-200">
+                            Oryginał: {Math.round(ref.features.f0MedianHz)} Hz · {ref.durationSec.toFixed(1)} s
+                          </div>
+                          <div className="truncate text-[10px] text-emerald-300/75">
+                            Dodał: {ref.uploadedBy || 'lokalnie'}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => playSample(ref)}
+                            className="rounded-lg bg-black/30 p-1.5 text-emerald-200 hover:bg-black/50"
+                            title="Odtwórz próbkę oryginalnego głosu"
+                          >
+                            <Play className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            onClick={() => onDeleteSample(ref.id)}
+                            className="rounded-lg bg-black/30 p-1.5 text-rose-300 hover:bg-rose-500/20"
+                            title="Usuń próbkę referencyjną"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="rounded-xl border border-dashed border-[#303a50] bg-[#0e1118] px-3 py-2 text-[11px] text-slate-400">
+                        Brak próbki oryginału — wgraj czysty fragment głosu (3–15 s bez muzyki).
+                      </div>
+                    )}
+
+                    {/* Mini waveform when ref exists */}
+                    {ref && ref.waveform.length > 0 && (
+                      <div className="flex h-7 items-center gap-0.5 rounded-lg bg-[#0d1017] px-2">
+                        {ref.waveform.slice(0, 48).map((v, i) => (
+                          <span
+                            key={i}
+                            className="flex-1 rounded-full"
+                            style={{
+                              height: `${Math.max(12, Math.round(v * 100))}%`,
+                              backgroundColor: ch.color,
+                              opacity: 0.8,
+                            }}
+                          />
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Top matches */}
+                    {ranking.length > 0 && (
+                      <div className="space-y-1">
+                        <div className="text-[10px] font-bold uppercase text-slate-500">Najlepiej pasują</div>
+                        {ranking.slice(0, 3).map(({ col, score }, idx) => (
+                          <div
+                            key={col.id}
+                            onClick={() => {
+                              setSelectedPair({ collabId: col.id, charKey: ch.key });
+                              setTab('matrix');
+                            }}
+                            className="flex cursor-pointer items-center justify-between rounded-lg bg-[#0e1118] px-2.5 py-1.5 text-xs hover:bg-[#1a2030]"
+                          >
+                            <span className="text-slate-200">
+                              <strong className="mr-1.5 text-slate-500">#{idx + 1}</strong>
+                              {col.subjectName}
+                            </span>
+                            <span
+                              className="font-mono-tabular font-bold"
+                              style={{ color: scoreBarColor(score.overall) }}
+                            >
+                              {score.overall}%
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-1.5 pt-1 text-[11px]">
+                      <button
+                        onClick={() =>
+                          triggerFileUpload({
+                            kind: 'character_ref',
+                            subjectName: ch.name,
+                            characterKey: ch.key,
+                          })
+                        }
+                        className="flex items-center justify-center gap-1 rounded-lg border border-[#2c364d] bg-[#1a2030] py-1.5 font-semibold text-white hover:border-[#ffe600]"
+                      >
+                        <Upload className="h-3.5 w-3.5 text-[#ffe600]" /> {ref ? 'Podmień plik' : 'Wgraj oryginał'}
+                      </button>
+                      <button
+                        onClick={() =>
+                          toggleRecording({
+                            kind: 'character_ref',
+                            subjectName: ch.name,
+                            characterKey: ch.key,
+                          })
+                        }
+                        className="flex items-center justify-center gap-1 rounded-lg border border-[#ff5b7f]/40 bg-[#ff5b7f]/12 py-1.5 font-semibold text-[#ff9bb2] hover:bg-[#ff5b7f]/22"
+                      >
+                        <Mic className="h-3.5 w-3.5" /> Nagraj referencję
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* TAB: TEAM VOICES */}
+        {tab === 'team' && (
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {collaboratorSamples.length === 0 ? (
+              <div className="col-span-full rounded-2xl border border-dashed border-[#2c3549] bg-[#121620] p-12 text-center text-sm text-slate-400">
+                Brak nagranych próbek głosu ekipy. Użyj przycisku <strong>„Nagraj swój głos”</strong> lub{' '}
+                <strong>„Wgraj próbkę”</strong> u góry.
+              </div>
+            ) : (
+              collaboratorSamples.map((col) => {
+                const topRoles = allCharacters
+                  .map((ch) => ({ ch, score: scoreMatrix[col.id]?.[ch.key] }))
+                  .filter((x): x is { ch: HazbinCharacterTemplate; score: VoiceMatchScore } => Boolean(x.score))
+                  .sort((a, b) => b.score.overall - a.score.overall)
+                  .slice(0, 3);
+
+                return (
+                  <div key={col.id} className="space-y-3 rounded-2xl border border-[#252d3e] bg-[#131722] p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h4 className="font-display text-base font-bold text-white">{col.subjectName}</h4>
+                        <div className="font-mono-tabular text-[11px] text-slate-400">
+                          F0: {Math.round(col.features.f0MedianHz)} Hz ({Math.round(col.features.f0P10Hz)}–
+                          {Math.round(col.features.f0P90Hz)}) · {col.durationSec.toFixed(1)} s
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={() => playSample(col)}
+                          className="rounded-lg bg-[#1d2434] p-2 text-[#ffe600] hover:bg-[#263046]"
+                          title="Odtwórz próbkę"
+                        >
+                          <Play className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          onClick={() => onDeleteSample(col.id)}
+                          className="rounded-lg bg-[#1d2434] p-2 text-rose-300 hover:bg-rose-500/20"
+                          title="Usuń próbkę"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {col.waveform.length > 0 && (
+                      <div className="flex h-8 items-center gap-0.5 rounded-lg bg-[#0d1017] px-2">
+                        {col.waveform.slice(0, 48).map((v, i) => (
+                          <span
+                            key={i}
+                            className="flex-1 rounded-full bg-[#00d8ff]/80"
+                            style={{ height: `${Math.max(12, Math.round(v * 100))}%` }}
+                          />
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-3 gap-1.5 text-center text-[10px]">
+                      <div className="rounded-lg bg-[#0e1118] py-1.5">
+                        <div className="text-slate-500">Jasność</div>
+                        <div className="font-mono-tabular font-bold text-white">
+                          {Math.round(col.features.spectralCentroidHz)} Hz
+                        </div>
+                      </div>
+                      <div className="rounded-lg bg-[#0e1118] py-1.5">
+                        <div className="text-slate-500">Zakres</div>
+                        <div className="font-mono-tabular font-bold text-white">
+                          {col.features.f0RangeSemitones.toFixed(1)} st
+                        </div>
+                      </div>
+                      <div className="rounded-lg bg-[#0e1118] py-1.5">
+                        <div className="text-slate-500">Dynamika</div>
+                        <div className="font-mono-tabular font-bold text-white">
+                          {col.features.dynamicRangeDb.toFixed(1)} dB
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="text-[10px] font-bold uppercase text-slate-500">Najlepsze role</div>
+                      {topRoles.map(({ ch, score }) => (
+                        <div
+                          key={ch.key}
+                          onClick={() => {
+                            setSelectedPair({ collabId: col.id, charKey: ch.key });
+                            setTab('matrix');
+                          }}
+                          className="flex cursor-pointer items-center justify-between rounded-lg bg-[#0e1118] px-2.5 py-1.5 text-xs hover:bg-[#1a2030]"
+                        >
+                          <span className="text-slate-200">
+                            {ch.avatarEmoji} {ch.name}
+                          </span>
+                          <span
+                            className="font-mono-tabular font-bold"
+                            style={{ color: scoreBarColor(score.overall) }}
+                          >
+                            {score.overall}%
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+
+        {/* TAB: OPTIMAL AUTO-CAST */}
+        {tab === 'best' && (
+          <div className="rounded-2xl border border-[#262e40] bg-[#121620] p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="flex items-center gap-2 font-display text-lg font-bold text-white">
+                  <Award className="h-5 w-5 text-[#ffe600]" /> Optymalne przypisanie ról dla ekipy
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Algorytm dobiera unikalne role tak, aby zmaksymalizować łączny wynik <strong>%</strong> całej grupy
+                  {charactersWithRefs.length > 0
+                    ? ` (uwzględnia ${charactersWithRefs.length} postaci z wgranymi próbkami oryginału).`
+                    : ' (tryb orientacyjny po zakresie F0 — wgraj próbki oryginału, by uwzględnić barwę MFCC/Mel).'}
+                </p>
+              </div>
+              <button
+                onClick={handleApplyBestCast}
+                disabled={bestAssignments.length === 0}
+                className="comic-badge flex items-center gap-2 rounded-xl bg-[#ffe600] px-4 py-2 text-xs font-bold text-[#0e1014] hover:brightness-105 disabled:opacity-40"
+              >
+                <Wand2 className="h-4 w-4" /> Zastosuj w zakładce Obsada
+              </button>
+            </div>
+
+            {bestAssignments.length === 0 ? (
+              <p className="py-8 text-center text-sm text-slate-500">
+                Dodaj próbki głosów współpracowników, aby wygenerować optymalną obsadę.
+              </p>
+            ) : (
+              <div className="grid gap-3 md:grid-cols-2">
+                {bestAssignments.map((a, idx) => {
+                  const tpl = allCharacters.find((c) => c.key === a.characterKey);
+                  return (
+                    <div
+                      key={`${a.collaboratorId}-${a.characterKey}`}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-[#2a3347] bg-[#0e1118] p-3.5"
+                      style={{ borderLeft: `4px solid ${tpl?.color ?? '#ffe600'}` }}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-bold uppercase text-slate-500">Przypisanie #{idx + 1}</div>
+                        <div className="truncate text-sm font-bold text-white">
+                          {a.collaboratorName} → {tpl?.avatarEmoji} {a.characterName}
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          {a.score.verdict} · Preset: <span className="text-slate-200">{a.score.suggestedFx.presetId}</span>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div
+                          className="font-mono-tabular text-2xl font-bold leading-none"
+                          style={{ color: scoreBarColor(a.score.overall) }}
+                        >
+                          {a.score.overall}%
+                        </div>
+                        <div className="mt-1 text-[10px] text-slate-500">
+                          {a.score.mode === 'sample' ? 'audio-do-audio' : 'profil F0'}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

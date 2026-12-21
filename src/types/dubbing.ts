@@ -229,8 +229,94 @@ export interface ScratchpadRecording {
   source: 'mic' | 'upload';
 }
 
-export type StudioView = 'studio' | 'script' | 'cast';
+export type StudioView = 'studio' | 'script' | 'cast' | 'casting';
 export type InspectorTab = 'cue' | 'fx' | 'mixer' | 'sfx';
+
+export interface VoiceFeatures {
+  version: 1;
+  f0MedianHz: number;
+  f0P10Hz: number;
+  f0P90Hz: number;
+  f0StdSemitones: number;
+  f0RangeSemitones: number;
+  voicedRatio: number;
+  voicedDurationSec: number;
+  totalDurationSec: number;
+  logMel12: number[];
+  mfcc12: number[];
+  spectralCentroidHz: number;
+  spectralRolloffHz: number;
+  zcr: number;
+  dynamicRangeDb: number;
+  speechRateHint: number;
+  energyContour8: number[];
+}
+
+export type VoiceSampleKind = 'collaborator' | 'character_ref';
+
+export interface VoiceSampleRecord {
+  id: string;
+  roomId?: string;
+  kind: VoiceSampleKind;
+  subjectName: string;
+  characterKey?: string | null;
+  audioId?: string | null;
+  mimeType?: string | null;
+  durationSec: number;
+  features: VoiceFeatures;
+  waveform: number[];
+  uploadedBy: string;
+  notes?: string;
+  createdAt: number;
+}
+
+export interface VoiceMatchScore {
+  overall: number; // 0 .. 100
+  pitchScore: number;
+  timbreScore: number;
+  rangeScore: number;
+  brightnessScore: number;
+  dynamicsScore: number;
+  pitchDiffSemitones: number;
+  confidence: 'high' | 'medium' | 'low';
+  mode: 'sample' | 'profile';
+  verdict: string;
+  suggestedFx: {
+    pitchSemitones: number;
+    eqLowDb: number;
+    eqHighDb: number;
+    presetId: VoicePresetId;
+  };
+}
+
+export interface CollabSession {
+  roomId: string;
+  roomName: string;
+  token: string;
+  nickname: string;
+  color: string;
+  isDirector: boolean;
+  version: number;
+  joinedAt: number;
+}
+
+export interface CollabPeer {
+  clientId: string;
+  nickname: string;
+  color: string;
+  view: StudioView;
+  selectedCueId: string | null;
+  isDirector: boolean;
+  onlineAt: number;
+}
+
+export interface DirectorScreenState {
+  view: StudioView;
+  selectedCueId: string | null;
+  playheadSec: number;
+  updatedBy: string;
+  updatedAt: number;
+}
 
 export interface QaIssue {
   id: string;
