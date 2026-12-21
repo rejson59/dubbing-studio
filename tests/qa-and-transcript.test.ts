@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { runProjectQa } from '../src/lib/qa.ts';
+import { applySafeQaFixes, runProjectQa } from '../src/lib/qa.ts';
 import { exportToSrt, exportToVtt, parseSrt, parseTranscriptAuto, parseVtt } from '../src/lib/transcript.ts';
 import type { DubbingProject } from '../src/types/dubbing.ts';
 
@@ -139,6 +139,42 @@ describe('runProjectQa', () => {
     });
     const issues = runProjectQa(p);
     assert.ok(issues.some((i) => i.code === 'OVERLAP_SPEAKER'));
+  });
+
+  it('batch-fixes lip-sync drift, clipping, and chained same-speaker overlaps safely', () => {
+    const p = makeProject();
+    p.cues[0].voiceEffects = { ...p.cues[0].voiceEffects, normalize: false, compressor: false, speed: 1 };
+    p.cues.push(
+      {
+        ...p.cues[0],
+        id: 'q2',
+        startSec: 1.5,
+        durationSec: 1.5,
+        reviewStatus: 'approved',
+        comments: [],
+        takes: [],
+        activeTakeId: undefined,
+      },
+      {
+        ...p.cues[0],
+        id: 'q3',
+        startSec: 2.0,
+        durationSec: 1.0,
+        reviewStatus: 'approved',
+        comments: [],
+        takes: [],
+        activeTakeId: undefined,
+      }
+    );
+
+    const issues = runProjectQa(p);
+    const res = applySafeQaFixes(p, issues);
+    assert.ok(res.fixedCount >= 4, `expected at least 4 fixes, got ${res.fixedCount}`);
+    assert.equal(res.project.cues[0].voiceEffects.normalize, true);
+    assert.equal(res.project.cues[0].voiceEffects.compressor, true);
+    assert.ok(res.project.cues[0].voiceEffects.speed > 1, 'expected speed adjusted upward');
+    assert.ok(res.project.cues[1].startSec >= res.project.cues[0].startSec + res.project.cues[0].durationSec);
+    assert.ok(res.project.cues[2].startSec >= res.project.cues[1].startSec + res.project.cues[1].durationSec);
   });
 });
 

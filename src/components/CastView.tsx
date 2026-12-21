@@ -45,7 +45,7 @@ export const CastView: React.FC<CastViewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-2xl font-bold text-white">Obsada i Role Głosowe</h2>
-            <p className="text-sm text-slate-400">
+            <p className="text-sm text-[#b39498]">
               Każda postać ma własną ścieżkę na osi czasu, kolor, panoramę stereo i domyślny preset efektów DSP.
             </p>
           </div>
@@ -69,8 +69,8 @@ export const CastView: React.FC<CastViewProps> = ({
 
         {project.characters.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-white/[0.085] bg-[#10080b] p-12 text-center">
-            <p className="text-sm font-semibold text-slate-200">Brak postaci w projekcie</p>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="text-sm font-semibold text-[#efe3e3]">Brak postaci w projekcie</p>
+            <p className="mt-1 text-xs text-[#b39498]">
               Dodaj pierwszą postać przyciskiem powyżej albo zaimportuj napisy SRT/VTT/TXT w zakładce Scenariusz.
             </p>
           </div>
@@ -106,7 +106,7 @@ export const CastView: React.FC<CastViewProps> = ({
                         value={ch.role}
                         placeholder="Opis roli…"
                         onChange={(e) => onUpdateCharacter(ch.id, { role: e.target.value })}
-                        className="block w-40 rounded bg-transparent text-xs text-slate-400 hover:bg-[#251218] focus:bg-[#251218] focus:px-1.5 focus:outline-none"
+                        className="block w-40 rounded bg-transparent text-xs text-[#b39498] hover:bg-[#251218] focus:bg-[#251218] focus:px-1.5 focus:outline-none"
                       />
                     </div>
                   </div>
@@ -121,7 +121,7 @@ export const CastView: React.FC<CastViewProps> = ({
                     {project.characters.length > 1 && (
                       <button
                         onClick={() => onDeleteCharacter(ch.id)}
-                        className="rounded-lg p-1.5 text-slate-500 hover:bg-red-500/15 hover:text-red-400"
+                        className="rounded-lg p-1.5 text-[#96777c] hover:bg-red-500/15 hover:text-red-400"
                         title="Usuń postać"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -132,7 +132,7 @@ export const CastView: React.FC<CastViewProps> = ({
 
                 {/* Progress stats */}
                 <div className="rounded-xl bg-[#0f0609] p-2.5 text-xs">
-                  <div className="mb-1.5 flex items-center justify-between text-slate-300">
+                  <div className="mb-1.5 flex items-center justify-between text-[#d8c0c3]">
                     <span>
                       Nagrane: <strong className="text-white">{recCount}/{cues.length}</strong>
                     </span>
@@ -163,7 +163,7 @@ export const CastView: React.FC<CastViewProps> = ({
 
                 {/* Default voice preset */}
                 <label className="block text-xs">
-                  <span className="mb-1 block text-[10px] font-semibold uppercase text-slate-400">Domyślny preset głosu</span>
+                  <span className="mb-1 block text-[10px] font-semibold uppercase text-[#b39498]">Domyślny preset głosu</span>
                   <select
                     value={ch.defaultVoicePreset}
                     onChange={(e) => onUpdateCharacter(ch.id, { defaultVoicePreset: e.target.value as VoicePresetId })}
@@ -179,7 +179,7 @@ export const CastView: React.FC<CastViewProps> = ({
 
                 <div className="grid grid-cols-2 gap-3 text-[11px]">
                   <label>
-                    <div className="flex justify-between text-slate-400">
+                    <div className="flex justify-between text-[#b39498]">
                       <span>Panorama (Pan)</span>
                       <span className="font-mono-tabular text-white">
                         {ch.pan === 0 ? 'C' : ch.pan < 0 ? `L${Math.round(-ch.pan * 100)}` : `R${Math.round(ch.pan * 100)}`}
@@ -196,7 +196,7 @@ export const CastView: React.FC<CastViewProps> = ({
                     />
                   </label>
                   <label>
-                    <div className="flex justify-between text-slate-400">
+                    <div className="flex justify-between text-[#b39498]">
                       <span>Ton demo (Hz)</span>
                       <span className="font-mono-tabular text-white">{ch.demoPitchHz} Hz</span>
                     </div>
@@ -216,7 +216,7 @@ export const CastView: React.FC<CastViewProps> = ({
                 <div className="grid grid-cols-3 gap-1.5 pt-1 text-[11px]">
                   <button
                     onClick={() => auditionVoice(ch)}
-                    className="flex items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-[#221016] py-1.5 font-semibold text-slate-200 hover:border-[#e35b64]"
+                    className="flex items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-[#221016] py-1.5 font-semibold text-[#efe3e3] hover:border-[#e35b64]"
                   >
                     <Volume2 className="h-3.5 w-3.5 text-[#e35b64]" /> Test
                   </button>
@@ -225,7 +225,7 @@ export const CastView: React.FC<CastViewProps> = ({
                       cloneVoicePreset(ch.defaultVoicePreset);
                       onApplyPresetToCharCues(ch.id, ch.defaultVoicePreset);
                     }}
-                    className="flex items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-[#221016] py-1.5 font-semibold text-slate-200 hover:border-[#e35b64]"
+                    className="flex items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-[#221016] py-1.5 font-semibold text-[#efe3e3] hover:border-[#e35b64]"
                     title="Zastosuj preset do wszystkich kwestii tej postaci"
                   >
                     <Wand2 className="h-3.5 w-3.5 text-[#f6eeee]" /> Zastosuj

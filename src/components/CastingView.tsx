@@ -540,13 +540,13 @@ export const CastingView: React.FC<CastingViewProps> = ({
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <div className="rounded-xl border border-white/[0.08] bg-black/35 px-3 py-2 text-center">
                 <div className="font-mono-tabular text-lg font-bold text-[#f6eeee]">{collaboratorSamples.length}</div>
-                <div className="text-[10px] text-slate-400">Próbki ekipy</div>
+                <div className="text-[10px] text-[#b39498]">Próbki ekipy</div>
               </div>
               <div className="rounded-xl border border-white/[0.08] bg-black/35 px-3 py-2 text-center">
                 <div className="font-mono-tabular text-lg font-bold text-[#ff5b7f]">
                   {charactersWithRefs.length}/{allCharacters.length}
                 </div>
-                <div className="text-[10px] text-slate-400">Próbki postaci</div>
+                <div className="text-[10px] text-[#b39498]">Próbki postaci</div>
               </div>
               <button
                 onClick={handleApplyBestCast}
@@ -574,13 +574,13 @@ export const CastingView: React.FC<CastingViewProps> = ({
             </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-[11px] text-slate-400">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-[11px] text-[#b39498]">
             <span>
               {collabSession
                 ? `☁️ Zsynchronizowane z pokojem ${collabSession.roomId} — wszyscy współpracownicy widzą wyniki i mogą dodawać swoje próbki.`
                 : 'Tryb lokalny (IndexedDB). Połącz pokój na górze, aby ekipa wrzucała swoje głosy z własnych komputerów.'}
             </span>
-            <span className="text-[10px] text-slate-500">
+            <span className="text-[10px] text-[#96777c]">
               Próbki oryginalnych postaci wgrywasz samodzielnie (aplikacja nie pobiera chronionych nagrań z sieci).
             </span>
           </div>
@@ -596,7 +596,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
                   Nagrywanie: {recordingTarget.subjectName}{' '}
                   <span className="font-mono-tabular text-[#f6eeee]">({recSec.toFixed(1)} s)</span>
                 </div>
-                <div className="text-xs text-slate-300">
+                <div className="text-xs text-[#d8c0c3]">
                   Mów wyraźnie przez 4–10 sekund (najlepiej w swoim naturalnym tonie lub wczuwając się w rolę).
                 </div>
               </div>
@@ -639,7 +639,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
                 key={t.id}
                 onClick={() => setTab(t.id)}
                 className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                  tab === t.id ? 'bg-[#f6eeee] text-[#14070a]' : 'text-slate-300 hover:bg-[#231017] hover:text-white'
+                  tab === t.id ? 'bg-[#f6eeee] text-[#14070a]' : 'text-[#d8c0c3] hover:bg-[#231017] hover:text-white'
                 }`}
               >
                 {t.label}
@@ -654,7 +654,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
               onChange={(e) => setNewCollabName(e.target.value)}
               placeholder="Nick współpracownika…"
               maxLength={40}
-              className="w-44 rounded-lg border border-white/[0.08] bg-[#11080b] px-2.5 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-[#e35b64] focus:outline-none"
+              className="w-44 rounded-lg border border-white/[0.08] bg-[#11080b] px-2.5 py-1.5 text-xs text-white placeholder:text-[#84666b] focus:border-[#e35b64] focus:outline-none"
             />
             <button
               onClick={() =>
@@ -674,7 +674,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
                   subjectName: newCollabName || collabSession?.nickname || 'Kandydat',
                 })
               }
-              className="flex items-center gap-1 rounded-lg border border-[#44222c] bg-[#1f0e13] px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-[#e35b64]"
+              className="flex items-center gap-1 rounded-lg border border-[#44222c] bg-[#1f0e13] px-3 py-1.5 text-xs font-semibold text-[#efe3e3] hover:border-[#e35b64]"
             >
               <Upload className="h-3.5 w-3.5 text-[#e35b64]" /> Wgraj próbkę
             </button>
@@ -685,7 +685,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#10080b] px-4 py-2.5 text-xs">
           <div>
             <span className="font-semibold text-[#f6eeee]">Kwestia próbna do nagrania: </span>
-            <span className="italic text-slate-200">
+            <span className="italic text-[#efe3e3]">
               „{GENERAL_AUDITION_LINES_PL[selectedLineIdx % GENERAL_AUDITION_LINES_PL.length]}”
             </span>
           </div>
@@ -703,9 +703,9 @@ export const CastingView: React.FC<CastingViewProps> = ({
             <div className="overflow-hidden rounded-2xl border border-white/[0.065] bg-[#11080b]">
               {collaboratorSamples.length === 0 ? (
                 <div className="flex flex-col items-center justify-center gap-3 p-12 text-center">
-                  <Users className="h-10 w-10 text-slate-600" />
+                  <Users className="h-10 w-10 text-[#7f6267]" />
                   <div className="text-sm font-bold text-white">Dodaj pierwszą próbkę głosu z ekipy</div>
-                  <p className="max-w-md text-xs text-slate-400">
+                  <p className="max-w-md text-xs text-[#b39498]">
                     Wpisz nick u góry i kliknij <strong>„Nagraj swój głos”</strong> lub <strong>„Wgraj próbkę”</strong>.
                     Następnie przejdź do zakładki <strong>„Postacie & Referencje”</strong> i wrzuć oryginalne klipy
                     głosowe postaci z <em>Hazbin Hotel</em>, aby porównać realną barwę MFCC/Mel i wysokość F0!
@@ -716,13 +716,13 @@ export const CastingView: React.FC<CastingViewProps> = ({
                   <table className="w-full min-w-[680px] border-collapse text-left text-xs">
                     <thead>
                       <tr className="border-b border-white/[0.06] bg-[#0f0609]">
-                        <th className="sticky left-0 z-10 bg-[#0f0609] px-3 py-2.5 font-bold text-slate-300">
+                        <th className="sticky left-0 z-10 bg-[#0f0609] px-3 py-2.5 font-bold text-[#d8c0c3]">
                           Postać \ Współpracownik
                         </th>
                         {collaboratorSamples.map((col) => (
                           <th key={col.id} className="px-2.5 py-2.5 text-center">
                             <div className="font-bold text-white">{col.subjectName}</div>
-                            <div className="font-mono-tabular text-[10px] font-normal text-slate-400">
+                            <div className="font-mono-tabular text-[10px] font-normal text-[#b39498]">
                               {Math.round(col.features.f0MedianHz)} Hz · {col.durationSec.toFixed(1)}s
                             </div>
                           </th>
@@ -750,7 +750,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
                                         ● Oryginał {Math.round(ref.features.f0MedianHz)} Hz
                                       </span>
                                     ) : (
-                                      <span className="text-slate-500">
+                                      <span className="text-[#96777c]">
                                         ○ Profil {ch.expectedF0Hz[0]}–{ch.expectedF0Hz[1]} Hz
                                       </span>
                                     )}
@@ -795,13 +795,13 @@ export const CastingView: React.FC<CastingViewProps> = ({
                 <div className="space-y-4">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-[#b39498]">
                         Szczegóły dopasowania
                       </div>
                       <h3 className="font-display text-lg font-bold text-white">
                         {activeCollab.subjectName} → {activeChar.avatarEmoji} {activeChar.name}
                       </h3>
-                      <p className="text-[11px] text-slate-400">{activeScore.verdict}</p>
+                      <p className="text-[11px] text-[#b39498]">{activeScore.verdict}</p>
                     </div>
                     <div
                       className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 font-mono-tabular text-lg font-bold"
@@ -833,7 +833,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
                     ].map((row) => (
                       <div key={row.label}>
                         <div className="mb-1 flex justify-between text-[11px]">
-                          <span className="text-slate-300">{row.label}</span>
+                          <span className="text-[#d8c0c3]">{row.label}</span>
                           <span className="font-mono-tabular font-bold text-white">{row.value}%</span>
                         </div>
                         <div className="h-2 overflow-hidden rounded-full bg-[#261219]">
@@ -849,13 +849,13 @@ export const CastingView: React.FC<CastingViewProps> = ({
                   {/* Quick stats */}
                   <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#0f0609] p-2.5 text-[11px]">
                     <div>
-                      <div className="text-slate-500">F0 {activeCollab.subjectName}</div>
+                      <div className="text-[#96777c]">F0 {activeCollab.subjectName}</div>
                       <div className="font-mono-tabular font-bold text-white">
                         {Math.round(activeCollab.features.f0MedianHz)} Hz
                       </div>
                     </div>
                     <div>
-                      <div className="text-slate-500">
+                      <div className="text-[#96777c]">
                         {activeRef ? `F0 ${activeChar.name}` : 'Zakres postaci'}
                       </div>
                       <div className="font-mono-tabular font-bold text-white">
@@ -865,14 +865,14 @@ export const CastingView: React.FC<CastingViewProps> = ({
                       </div>
                     </div>
                     <div>
-                      <div className="text-slate-500">Różnica tonacji</div>
+                      <div className="text-[#96777c]">Różnica tonacji</div>
                       <div className="font-mono-tabular font-bold text-[#e35b64]">
                         {activeScore.pitchDiffSemitones > 0 ? '+' : ''}
                         {activeScore.pitchDiffSemitones} st
                       </div>
                     </div>
                     <div>
-                      <div className="text-slate-500">Pewność pomiaru</div>
+                      <div className="text-[#96777c]">Pewność pomiaru</div>
                       <div className="font-bold text-white">
                         {activeScore.confidence === 'high'
                           ? 'Wysoka'
@@ -886,7 +886,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
                   {/* Suggested FX */}
                   <div className="rounded-xl border border-white/[0.08] bg-[#1b0c11] p-3 text-[11px]">
                     <div className="mb-1 font-bold text-[#f6eeee]">Sugerowana korekta w inspektorze DSP</div>
-                    <div className="text-slate-300">
+                    <div className="text-[#d8c0c3]">
                       Preset: <strong className="text-white">{activeScore.suggestedFx.presetId}</strong> · Pitch:{' '}
                       <strong className="text-white">
                         {activeScore.suggestedFx.pitchSemitones > 0 ? '+' : ''}
@@ -955,7 +955,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="py-10 text-center text-xs text-slate-500">
+                <div className="py-10 text-center text-xs text-[#96777c]">
                   Kliknij dowolny wynik <strong>%</strong> w tabeli, aby zobaczyć rozkład barwy, wysokości i sugerowany preset FX.
                 </div>
               )}
@@ -971,7 +971,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
                 value={newCharName}
                 onChange={(e) => setNewCharName(e.target.value)}
                 placeholder="Dodaj własną postać spoza listy…"
-                className="w-64 rounded-lg border border-white/[0.08] bg-[#11080b] px-3 py-1.5 text-xs text-white placeholder:text-slate-500 focus:border-[#e35b64] focus:outline-none"
+                className="w-64 rounded-lg border border-white/[0.08] bg-[#11080b] px-3 py-1.5 text-xs text-white placeholder:text-[#84666b] focus:border-[#e35b64] focus:outline-none"
               />
               <button
                 onClick={handleAddCustomChar}
@@ -1012,15 +1012,15 @@ export const CastingView: React.FC<CastingViewProps> = ({
                               </span>
                             )}
                           </div>
-                          <p className="truncate text-[11px] text-slate-400">{ch.role}</p>
+                          <p className="truncate text-[11px] text-[#b39498]">{ch.role}</p>
                         </div>
                       </div>
-                      <span className="rounded bg-black/35 px-1.5 py-0.5 text-[10px] text-slate-400">
+                      <span className="rounded bg-black/35 px-1.5 py-0.5 text-[10px] text-[#b39498]">
                         {ch.expectedF0Hz[0]}–{ch.expectedF0Hz[1]} Hz
                       </span>
                     </div>
 
-                    <p className="text-[11px] leading-relaxed text-slate-300">{ch.voiceArchetype}</p>
+                    <p className="text-[11px] leading-relaxed text-[#d8c0c3]">{ch.voiceArchetype}</p>
 
                     {/* Reference sample status */}
                     {ref ? (
@@ -1051,7 +1051,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
                         </div>
                       </div>
                     ) : (
-                      <div className="rounded-xl border border-dashed border-[#4a2531] bg-[#0f0609] px-3 py-2 text-[11px] text-slate-400">
+                      <div className="rounded-xl border border-dashed border-[#4a2531] bg-[#0f0609] px-3 py-2 text-[11px] text-[#b39498]">
                         Brak próbki oryginału — wgraj czysty fragment głosu (3–15 s bez muzyki).
                       </div>
                     )}
@@ -1076,7 +1076,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
                     {/* Top matches */}
                     {ranking.length > 0 && (
                       <div className="space-y-1">
-                        <div className="text-[10px] font-bold uppercase text-slate-500">Najlepiej pasują</div>
+                        <div className="text-[10px] font-bold uppercase text-[#96777c]">Najlepiej pasują</div>
                         {ranking.slice(0, 3).map(({ col, score }, idx) => (
                           <div
                             key={col.id}
@@ -1086,8 +1086,8 @@ export const CastingView: React.FC<CastingViewProps> = ({
                             }}
                             className="flex cursor-pointer items-center justify-between rounded-lg bg-[#0f0609] px-2.5 py-1.5 text-xs hover:bg-[#231017]"
                           >
-                            <span className="text-slate-200">
-                              <strong className="mr-1.5 text-slate-500">#{idx + 1}</strong>
+                            <span className="text-[#efe3e3]">
+                              <strong className="mr-1.5 text-[#96777c]">#{idx + 1}</strong>
                               {col.subjectName}
                             </span>
                             <span
@@ -1138,7 +1138,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
         {tab === 'team' && (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {collaboratorSamples.length === 0 ? (
-              <div className="col-span-full rounded-2xl border border-dashed border-white/[0.085] bg-[#11080b] p-12 text-center text-sm text-slate-400">
+              <div className="col-span-full rounded-2xl border border-dashed border-white/[0.085] bg-[#11080b] p-12 text-center text-sm text-[#b39498]">
                 Brak nagranych próbek głosu ekipy. Użyj przycisku <strong>„Nagraj swój głos”</strong> lub{' '}
                 <strong>„Wgraj próbkę”</strong> u góry.
               </div>
@@ -1155,7 +1155,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <h4 className="font-display text-base font-bold text-white">{col.subjectName}</h4>
-                        <div className="font-mono-tabular text-[11px] text-slate-400">
+                        <div className="font-mono-tabular text-[11px] text-[#b39498]">
                           F0: {Math.round(col.features.f0MedianHz)} Hz ({Math.round(col.features.f0P10Hz)}–
                           {Math.round(col.features.f0P90Hz)}) · {col.durationSec.toFixed(1)} s
                         </div>
@@ -1192,19 +1192,19 @@ export const CastingView: React.FC<CastingViewProps> = ({
 
                     <div className="grid grid-cols-3 gap-1.5 text-center text-[10px]">
                       <div className="rounded-lg bg-[#0f0609] py-1.5">
-                        <div className="text-slate-500">Jasność</div>
+                        <div className="text-[#96777c]">Jasność</div>
                         <div className="font-mono-tabular font-bold text-white">
                           {Math.round(col.features.spectralCentroidHz)} Hz
                         </div>
                       </div>
                       <div className="rounded-lg bg-[#0f0609] py-1.5">
-                        <div className="text-slate-500">Zakres</div>
+                        <div className="text-[#96777c]">Zakres</div>
                         <div className="font-mono-tabular font-bold text-white">
                           {col.features.f0RangeSemitones.toFixed(1)} st
                         </div>
                       </div>
                       <div className="rounded-lg bg-[#0f0609] py-1.5">
-                        <div className="text-slate-500">Dynamika</div>
+                        <div className="text-[#96777c]">Dynamika</div>
                         <div className="font-mono-tabular font-bold text-white">
                           {col.features.dynamicRangeDb.toFixed(1)} dB
                         </div>
@@ -1212,7 +1212,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
                     </div>
 
                     <div className="space-y-1">
-                      <div className="text-[10px] font-bold uppercase text-slate-500">Najlepsze role</div>
+                      <div className="text-[10px] font-bold uppercase text-[#96777c]">Najlepsze role</div>
                       {topRoles.map(({ ch, score }) => (
                         <div
                           key={ch.key}
@@ -1222,7 +1222,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
                           }}
                           className="flex cursor-pointer items-center justify-between rounded-lg bg-[#0f0609] px-2.5 py-1.5 text-xs hover:bg-[#231017]"
                         >
-                          <span className="text-slate-200">
+                          <span className="text-[#efe3e3]">
                             {ch.avatarEmoji} {ch.name}
                           </span>
                           <span
@@ -1249,7 +1249,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
                 <h3 className="flex items-center gap-2 font-display text-lg font-bold text-white">
                   <Award className="h-5 w-5 text-[#f6eeee]" /> Optymalne przypisanie ról dla ekipy
                 </h3>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-[#b39498]">
                   Algorytm dobiera unikalne role tak, aby zmaksymalizować łączny wynik <strong>%</strong> całej grupy
                   {charactersWithRefs.length > 0
                     ? ` (uwzględnia ${charactersWithRefs.length} postaci z wgranymi próbkami oryginału).`
@@ -1266,7 +1266,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
             </div>
 
             {bestAssignments.length === 0 ? (
-              <p className="py-8 text-center text-sm text-slate-500">
+              <p className="py-8 text-center text-sm text-[#96777c]">
                 Dodaj próbki głosów współpracowników, aby wygenerować optymalną obsadę.
               </p>
             ) : (
@@ -1280,12 +1280,12 @@ export const CastingView: React.FC<CastingViewProps> = ({
                       style={{ borderLeft: `4px solid ${tpl?.color ?? '#f6eeee'}` }}
                     >
                       <div className="min-w-0">
-                        <div className="text-[10px] font-bold uppercase text-slate-500">Przypisanie #{idx + 1}</div>
+                        <div className="text-[10px] font-bold uppercase text-[#96777c]">Przypisanie #{idx + 1}</div>
                         <div className="truncate text-sm font-bold text-white">
                           {a.collaboratorName} → {tpl?.avatarEmoji} {a.characterName}
                         </div>
-                        <div className="text-[11px] text-slate-400">
-                          {a.score.verdict} · Preset: <span className="text-slate-200">{a.score.suggestedFx.presetId}</span>
+                        <div className="text-[11px] text-[#b39498]">
+                          {a.score.verdict} · Preset: <span className="text-[#efe3e3]">{a.score.suggestedFx.presetId}</span>
                         </div>
                       </div>
                       <div className="text-right">
@@ -1295,7 +1295,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
                         >
                           {a.score.overall}%
                         </div>
-                        <div className="mt-1 text-[10px] text-slate-500">
+                        <div className="mt-1 text-[10px] text-[#96777c]">
                           {a.score.mode === 'sample' ? 'audio-do-audio' : 'profil F0'}
                         </div>
                       </div>
