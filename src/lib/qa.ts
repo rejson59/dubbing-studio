@@ -1,5 +1,5 @@
 import type { DubbingProject, QaIssue } from '../types/dubbing';
-import { computeCps, getCueEffectiveDuration } from './timecode.ts';
+import { calcAutoFitSpeed, computeCps, getCueEffectiveDuration } from './timecode.ts';
 
 export function runProjectQa(project: DubbingProject): QaIssue[] {
   const issues: QaIssue[] = [];
@@ -158,4 +158,72 @@ export function runProjectQa(project: DubbingProject): QaIssue[] {
   }
 
   return issues;
+}
+
+export function applySafeQaFixes(
+  project: DubbingProject,
+  issues: readonly QaIssue[]
+): { project: DubbingProject; fixedCount: number } {
+  const driftIds = new Set<string>();
+  const clippingIds = new Set<string>();
+  const overlapIds = new Set<string>();
+
+  for (const issue of issues) {
+    if (!issue.cueId) continue;
+    if (issue.code === 'LIPSYNC_DRIFT') driftIds.add(issue.cueId);
+    else if (issue.code === 'CLIPPING') clippingIds.add(issue.cueId);
+    else if (issue.code === 'OVERLAP_SPEAKER') overlapIds.add(issue.cueId);
+  }
+
+  let fixedCount = 0;
+  const now = Date.now();
+  const cues = project.cues.map((c) => {
+    let next = c;
+    if (driftIds.has(c.id)) {
+      const fit = calcAutoFitSpeed(c);
+      if (fit && Math.abs(fit.speed - c.voiceEffects.speed) >= 0.01) {
+        next = { ...next, voiceEffects: { ...next.voiceEffects, speed: fit.speed }, updatedAt: now };
+        fixedCount += 1;
+      }
+    }
+    if (clippingIds.has(c.id) && (!next.voiceEffects.normalize || !next.voiceEffects.compressor)) {
+      next = { ...next, voiceEffects: { ...next.voiceEffects, normalize: true, compressor: true }, updatedAt: now };
+      fixedCount += 1;
+    }
+    return next;
+  });
+
+  if (overlapIds.size > 0) {
+    const byChar = new Map<string, typeof cues>();
+    for (const c of cues) {
+      const arr = byChar.get(c.characterId) ?? [];
+      arr.push(c);
+      byChar.set(c.characterId, arr);
+    }
+    const startUpdates = new Map<string, number>();
+    for (const list of byChar.values()) {
+      list.sort((a, b) => a.startSec - b.startSec);
+      let prevEnd = -Infinity;
+      for (const c of list) {
+        if (overlapIds.has(c.id) && c.startSec < prevEnd) {
+          const nextStart = Number((prevEnd + 0.1).toFixed(2));
+          startUpdates.set(c.id, nextStart);
+          prevEnd = nextStart + Math.max(0.3, getCueEffectiveDuration(c));
+          fixedCount += 1;
+        } else {
+          prevEnd = Math.max(prevEnd, c.startSec + Math.max(0.3, getCueEffectiveDuration(c)));
+        }
+      }
+    }
+    if (startUpdates.size > 0) {
+      for (let i = 0; i < cues.length; i += 1) {
+        const nextStart = startUpdates.get(cues[i].id);
+        if (nextStart !== undefined) {
+          cues[i] = { ...cues[i], startSec: nextStart, updatedAt: now };
+        }
+      }
+    }
+  }
+
+  return fixedCount > 0 ? { project: { ...project, cues, updatedAt: now }, fixedCount } : { project, fixedCount: 0 };
 }

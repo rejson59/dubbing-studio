@@ -218,7 +218,7 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
-function collectProjectMediaIds(p: DubbingProject, out: Set<string>) {
+export function collectProjectMediaIds(p: DubbingProject, out: Set<string> = new Set()): Set<string> {
   if (p.video?.videoId) out.add(p.video.videoId);
   if (p.originalAudio?.audioId) out.add(p.originalAudio.audioId);
   if (p.music?.customAudioId) out.add(p.music.customAudioId);
@@ -230,6 +230,7 @@ function collectProjectMediaIds(p: DubbingProject, out: Set<string>) {
   for (const sfx of p.sfxClips ?? []) {
     if (sfx.audioId) out.add(sfx.audioId);
   }
+  return out;
 }
 
 async function listReferencedIds(db: IDBDatabase): Promise<Set<string>> {

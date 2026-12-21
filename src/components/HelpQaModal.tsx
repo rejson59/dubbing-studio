@@ -11,7 +11,10 @@ interface HelpQaModalProps {
   onClose: () => void;
   onJumpToCue: (cueId: string) => void;
   onFixIssue?: (issue: QaIssue) => void;
+  onFixAllSafe?: (issues: QaIssue[]) => void;
 }
+
+const SAFE_AUTO_FIX_CODES = new Set(['LIPSYNC_DRIFT', 'CLIPPING', 'OVERLAP_SPEAKER']);
 
 const FIX_LABELS: Record<string, string> = {
   LIPSYNC_DRIFT: 'Auto-Fit',
@@ -28,9 +31,14 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
   onClose,
   onJumpToCue,
   onFixIssue,
+  onFixAllSafe,
 }) => {
   const [tab, setTab] = useState<'shortcuts' | 'qa'>(initialTab);
   const issues = useMemo(() => (open ? runProjectQa(project) : []), [open, project]);
+  const safeIssues = useMemo(
+    () => issues.filter((it) => it.cueId && SAFE_AUTO_FIX_CODES.has(it.code)),
+    [issues]
+  );
 
   React.useEffect(() => {
     if (open) setTab(initialTab);
@@ -102,6 +110,23 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
             </div>
           ) : (
             <div className="space-y-2">
+              {safeIssues.length > 0 && onFixAllSafe && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#e35b64]/35 bg-[#c93b44]/12 px-3 py-2.5">
+                  <div className="text-[11px] text-[#f2dede]">
+                    <strong>{safeIssues.length}</strong>{' '}
+                    {safeIssues.length === 1
+                      ? 'problem można naprawić automatycznie'
+                      : 'problemów można naprawić automatycznie'}{' '}
+                    (Auto-Fit, normalizacja, rozsunięcie — 1 krok Cofnij).
+                  </div>
+                  <button
+                    onClick={() => onFixAllSafe(safeIssues)}
+                    className="flex shrink-0 items-center gap-1.5 rounded-lg bg-[#c93b44] px-3 py-1.5 text-[11px] font-bold text-[#fff7f7] transition hover:brightness-110"
+                  >
+                    <Wand2 className="h-3.5 w-3.5" /> Napraw wszystkie ({safeIssues.length})
+                  </button>
+                </div>
+              )}
               {issues.map((it) => {
                 const Icon = it.severity === 'error' ? AlertTriangle : it.severity === 'warn' ? AlertTriangle : Info;
                 const tone =

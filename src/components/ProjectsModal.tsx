@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Archive,
   Camera,
   Copy,
   Download,
@@ -20,6 +21,7 @@ import {
   inspectOrphanedMedia,
   loadSnapshots,
 } from '../lib/audioStore';
+import { exportProjectArchive, importProjectArchive } from '../lib/projectArchive';
 import { triggerBlobDownload } from '../lib/audioEngine';
 import { PLURAL, withCountPl } from '../lib/pluralizePl';
 import { ProjectProgressBar } from './ProjectProgressBar';
@@ -62,11 +64,14 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
     totalBytes: number;
   } | null>(null);
   const [cleaning, setCleaning] = useState(false);
+  const [archivingId, setArchivingId] = useState<string | null>(null);
+  const [archiveNotice, setArchiveNotice] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (open) {
       inspectOrphanedMedia().then(setStorageInfo).catch(() => setStorageInfo(null));
+      setArchiveNotice(null);
     }
     if (open && tab === 'snapshots') {
       loadSnapshots(currentProject.id).then(setSnapshots).catch(() => setSnapshots([]));
@@ -90,14 +95,44 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
     triggerBlobDownload(blob, `${p.title.toLowerCase().replace(/[^a-z0-9]+/gi, '-')}.dubbing.json`);
   };
 
-  const handleImportJson = async (file: File) => {
+  const handleExportArchive = async (p: DubbingProject) => {
+    setArchivingId(p.id);
+    setArchiveNotice(null);
     try {
+      const res = await exportProjectArchive(p);
+      const slug = p.title.toLowerCase().replace(/[^a-z0-9]+/gi, '-') || 'projekt';
+      triggerBlobDownload(res.blob, `${slug}.haraka.zip`);
+      setArchiveNotice(
+        `Zapisano backup ZIP (${formatBytes(res.totalBytes)}, ${res.includedFiles} plików audio${
+          res.skippedVideo ? ' · duże wideo pominięte' : ''
+        }).`
+      );
+    } catch (err) {
+      setArchiveNotice(`Nie udało się utworzyć archiwum: ${err instanceof Error ? err.message : 'błąd'}`);
+    } finally {
+      setArchivingId(null);
+    }
+  };
+
+  const handleImportFile = async (file: File) => {
+    setArchiveNotice(null);
+    try {
+      if (file.name.toLowerCase().endsWith('.zip') || file.type === 'application/zip') {
+        const res = await importProjectArchive(file);
+        onImportProjectJson(res.project);
+        setArchiveNotice(`Zaimportowano projekt z backupu ZIP (przywrócono ${res.restoredMedia} plików audio).`);
+        setStorageInfo(await inspectOrphanedMedia().catch(() => null));
+        return;
+      }
       const parsed = JSON.parse(await file.text()) as DubbingProject;
       if (parsed && parsed.id && Array.isArray(parsed.cues) && Array.isArray(parsed.characters)) {
         onImportProjectJson(parsed);
+        setArchiveNotice('Zaimportowano metadane projektu z pliku JSON.');
+      } else {
+        setArchiveNotice('Nieprawidłowa struktura pliku projektu JSON.');
       }
-    } catch {
-      /* handled silently */
+    } catch (err) {
+      setArchiveNotice(`Błąd importu: ${err instanceof Error ? err.message : 'nieprawidłowy plik'}`);
     }
   };
 
@@ -109,7 +144,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
             <button
               onClick={() => setTab('projects')}
               className={`flex items-center gap-1.5 text-sm font-bold ${
-                tab === 'projects' ? 'text-[#f6eeee]' : 'text-slate-400 hover:text-white'
+                tab === 'projects' ? 'text-[#f6eeee]' : 'text-[#b39498] hover:text-white'
               }`}
             >
               <FolderOpen className="h-4 w-4" /> Projekty ({projects.length})
@@ -117,13 +152,13 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
             <button
               onClick={() => setTab('snapshots')}
               className={`flex items-center gap-1.5 text-sm font-bold ${
-                tab === 'snapshots' ? 'text-[#e35b64]' : 'text-slate-400 hover:text-white'
+                tab === 'snapshots' ? 'text-[#e35b64]' : 'text-[#b39498] hover:text-white'
               }`}
             >
               <History className="h-4 w-4" /> Historia wersji
             </button>
           </div>
-          <button onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-[#29141b] hover:text-white">
+          <button onClick={onClose} className="rounded-lg p-1 text-[#b39498] hover:bg-[#29141b] hover:text-white">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -149,22 +184,28 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                 </button>
                 <button
                   onClick={() => fileRef.current?.click()}
-                  className="flex items-center gap-1.5 rounded-xl border border-white/[0.09] bg-[#180c10] px-3 py-2 font-semibold text-slate-200 hover:border-[#e35b64]"
+                  className="flex items-center gap-1.5 rounded-xl border border-white/[0.09] bg-[#180c10] px-3 py-2 font-semibold text-[#eadada] hover:border-[#e35b64]"
                 >
-                  <Upload className="h-4 w-4 text-[#e35b64]" /> Import JSON
+                  <Upload className="h-4 w-4 text-[#e35b64]" /> Import ZIP / JSON
                 </button>
                 <input
                   ref={fileRef}
                   type="file"
-                  accept=".json,application/json"
+                  accept=".zip,.json,application/zip,application/json"
                   className="hidden"
                   onChange={(e) => {
                     const f = e.target.files?.[0];
-                    if (f) handleImportJson(f);
+                    if (f) void handleImportFile(f);
                     e.target.value = '';
                   }}
                 />
               </div>
+
+              {archiveNotice && (
+                <div className="rounded-xl border border-[#e35b64]/35 bg-[#c93b44]/12 px-3 py-2 text-[11px] text-[#f5dcdc]">
+                  {archiveNotice}
+                </div>
+              )}
 
               <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-3">
                 <div className="mb-1.5 text-[10px] font-semibold tracking-wider uppercase text-[#c7a9ae]">
@@ -209,15 +250,24 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
 
                       <div className="flex shrink-0 items-center gap-1">
                         <button
+                          type="button"
+                          disabled={archivingId === p.id}
+                          onClick={() => void handleExportArchive(p)}
+                          className="rounded-lg p-1.5 text-[#b39498] hover:bg-[#251318] hover:text-[#e35b64] disabled:opacity-40"
+                          title="Pełny backup ZIP (projekt + nagrania audio)"
+                        >
+                          <Archive className="h-4 w-4" />
+                        </button>
+                        <button
                           onClick={() => handleExportJson(p)}
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-[#251318] hover:text-[#e35b64]"
-                          title="Pobierz kopię JSON"
+                          className="rounded-lg p-1.5 text-[#b39498] hover:bg-[#251318] hover:text-[#e35b64]"
+                          title="Pobierz kopię JSON (same metadane)"
                         >
                           <Download className="h-4 w-4" />
                         </button>
                         <button
                           onClick={() => onDuplicateProject(p)}
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-[#251318] hover:text-white"
+                          className="rounded-lg p-1.5 text-[#b39498] hover:bg-[#251318] hover:text-white"
                           title="Duplikuj"
                         >
                           <Copy className="h-4 w-4" />
@@ -225,7 +275,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                         {projects.length > 1 && (
                           <button
                             onClick={() => onDeleteProject(p.id)}
-                            className="rounded-lg p-1.5 text-slate-500 hover:bg-red-500/15 hover:text-red-400"
+                            className="rounded-lg p-1.5 text-[#96777c] hover:bg-red-500/15 hover:text-red-400"
                             title="Usuń projekt"
                           >
                             <Trash2 className="h-4 w-4" />
@@ -287,7 +337,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
               </div>
 
               {snapshots.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#2b3449] p-8 text-center text-slate-400">
+                <div className="rounded-xl border border-dashed border-[#3c1d26] p-8 text-center text-[#b39498]">
                   Brak zapisanych migawek dla tego projektu. Zapisuj punkty przywracania przed większymi zmianami!
                 </div>
               ) : (
@@ -299,7 +349,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                     >
                       <div>
                         <div className="font-bold text-white">{snap.label}</div>
-                        <div className="text-[11px] text-slate-400">
+                        <div className="text-[11px] text-[#b39498]">
                           {new Date(snap.createdAt).toLocaleString('pl-PL')} · {withCountPl(snap.project.cues.length, PLURAL.kwestia)}
                         </div>
                       </div>
@@ -318,7 +368,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                             await deleteSnapshotById(snap.id);
                             setSnapshots((prev) => prev.filter((x) => x.id !== snap.id));
                           }}
-                          className="rounded-lg p-1.5 text-slate-500 hover:bg-red-500/15 hover:text-red-400"
+                          className="rounded-lg p-1.5 text-[#96777c] hover:bg-red-500/15 hover:text-red-400"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>

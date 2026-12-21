@@ -195,11 +195,11 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[105] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm" role="dialog" aria-modal="true">
-      <div className="animate-fade-up flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#2d364b] bg-[#0f0609] shadow-2xl">
+      <div className="animate-fade-up flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#381b24] bg-[#0f0609] shadow-2xl">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] bg-[#16090e] px-5 py-3">
           <div>
             <h2 className="font-display text-lg font-bold text-white">Teleprompter & Auto-Cięcie (1 Dubel)</h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-[#b39498]">
               Przeczytaj zaznaczone kwestie w jednym nagraniu z krótką pauzą między nimi — algorytm DP potnie ciszę i przypisze duble.
             </p>
           </div>
@@ -209,7 +209,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
               activeRec?.cancel();
               onClose();
             }}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-[#29141b] hover:text-white"
+            className="rounded-lg p-1.5 text-[#b39498] hover:bg-[#29141b] hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
@@ -230,7 +230,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                 </option>
               ))}
             </select>
-            <label className="flex cursor-pointer items-center gap-1.5 text-slate-300">
+            <label className="flex cursor-pointer items-center gap-1.5 text-[#d8c0c3]">
               <input
                 type="checkbox"
                 checked={onlyUnrecorded}
@@ -240,7 +240,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
               />
               Tylko nienagrane ({targetCues.length})
             </label>
-            <label className="flex items-center gap-1.5 text-slate-400">
+            <label className="flex items-center gap-1.5 text-[#b39498]">
               Czcionka
               <input
                 type="range"
@@ -290,7 +290,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
           {!decoded ? (
             <div className="mx-auto max-w-3xl space-y-5">
               {targetCues.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-[#2b3449] p-12 text-center text-sm text-slate-400">
+                <div className="rounded-2xl border border-dashed border-[#3c1d26] p-12 text-center text-sm text-[#b39498]">
                   Brak odblokowanych kwestii do nagrania dla wybranego filtra.
                 </div>
               ) : (
@@ -299,13 +299,13 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                   return (
                     <div
                       key={cue.id}
-                      className="rounded-2xl border border-white/[0.06] bg-[#141925] p-4"
+                      className="rounded-2xl border border-white/[0.06] bg-[#180a0f] p-4"
                       style={{ borderLeft: `5px solid ${ch?.color ?? '#f6eeee'}` }}
                     >
                       <div className="mb-1 flex items-center gap-2 text-xs font-bold" style={{ color: ch?.color ?? '#f6eeee' }}>
                         <span>#{idx + 1}</span>
                         <span>{ch?.avatarEmoji} {ch?.name}</span>
-                        {cue.voiceNote && <span className="font-normal italic text-slate-400">({cue.voiceNote})</span>}
+                        {cue.voiceNote && <span className="font-normal italic text-[#b39498]">({cue.voiceNote})</span>}
                       </div>
                       <p className="font-semibold leading-snug text-white" style={{ fontSize }}>
                         {cue.text}
@@ -318,7 +318,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
           ) : (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="text-slate-300">
+                <span className="text-[#d8c0c3]">
                   Nagrano <strong className="text-[#f6eeee]">{decoded.duration.toFixed(2)}s</strong> · Wykryto cięć dla{' '}
                   <strong>{targetCues.length}</strong> kwestii ({rawBlob ? `${(rawBlob.size / 1024).toFixed(0)} KB` : ''})
                 </span>
@@ -362,12 +362,12 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                   return (
                     <div
                       key={cue.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#252e41] bg-[#141925] p-3"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#331822] bg-[#180a0f] p-3"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="text-[11px] font-bold" style={{ color: ch?.color }}>
                           #{idx + 1} {ch?.name} ·{' '}
-                          <span className="font-mono-tabular text-slate-300">
+                          <span className="font-mono-tabular text-[#d8c0c3]">
                             {s.toFixed(2)}s → {e.toFixed(2)}s ({(e - s).toFixed(2)}s)
                           </span>
                         </div>
@@ -378,13 +378,13 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                           <>
                             <button
                               onClick={() => adjustCut(idx, -0.15)}
-                              className="rounded border border-[#2b3448] px-1.5 py-1 text-[10px] text-slate-300 hover:border-[#e35b64]"
+                              className="rounded border border-[#3c1d26] px-1.5 py-1 text-[10px] text-[#d8c0c3] hover:border-[#e35b64]"
                             >
                               Start −0.15s
                             </button>
                             <button
                               onClick={() => adjustCut(idx, 0.15)}
-                              className="rounded border border-[#2b3448] px-1.5 py-1 text-[10px] text-slate-300 hover:border-[#e35b64]"
+                              className="rounded border border-[#3c1d26] px-1.5 py-1 text-[10px] text-[#d8c0c3] hover:border-[#e35b64]"
                             >
                               Start +0.15s
                             </button>
@@ -413,7 +413,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                 setRawBlob(null);
                 setCuts([]);
               }}
-              className="rounded-lg border border-white/[0.09] px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white"
+              className="rounded-lg border border-white/[0.09] px-3 py-1.5 text-xs font-semibold text-[#d8c0c3] hover:text-white"
             >
               Nagraj ponownie
             </button>

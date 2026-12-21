@@ -545,7 +545,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
         <div className="flex items-center gap-1.5">
           <button
             onClick={() => onJumpCue(-1)}
-            className="rounded-lg p-1.5 text-slate-300 hover:bg-[#28131a] hover:text-white"
+            className="rounded-lg p-1.5 text-[#d8c0c3] hover:bg-[#28131a] hover:text-white"
             title="Poprzednia kwestia (←)"
             aria-label="Poprzednia kwestia"
           >
@@ -553,7 +553,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
           </button>
           <button
             onClick={() => onStepFrame(-1)}
-            className="hidden rounded-lg p-1.5 text-slate-400 hover:bg-[#28131a] hover:text-white sm:inline-flex"
+            className="hidden rounded-lg p-1.5 text-[#b39498] hover:bg-[#28131a] hover:text-white sm:inline-flex"
             title="−1 klatka (Shift+←)"
             aria-label="Poprzednia klatka"
           >
@@ -577,7 +577,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
 
           <button
             onClick={() => onStepFrame(1)}
-            className="hidden rounded-lg p-1.5 text-slate-400 hover:bg-[#28131a] hover:text-white sm:inline-flex"
+            className="hidden rounded-lg p-1.5 text-[#b39498] hover:bg-[#28131a] hover:text-white sm:inline-flex"
             title="+1 klatka (Shift+→)"
             aria-label="Następna klatka"
           >
@@ -585,7 +585,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
           </button>
           <button
             onClick={() => onJumpCue(1)}
-            className="rounded-lg p-1.5 text-slate-300 hover:bg-[#28131a] hover:text-white"
+            className="rounded-lg p-1.5 text-[#d8c0c3] hover:bg-[#28131a] hover:text-white"
             title="Następna kwestia (→)"
             aria-label="Następna kwestia"
           >
@@ -597,7 +597,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
             className={`ml-1 rounded-lg border px-2 py-1.5 text-xs font-semibold transition ${
               loopCue
                 ? 'border-[#e35b64]/60 bg-[#e35b64]/15 text-[#e35b64]'
-                : 'border-transparent text-slate-400 hover:bg-[#28131a] hover:text-white'
+                : 'border-transparent text-[#b39498] hover:bg-[#28131a] hover:text-white'
             }`}
             title="Zapętlaj aktywną kwestię (ADR Loop — L)"
           >
@@ -633,14 +633,14 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
         <div className="flex items-center gap-2">
           <div className="font-mono-tabular rounded-lg border border-white/[0.06] bg-[#0b0507] px-2.5 py-1 text-xs font-semibold">
             <span className="text-[#f6eeee]">{formatTimecode(playheadSec, project.fps)}</span>
-            <span className="mx-1.5 text-slate-600">/</span>
-            <span className="text-slate-400">{formatTimecode(totalDurationSec, project.fps)}</span>
+            <span className="mx-1.5 text-[#7f6267]">/</span>
+            <span className="text-[#b39498]">{formatTimecode(totalDurationSec, project.fps)}</span>
           </div>
 
           <select
             value={playbackRate}
             onChange={(e) => onPlaybackRateChange(Number(e.target.value))}
-            className="hidden rounded-lg border border-white/[0.06] bg-[#161b24] px-1.5 py-1 text-[11px] font-medium text-slate-200 focus:border-[#e35b64] focus:outline-none sm:block"
+            className="hidden rounded-lg border border-white/[0.06] bg-[#1c0c11] px-1.5 py-1 text-[11px] font-medium text-[#efe3e3] focus:border-[#e35b64] focus:outline-none sm:block"
             aria-label="Prędkość odtwarzania"
           >
             {[0.5, 0.75, 1, 1.25, 1.5, 2].map((r) => (
@@ -655,7 +655,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
             className={`rounded-lg border p-1.5 ${
               project.originalAudio.muted
                 ? 'border-red-500/40 bg-red-500/12 text-red-300'
-                : 'border-white/[0.06] text-slate-300 hover:bg-[#28131a]'
+                : 'border-white/[0.06] text-[#d8c0c3] hover:bg-[#28131a]'
             }`}
             title={project.originalAudio.muted ? 'Włącz oryginalne audio wideo' : 'Wycisz oryginalne audio wideo'}
             aria-label="Przełącz wyciszenie oryginalnego audio"

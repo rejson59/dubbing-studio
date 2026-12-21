@@ -8,6 +8,7 @@ import {
   Plus,
   Search,
   Sparkles,
+  Star,
   Trash2,
   Unlock,
   Upload,
@@ -44,7 +45,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<
-    'all' | 'unrecorded' | 'recorded' | 'review' | 'retake' | 'approved' | 'comments' | 'locked'
+    'all' | 'unrecorded' | 'recorded' | 'starred' | 'review' | 'retake' | 'approved' | 'comments' | 'locked'
   >('all');
   const [charFilter, setCharFilter] = useState<string>('all');
   const [showAlt, setShowAlt] = useState(false);
@@ -70,6 +71,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
         if (charFilter !== 'all' && c.characterId !== charFilter) return false;
         if (statusFilter === 'recorded' && c.takes.length === 0) return false;
         if (statusFilter === 'unrecorded' && c.takes.length > 0) return false;
+        if (statusFilter === 'starred' && !c.takes.some((t) => t.starred)) return false;
         if (statusFilter === 'review' && (c.reviewStatus ?? (c.takes.length > 0 ? 'review' : 'todo')) !== 'review') return false;
         if (statusFilter === 'retake' && c.reviewStatus !== 'retake') return false;
         if (statusFilter === 'approved' && c.reviewStatus !== 'approved') return false;
@@ -111,7 +113,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] bg-[#11080b] px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#96777c]" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -141,6 +143,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
             <option value="all">Wszystkie ({project.cues.length})</option>
             <option value="unrecorded">Bez nagrania</option>
             <option value="recorded">Nagrane</option>
+            <option value="starred">Z gwiazdką ★</option>
             <option value="review">Do sprawdzenia</option>
             <option value="retake">Do poprawki</option>
             <option value="approved">Zatwierdzone</option>
@@ -148,7 +151,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
             <option value="locked">Zablokowane</option>
           </select>
 
-          <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#0f0609] px-2.5 py-1.5 text-xs text-slate-300">
+          <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#0f0609] px-2.5 py-1.5 text-xs text-[#d8c0c3]">
             <input
               type="checkbox"
               checked={showAlt}
@@ -196,19 +199,19 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
 
       {/* Collapsible Import Drawer */}
       {importOpen && (
-        <div className="animate-fade-up border-b border-[#283145] bg-[#141925] p-4">
+        <div className="animate-fade-up border-b border-[#381b24] bg-[#180a0f] p-4">
           <div className="mx-auto max-w-4xl space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-bold text-white">Import napisów lub scenariusza</h3>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-[#b39498]">
                   Wklej plik <code className="text-[#f6eeee]">.srt</code>, <code className="text-[#f6eeee]">.vtt</code> albo zwykły scenariusz z etykietami typu{' '}
                   <code className="text-[#e35b64]">MAREK: Co się dzieje?!</code>
                 </p>
               </div>
               <button
                 onClick={() => fileRef.current?.click()}
-                className="flex items-center gap-1.5 rounded-lg border border-white/[0.09] bg-[#1a2130] px-3 py-1.5 text-xs font-semibold text-white hover:border-[#e35b64]"
+                className="flex items-center gap-1.5 rounded-lg border border-white/[0.09] bg-[#200e14] px-3 py-1.5 text-xs font-semibold text-white hover:border-[#e35b64]"
               >
                 <Upload className="h-3.5 w-3.5 text-[#f6eeee]" /> Wybierz plik z dysku
               </button>
@@ -235,7 +238,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex flex-wrap items-center gap-3">
-                <span className="text-slate-300">
+                <span className="text-[#d8c0c3]">
                   Rozpoznano: <strong className="text-[#f6eeee]">{parsedPreview.format.toUpperCase()}</strong> ·{' '}
                   {withCountPl(parsedPreview.cues.length, PLURAL.kwestia)}
                 </span>
@@ -248,7 +251,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
                   <option value="append">Dopisz na końcu osi czasu</option>
                 </select>
                 {project.video.durationSec ? (
-                  <label className="flex cursor-pointer items-center gap-1.5 text-slate-300">
+                  <label className="flex cursor-pointer items-center gap-1.5 text-[#d8c0c3]">
                     <input
                       type="checkbox"
                       checked={rescaleToVideo}
@@ -263,7 +266,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setImportOpen(false)}
-                  className="rounded-lg px-3 py-1.5 text-slate-400 hover:text-white"
+                  className="rounded-lg px-3 py-1.5 text-[#b39498] hover:text-white"
                 >
                   Anuluj
                 </button>
@@ -284,7 +287,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
       <div className="flex-1 overflow-auto p-4">
         <div className="mx-auto max-w-6xl space-y-2">
           {filtered.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-white/[0.085] p-12 text-center text-sm text-slate-400">
+            <div className="rounded-2xl border border-dashed border-white/[0.085] p-12 text-center text-sm text-[#b39498]">
               {project.cues.length === 0
                 ? 'Projekt jest pusty. Kliknij „Dodaj kwestię” albo zaimportuj plik SRT / VTT / TXT.'
                 : 'Brak kwestii pasujących do filtrów.'}
@@ -301,11 +304,11 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
                   className={`flex flex-col gap-2 rounded-xl border p-3 transition md:flex-row md:items-center ${
                     selected
                       ? 'border-[#e35b64] bg-[#1f0e13]'
-                      : 'border-[#232a3a] bg-[#131720] hover:border-[#343f57]'
+                      : 'border-[#30171f] bg-[#16090e] hover:border-[#4a2530]'
                   }`}
                 >
                   <div className="flex shrink-0 items-center gap-2.5 md:w-48">
-                    <span className="font-mono-tabular w-6 text-center text-[11px] font-bold text-slate-500">
+                    <span className="font-mono-tabular w-6 text-center text-[11px] font-bold text-[#96777c]">
                       #{idx + 1}
                     </span>
                     <div className="min-w-0 flex-1">
@@ -322,7 +325,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
                           </option>
                         ))}
                       </select>
-                      <div className="font-mono-tabular mt-1 flex items-center gap-2 text-[10px] text-slate-400">
+                      <div className="font-mono-tabular mt-1 flex items-center gap-2 text-[10px] text-[#b39498]">
                         <span>{formatClock(cue.startSec)} → {formatClock(cue.startSec + dur)}</span>
                         <span className={cps > 21 ? 'text-amber-400 font-bold' : ''}>{cps} zn./s</span>
                         {(cue.comments?.some((cm) => !cm.resolved) ?? false) && (
@@ -383,15 +386,45 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
                       <option value="approved">OK</option>
                     </select>
                     {cue.takes.length > 0 ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-1 text-[10px] font-bold text-emerald-300">
-                        <CheckCircle2 className="h-3 w-3" /> T{cue.takes.length}
-                      </span>
+                      <>
+                        {(() => {
+                          const starredTake = cue.takes.find((t) => t.starred);
+                          if (!starredTake) return null;
+                          const isActive = cue.activeTakeId === starredTake.id;
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!isActive) {
+                                  onUpdateCue(cue.id, { activeTakeId: starredTake.id });
+                                }
+                              }}
+                              title={
+                                isActive
+                                  ? 'Najlepszy dubel (★) jest aktywny'
+                                  : 'Ustaw najlepszy dubel (★) jako aktywny'
+                              }
+                              className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-1 text-[10px] font-bold transition ${
+                                isActive
+                                  ? 'bg-amber-500/20 text-amber-300'
+                                  : 'border border-amber-400/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/25'
+                              }`}
+                            >
+                              <Star className="h-3 w-3 fill-current" />
+                              {!isActive && <span className="text-[9px]">Użyj</span>}
+                            </button>
+                          );
+                        })()}
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-1 text-[10px] font-bold text-emerald-300">
+                          <CheckCircle2 className="h-3 w-3" /> T{cue.takes.length}
+                        </span>
+                      </>
                     ) : (
                       <span className="rounded-full bg-[#241017] px-2 py-1 text-[10px] text-[#bf9fa4]">Brak</span>
                     )}
                     <button
                       onClick={() => onSelectAndJump(cue.id)}
-                      className="rounded-lg border border-white/[0.08] bg-[#180c10] p-2 text-slate-300 hover:border-[#e35b64] hover:text-[#e35b64]"
+                      className="rounded-lg border border-white/[0.08] bg-[#180c10] p-2 text-[#d8c0c3] hover:border-[#e35b64] hover:text-[#e35b64]"
                       title="Skocz do kwestii w Studiu"
                     >
                       <Play className="h-3.5 w-3.5" />
@@ -406,14 +439,14 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
                     </button>
                     <button
                       onClick={() => onUpdateCue(cue.id, { locked: !cue.locked })}
-                      className="rounded-lg border border-white/[0.08] bg-[#180c10] p-2 text-slate-400 hover:text-amber-300"
+                      className="rounded-lg border border-white/[0.08] bg-[#180c10] p-2 text-[#b39498] hover:text-amber-300"
                       title={cue.locked ? 'Odblokuj' : 'Zablokuj'}
                     >
                       {cue.locked ? <Lock className="h-3.5 w-3.5 text-amber-300" /> : <Unlock className="h-3.5 w-3.5" />}
                     </button>
                     <button
                       onClick={() => onDeleteCue(cue.id)}
-                      className="rounded-lg border border-white/[0.08] bg-[#180c10] p-2 text-slate-500 hover:border-red-500/50 hover:text-red-400"
+                      className="rounded-lg border border-white/[0.08] bg-[#180c10] p-2 text-[#96777c] hover:border-red-500/50 hover:text-red-400"
                       title="Usuń kwestię"
                     >
                       <Trash2 className="h-3.5 w-3.5" />

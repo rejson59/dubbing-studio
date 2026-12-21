@@ -16,7 +16,9 @@ import type {
   VoiceSampleRecord,
 } from './types/dubbing';
 import { useAdrCountIn } from './hooks/useAdrCountIn';
+import { useProjectHistory } from './hooks/useProjectHistory';
 import { usePwaInstall } from './hooks/usePwaInstall';
+import { useToasts } from './hooks/useToasts';
 import { useUiLayout } from './hooks/useUiLayout';
 import { createBlankProject } from './lib/demoProject';
 import {
@@ -67,7 +69,7 @@ import {
 } from './lib/audioEngine';
 import { startMicSession, type ActiveMicSession } from './lib/micRecorder';
 import { extractVideoMetadataAndThumbnails } from './lib/videoThumbnails';
-import { runProjectQa } from './lib/qa';
+import { applySafeQaFixes, runProjectQa } from './lib/qa';
 import { cloneVoicePreset } from './lib/voicePresets';
 import { calcAutoFitSpeed, calcProjectTotalDuration, clamp, estimatePolishDuration, getCueEffectiveDuration, uid } from './lib/timecode';
 import type { TranscriptCue } from './lib/transcript';
@@ -83,7 +85,7 @@ import { ProjectsModal } from './components/ProjectsModal';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { HelpQaModal } from './components/HelpQaModal';
 import type { AutoDubApplyPayload } from './components/AutoDubModal';
-import { ToastBar, type ToastItem } from './components/ToastBar';
+import { ToastBar } from './components/ToastBar';
 import { detectEmbeddedSubtitles, type EmbeddedSubtitleResult } from './lib/embeddedSubtitles';
 
 // Code-split heavier studio views & modals for faster initial load
@@ -96,7 +98,6 @@ const ExportModal = lazy(() => import('./components/ExportModal').then((m) => ({
 const AutoDubModal = lazy(() => import('./components/AutoDubModal').then((m) => ({ default: m.AutoDubModal })));
 
 const ACTIVE_PROJECT_KEY = 'dubbing_studio_active_project_v1';
-const MAX_HISTORY = 45;
 
 // Distinct role colors harmonized with Haraka Studio's crimson rose & starlight palette
 const CHAR_PALETTE = ['#e35b64', '#f6eeee', '#d9a0a4', '#b197fc', '#ffa94d', '#38d9a9', '#f06595', '#74c0fc'];
@@ -117,9 +118,18 @@ export default function App() {
   const [selectedCueId, setSelectedCueId] = useState<string | null>(null);
   const [selectedSfxId, setSelectedSfxId] = useState<string | null>(null);
 
-  // Undo / Redo stacks
-  const [past, setPast] = useState<DubbingProject[]>([]);
-  const [future, setFuture] = useState<DubbingProject[]>([]);
+  const projectRef = useRef(project);
+  projectRef.current = project;
+  const { toasts, notify, dismissToast } = useToasts();
+  const {
+    canUndo,
+    canRedo,
+    commitProject,
+    handleUndo,
+    handleRedo,
+    clearHistory,
+    pushSnapshotBeforeReplace,
+  } = useProjectHistory(setProject, projectRef, notify, 45);
 
   // Transport & Playback
   const [playheadSec, setPlayheadSec] = useState(0);
@@ -189,9 +199,6 @@ export default function App() {
   const directorTimerRef = useRef<number | null>(null);
   const uploadedMediaIdsRef = useRef<Set<string>>(new Set());
 
-  // Toasts
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
-
   // Audio playback nodes & race-condition / caching refs
   const playSourceRef = useRef<AudioBufferSourceNode | null>(null);
   const previewSourceRef = useRef<AudioBufferSourceNode | null>(null);
@@ -204,16 +211,6 @@ export default function App() {
   playheadRef.current = playheadSec;
   const playbackRateRef = useRef(playbackRate);
   const rafRef = useRef(0);
-  const projectRef = useRef(project);
-  projectRef.current = project;
-
-  const notify = useCallback((text: string, tone: 'ok' | 'warn' | 'info' = 'info') => {
-    const id = uid('t');
-    setToasts((prev) => [...prev.slice(-3), { id, text, tone }]);
-    window.setTimeout(() => {
-      setToasts((prev) => prev.filter((x) => x.id !== id));
-    }, 4200);
-  }, []);
 
   // Load projects from IndexedDB on boot
   useEffect(() => {
@@ -326,43 +323,6 @@ export default function App() {
     }, 380);
     return () => window.clearTimeout(timer);
   }, [project, hydrated]);
-
-  // Mutation helper with Undo/Redo
-  const commitProject = useCallback(
-    (updater: (prev: DubbingProject) => DubbingProject, recordUndo = true) => {
-      setProject((prev) => {
-        const next = { ...updater(prev), updatedAt: Date.now() };
-        if (recordUndo) {
-          setPast((h) => [...h.slice(-(MAX_HISTORY - 1)), prev]);
-          setFuture([]);
-        }
-        return next;
-      });
-    },
-    []
-  );
-
-  const handleUndo = useCallback(() => {
-    setPast((h) => {
-      if (h.length === 0) return h;
-      const previous = h[h.length - 1];
-      setFuture((f) => [projectRef.current, ...f.slice(0, MAX_HISTORY - 1)]);
-      setProject(previous);
-      notify('Cofnięto ostatnią zmianę.', 'info');
-      return h.slice(0, -1);
-    });
-  }, [notify]);
-
-  const handleRedo = useCallback(() => {
-    setFuture((f) => {
-      if (f.length === 0) return f;
-      const next = f[0];
-      setPast((h) => [...h.slice(-(MAX_HISTORY - 1)), projectRef.current]);
-      setProject(next);
-      notify('Ponowiono zmianę.', 'info');
-      return f.slice(1);
-    });
-  }, [notify]);
 
   // --- Collaboration & Cloud Sync (Haraka Studio live rooms) ---
   const syncVoiceSamplesFromRoom = useCallback(async (session: CollabSession) => {
@@ -2243,7 +2203,7 @@ export default function App() {
 
   if (!hydrated) {
     return (
-      <div className="flex h-screen items-center justify-center bg-[#090406] text-sm text-slate-300">
+      <div className="flex h-screen items-center justify-center bg-[#090406] text-sm text-[#d8c0c3]">
         Ładowanie Haraka Studio…
       </div>
     );
@@ -2260,8 +2220,8 @@ export default function App() {
         collabStatus={collabStatus}
         collabPeers={collabPeers}
         followDirector={followDirector}
-        canUndo={past.length > 0}
-        canRedo={future.length > 0}
+        canUndo={canUndo}
+        canRedo={canRedo}
         qaErrorCount={qaErrorCount}
         qaWarnCount={qaWarnCount}
         inspectorOpen={inspectorOpen}
@@ -2715,8 +2675,7 @@ export default function App() {
             stopPlayback();
             setProject(found);
             setSelectedCueId(found.cues[0]?.id ?? null);
-            setPast([]);
-            setFuture([]);
+            clearHistory();
             setPlayheadSec(0);
           }
         }}
@@ -2726,8 +2685,7 @@ export default function App() {
           setProjects((prev) => [p, ...prev]);
           setProject(p);
           setSelectedCueId(p.cues[0]?.id ?? null);
-          setPast([]);
-          setFuture([]);
+          clearHistory();
           setPlayheadSec(0);
           setProjectsOpen(false);
           notify(`Utworzono nowy projekt „${title}”.`, 'ok');
@@ -2768,7 +2726,7 @@ export default function App() {
           notify(`Zapisano migawkę „${label}”.`, 'ok');
         }}
         onRestoreSnapshot={(snap) => {
-          setPast((h) => [...h.slice(-(MAX_HISTORY - 1)), project]);
+          pushSnapshotBeforeReplace(project);
           setProject({ ...snap.project, updatedAt: Date.now() });
           notify(`Przywrócono migawkę „${snap.label}”.`, 'ok');
         }}
@@ -2895,9 +2853,23 @@ export default function App() {
             setView('studio');
           }
         }}
+        onFixAllSafe={(safeIssues: QaIssue[]) => {
+          let applied = 0;
+          commitProject((prev) => {
+            const res = applySafeQaFixes(prev, safeIssues);
+            applied = res.fixedCount;
+            return res.project;
+          });
+          clearVoiceCache();
+          if (applied > 0) {
+            notify(`Naprawiono automatycznie ${applied} problemów QA (możesz cofnąć jednym Ctrl+Z).`, 'ok');
+          } else {
+            notify('Wszystkie wybrane problemy były już naprawione.', 'info');
+          }
+        }}
       />
 
-      <ToastBar toasts={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((x) => x.id !== id))} />
+      <ToastBar toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }
