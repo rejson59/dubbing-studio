@@ -114,7 +114,7 @@ type ContextMenuState =
   | { kind: 'sfx'; x: number; y: number; sfxId: string }
   | { kind: 'marker'; x: number; y: number; markerId: string };
 
-const HEADER_W = 166;
+const HEADER_W = 192;
 
 const REVIEW_OPTIONS: Array<{ id: CueReviewStatus; label: string; dot: string }> = [
   { id: 'todo', label: 'Robocza', dot: '#9ca3af' },
@@ -203,6 +203,11 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
     typeof project.rangeOutSec === 'number' &&
     project.rangeOutSec > project.rangeInSec + 0.2;
   const overlappingIds = useMemo(() => findOverlappingCueIds(project.cues), [project.cues]);
+  const cueCountByChar = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const c of project.cues) map.set(c.characterId, (map.get(c.characterId) ?? 0) + 1);
+    return map;
+  }, [project.cues]);
   const showSfxAndMusic = showExtraLanes || project.sfxClips.length > 0 || project.music.id !== 'none';
   const showPilotScriptBtn = Boolean(
     onLoadPilotScript &&
@@ -1030,6 +1035,11 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                 <div className="flex min-w-0 items-center gap-1.5">
                   <span className="text-xs leading-none">{ch.avatarEmoji}</span>
                   <span className="truncate text-[11px] font-semibold text-white">{ch.name}</span>
+                  {(cueCountByChar.get(ch.id) ?? 0) > 0 && (
+                    <span className="shrink-0 rounded bg-white/[0.08] px-1 text-[9px] font-mono-tabular text-[#d8c0c3]">
+                      {cueCountByChar.get(ch.id)}
+                    </span>
+                  )}
                 </div>
                 <div className="flex shrink-0 items-center gap-0.5">
                   <button

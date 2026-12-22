@@ -333,7 +333,7 @@ const PILOT_BEATS: PilotBeat[] = [
   {
     atSec: 397,
     lines: [
-      { s: 'ivy', t: 'Myślałem, że Rico tym razem naprawdę kogoś zabił.' },
+      { s: 'ivy', t: 'Myślałam, że Rico tym razem naprawdę kogoś zabił.' },
       { s: 'mylo', t: 'Co się dzieje? Gdzie ja jestem?', emotion: 'panic' },
       { s: 'sox', t: 'Nie martw się.' },
     ],
@@ -342,7 +342,7 @@ const PILOT_BEATS: PilotBeat[] = [
     atSec: 405,
     lines: [
       { s: 'sox', t: 'Nie skrzywdzimy cię.' },
-      { s: 'ivy', t: 'Słuchaj. Wiem, na twoim miejscu też byłem skołowany. Jesteś, cóż... w miejscu, które nazywamy domem.' },
+      { s: 'ivy', t: 'Słuchaj. Wiem, na twoim miejscu też byłam skołowana. Jesteś, cóż... w miejscu, które nazywamy domem.' },
       { s: 'mylo', t: 'Domem?' },
     ],
   },
@@ -591,8 +591,8 @@ const PILOT_BEATS: PilotBeat[] = [
   {
     atSec: 696,
     lines: [
-      { s: 'ivy', t: 'ta. Jest taki zdystansowany i tajemniczy, czyli, eee... totalnie w twoim typie~', emotion: 'sarcastic' },
-      { s: 'sox', t: 'Ej!' },
+      { s: 'sox', t: 'ta. Jest taki zdystansowany i tajemniczy, czyli, eee... totalnie w twoim typie~', emotion: 'sarcastic' },
+      { s: 'ivy', t: 'Ej!', emotion: 'angry' },
     ],
   },
   {
@@ -735,13 +735,13 @@ const PILOT_BEATS: PilotBeat[] = [
   {
     atSec: 869,
     lines: [
-      { s: 'ivy', t: 'Nie chciałem wybuchnąć. Po prostu... bardzo zależy mi na Soxie i...' },
+      { s: 'ivy', t: 'Nie chciałam wybuchnąć. Po prostu... bardzo zależy mi na Soxie i...' },
       { s: 'mylo', t: 'Ojej, hej, co się stało?' },
     ],
   },
   {
     atSec: 880,
-    lines: [{ s: 'ivy', t: 'Po prostu... miałem nadzieję, że tak nie odejdzie i że pogadamy...', emotion: 'sad' }],
+    lines: [{ s: 'ivy', t: 'Po prostu... miałam nadzieję, że tak nie odejdzie i że pogadamy...', emotion: 'sad' }],
   },
   {
     atSec: 884,
@@ -789,7 +789,7 @@ const PILOT_BEATS: PilotBeat[] = [
   },
   {
     atSec: 954,
-    lines: [{ s: 'ivy', t: 'Ale my nawet nie wiemy, czy on w ogóle stąd wyszedł. Nawet jeśli tak, nie winiłbym go, gdyby się za siebie nie obejrzał.' }],
+    lines: [{ s: 'ivy', t: 'Ale my nawet nie wiemy, czy on w ogóle stąd wyszedł. Nawet jeśli tak, nie winiłabym go, gdyby się za siebie nie obejrzał.' }],
   },
   {
     atSec: 963,
@@ -1304,6 +1304,17 @@ export function buildPawsOfPurityPilotData(): {
  * Applies the complete Polish Paws of Purity Pilot script into an existing project
  * while preserving the user's locally uploaded MP4 video, thumbnails, and original audio.
  */
+export function shouldAutoLoadPawsPilot(project: DubbingProject): boolean {
+  if (project.cues.length > 0) return false;
+  const fileMatch = /paws\s*of\s*purity.*pilot/i.test(project.video.fileName ?? '') ||
+    /paws.*pilot/i.test(project.video.fileName ?? '');
+  if (!fileMatch) return false;
+  const onlyDefaultChar =
+    project.characters.length === 0 ||
+    (project.characters.length === 1 && /^postać\s*1$/i.test(project.characters[0].name.trim()));
+  return onlyDefaultChar;
+}
+
 export function applyPawsOfPurityPilotScript(project: DubbingProject): DubbingProject {
   const data = buildPawsOfPurityPilotData();
   const nextDuration = Math.max(project.durationSec, project.video.durationSec ?? 0, data.durationSec);
