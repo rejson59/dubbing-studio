@@ -70,21 +70,21 @@ const HELLUVA_CHARACTERS: SeriesCharacterSeed[] = [
 ];
 
 const PAWS_CHARACTERS: SeriesCharacterSeed[] = [
-  { key: 'mylo', name: 'Mylo Weathers', role: 'Uczestnik programu Clean Slate', color: '#e35b64', avatarEmoji: '🐱', defaultVoicePreset: 'clean', demoPitchHz: 195 },
-  { key: 'sox', name: 'Sox', role: 'Uczestnik programu Clean Slate', color: '#ffa94d', avatarEmoji: '🧦', defaultVoicePreset: 'buddy', demoPitchHz: 185 },
-  { key: 'ivy', name: 'Ivy Evergreen', role: 'Uczestniczka programu Clean Slate', color: '#63e6be', avatarEmoji: '🌿', defaultVoicePreset: 'clean', demoPitchHz: 240 },
+  { key: 'mylo', name: 'Mylo Weathers', role: 'Uczestnik programu Czysta Karta', color: '#e35b64', avatarEmoji: '🐱', defaultVoicePreset: 'clean', demoPitchHz: 195 },
+  { key: 'sox', name: 'Sox', role: 'Uczestnik programu Czysta Karta', color: '#ffa94d', avatarEmoji: '🧦', defaultVoicePreset: 'buddy', demoPitchHz: 185 },
+  { key: 'ivy', name: 'Ivy Evergreen', role: 'Uczestniczka programu Czysta Karta', color: '#63e6be', avatarEmoji: '🌿', defaultVoicePreset: 'clean', demoPitchHz: 240 },
   { key: 'malachi', name: 'Malachi (Mal)', role: 'Jeden z pierwszych · Szuka Shiloh', color: '#74c0fc', avatarEmoji: '🐾', defaultVoicePreset: 'studio_pro', demoPitchHz: 165 },
   { key: 'shiloh', name: 'Shiloh', role: 'Zaginiony przyjaciel Malachiego', color: '#d0bfff', avatarEmoji: '✨', defaultVoicePreset: 'clean', demoPitchHz: 210 },
   { key: 'sonya', name: 'Sonya', role: 'Postać w placówce', color: '#faa2c1', avatarEmoji: '🎀', defaultVoicePreset: 'clean', demoPitchHz: 235 },
-  { key: 'rico', name: 'Rico', role: 'Antagonista · Prawa ręka Mr. Howla', color: '#ff6b6b', avatarEmoji: '🦝', defaultVoicePreset: 'radio', demoPitchHz: 160 },
-  { key: 'mr-howl', name: 'Mr. Howl', role: 'Nadzorca programu Clean Slate', color: '#d8c0c3', avatarEmoji: '👁️', defaultVoicePreset: 'boss', demoPitchHz: 115 },
+  { key: 'rico', name: 'Rico', role: 'Antagonista · Prawa ręka Pana Howla', color: '#ff6b6b', avatarEmoji: '🦝', defaultVoicePreset: 'radio', demoPitchHz: 160 },
+  { key: 'mr-howl', name: 'Pan Howl (Mr. Howl)', role: 'Nadzorca programu Czysta Karta', color: '#d8c0c3', avatarEmoji: '👁️', defaultVoicePreset: 'boss', demoPitchHz: 115 },
 ];
 
 export const SERIES_CATALOG: SeriesCatalogEntry[] = [
   {
     id: 'paws-of-purity',
-    title: 'Paws of Purity',
-    tagline: 'Priorytet studia #1 · Indie serial 3D (SleepyKats / Noble) + wyciszony YT',
+    title: 'Łapy Oczyszczenia',
+    tagline: 'Paws of Purity · Priorytet studia #1 · Indie serial 3D (SleepyKats / Noble) + wyciszony YT',
     accentColor: '#63e6be',
     badge: '#1 Priorytet',
     defaultAltLang: 'en',
@@ -92,28 +92,28 @@ export const SERIES_CATALOG: SeriesCatalogEntry[] = [
     seasons: [
       {
         seasonNumber: 0,
-        label: 'Zwiastun & Intro (YT)',
+        label: 'Zwiastun & Czołówka (YT)',
         note: 'Wyciszony podgląd YouTube wbudowany prosto w studio — gotowy do podkładania głosów bez pobierania MP4',
         episodes: [
-          { code: 'TRAILER', number: 0, title: 'Final Trailer (Zwiastun)', airDate: '2026-10-25', status: 'released', youtubeId: 'utFLIzgzaZo' },
-          { code: 'INTRO', number: 1, title: 'Official Intro', airDate: '2026-11-08', status: 'released', youtubeId: 'Wc7kwrCIfRs' },
+          { code: 'TRAILER', number: 0, title: 'Finałowy zwiastun (Final Trailer)', airDate: '2026-10-25', status: 'released', youtubeId: 'utFLIzgzaZo' },
+          { code: 'INTRO', number: 1, title: 'Oficjalna czołówka (Intro)', airDate: '2026-11-08', status: 'released', youtubeId: 'Wc7kwrCIfRs' },
         ],
       },
       {
         seasonNumber: 1,
         label: 'Sezon 1',
-        note: 'Planowane ~8 odcinków — na grudzień 2026 dostępny Pilot, odc. 2 w produkcji',
+        note: 'Planowane ~8 odcinków — dostępny Pilot, odc. 2 w produkcji',
         episodes: [
-          { code: 'S01E01', number: 1, title: 'Chapter 1: Pilot', airDate: '2026-11-08', runtimeNote: '25:38', status: 'released', youtubeId: 'isk2kWKeQBA' },
-          { code: 'S01E02', number: 2, title: 'Episode 2 (w produkcji — TBA)', status: 'upcoming' },
+          { code: 'S01E01', number: 1, title: 'Rozdział 1: Pilot', airDate: '2026-11-08', runtimeNote: '25:38', status: 'released', youtubeId: 'isk2kWKeQBA' },
+          { code: 'S01E02', number: 2, title: 'Odcinek 2 (w produkcji — TBA)', status: 'upcoming' },
         ],
       },
     ],
   },
   {
     id: 'hazbin-hotel',
-    title: 'Hazbin Hotel',
-    tagline: 'Sezon 1 (8 odcinków) + Pilot · gotowa obsada z bazy castingu',
+    title: 'Hotel Hazbin',
+    tagline: 'Hazbin Hotel · Sezon 1 (8 odcinków) + Pilot · gotowa obsada z bazy castingu',
     accentColor: '#e35b64',
     badge: 'Sezon 1 + Pilot',
     defaultAltLang: 'en',
@@ -146,8 +146,8 @@ export const SERIES_CATALOG: SeriesCatalogEntry[] = [
   },
   {
     id: 'helluva-boss',
-    title: 'Helluva Boss',
-    tagline: 'Piloty, Sezony 1–3 (Cz. 1) oraz 14 Helluva Shorts',
+    title: 'Piekielny Szef',
+    tagline: 'Helluva Boss · Piloty, Sezony 1–3 (Cz. 1) oraz 14 krótkich odcinków',
     accentColor: '#c93b44',
     badge: 'S1–S3 + Shorts',
     defaultAltLang: 'en',

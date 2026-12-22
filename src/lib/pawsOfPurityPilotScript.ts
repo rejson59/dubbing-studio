@@ -610,7 +610,7 @@ export function applyPawsOfPurityPilotScript(project: DubbingProject): DubbingPr
   return {
     ...project,
     seriesId: 'paws-of-purity',
-    title: project.title === 'Nowy projekt' ? 'Paws of Purity — Pilot (PL)' : project.title,
+    title: project.title === 'Nowy projekt' ? 'Łapy Oczyszczenia — Pilot (PL)' : project.title,
     durationSec: nextDuration,
     characters: data.characters,
     cues: data.cues,

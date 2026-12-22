@@ -40,8 +40,10 @@ export const DEFAULT_SERIES_GLOSSARIES: Record<string, GlossaryEntry[]> = {
     { source: 'Dhorks', target: 'DHORKS', note: 'agencja łowców demonów' },
   ],
   'paws-of-purity': [
-    { source: 'Paws of Purity', target: 'Paws of Purity', note: 'tytuł serii (nie tłumacz)' },
-    { source: 'Purity', target: 'Czystość', note: 'motyw / moc (w zależności od kontekstu)' },
+    { source: 'Paws of Purity', target: 'Łapy Oczyszczenia', note: 'polski tytuł roboczy serii' },
+    { source: 'Clean Slate', target: 'Czysta Karta', note: 'program / inicjatywa w placówce' },
+    { source: 'Mr. Howl', target: 'Pan Howl', note: 'nadzorca programu Czysta Karta' },
+    { source: 'Purity', target: 'Oczyszczenie / Czystość', note: 'w zależności od kontekstu' },
   ],
 };
 
