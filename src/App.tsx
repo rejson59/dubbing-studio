@@ -256,6 +256,42 @@ export default function App() {
   // Collaboration (Haraka Studio live rooms + PIN) & Hazbin Hotel Casting samples
   const [collabOpen, setCollabOpen] = useState(false);
   const [collabSession, setCollabSession] = useState<CollabSession | null>(() => loadSavedCollabSession());
+
+  // Automatically fetch unread recruitment inbox count when signed into primary team room
+  useEffect(() => {
+    if (!collabSession || collabSession.roomId !== PRIMARY_ROOM_ID) {
+      setInboxNewCount(0);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { SUPABASE_ANON_KEY, SUPABASE_URL } = await import('./lib/supabaseConfig');
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/haraka_list_contact_messages`, {
+          method: 'POST',
+          headers: {
+            apikey: SUPABASE_ANON_KEY,
+            Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            p_room_id: collabSession.roomId,
+            p_token: collabSession.token,
+          }),
+        });
+        if (!res.ok) return;
+        const rows = (await res.json()) as Array<{ status?: string }>;
+        if (!cancelled && Array.isArray(rows)) {
+          setInboxNewCount(rows.filter((r) => r.status === 'new').length);
+        }
+      } catch {
+        // silent background check
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [collabSession?.roomId, collabSession?.token]);
   const [gateState, setGateState] = useState<'checking' | 'verified' | 'error'>('checking');
   const [gateNotice, setGateNotice] = useState<string | null>(null);
   const [gateRetryNonce, setGateRetryNonce] = useState(0);

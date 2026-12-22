@@ -64,6 +64,7 @@ export const InboxModal: React.FC<InboxModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | ContactMessage['status']>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copiedDmId, setCopiedDmId] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   const loadMessages = useCallback(async () => {
@@ -117,6 +118,17 @@ export const InboxModal: React.FC<InboxModalProps> = ({
       await navigator.clipboard.writeText(item.contact);
       setCopiedId(item.id);
       setTimeout(() => setCopiedId((cur) => (cur === item.id ? null : cur)), 1500);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const handleCopyDm = async (item: ContactMessage) => {
+    const dmText = `Hej ${item.nickname}! Dzięki za zgłoszenie do Haraka Studio (${item.role}). Wbijaj na naszego Discorda — tam ogarniamy castingi i nagrania: https://discord.gg/qXUQcr44EN`;
+    try {
+      await navigator.clipboard.writeText(dmText);
+      setCopiedDmId(item.id);
+      setTimeout(() => setCopiedDmId((cur) => (cur === item.id ? null : cur)), 1800);
     } catch {
       // ignore clipboard errors
     }
@@ -270,7 +282,20 @@ export const InboxModal: React.FC<InboxModalProps> = ({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1">
+                      <div className="flex flex-wrap items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyDm(item)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#5865F2]/20 px-2 py-1 text-[10px] font-semibold text-[#d3d8ff] ring-1 ring-[#5865F2]/40 hover:bg-[#5865F2]/35"
+                          title="Kopiuj gotową odpowiedź powitalną z linkiem do Discorda"
+                        >
+                          {copiedDmId === item.id ? (
+                            <Check className="h-3 w-3 text-[#63e6be]" />
+                          ) : (
+                            <Copy className="h-3 w-3" />
+                          )}
+                          {copiedDmId === item.id ? 'Skopiowano' : 'Kopiuj DM'}
+                        </button>
                         {item.status !== 'invited' && (
                           <button
                             type="button"
