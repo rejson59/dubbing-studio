@@ -28,6 +28,8 @@ import {
   findCueToSplit,
   instantiatePastedCue,
   moveCuesByDelta,
+  moveCuesToCharacter,
+  resolveTrackOverlaps,
   rippleDeleteCue,
   type CueClipboardPayload,
 } from './lib/timelineActions';
@@ -180,6 +182,7 @@ export default function App() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
   const [loopCue, setLoopCue] = useState(false);
+  const [loopRange, setLoopRange] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(1);
 
   // Recording
@@ -1094,13 +1097,24 @@ export default function App() {
       const proj = projectRef.current;
       const total = calcTotalDuration(proj);
       const activeCue = loopCue ? proj.cues.find((c) => c.id === selectedCueId) : null;
-      const cueStart = activeCue?.startSec ?? 0;
-      const cueEnd = activeCue ? activeCue.startSec + getCueEffectiveDuration(activeCue) : total;
+      const hasSceneRange =
+        loopRange &&
+        typeof proj.rangeInSec === 'number' &&
+        typeof proj.rangeOutSec === 'number' &&
+        proj.rangeOutSec > proj.rangeInSec + 0.2;
+      const loopActive = Boolean(activeCue && loopCue) || hasSceneRange;
+      const cueStart = activeCue && loopCue ? activeCue.startSec : hasSceneRange ? proj.rangeInSec! : 0;
+      const cueEnd =
+        activeCue && loopCue
+          ? activeCue.startSec + getCueEffectiveDuration(activeCue)
+          : hasSceneRange
+          ? proj.rangeOutSec!
+          : total;
 
       // Jeśli kursor jest na samym końcu nagrania — wystartuj od początku.
-      // W trybie ADR Loop, jeśli kursor leży poza zaznaczoną kwestią — skocz na jej początek.
+      // W trybie ADR Loop lub pętli In–Out skocz na początek zakresu.
       let startAt = fromSec;
-      if (activeCue && loopCue && (fromSec < cueStart - 0.05 || fromSec >= cueEnd - 0.08)) {
+      if (loopActive && (fromSec < cueStart - 0.05 || fromSec >= cueEnd - 0.08)) {
         startAt = cueStart;
       } else if (fromSec >= total - 0.12) {
         startAt = 0;
@@ -1169,8 +1183,8 @@ export default function App() {
 
           src.onended = () => {
             if (token !== playTokenRef.current || playSourceRef.current !== src) return;
-            if (activeCue && loopCue) {
-              launchBuffer(clamp(activeCue.startSec, 0, Math.max(0, buffer.duration - 0.02)));
+            if (loopActive) {
+              launchBuffer(clamp(cueStart, 0, Math.max(0, buffer.duration - 0.02)));
               return;
             }
             setPlayheadSec(0);
@@ -1186,8 +1200,8 @@ export default function App() {
           const r = playbackRateRef.current;
           const elapsed = (ctx.currentTime - playStartCtxTimeRef.current) * r;
           const pos = playStartPosRef.current + elapsed;
-          if (activeCue && loopCue && pos >= cueEnd) {
-            launchBuffer(clamp(activeCue.startSec, 0, Math.max(0, buffer.duration - 0.02)));
+          if (loopActive && pos >= cueEnd) {
+            launchBuffer(clamp(cueStart, 0, Math.max(0, buffer.duration - 0.02)));
             rafRef.current = requestAnimationFrame(tick);
             return;
           }
@@ -1208,7 +1222,7 @@ export default function App() {
         notify(e instanceof Error ? e.message : 'Nie udało się uruchomić odtwarzania.', 'warn');
       }
     },
-    [loopCue, selectedCueId, stopPlayback, stopPreview, notify]
+    [loopCue, loopRange, selectedCueId, stopPlayback, stopPreview, notify]
   );
 
   // Zmiana prędkości odtwarzania w locie — bez skoku czasu!
@@ -2415,6 +2429,19 @@ export default function App() {
         else handleUndo();
         return;
       }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y' && !inInput) {
+        e.preventDefault();
+        handleRedo();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a' && !inInput) {
+        e.preventDefault();
+        const allIds = projectRef.current.cues.map((c) => c.id);
+        setSelectedCueIds(allIds);
+        if (allIds[0]) setSelectedCueId(allIds[0]);
+        notify(`Zaznaczono wszystkie kwestie (${allIds.length}).`, 'info');
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b' && !inInput) {
         e.preventDefault();
         splitCueAtPlayhead();
@@ -2902,7 +2929,51 @@ export default function App() {
               onSetRangeOut={setRangeOut}
               onClearRange={() => {
                 commitProject((p) => ({ ...p, rangeInSec: undefined, rangeOutSec: undefined }));
+                setLoopRange(false);
                 notify('Wyczyszczono zakres In–Out.', 'info');
+              }}
+              loopRange={loopRange}
+              onToggleLoopRange={() =>
+                setLoopRange((v) => {
+                  const next = !v;
+                  notify(next ? 'Pętla zakresu In–Out WŁ.' : 'Pętla zakresu In–Out WYŁ.', 'info');
+                  return next;
+                })
+              }
+              onBatchMoveToCharacter={(ids, characterId) => {
+                const target = projectRef.current.characters.find((c) => c.id === characterId);
+                commitProject((p) => ({
+                  ...p,
+                  cues: moveCuesToCharacter(p.cues, ids, characterId),
+                }));
+                notify(`Przeniesiono ${ids.length} kwestii na postać „${target?.name ?? '?'}”.`, 'ok');
+              }}
+              onBatchApplyPreset={(ids, presetId) => {
+                const set = new Set(ids);
+                const nextFx = cloneVoicePreset(presetId);
+                commitProject((p) => ({
+                  ...p,
+                  cues: p.cues.map((c) =>
+                    set.has(c.id) && !c.locked ? { ...c, voiceEffects: { ...nextFx } } : c
+                  ),
+                }));
+                notify(`Zastosowano preset głosu do ${ids.length} kwestii.`, 'ok');
+              }}
+              onBatchSelectCues={(ids) => {
+                setSelectedCueIds(ids);
+                if (ids.length > 0) setSelectedCueId(ids[0]);
+              }}
+              onResolveOverlaps={(charId) => {
+                const res = resolveTrackOverlaps(projectRef.current.cues, charId, 0.1);
+                if (res.movedCount === 0) {
+                  notify('Brak nakładających się kwestii do rozsunięcia.', 'info');
+                  return;
+                }
+                commitProject((p) => ({
+                  ...p,
+                  cues: resolveTrackOverlaps(p.cues, charId, 0.1).cues,
+                }));
+                notify(`Rozsunięto ${res.movedCount} kolidujących kwestii.`, 'ok');
               }}
               onScrub={handleScrub}
               onSelectCue={(id) => {
@@ -3517,6 +3588,14 @@ export default function App() {
             project={project}
             onClose={() => setExportOpen(false)}
             onNotify={notify}
+            onJumpToCue={(cueId) => {
+              const target = projectRef.current.cues.find((c) => c.id === cueId);
+              if (!target) return;
+              setSelectedCueId(target.id);
+              setSelectedCueIds([target.id]);
+              handleScrub(target.startSec);
+              setView('studio');
+            }}
           />
         </Suspense>
       )}

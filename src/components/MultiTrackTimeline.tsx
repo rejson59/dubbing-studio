@@ -27,7 +27,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import type { CueReviewStatus, DubCharacter, DubCue, DubbingProject, SfxClip } from '../types/dubbing';
+import type { CueReviewStatus, DubCharacter, DubCue, DubbingProject, SfxClip, VoicePresetId } from '../types/dubbing';
 import { buildDuckCurve } from '../lib/ducking';
 import { formatClock, getCueEffectiveDuration, snapTime } from '../lib/timecode';
 import {
@@ -35,7 +35,10 @@ import {
   computeFitPxPerSec,
   computeZoomBounds,
   findCueToSplit,
+  findOverlappingCueIds,
+  selectCuesInBox,
 } from '../lib/timelineActions';
+import { VOICE_PRESETS } from '../lib/voicePresets';
 
 interface MultiTrackTimelineProps {
   project: DubbingProject;
@@ -57,6 +60,12 @@ interface MultiTrackTimelineProps {
   onSetRangeIn?: (timeSec: number) => void;
   onSetRangeOut?: (timeSec: number) => void;
   onClearRange?: () => void;
+  loopRange?: boolean;
+  onToggleLoopRange?: () => void;
+  onBatchMoveToCharacter?: (cueIds: string[], characterId: string) => void;
+  onBatchApplyPreset?: (cueIds: string[], presetId: VoicePresetId) => void;
+  onBatchSelectCues?: (cueIds: string[]) => void;
+  onResolveOverlaps?: (characterId?: string) => void;
   canUndo?: boolean;
   canRedo?: boolean;
   hasClipboardCue?: boolean;
@@ -132,6 +141,12 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
   onSetRangeIn,
   onSetRangeOut,
   onClearRange,
+  loopRange = false,
+  onToggleLoopRange,
+  onBatchMoveToCharacter,
+  onBatchApplyPreset,
+  onBatchSelectCues,
+  onResolveOverlaps,
   canUndo = false,
   canRedo = false,
   hasClipboardCue = false,
@@ -182,6 +197,16 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
     typeof project.rangeInSec === 'number' &&
     typeof project.rangeOutSec === 'number' &&
     project.rangeOutSec > project.rangeInSec + 0.2;
+  const overlappingIds = useMemo(() => findOverlappingCueIds(project.cues), [project.cues]);
+  const [lassoBox, setLassoBox] = useState<{
+    startX: number;
+    startY: number;
+    curX: number;
+    curY: number;
+  } | null>(null);
+  const charLaneOrderRef = useRef<string[]>([]);
+  charLaneOrderRef.current = project.characters.map((c) => c.id);
+  const lanesContainerRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const scrubActiveRef = useRef(false);
 
@@ -286,11 +311,85 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
     scrubActiveRef.current = false;
   };
 
-  // CapCut-style: clicking empty timeline lane jumps playhead immediately
+  // CapCut-style: clicking jumps playhead; dragging across empty lane draws lasso box-select
   const handleEmptyLanePointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     if (e.target !== e.currentTarget) return;
-    onScrub(snapTime(timeFromClientX(e.clientX), snapEnabled, 0.08, snapTargets));
+    const container = lanesContainerRef.current;
+    if (!container || !onBatchSelectCues) {
+      onScrub(snapTime(timeFromClientX(e.clientX), snapEnabled, 0.08, snapTargets));
+      return;
+    }
+    const rect = container.getBoundingClientRect();
+    const startClientX = e.clientX;
+    const startClientY = e.clientY;
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    let dragged = false;
+
+    const onMove = (ev: PointerEvent) => {
+      const dist = Math.hypot(ev.clientX - startClientX, ev.clientY - startClientY);
+      if (!dragged && dist < 6) return;
+      dragged = true;
+      setLassoBox({
+        startX: sx,
+        startY: sy,
+        curX: ev.clientX - rect.left,
+        curY: ev.clientY - rect.top,
+      });
+    };
+
+    const onUp = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      setLassoBox(null);
+      if (!dragged) {
+        onScrub(snapTime(timeFromClientX(startClientX), snapEnabled, 0.08, snapTargets));
+        return;
+      }
+      const t1 = timeFromClientX(startClientX);
+      const t2 = timeFromClientX(ev.clientX);
+      const minY = Math.min(startClientY, ev.clientY);
+      const maxY = Math.max(startClientY, ev.clientY);
+      const matchedRows: number[] = [];
+      const order = charLaneOrderRef.current;
+      container.querySelectorAll<HTMLElement>('[data-char-lane-id]').forEach((el) => {
+        const id = el.getAttribute('data-char-lane-id');
+        if (!id) return;
+        const r = el.getBoundingClientRect();
+        if (r.bottom >= minY && r.top <= maxY) {
+          const idx = order.indexOf(id);
+          if (idx >= 0) matchedRows.push(idx);
+        }
+      });
+      if (matchedRows.length === 0) return;
+      const picked = selectCuesInBox(project.cues, order, {
+        startSec: t1,
+        endSec: t2,
+        minRow: Math.min(...matchedRows),
+        maxRow: Math.max(...matchedRows),
+      });
+      onBatchSelectCues(picked);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const startDragRangeHandle = (e: React.PointerEvent, edge: 'in' | 'out') => {
+    e.stopPropagation();
+    e.preventDefault();
+    const onMove = (ev: PointerEvent) => {
+      const t = Number(snapTime(timeFromClientX(ev.clientX), snapEnabled, 0.1, snapTargets).toFixed(2));
+      if (edge === 'in' && onSetRangeIn) onSetRangeIn(t);
+      if (edge === 'out' && onSetRangeOut) onSetRangeOut(t);
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
   };
 
   const startDragCue = (e: React.PointerEvent, cue: DubCue) => {
@@ -620,6 +719,19 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                 >
                   Out ]
                 </button>
+                {hasRange && onToggleLoopRange && (
+                  <button
+                    onClick={onToggleLoopRange}
+                    className={`ml-0.5 rounded border px-1.5 py-1 text-[10px] font-bold transition ${
+                      loopRange
+                        ? 'border-emerald-300 bg-emerald-400 text-[#071610]'
+                        : 'border-white/[0.08] bg-[#190d11] text-[#d8c0c3] hover:text-white'
+                    }`}
+                    title="Zapętlaj odtwarzanie w zakresie In–Out"
+                  >
+                    ↻ Pętla
+                  </button>
+                )}
                 {(typeof project.rangeInSec === 'number' || typeof project.rangeOutSec === 'number') && onClearRange && (
                   <button
                     onClick={onClearRange}
@@ -631,6 +743,15 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                 )}
               </div>
             </>
+          )}
+          {overlappingIds.size > 0 && onResolveOverlaps && (
+            <button
+              onClick={() => onResolveOverlaps()}
+              className="ml-1 flex items-center gap-1 rounded-lg border border-amber-400/55 bg-amber-500/20 px-2 py-1 text-[10px] font-bold text-amber-200 hover:bg-amber-500/30"
+              title="Wykryto nakładające się kwestie tej samej postaci — kliknij, aby je bezpiecznie rozsunąć"
+            >
+              ⚠ {overlappingIds.size} koliz. · Rozsuń
+            </button>
           )}
         </div>
 
@@ -691,7 +812,47 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
           <span className="font-bold">
             Zaznaczono {activeSelectionSet.size} kwestii (Shift+klik dodaje/odejmuje · przeciągnij, aby przesunąć razem)
           </span>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {onBatchMoveToCharacter && project.characters.length > 0 && (
+              <select
+                defaultValue=""
+                onChange={(e) => {
+                  const cid = e.target.value;
+                  if (!cid) return;
+                  onBatchMoveToCharacter(Array.from(activeSelectionSet), cid);
+                  e.target.value = '';
+                }}
+                aria-label="Przenieś zaznaczone kwestie na postać"
+                className="rounded-md border border-white/15 bg-[#12080b] px-1.5 py-0.5 text-[10px] font-semibold text-white"
+              >
+                <option value="">Przenieś na…</option>
+                {project.characters.map((ch) => (
+                  <option key={ch.id} value={ch.id}>
+                    {ch.avatarEmoji} {ch.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            {onBatchApplyPreset && (
+              <select
+                defaultValue=""
+                onChange={(e) => {
+                  const pid = e.target.value as VoicePresetId;
+                  if (!pid) return;
+                  onBatchApplyPreset(Array.from(activeSelectionSet), pid);
+                  e.target.value = '';
+                }}
+                aria-label="Zmień preset głosu dla zaznaczonych kwestii"
+                className="rounded-md border border-white/15 bg-[#12080b] px-1.5 py-0.5 text-[10px] font-semibold text-white"
+              >
+                <option value="">Preset głosu…</option>
+                {(Object.keys(VOICE_PRESETS) as VoicePresetId[]).map((pid) => (
+                  <option key={pid} value={pid}>
+                    {VOICE_PRESETS[pid].label}
+                  </option>
+                ))}
+              </select>
+            )}
             {onBatchSetStatus && (
               <>
                 <button
@@ -914,7 +1075,18 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
           onWheel={handleWheel}
           className="relative flex-1 overflow-x-auto overflow-y-auto bg-[#0b0e13]"
         >
-          <div className="relative" style={{ width: trackWidth }}>
+          <div ref={lanesContainerRef} className="relative" style={{ width: trackWidth }}>
+            {lassoBox && (
+              <div
+                className="pointer-events-none absolute z-40 rounded border border-[#e35b64] bg-[#c93b44]/20"
+                style={{
+                  left: Math.min(lassoBox.startX, lassoBox.curX),
+                  top: Math.min(lassoBox.startY, lassoBox.curY),
+                  width: Math.abs(lassoBox.curX - lassoBox.startX),
+                  height: Math.abs(lassoBox.curY - lassoBox.startY),
+                }}
+              />
+            )}
             {/* Time Ruler */}
             <div
               className="sticky top-0 z-20 flex h-7 cursor-ew-resize select-none items-end border-b border-white/[0.065] bg-[#11080b]"
@@ -931,6 +1103,28 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                   {formatClock(s)}
                 </div>
               ))}
+
+              {/* Draggable In–Out Range Handles on Ruler */}
+              {typeof project.rangeInSec === 'number' && onSetRangeIn && (
+                <div
+                  onPointerDown={(e) => startDragRangeHandle(e, 'in')}
+                  className="absolute top-0 bottom-0 z-30 flex w-3 -translate-x-1/2 cursor-ew-resize items-center justify-center rounded-l bg-emerald-400 text-[9px] font-black text-[#071610] shadow"
+                  style={{ left: project.rangeInSec * pxPerSec }}
+                  title={`Przeciągnij początek zakresu In (${formatClock(project.rangeInSec)})`}
+                >
+                  [
+                </div>
+              )}
+              {typeof project.rangeOutSec === 'number' && onSetRangeOut && (
+                <div
+                  onPointerDown={(e) => startDragRangeHandle(e, 'out')}
+                  className="absolute top-0 bottom-0 z-30 flex w-3 -translate-x-1/2 cursor-ew-resize items-center justify-center rounded-r bg-emerald-400 text-[9px] font-black text-[#071610] shadow"
+                  style={{ left: project.rangeOutSec * pxPerSec }}
+                  title={`Przeciągnij koniec zakresu Out (${formatClock(project.rangeOutSec)})`}
+                >
+                  ]
+                </div>
+              )}
 
               {/* Marker Pins */}
               {project.markers.map((mk) => (
@@ -1073,6 +1267,7 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                   {cues.map((cue) => {
                     const dur = getCueEffectiveDuration(cue);
                     const isSelected = activeSelectionSet.has(cue.id);
+                    const isOverlapping = overlappingIds.has(cue.id);
                     const take = cue.takes.find((t) => t.id === cue.activeTakeId);
                     const w = Math.max(28, dur * pxPerSec);
                     const fxActive = cue.voiceEffects.presetId !== 'original' && !cue.voiceEffects.bypass;
@@ -1100,6 +1295,8 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                             ? 'z-20 ring-2 ring-[#c93b44] shadow-[0_0_16px_rgba(201,59,68,0.65)]'
                             : isSelected
                             ? 'z-10 ring-2 ring-[#f6eeee] shadow-lg'
+                            : isOverlapping
+                            ? 'z-10 ring-2 ring-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.45)]'
                             : 'hover:brightness-110'
                         }`}
                         style={{
@@ -1149,6 +1346,14 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                         <div className="relative z-10 flex items-center justify-between gap-1 text-[10px]">
                           <span className="truncate font-semibold text-white drop-shadow">{cue.text}</span>
                           <div className="flex shrink-0 items-center gap-0.5">
+                            {isOverlapping && (
+                              <span
+                                className="rounded bg-amber-400 px-1 text-[8px] font-black text-[#1c1003]"
+                                title="Nakłada się z inną kwestią tej samej postaci — kliknij Rozsuń kolizje"
+                              >
+                                !
+                              </span>
+                            )}
                             {peerRecording && (
                               <span className="animate-pulse rounded bg-[#c93b44] px-1 text-[8px] font-bold text-[#f6eeee]">
                                 REC · {peerRecording.slice(0, 8)}
@@ -1583,6 +1788,17 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                   className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-amber-200 hover:bg-amber-500/15"
                 >
                   <AlignLeft className="h-3.5 w-3.5" /> Zamknij luki na ścieżce
+                </button>
+              )}
+              {onResolveOverlaps && (
+                <button
+                  onClick={() => {
+                    onResolveOverlaps(ch.id);
+                    setCtxMenu(null);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-amber-300 hover:bg-amber-500/15"
+                >
+                  ⚠ Rozsuń kolizje na ścieżce
                 </button>
               )}
             </div>

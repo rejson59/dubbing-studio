@@ -49,7 +49,7 @@ import {
   subscribeYouTubeEvents,
 } from '../lib/youtube';
 import { uid } from '../lib/timecode';
-import { clampMenuPosition, isSupportedMediaFile, normalizeSharedSourceUrl } from '../lib/timelineActions';
+import { clampMenuPosition, detectVideoMismatch, isSupportedMediaFile, normalizeSharedSourceUrl } from '../lib/timelineActions';
 
 interface StageMonitorProps {
   project: DubbingProject;
@@ -149,6 +149,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const [mediaVersion, setMediaVersion] = useState(0);
+  const [localVideoDuration, setLocalVideoDuration] = useState<number | undefined>(undefined);
   const [ytInput, setYtInput] = useState('');
   const [sharedLinkDraft, setSharedLinkDraft] = useState(project.video.sharedSourceUrl ?? '');
   useEffect(() => {
@@ -369,8 +370,14 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
   // Odświeżaj klatkę canvasa po załadowaniu wideo lub zakończeniu seeka
   useEffect(() => {
     const v = videoRef.current;
-    if (!v || !videoUrl) return;
-    const bump = () => setMediaVersion((n) => n + 1);
+    if (!v || !videoUrl) {
+      setLocalVideoDuration(undefined);
+      return;
+    }
+    const bump = () => {
+      if (Number.isFinite(v.duration) && v.duration > 0) setLocalVideoDuration(v.duration);
+      setMediaVersion((n) => n + 1);
+    };
     v.addEventListener('loadedmetadata', bump);
     v.addEventListener('loadeddata', bump);
     v.addEventListener('seeked', bump);
@@ -382,6 +389,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
       v.removeEventListener('canplay', bump);
     };
   }, [videoUrl]);
+  const mismatchReport = videoUrl && localVideoDuration ? detectVideoMismatch(project.video, project.video.fileName, localVideoDuration) : { hasMismatch: false, reasons: [] };
 
   // Keep <video> element smoothly synced to playheadSec without thrashing `seeking`
   useEffect(() => {
@@ -843,6 +851,12 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
         onDrop={handleDrop}
       >
         {videoUrl && <video ref={videoRef} src={videoUrl} className="hidden" playsInline preload="auto" />}
+        {mismatchReport.hasMismatch && (
+          <div className="pointer-events-auto absolute top-11 left-3 right-3 z-40 rounded-lg border border-amber-400/55 bg-amber-950/90 px-3 py-1.5 text-[11px] font-medium text-amber-100 shadow-lg backdrop-blur-sm">
+            <strong className="mr-1.5 text-amber-300">Uwaga (rozjazd MP4):</strong>
+            {mismatchReport.reasons.join(' ')}
+          </div>
+        )}
 
         {activeYtId ? (
           <div

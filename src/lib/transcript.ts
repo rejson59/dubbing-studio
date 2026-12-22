@@ -149,6 +149,89 @@ export function exportToVtt(
   return `WEBVTT\n\n${body}`;
 }
 
+function hexToAssColor(hex: string | undefined, fallback = '&H00FFFFFF'): string {
+  if (!hex) return fallback;
+  const clean = hex.trim().replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return fallback;
+  const r = clean.slice(0, 2).toUpperCase();
+  const g = clean.slice(2, 4).toUpperCase();
+  const b = clean.slice(4, 6).toUpperCase();
+  return `&H00${b}${g}${r}`;
+}
+
+function formatAssTime(sec: number): string {
+  const safe = Math.max(0, sec);
+  const h = Math.floor(safe / 3600);
+  const m = Math.floor((safe % 3600) / 60);
+  const s = Math.floor(safe % 60);
+  const cs = Math.min(99, Math.floor((safe - Math.floor(safe)) * 100));
+  return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+}
+
+function sanitizeAssStyleName(name: string): string {
+  return name.replace(/[,{}[\]\\]/g, ' ').replace(/\s+/g, ' ').trim() || 'Default';
+}
+
+/** Export styled SubStation Alpha (.ASS) subtitles with unique per-character colors. */
+export function exportToAss(
+  cues: DubCue[],
+  characters: DubCharacter[],
+  opts: { title?: string; useAlt?: boolean; includeSpeaker?: boolean; resX?: number; resY?: number } = {}
+): string {
+  const resX = opts.resX ?? 1920;
+  const resY = opts.resY ?? 1080;
+  const title = (opts.title ?? 'Haruka Studio').replace(/\r?\n/g, ' ');
+  const charMap = new Map(characters.map((c) => [c.id, c]));
+  const styleRows: string[] = [
+    `Style: Default,Inter,54,&H00FFFFFF,&H000000FF,&H0012080A,&H90000000,1,0,0,0,100,100,0,0,1,3,1.5,2,60,60,52,1`,
+  ];
+
+  const styleByCharId = new Map<string, string>();
+  const usedNames = new Set<string>(['Default']);
+  for (const ch of characters) {
+    let styleName = sanitizeAssStyleName(ch.name);
+    if (usedNames.has(styleName)) {
+      let n = 2;
+      while (usedNames.has(`${styleName}_${n}`)) n += 1;
+      styleName = `${styleName}_${n}`;
+    }
+    usedNames.add(styleName);
+    styleByCharId.set(ch.id, styleName);
+    styleRows.push(
+      `Style: ${styleName},Inter,54,${hexToAssColor(ch.color)},&H000000FF,&H0012080A,&H96000000,1,0,0,0,100,100,0,0,1,3.2,1.6,2,60,60,52,1`
+    );
+  }
+
+  const sorted = [...cues].sort((a, b) => a.startSec - b.startSec);
+  const events = sorted.map((cue) => {
+    const dur = getCueEffectiveDuration(cue);
+    const ch = charMap.get(cue.characterId);
+    const styleName = styleByCharId.get(cue.characterId) ?? 'Default';
+    const rawText = (opts.useAlt && cue.textAlt?.trim() ? cue.textAlt : cue.text).trim();
+    const safeText = rawText.replace(/\\/g, '').replace(/\{/g, '(').replace(/\}/g, ')').replace(/\r?\n/g, '\\N');
+    const line = opts.includeSpeaker && ch ? `{\\b1}${sanitizeAssStyleName(ch.name)}:{\\b0} ${safeText}` : safeText;
+    return `Dialogue: 0,${formatAssTime(cue.startSec)},${formatAssTime(cue.startSec + dur)},${styleName},,0,0,0,,${line}`;
+  });
+
+  return [
+    '[Script Info]',
+    `Title: ${title}`,
+    'ScriptType: v4.00+',
+    `PlayResX: ${resX}`,
+    `PlayResY: ${resY}`,
+    'ScaledBorderAndShadow: yes',
+    '',
+    '[V4+ Styles]',
+    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    ...styleRows,
+    '',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+    ...events,
+    '',
+  ].join('\n');
+}
+
 export function exportToRecordingScriptTxt(project: DubbingProject): string {
   const charMap = new Map(project.characters.map((c) => [c.id, c]));
   const sorted = [...project.cues].sort((a, b) => a.startSec - b.startSec);

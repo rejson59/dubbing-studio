@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import type { DubbingProject } from '../types/dubbing';
-import { exportToRecordingScriptTxt, exportToSrt, exportToVtt } from '../lib/transcript';
+import { exportToAss, exportToRecordingScriptTxt, exportToSrt, exportToVtt } from '../lib/transcript';
 import {
   audioBufferToWavBlob,
   mixProjectAudio,
@@ -30,9 +30,10 @@ interface ExportModalProps {
   project: DubbingProject;
   onClose: () => void;
   onNotify: (text: string, tone?: 'ok' | 'warn' | 'info') => void;
+  onJumpToCue?: (cueId: string) => void;
 }
 
-export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose, onNotify }) => {
+export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose, onNotify, onJumpToCue }) => {
   const [webCodecsOk, setWebCodecsOk] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [pct, setPct] = useState(0);
@@ -42,6 +43,17 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
   const [resolution, setResolution] = useState<'720p' | '1080p'>('720p');
   const [fps, setFps] = useState<24 | 30 | 60>(30);
   const [fitMode, setFitMode] = useState<'contain' | 'cover'>(() => project.video.fitMode ?? 'contain');
+  const [targetLufsChoice, setTargetLufsChoice] = useState<'project' | '-14' | '-16' | 'none'>(() =>
+    project.targetLufs === -16 ? '-16' : project.targetLufs === null ? 'none' : '-14'
+  );
+  const resolvedTargetLufs: number | null =
+    targetLufsChoice === 'none'
+      ? null
+      : targetLufsChoice === '-16'
+      ? -16
+      : targetLufsChoice === '-14'
+      ? -14
+      : project.targetLufs;
   const [burnSubtitles, setBurnSubtitles] = useState(true);
   const [exportAltSubs, setExportAltSubs] = useState(false);
   const [includeSpeaker, setIncludeSpeaker] = useState(true);
@@ -63,6 +75,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
   useEffect(() => {
     if (open) {
       setFitMode(project.video.fitMode ?? 'contain');
+      setTargetLufsChoice(
+        project.targetLufs === -16 ? '-16' : project.targetLufs === null ? 'none' : '-14'
+      );
       if (hasProjectRange) {
         setUseRange(true);
         setRangeStart(project.rangeInSec!.toFixed(1));
@@ -97,7 +112,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
   const runMixWav = async (stem: MixStemMode, tag: string, label: string) => {
     setBusy(tag);
     try {
-      const mixed = await mixProjectAudio(project, stem, 48000, getActiveRange());
+      const mixed = await mixProjectAudio(project, stem, 48000, getActiveRange(), resolvedTargetLufs);
       const blob = audioBufferToWavBlob(mixed.buffer);
       triggerBlobDownload(blob, `${slug}-${tag}.wav`);
       onNotify(
@@ -166,6 +181,50 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
     }
   };
 
+  const runCharacterStemsZip = async () => {
+    setBusy('role-stems-zip');
+    try {
+      const range = getActiveRange();
+      const entries: Array<{ name: string; data: Uint8Array }> = [];
+      let idx = 1;
+      for (const ch of project.characters) {
+        const hasAny = project.cues.some((c) => c.characterId === ch.id);
+        if (!hasAny) continue;
+        const mixed = await mixProjectAudio(project, { kind: 'character', characterId: ch.id }, 48000, range, null);
+        const wavBlob = audioBufferToWavBlob(mixed.buffer);
+        const safeName = ch.name.toLowerCase().replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || `rola-${idx}`;
+        entries.push({
+          name: `${slug}-${String(idx).padStart(2, '0')}-${safeName}.wav`,
+          data: new Uint8Array(await wavBlob.arrayBuffer()),
+        });
+        idx += 1;
+      }
+      const extras: Array<{ mode: MixStemMode; name: string }> = [
+        { mode: { kind: 'music' }, name: 'muzyka' },
+        { mode: { kind: 'sfx' }, name: 'sfx' },
+        { mode: { kind: 'original' }, name: 'oryginal' },
+      ];
+      for (const ex of extras) {
+        const mixed = await mixProjectAudio(project, ex.mode, 48000, range, null);
+        const wavBlob = audioBufferToWavBlob(mixed.buffer);
+        entries.push({
+          name: `${slug}-tlo-${ex.name}.wav`,
+          data: new Uint8Array(await wavBlob.arrayBuffer()),
+        });
+      }
+      const zipBytes = buildZip(entries);
+      triggerBlobDownload(
+        new Blob([zipBytes as unknown as BlobPart], { type: 'application/zip' }),
+        `${slug}-stemy-postaci.zip`
+      );
+      onNotify(`Spakowano ${entries.length} plików WAV (osobne role + muzyka/SFX/oryginał) w .ZIP.`, 'ok');
+    } catch (e) {
+      onNotify(e instanceof Error ? e.message : 'Błąd pakowania stemów postaci.', 'warn');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const runVideoExport = async () => {
     setBusy('video');
     setPct(0);
@@ -177,6 +236,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
         fps,
         aspectRatio: project.aspectRatio,
         fitMode,
+        targetLufs: resolvedTargetLufs,
         burnSubtitles,
         subtitleStyle: project.subtitleStyle,
         preferMp4,
@@ -200,13 +260,20 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
     }
   };
 
-  const exportSubFile = (kind: 'srt' | 'vtt' | 'txt' | 'json') => {
+  const exportSubFile = (kind: 'srt' | 'vtt' | 'ass' | 'txt' | 'json') => {
     if (kind === 'srt') {
       const txt = exportToSrt(project.cues, project.characters, { useAlt: exportAltSubs, includeSpeaker });
       triggerBlobDownload(new Blob([txt], { type: 'text/plain;charset=utf-8' }), `${slug}.srt`);
     } else if (kind === 'vtt') {
       const txt = exportToVtt(project.cues, project.characters, { useAlt: exportAltSubs, includeSpeaker });
       triggerBlobDownload(new Blob([txt], { type: 'text/vtt;charset=utf-8' }), `${slug}.vtt`);
+    } else if (kind === 'ass') {
+      const txt = exportToAss(project.cues, project.characters, {
+        title: project.title,
+        useAlt: exportAltSubs,
+        includeSpeaker,
+      });
+      triggerBlobDownload(new Blob([txt], { type: 'text/plain;charset=utf-8' }), `${slug}.ass`);
     } else if (kind === 'txt') {
       const txt = exportToRecordingScriptTxt(project);
       triggerBlobDownload(new Blob([txt], { type: 'text/plain;charset=utf-8' }), `${slug}-scenariusz.txt`);
@@ -267,10 +334,22 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                 </span>
               </div>
               {(qaErrors.length > 0 || qaWarns.length > 0) && (
-                <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-[11px] opacity-90">
-                  {[...qaErrors, ...qaWarns].slice(0, 3).map((item) => (
-                    <li key={item.id} className="truncate">
-                      {item.message}
+                <ul className="mt-1.5 space-y-1 text-[11px] opacity-95">
+                  {[...qaErrors, ...qaWarns].slice(0, 4).map((item) => (
+                    <li key={item.id} className="flex items-center justify-between gap-2">
+                      <span className="min-w-0 truncate">• {item.message}</span>
+                      {item.cueId && onJumpToCue && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onJumpToCue(item.cueId!);
+                            onClose();
+                          }}
+                          className="shrink-0 rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-bold hover:bg-white/25"
+                        >
+                          Skocz
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -437,8 +516,20 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                 <FileAudio className="h-4 w-4 text-[#e35b64]" /> Audio Master & Stemy (WAV)
               </div>
               <p className="text-xs text-[#b89a9e]">
-                Pełny miks stereo 48 kHz z DSP, duckingiem oraz normalizacją BS.1770 ({project.targetLufs ?? 'bez norm.'} LUFS).
+                Pełny miks stereo 48 kHz z DSP, duckingiem oraz normalizacją głośności BS.1770.
               </p>
+              <label className="block text-[11px]">
+                <span className="mb-1 block text-[10px] uppercase text-[#a8898e]">Docelowa głośność (LUFS)</span>
+                <select
+                  value={targetLufsChoice}
+                  onChange={(e) => setTargetLufsChoice(e.target.value as 'project' | '-14' | '-16' | 'none')}
+                  className="w-full rounded-lg border border-white/[0.08] bg-[#0c0508] px-2 py-1.5 text-white"
+                >
+                  <option value="-14">−14 LUFS (YouTube / standard)</option>
+                  <option value="-16">−16 LUFS (podcast / łagodniej)</option>
+                  <option value="none">Bez normalizacji (surowy miks)</option>
+                </select>
+              </label>
               <button
                 onClick={() => runMixWav({ kind: 'master' }, 'master', 'Master WAV')}
                 disabled={busy !== null}
@@ -457,14 +548,23 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                   4 stemy (.ZIP)
                 </button>
                 <button
-                  onClick={runAllStems}
-                  disabled={busy !== null}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] py-2 text-[11px] font-semibold text-[#f6eeee] hover:bg-white/[0.08] disabled:opacity-50"
+                  onClick={runCharacterStemsZip}
+                  disabled={busy !== null || project.characters.length === 0}
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-emerald-400/35 bg-emerald-500/14 py-2 text-[11px] font-bold text-emerald-100 hover:bg-emerald-500/24 disabled:opacity-50"
+                  title="Osobny plik WAV dla każdej postaci + muzyka, SFX i oryginał w jednym archiwum .ZIP"
                 >
-                  {busy === 'stems' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5 text-[#e35b64]" />}
-                  Osobne WAV
+                  {busy === 'role-stems-zip' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Layers className="h-3.5 w-3.5 text-emerald-300" />}
+                  Role osobno (.ZIP)
                 </button>
               </div>
+              <button
+                onClick={runAllStems}
+                disabled={busy !== null}
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/[0.07] bg-white/[0.03] py-1.5 text-[11px] font-medium text-[#d8c0c3] hover:bg-white/[0.07] disabled:opacity-50"
+              >
+                {busy === 'stems' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3 text-[#e35b64]" />}
+                Pobierz 4 stemy jako osobne pliki WAV
+              </button>
               <div className="grid grid-cols-2 gap-1.5 text-[11px]">
                 <button
                   onClick={() => runMixWav({ kind: 'dub' }, 'dub', 'Głos (dubbing)')}
@@ -542,7 +642,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                   </label>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-5">
                 <button
                   onClick={() => exportSubFile('srt')}
                   className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] py-2.5 font-semibold text-[#f6eeee] hover:border-[#e35b64]"
@@ -554,6 +654,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                   className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] py-2.5 font-semibold text-[#f6eeee] hover:border-[#e35b64]"
                 >
                   <Subtitles className="h-3.5 w-3.5 text-[#e35b64]" /> Pobierz .VTT
+                </button>
+                <button
+                  onClick={() => exportSubFile('ass')}
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-[#e35b64]/35 bg-[#c93b44]/12 py-2.5 font-semibold text-[#ffd9dc] hover:border-[#e35b64]"
+                  title="Napisy SubStation Alpha (.ASS) z kolorami i stylami dla każdej postaci"
+                >
+                  <Subtitles className="h-3.5 w-3.5 text-[#ff8f96]" /> Pobierz .ASS
                 </button>
                 <button
                   onClick={() => exportSubFile('txt')}

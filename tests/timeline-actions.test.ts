@@ -6,13 +6,18 @@ import {
   compactTrackCues,
   computeFitPxPerSec,
   computeZoomBounds,
+  detectVideoMismatch,
   findCueToSplit,
+  findOverlappingCueIds,
   getActiveMediaSourceKind,
   instantiatePastedCue,
   isSupportedMediaFile,
   moveCuesByDelta,
+  moveCuesToCharacter,
   normalizeSharedSourceUrl,
+  resolveTrackOverlaps,
   rippleDeleteCue,
+  selectCuesInBox,
   suggestRosterMappingForSpeakers,
 } from '../src/lib/timelineActions.ts';
 import { cloneVoicePreset } from '../src/lib/voicePresets.ts';
@@ -146,5 +151,38 @@ describe('timelineActions (CapCut-style editing helpers)', () => {
     );
     assert.equal(mapping.get(0)?.key, 'mr-howl');
     assert.equal(mapping.get(1)?.key, 'ivy');
+  });
+
+  it('detects and resolves overlapping cues on the same character track while respecting locks', () => {
+    const cues = [
+      makeCue('a', 'mylo', 1, 3),
+      makeCue('b', 'mylo', 2.5, 2),
+      makeCue('c', 'mylo', 3, 2, 'locked', true),
+      makeCue('d', 'sox', 2, 2),
+    ];
+    const ov = findOverlappingCueIds(cues);
+    assert.deepEqual([...ov].sort(), ['a', 'b', 'c']);
+
+    const resolved = resolveTrackOverlaps(cues, 'mylo', 0.1);
+    assert.equal(resolved.movedCount, 1);
+    assert.equal(resolved.cues.find((x) => x.id === 'b')?.startSec, 4.1);
+    assert.equal(resolved.cues.find((x) => x.id === 'c')?.startSec, 3);
+    assert.equal(resolved.cues.find((x) => x.id === 'd')?.startSec, 2);
+
+    const moved = moveCuesToCharacter(cues, ['a', 'c'], 'sox');
+    assert.equal(moved.find((x) => x.id === 'a')?.characterId, 'sox');
+    assert.equal(moved.find((x) => x.id === 'c')?.characterId, 'mylo');
+
+    const picked = selectCuesInBox(cues, ['mylo', 'sox'], { startSec: 1.5, endSec: 2.8, minRow: 0, maxRow: 0 });
+    assert.deepEqual(picked.sort(), ['a', 'b']);
+  });
+
+  it('detects mismatched local MP4 filename or cut length for team members', () => {
+    const ok = detectVideoMismatch({ fileName: 'ep01.mp4', durationSec: 120 }, 'ep01.mp4', 120.4);
+    assert.equal(ok.hasMismatch, false);
+
+    const bad = detectVideoMismatch({ fileName: 'ep01-v2.mp4', durationSec: 120 }, 'ep01-v1.mp4', 124.2);
+    assert.equal(bad.hasMismatch, true);
+    assert.equal(bad.reasons.length, 2);
   });
 });

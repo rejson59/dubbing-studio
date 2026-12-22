@@ -10,6 +10,7 @@ export interface VideoExportOptions {
   fps: 24 | 30 | 60;
   aspectRatio: AspectRatio;
   fitMode?: 'contain' | 'cover';
+  targetLufs?: number | null;
   burnSubtitles: boolean;
   subtitleStyle: SubtitleStyle;
   preferMp4: boolean;
@@ -98,7 +99,7 @@ export async function exportDubbedVideo(
   const charMap = new Map(project.characters.map((c) => [c.id, c]));
 
   opts.onProgress?.(4, 'Miksowanie ścieżek audio i normalizacja LUFS…');
-  const mix = await mixProjectAudio(project, { kind: 'master' }, 48000, { startSec, endSec });
+  const mix = await mixProjectAudio(project, { kind: 'master' }, 48000, { startSec, endSec }, opts.targetLufs);
   if (opts.signal?.aborted) throw new Error('Anulowano eksport.');
 
   // Optional uploaded source video element
