@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Film,
+  Flag,
   Loader2,
   Maximize2,
   Mic,
@@ -11,7 +12,9 @@ import {
   PanelRightOpen,
   Pause,
   Play,
+  Plus,
   Repeat,
+  Scissors,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
@@ -46,6 +49,7 @@ import {
   subscribeYouTubeEvents,
 } from '../lib/youtube';
 import { uid } from '../lib/timecode';
+import { clampMenuPosition, isSupportedMediaFile } from '../lib/timelineActions';
 
 interface StageMonitorProps {
   project: DubbingProject;
@@ -80,6 +84,10 @@ interface StageMonitorProps {
   adrCountInEnabled?: boolean;
   onToggleAdrCountIn?: () => void;
   adrCountdown?: number | null;
+  pendingSubtitleCount?: number;
+  onAddCueHere?: (atSec: number) => void;
+  onSplitCueAtPlayhead?: () => void;
+  onAddMarkerHere?: (atSec: number) => void;
 }
 
 const SUB_STYLES: Array<{ id: SubtitleStyle; label: string }> = [
@@ -123,6 +131,10 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
   adrCountInEnabled = true,
   onToggleAdrCountIn,
   adrCountdown = null,
+  pendingSubtitleCount = 0,
+  onAddCueHere,
+  onSplitCueAtPlayhead,
+  onAddMarkerHere,
 }) => {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -133,6 +145,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const viewMenuRef = useRef<HTMLDivElement | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [stageCtxMenu, setStageCtxMenu] = useState<{ x: number; y: number } | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const [mediaVersion, setMediaVersion] = useState(0);
@@ -276,6 +289,53 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  // Global file drag detector so dropping an MP4 directly over a YouTube iframe works seamlessly!
+  useEffect(() => {
+    let dragDepth = 0;
+    const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+    const onEnter = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      dragDepth += 1;
+      setDragOver(true);
+    };
+    const onOver = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+    };
+    const onLeave = () => {
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) setDragOver(false);
+    };
+    const onDrop = () => {
+      dragDepth = 0;
+      setDragOver(false);
+    };
+    window.addEventListener('dragenter', onEnter);
+    window.addEventListener('dragover', onOver);
+    window.addEventListener('dragleave', onLeave);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      window.removeEventListener('dragenter', onEnter);
+      window.removeEventListener('dragover', onOver);
+      window.removeEventListener('dragleave', onLeave);
+      window.removeEventListener('drop', onDrop);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!stageCtxMenu) return;
+    const close = () => setStageCtxMenu(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setStageCtxMenu(null);
+    };
+    window.addEventListener('mousedown', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [stageCtxMenu]);
+
   useEffect(() => {
     if (!viewMenuOpen) return;
     const onDown = (e: MouseEvent) => {
@@ -397,11 +457,12 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
     const v = videoRef.current;
 
     if (videoUrl && v && v.readyState >= 2) {
-      ctx.fillStyle = '#08090d';
+      ctx.fillStyle = '#070405';
       ctx.fillRect(0, 0, targetW, targetH);
       const vw = v.videoWidth || targetW;
       const vh = v.videoHeight || targetH;
-      const scale = Math.max(targetW / vw, targetH / vh);
+      const fitMode = project.video.fitMode ?? 'contain';
+      const scale = fitMode === 'cover' ? Math.max(targetW / vw, targetH / vh) : Math.min(targetW / vw, targetH / vh);
       const dw = vw * scale;
       const dh = vh * scale;
       ctx.drawImage(v, (targetW - dw) / 2, (targetH - dh) / 2, dw, dh);
@@ -438,7 +499,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
     e.preventDefault();
     setDragOver(false);
     const file = e.dataTransfer.files?.[0];
-    if (file && (file.type.startsWith('video/') || file.type.startsWith('audio/') || /\.(mp4|mov|mkv|webm|m4v|mp3|wav|m4a|ogg|flac)$/i.test(file.name))) {
+    if (file && isSupportedMediaFile(file)) {
       onImportVideo(file);
     }
   };
@@ -456,10 +517,21 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
           </span>
           <button
             onClick={() => fileInputRef.current?.click()}
-            className="shrink-0 rounded-md bg-white/[0.05] px-2 py-0.5 text-[10px] font-medium text-[#f0dede] ring-1 ring-white/[0.08] transition hover:bg-white/[0.1] hover:text-white"
+            className={`shrink-0 rounded-md px-2.5 py-0.5 text-[10px] font-semibold ring-1 transition ${
+              activeYtId
+                ? 'bg-[#f6eeee] text-[#14070a] ring-white hover:brightness-105'
+                : 'bg-white/[0.06] text-[#f0dede] ring-white/[0.1] hover:bg-white/[0.12] hover:text-white'
+            }`}
+            title={
+              videoUrl
+                ? 'Podmień lokalny plik wideo (lub przeciągnij i upuść MP4)'
+                : activeYtId
+                ? 'Wgraj własny plik MP4 zamiast iframe z YouTube'
+                : 'Wgraj lokalny plik wideo MP4 / WebM / MOV / MKV'
+            }
           >
-            <Upload className="mr-1 inline h-3 w-3 text-[#e35b64]" />
-            Wgraj
+            <Upload className={`mr-1 inline h-3 w-3 ${activeYtId ? 'text-[#c93b44]' : 'text-[#e35b64]'}`} />
+            {videoUrl ? 'Zmień MP4' : activeYtId ? 'Wgraj MP4 zamiast YT' : 'Wgraj MP4'}
           </button>
           {!videoUrl && (
             <button
@@ -534,11 +606,15 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
           )}
           <button
             onClick={onOpenAutoDub}
-            className="shrink-0 rounded-md bg-[#c93b44]/18 px-2 py-0.5 text-[10px] font-semibold text-[#ffd9dc] ring-1 ring-[#e35b64]/35 transition hover:bg-[#c93b44]/28"
+            className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold ring-1 transition ${
+              pendingSubtitleCount > 0
+                ? 'bg-emerald-500/20 text-emerald-200 ring-emerald-400/50 hover:bg-emerald-500/30'
+                : 'bg-[#c93b44]/18 text-[#ffd9dc] ring-[#e35b64]/35 hover:bg-[#c93b44]/28'
+            }`}
             title="Wykryj napisy lub wygeneruj je z głosów postaci i przetłumacz na polski"
           >
             <Sparkles className="mr-1 inline h-3 w-3" />
-            Auto-napisy PL
+            {pendingSubtitleCount > 0 ? `Napisy (+${pendingSubtitleCount})` : 'Auto-napisy PL'}
           </button>
           {videoUrl && (
             <button
@@ -598,6 +674,33 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
                         {r}
                       </button>
                     ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#a8898e]">
+                    Dopasowanie wideo
+                  </div>
+                  <div className="grid grid-cols-2 gap-1 rounded-lg bg-black/35 p-0.5 ring-1 ring-white/[0.06]">
+                    {([
+                      { id: 'contain', label: 'Dopasuj (cały)' },
+                      { id: 'cover', label: 'Wypełnij kadr' },
+                    ] as const).map((m) => {
+                      const active = (project.video.fitMode ?? 'contain') === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          onClick={() =>
+                            onUpdateProject({ video: { ...project.video, fitMode: m.id } })
+                          }
+                          className={`rounded-md py-1 text-[10px] font-semibold transition ${
+                            active ? 'bg-[#f6eeee] text-[#14070a]' : 'text-[#bfa4a9] hover:text-white'
+                          }`}
+                        >
+                          {m.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -682,9 +785,13 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
 
       {/* Canvas Stage */}
       <div
-        className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-2.5 sm:p-4 ${
+        className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-2 sm:p-3 ${
           dragOver ? 'ring-2 ring-inset ring-[#e35b64] bg-[#c93b44]/10' : 'bg-studio-dots'
         }`}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setStageCtxMenu({ x: e.clientX, y: e.clientY });
+        }}
         onDragOver={(e) => {
           e.preventDefault();
           setDragOver(true);
@@ -800,10 +907,16 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
               <div>
                 <h2 className="font-display text-base font-bold text-[#f6eeee]">Wrzuć wideo lub odpal zwiastun YT</h2>
                 <p className="mt-1 text-xs leading-relaxed text-[#bda0a5]">
-                  Włącz wyciszony zwiastun <strong>Paws of Purity</strong> w iframe i podkładaj głosy bez pobierania MP4, albo upuść własny plik.
+                  Upuść swój plik <strong>MP4 / WebM / MOV</strong> (np. odcinek <em>Paws of Purity</em>), aby edytować jak w CapCut — albo włącz wyciszony zwiastun z YT.
                 </p>
               </div>
               <div className="flex w-full flex-wrap justify-center gap-2 pt-1">
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  className="comic-badge flex items-center gap-1.5 rounded-xl bg-[#f6eeee] px-3.5 py-2 text-xs font-bold text-[#14070a] hover:bg-white"
+                >
+                  <Upload className="h-3.5 w-3.5" /> Wgraj MP4
+                </button>
                 <button
                   onClick={() =>
                     handleAttachYouTube(
@@ -811,15 +924,9 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
                       PAWS_OF_PURITY_YOUTUBE_PRESETS[0].label,
                     )
                   }
-                  className="flex items-center gap-1.5 rounded-xl bg-[#63e6be] px-3.5 py-2 text-xs font-bold text-[#091512] shadow hover:brightness-105"
+                  className="flex items-center gap-1.5 rounded-xl bg-[#63e6be]/20 px-3.5 py-2 text-xs font-bold text-[#9af2d7] ring-1 ring-[#63e6be]/45 hover:bg-[#63e6be]/30"
                 >
-                  <Youtube className="h-3.5 w-3.5" /> Zwiastun Paws of Purity (YT)
-                </button>
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  className="comic-badge flex items-center gap-1.5 rounded-xl bg-[#f6eeee] px-3.5 py-2 text-xs font-semibold text-[#14070a] hover:bg-white"
-                >
-                  <Upload className="h-3.5 w-3.5" /> Wgraj plik
+                  <Youtube className="h-3.5 w-3.5" /> Lub zwiastun YT
                 </button>
                 <button
                   onClick={onOpenAutoDub}
@@ -961,14 +1068,158 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
         )}
 
         {dragOver && (
-          <div className="pointer-events-none absolute inset-4 flex items-center justify-center rounded-2xl border-2 border-dashed border-[#e35b64] bg-[#16070a]/90 text-center backdrop-blur">
-            <div>
-              <Upload className="mx-auto mb-2 h-8 w-8 text-[#e35b64]" />
-              <div className="text-sm font-bold text-white">Upuść plik wideo tutaj</div>
-              <div className="text-xs text-[#cbb0b5]">MP4, WebM, MOV — ścieżka audio wyodrębni się automatycznie</div>
+          <div
+            className="absolute inset-3 z-40 flex items-center justify-center rounded-2xl border-2 border-dashed border-[#e35b64] bg-[#16070a]/92 text-center backdrop-blur"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={handleDrop}
+          >
+            <div className="pointer-events-none px-4">
+              <Upload className="mx-auto mb-2 h-9 w-9 text-[#e35b64]" />
+              <div className="text-base font-bold text-white">
+                {activeYtId ? 'Upuść MP4, aby zastąpić YouTube' : 'Upuść plik wideo tutaj'}
+              </div>
+              <div className="mt-1 text-xs text-[#cbb0b5]">
+                MP4, WebM, MOV, MKV — od razu załaduje się na podgląd i oś czasu
+              </div>
             </div>
           </div>
         )}
+
+        {/* Stage Right-Click Context Menu */}
+        {stageCtxMenu && (() => {
+          const pos = clampMenuPosition(
+            stageCtxMenu.x,
+            stageCtxMenu.y,
+            230,
+            340,
+            typeof window !== 'undefined' ? window.innerWidth : 1280,
+            typeof window !== 'undefined' ? window.innerHeight : 720,
+          );
+          const fitMode = project.video.fitMode ?? 'contain';
+          return (
+            <div
+              className="fixed z-[95] w-[230px] rounded-xl border border-white/[0.1] bg-[#150b0e]/98 p-1 text-xs shadow-2xl backdrop-blur"
+              style={{ left: pos.left, top: pos.top }}
+              onMouseDown={(e) => e.stopPropagation()}
+            >
+              <button
+                onClick={() => {
+                  onTogglePlay();
+                  setStageCtxMenu(null);
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#f6eeee] hover:bg-[#2a131a]"
+              >
+                <span className="flex items-center gap-2">
+                  {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                  {isPlaying ? 'Pauza' : 'Odtwórz'}
+                </span>
+                <span className="text-[10px] text-[#9b7f84]">Spacja</span>
+              </button>
+              <button
+                onClick={() => {
+                  onToggleRecord();
+                  setStageCtxMenu(null);
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#ffb3ba] hover:bg-[#c93b44]/20"
+              >
+                <span className="flex items-center gap-2">
+                  <Mic className="h-3.5 w-3.5" />
+                  {isRecording ? 'Zatrzymaj nagrywanie' : 'Nagraj dubel'}
+                </span>
+                <span className="text-[10px] text-[#9b7f84]">R</span>
+              </button>
+              <div className="my-1 h-px bg-white/[0.07]" />
+              {onAddCueHere && (
+                <button
+                  onClick={() => {
+                    onAddCueHere(playheadSec);
+                    setStageCtxMenu(null);
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2a131a]"
+                >
+                  <span className="flex items-center gap-2">
+                    <Plus className="h-3.5 w-3.5 text-[#f6eeee]" /> Dodaj kwestię tutaj
+                  </span>
+                  <span className="text-[10px] text-[#9b7f84]">N</span>
+                </button>
+              )}
+              {onSplitCueAtPlayhead && (
+                <button
+                  onClick={() => {
+                    onSplitCueAtPlayhead();
+                    setStageCtxMenu(null);
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2a131a]"
+                >
+                  <span className="flex items-center gap-2">
+                    <Scissors className="h-3.5 w-3.5" /> Podziel na kursorze
+                  </span>
+                  <span className="text-[10px] text-[#9b7f84]">Ctrl+B</span>
+                </button>
+              )}
+              {onAddMarkerHere && (
+                <button
+                  onClick={() => {
+                    onAddMarkerHere(playheadSec);
+                    setStageCtxMenu(null);
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2a131a]"
+                >
+                  <span className="flex items-center gap-2">
+                    <Flag className="h-3.5 w-3.5 text-[#f6eeee]" /> Dodaj znacznik
+                  </span>
+                  <span className="text-[10px] text-[#9b7f84]">M</span>
+                </button>
+              )}
+              <div className="my-1 h-px bg-white/[0.07]" />
+              <button
+                onClick={() => {
+                  fileInputRef.current?.click();
+                  setStageCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#f6eeee] hover:bg-[#2a131a]"
+              >
+                <Upload className="h-3.5 w-3.5 text-[#e35b64]" />
+                {videoUrl ? 'Zmień plik MP4…' : 'Wgraj plik MP4…'}
+              </button>
+              <button
+                onClick={() => {
+                  onUpdateProject({
+                    video: { ...project.video, fitMode: fitMode === 'contain' ? 'cover' : 'contain' },
+                  });
+                  setStageCtxMenu(null);
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2a131a]"
+              >
+                <span>Kadr: {fitMode === 'contain' ? 'Dopasuj (cały)' : 'Wypełnij'}</span>
+                <span className="text-[10px] text-[#e35b64]">Zmień</span>
+              </button>
+              <button
+                onClick={() => {
+                  onToggleOrigMute();
+                  setStageCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2a131a]"
+              >
+                {project.originalAudio.muted ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+                {project.originalAudio.muted ? 'Odcisz oryginał' : 'Wycisz oryginał'}
+              </button>
+              <button
+                onClick={() => {
+                  toggleFullscreen();
+                  setStageCtxMenu(null);
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2a131a]"
+              >
+                <span className="flex items-center gap-2">
+                  {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+                  {isFullscreen ? 'Wyjdź z pełnego ekranu' : 'Pełny ekran'}
+                </span>
+                <span className="text-[10px] text-[#9b7f84]">F</span>
+              </button>
+            </div>
+          );
+        })()}
       </div>
 
       {/* Minimal Transport Bar */}
