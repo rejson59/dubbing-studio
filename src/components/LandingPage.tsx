@@ -1,24 +1,29 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ArrowRight,
   AudioWaveform,
   Check,
+  CheckCircle2,
   Clapperboard,
-  ExternalLink,
   Headphones,
-  Layers,
+  Loader2,
+  MessageSquare,
   Mic2,
-  Radio,
+  Send,
   Sparkles,
   Users,
   Wand2,
   X,
 } from 'lucide-react';
+import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../lib/supabaseConfig';
 
-interface LandingPageProps {
-  studioHref: string;
-  onNavigateStudio: (e: React.MouseEvent<HTMLAnchorElement>) => void;
-}
+const DISCORD_INVITE_URL = 'https://discord.gg/d44udKMJWr';
+
+const DiscordIcon: React.FC<{ className?: string }> = ({ className = 'h-4 w-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
+    <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z" />
+  </svg>
+);
 
 const PROJECTS = [
   {
@@ -26,14 +31,14 @@ const PROJECTS = [
     title: 'Paws of Purity — Pilot',
     status: 'W produkcji · Priorytet #1',
     accent: '#63e6be',
-    note: 'Polski skrypt zsynchronizowany z oryginalnym angielskim SRT (404 kwestie, 8 ról). Trwa przygotowanie obsady i pierwsze nagrania.',
+    note: 'Pełny polski skrypt gotowy i zsynchronizowany z oryginałem. Trwa kompletowanie obsady i pierwsze nagrania.',
   },
   {
     id: 'hazbin-hotel',
     title: 'Hazbin Hotel',
     status: 'Casting i testy głosów',
     accent: '#e35b64',
-    note: 'Kompletujemy bazę postaci i testujemy barwy głosów. Nie ma jeszcze gotowych odcinków — wszystko dopiero się buduje.',
+    note: 'Zbieramy głosy do postaci i sprawdzamy dopasowania. Jeszcze bez gotowych odcinków — wszystko dopiero powstaje.',
   },
   {
     id: 'helluva-boss',
@@ -48,12 +53,12 @@ const OPEN_ROLES = [
   {
     icon: Mic2,
     title: 'Głosy / aktorzy dubbingowi',
-    desc: 'Role główne, poboczne i epizody — liczy się zaangażowanie, naturalność i chęć spróbowania.',
+    desc: 'Role główne, poboczne i epizody — liczy się naturalność, klimat i chęć spróbowania.',
   },
   {
     icon: Clapperboard,
     title: 'Tłumaczenie i adaptacja PL',
-    desc: 'Pomoc przy naturalnych dialogach, dopasowaniu tekstu pod ruch ust i wyłapywaniu zgrzytów.',
+    desc: 'Pomoc przy żywych dialogach, dopasowaniu tekstu pod ruch ust i wyłapywaniu zgrzytów.',
   },
   {
     icon: AudioWaveform,
@@ -63,56 +68,121 @@ const OPEN_ROLES = [
   {
     icon: Wand2,
     title: 'Grafika, napisy i pomoc wideo',
-    desc: 'Miniatury, poprawki napisów, proste montaże klipów albo po prostu ogarnięta głowa do organizacji.',
+    desc: 'Miniatury, napisy, proste montaże klipów albo po prostu ogarnięta głowa do organizacji.',
   },
 ] as const;
 
-const STUDIO_FEATURES = [
-  {
-    icon: Mic2,
-    title: 'Kabina Aktora & DSP',
-    desc: 'Nagrywanie kwestii w przeglądarce z presetami efektów, podglądem tekstu i wieloma ujęciami.',
-  },
-  {
-    icon: Layers,
-    title: 'Wielościeżkowa oś czasu',
-    desc: 'Podgląd wideo 4K, ścieżki postaci, markery rozdziałów, napisy i eksport w jednym miejscu.',
-  },
-  {
-    icon: Radio,
-    title: 'Pokoje na żywo',
-    desc: 'Wspólna praca całej ekipy przez kod pokoju, z synchronizacją projektu w chmurze.',
-  },
-  {
-    icon: Users,
-    title: 'Casting i matcher głosu',
-    desc: 'Porównywanie próbek głosowych i dobieranie ról dla seriali z naszego katalogu.',
-  },
+const ROLE_OPTIONS = [
+  'Dubbing / głos',
+  'Tłumaczenie i adaptacja PL',
+  'Montaż audio / realizacja',
+  'Grafika / napisy / wideo',
+  'Inna sprawa / współpraca',
 ] as const;
 
-export const LandingPage: React.FC<LandingPageProps> = ({ studioHref, onNavigateStudio }) => {
+export const LandingPage: React.FC = () => {
+  const [nickname, setNickname] = useState('');
+  const [contact, setContact] = useState('');
+  const [role, setRole] = useState<string>(ROLE_OPTIONS[0]);
+  const [sampleUrl, setSampleUrl] = useState('');
+  const [message, setMessage] = useState('');
+  const [noMicrowave, setNoMicrowave] = useState(false);
+  const [honeypot, setHoneypot] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [submitState, setSubmitState] = useState<'idle' | 'success' | 'error'>('idle');
+  const [errorText, setErrorText] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorText(null);
+
+    if (honeypot.trim()) {
+      setSubmitState('success');
+      return;
+    }
+
+    const cleanNick = nickname.trim();
+    const cleanContact = contact.trim();
+    const cleanMsg = message.trim();
+    const cleanSample = sampleUrl.trim();
+
+    if (cleanNick.length < 2) {
+      setErrorText('Podaj swój nick lub imię (min. 2 znaki).');
+      return;
+    }
+    if (cleanContact.length < 3) {
+      setErrorText('Podaj kontakt (nick na Discordzie albo e-mail), żebyśmy mogli odpisać.');
+      return;
+    }
+    if (cleanMsg.length < 5) {
+      setErrorText('Napisz choć krótką wiadomość (min. 5 znaków).');
+      return;
+    }
+    if (!noMicrowave) {
+      setErrorText('Zaznacz potwierdzenie, że nie gadasz przez mikrofalówkę.');
+      return;
+    }
+    if (cleanSample && !/^https?:\/\//i.test(cleanSample)) {
+      setErrorText('Link do próbki powinien zaczynać się od https:// albo http://.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/haraka_contact_messages`, {
+        method: 'POST',
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify({
+          nickname: cleanNick.slice(0, 80),
+          contact: cleanContact.slice(0, 160),
+          role: role.slice(0, 80),
+          message: cleanMsg.slice(0, 2000),
+          sample_url: cleanSample ? cleanSample.slice(0, 300) : null,
+          source: 'landing',
+        }),
+      });
+
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+
+      setSubmitState('success');
+      setNickname('');
+      setContact('');
+      setSampleUrl('');
+      setMessage('');
+      setNoMicrowave(false);
+    } catch {
+      setSubmitState('error');
+      setErrorText('Nie udało się wysłać zgłoszenia — wbij bezpośrednio na naszego Discorda poniżej.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <div className="relative min-h-screen overflow-x-clip bg-[#070405] text-[#f6eeee]">
       {/* Subtle atmospheric Haraka Noir lighting */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
-      >
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
         <div className="absolute -top-48 right-[-10%] h-[640px] w-[640px] rounded-full bg-[#c93b44]/[0.14] blur-[140px]" />
-        <div className="absolute top-[38%] -left-56 h-[520px] w-[520px] rounded-full bg-[#7f1d28]/[0.11] blur-[150px]" />
+        <div className="absolute top-[40%] -left-56 h-[520px] w-[520px] rounded-full bg-[#7f1d28]/[0.11] blur-[150px]" />
         <div className="absolute bottom-[-120px] right-[18%] h-[420px] w-[420px] rounded-full bg-[#e35b64]/[0.07] blur-[130px]" />
         <div
-          className="absolute inset-0 opacity-[0.035]"
+          className="absolute inset-0 opacity-[0.03]"
           style={{
-            backgroundImage:
-              'radial-gradient(rgba(246,238,238,0.85) 0.7px, transparent 0.7px)',
+            backgroundImage: 'radial-gradient(rgba(246,238,238,0.85) 0.7px, transparent 0.7px)',
             backgroundSize: '28px 28px',
           }}
         />
       </div>
 
       {/* Header */}
-      <header className="sticky top-0 z-40 border-b border-white/[0.065] bg-[#070405]/80 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-white/[0.065] bg-[#070405]/82 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
           <a href="#top" className="group flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-[#f6eeee]/20 bg-[#14080c] shadow-[0_0_20px_rgba(201,59,68,0.32)] transition group-hover:border-[#e35b64]/60">
@@ -142,18 +212,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({ studioHref, onNavigate
             <a href="#rekrutacja" className="transition hover:text-[#f6eeee]">
               Rekrutacja
             </a>
-            <a href="#narzedzia" className="transition hover:text-[#f6eeee]">
-              Narzędzia
+            <a href="#kontakt" className="transition hover:text-[#f6eeee]">
+              Kontakt
             </a>
           </nav>
 
           <a
-            href={studioHref}
-            onClick={onNavigateStudio}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#f6eeee] px-4 py-2 text-[13px] font-bold text-[#14070a] shadow-[0_4px_20px_rgba(246,238,238,0.12)] transition hover:brightness-95 active:scale-[0.98]"
+            href={DISCORD_INVITE_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-2 rounded-full bg-[#f6eeee] px-4 py-2 text-[13px] font-bold text-[#14070a] shadow-[0_4px_20px_rgba(246,238,238,0.12)] transition hover:brightness-95 active:scale-[0.98]"
           >
-            <span>Wejdź do studia</span>
-            <ArrowRight className="h-3.5 w-3.5" />
+            <DiscordIcon className="h-4 w-4 text-[#5865F2]" />
+            <span>Discord</span>
           </a>
         </div>
       </header>
@@ -177,25 +248,27 @@ export const LandingPage: React.FC<LandingPageProps> = ({ studioHref, onNavigate
             <p className="mt-5 max-w-xl text-base leading-relaxed text-[#c9afb3] sm:text-[1.06rem]">
               <strong className="font-semibold text-[#f6eeee]">Haraka Studio</strong> to świeża,
               niezależna ekipa fanów dubbingu i animacji. Dopiero się rozwijamy, kompletujemy skład
-              i pracujemy nad pierwszymi odcinkami — bez korporacyjnej otoczki, za to z sercem do
-              klimatu i dźwięku.
+              i tworzymy nasze pierwsze polskie dubbingi — bez korporacyjnej otoczki, za to z sercem
+              do klimatu i dźwięku.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3.5">
               <a
-                href={studioHref}
-                onClick={onNavigateStudio}
+                href={DISCORD_INVITE_URL}
+                target="_blank"
+                rel="noreferrer"
                 className="inline-flex items-center gap-2 rounded-xl bg-[#f6eeee] px-5 py-3 text-sm font-bold text-[#14070a] shadow-[0_10px_32px_rgba(201,59,68,0.22)] transition hover:brightness-95 active:scale-[0.99]"
               >
-                <span>Wejdź do studia</span>
+                <DiscordIcon className="h-4 w-4 text-[#5865F2]" />
+                <span>Wbijaj na Discorda</span>
                 <ArrowRight className="h-4 w-4" />
               </a>
               <a
-                href="#rekrutacja"
+                href="#kontakt"
                 className="inline-flex items-center gap-2 rounded-xl border border-white/[0.12] bg-[#14090c]/90 px-5 py-3 text-sm font-semibold text-[#f6eeee] transition hover:border-[#e35b64]/50 hover:bg-[#1e0d12]"
               >
-                <Users className="h-4 w-4 text-[#e35b64]" />
-                <span>Dołącz do ekipy</span>
+                <MessageSquare className="h-4 w-4 text-[#e35b64]" />
+                <span>Napisz do nas</span>
               </a>
             </div>
 
@@ -210,7 +283,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ studioHref, onNavigate
               </span>
               <span className="inline-flex items-center gap-2">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#f6eeee]" />
-                Własne narzędzie pod <code className="font-mono-tabular text-[#f6eeee]">/studio</code>
+                Jedyny wymóg: bez mikrofalówki
               </span>
             </div>
           </div>
@@ -240,14 +313,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({ studioHref, onNavigate
                   <br className="hidden sm:block" /> Ale mamy zapał i mikrofony.”
                 </p>
                 <p className="mt-1 text-[11px] text-[#a5858a]">
-                  (A przynajmniej nie nagrywamy w kuchni przez mikrofalówkę.)
+                  (I nie nagrywamy w kuchni przez mikrofalówkę.)
                 </p>
               </div>
             </div>
           </div>
         </section>
 
-        {/* Kim jesteśmy */}
+        {/* 01 · Kim jesteśmy */}
         <section id="o-nas" className="scroll-mt-20 border-t border-white/[0.06]">
           <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8">
             <div className="max-w-2xl">
@@ -293,28 +366,21 @@ export const LandingPage: React.FC<LandingPageProps> = ({ studioHref, onNavigate
 
               <article className="rounded-2xl border border-white/[0.075] bg-[#10080b]/95 p-6 transition hover:border-[#e35b64]/35">
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#63e6be]/25 bg-[#63e6be]/10 text-[#63e6be]">
-                  <Layers className="h-5 w-5" />
+                  <Users className="h-5 w-5" />
                 </div>
                 <h3 className="font-display mt-4 text-lg font-bold text-[#f6eeee]">
-                  Własne studio w przeglądarce
+                  Ekipa na pierwszym miejscu
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-[#b6989d]">
-                  Żeby nie gubić nagrań na dziesięciu dyskach, postawiliśmy własne narzędzie pod{' '}
-                  <a
-                    href={studioHref}
-                    onClick={onNavigateStudio}
-                    className="font-medium text-[#f6eeee] underline decoration-[#e35b64]/60 underline-offset-4 hover:text-[#ffd2d6]"
-                  >
-                    /studio
-                  </a>
-                  .
+                  Wszystko koordynujemy w naszym małym, ogarniętym gronie na Discordzie — zero
+                  chaosu i luźna atmosfera podczas pracy nad rolami.
                 </p>
               </article>
             </div>
           </div>
         </section>
 
-        {/* Projekty */}
+        {/* 02 · Nad czym pracujemy */}
         <section id="projekty" className="scroll-mt-20 border-t border-white/[0.06] bg-[#0a0507]/70">
           <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -358,7 +424,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ studioHref, onNavigate
           </div>
         </section>
 
-        {/* Rekrutacja — „mikrofalówka” */}
+        {/* 03 · Rekrutacja */}
         <section id="rekrutacja" className="scroll-mt-20 border-t border-white/[0.06]">
           <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8">
             <div className="max-w-2xl">
@@ -369,12 +435,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({ studioHref, onNavigate
                 Szukamy nowych osób do ekipy
               </h2>
               <p className="mt-3.5 text-sm leading-relaxed text-[#bfa3a7] sm:text-base">
-                Lubisz dubbing, masz fajny głos, lubisz tłumaczyć albo dłubać w audio? Wbijaj —
-                nie musisz mieć papierów, doświadczenia ani profesjonalnego studia w domu.
+                Lubisz dubbing, masz fajny głos, lubisz tłumaczyć albo dłubać w audio? Wbijaj — nie
+                musisz mieć papierów, doświadczenia ani profesjonalnego studia w domu.
               </p>
             </div>
 
-            {/* Hero Poster Card with the ONE requirement */}
             <div className="mt-10 grid gap-6 lg:grid-cols-[1.08fr_0.92fr]">
               <div className="relative overflow-hidden rounded-3xl border border-[#e35b64]/35 bg-gradient-to-br from-[#270c14] via-[#14080c] to-[#0b0406] p-7 shadow-[0_24px_80px_rgba(201,59,68,0.14)] sm:p-10">
                 <div
@@ -415,107 +480,249 @@ export const LandingPage: React.FC<LandingPageProps> = ({ studioHref, onNavigate
                 </div>
               </div>
 
-              {/* Open Roles + Join CTA */}
-              <div className="flex flex-col justify-between gap-4">
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-                  {OPEN_ROLES.map((role) => {
-                    const Icon = role.icon;
-                    return (
-                      <div
-                        key={role.title}
-                        className="flex items-start gap-3.5 rounded-2xl border border-white/[0.075] bg-[#10080b] p-4 transition hover:border-white/[0.15]"
-                      >
-                        <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#e35b64]/25 bg-[#c93b44]/12 text-[#f0a8ae]">
-                          <Icon className="h-4 w-4" />
-                        </div>
-                        <div>
-                          <h3 className="font-display text-sm font-bold text-[#f6eeee]">
-                            {role.title}
-                          </h3>
-                          <p className="mt-0.5 text-xs leading-relaxed text-[#b29398]">{role.desc}</p>
-                        </div>
+              <div className="flex flex-col gap-3">
+                {OPEN_ROLES.map((roleItem) => {
+                  const Icon = roleItem.icon;
+                  return (
+                    <div
+                      key={roleItem.title}
+                      className="flex items-start gap-3.5 rounded-2xl border border-white/[0.075] bg-[#10080b] p-4 transition hover:border-white/[0.15]"
+                    >
+                      <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#e35b64]/25 bg-[#c93b44]/12 text-[#f0a8ae]">
+                        <Icon className="h-4 w-4" />
                       </div>
-                    );
-                  })}
-                </div>
-
-                <div className="rounded-2xl border border-white/[0.08] bg-[#140a0d] p-5">
-                  <p className="font-display text-sm font-bold text-[#f6eeee]">
-                    Chcesz dołączyć albo się przywitać?
-                  </p>
-                  <p className="mt-1 text-xs leading-relaxed text-[#b29398]">
-                    Napisz krótkie zgłoszenie na GitHubie projektu (czym chcesz się zająć i czy masz
-                    próbkę głosu) albo — jeśli masz już kod pokoju od ekipy — wbij prosto do studia.
-                  </p>
-                  <div className="mt-4 flex flex-wrap gap-2.5">
-                    <a
-                      href="https://github.com/rejson59/haraka-studio/issues/new?title=Rekrutacja%20%E2%80%94%20Haraka%20Studio"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#c93b44] px-4 py-2 text-xs font-bold text-[#fff7f7] transition hover:bg-[#d9464f]"
-                    >
-                      <span>Zgłoś się</span>
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </a>
-                    <a
-                      href={studioHref}
-                      onClick={onNavigateStudio}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.12] bg-[#0b0507] px-4 py-2 text-xs font-semibold text-[#f6eeee] transition hover:border-[#e35b64]/50"
-                    >
-                      <span>Mam kod — otwórz /studio</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </a>
-                  </div>
-                </div>
+                      <div>
+                        <h3 className="font-display text-sm font-bold text-[#f6eeee]">
+                          {roleItem.title}
+                        </h3>
+                        <p className="mt-0.5 text-xs leading-relaxed text-[#b29398]">
+                          {roleItem.desc}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>
         </section>
 
-        {/* Studio Preview Banner */}
-        <section id="narzedzia" className="scroll-mt-20 border-t border-white/[0.06] bg-[#0a0507]/70">
+        {/* 04 · Kontakt i Discord */}
+        <section id="kontakt" className="scroll-mt-20 border-t border-white/[0.06] bg-[#0a0507]/75">
           <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8">
-            <div className="rounded-3xl border border-white/[0.085] bg-gradient-to-b from-[#15090d] to-[#0d0608] p-7 sm:p-10">
-              <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-                <div className="max-w-2xl">
-                  <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.2em] text-[#e35b64]">
-                    04 · Własne narzędzie
-                  </p>
-                  <h2 className="font-display mt-2.5 text-3xl font-bold tracking-tight text-[#f6eeee]">
-                    Wszystko składamy pod <code className="font-mono-tabular text-[#f0a8ae]">/studio</code>
-                  </h2>
-                  <p className="mt-2.5 text-sm leading-relaxed text-[#b6989d]">
-                    Stworzyliśmy własne przeglądarkowe studio dla ekipy, żeby nagrywać, ciąć i
-                    dopasowywać role bez miliona luźnych plików. Wejście do środka wymaga kodu
-                    pokoju.
+            <div className="grid gap-8 lg:grid-cols-[0.88fr_1.12fr] lg:items-start">
+              <div>
+                <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.2em] text-[#e35b64]">
+                  04 · Kontakt
+                </p>
+                <h2 className="font-display mt-2.5 text-3xl font-bold tracking-tight text-[#f6eeee] sm:text-4xl">
+                  Napisz do nas albo wpadnij na Discorda
+                </h2>
+                <p className="mt-3.5 text-sm leading-relaxed text-[#bfa3a7]">
+                  Chcesz wziąć udział w castingu, pomóc w montażu albo po prostu zapytać, co u nas
+                  słychać? Wyślij wiadomość obok — albo od razu dołącz na nasz serwer Discord, tam
+                  odpowiadamy najszybciej.
+                </p>
+
+                <div className="mt-7 rounded-2xl border border-[#5865F2]/35 bg-gradient-to-br from-[#171933] to-[#10080c] p-5">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#5865F2] text-white shadow-[0_0_24px_rgba(88,101,242,0.4)]">
+                      <DiscordIcon className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <p className="font-display text-sm font-bold text-white">
+                        Serwer Discord Haraka Studio
+                      </p>
+                      <p className="text-xs text-[#b9bede]">
+                        Castingi, rozmowy, ogłoszenia i luźna ekipa
+                      </p>
+                    </div>
+                  </div>
+                  <a
+                    href={DISCORD_INVITE_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#5865F2] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#4b57e0]"
+                  >
+                    <DiscordIcon className="h-4 w-4" />
+                    <span>Dołącz na Discorda</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </a>
+                  <p className="mt-2.5 text-center font-mono-tabular text-[11px] text-[#989ec4]">
+                    discord.gg/d44udKMJWr
                   </p>
                 </div>
-                <a
-                  href={studioHref}
-                  onClick={onNavigateStudio}
-                  className="inline-flex w-fit items-center gap-2 rounded-xl bg-[#f6eeee] px-5 py-3 text-sm font-bold text-[#14070a] transition hover:brightness-95"
-                >
-                  <span>Otwórz Haraka Studio</span>
-                  <ArrowRight className="h-4 w-4" />
-                </a>
               </div>
 
-              <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {STUDIO_FEATURES.map((feat) => {
-                  const Icon = feat.icon;
-                  return (
-                    <div
-                      key={feat.title}
-                      className="rounded-2xl border border-white/[0.065] bg-[#0b0507]/85 p-4"
-                    >
-                      <Icon className="h-4 w-4 text-[#e35b64]" />
-                      <h3 className="font-display mt-3 text-sm font-bold text-[#f6eeee]">
-                        {feat.title}
-                      </h3>
-                      <p className="mt-1 text-xs leading-relaxed text-[#a5858a]">{feat.desc}</p>
+              {/* Working Supabase Contact Form */}
+              <div className="rounded-3xl border border-white/[0.085] bg-[#12080c] p-6 shadow-[0_24px_70px_rgba(0,0,0,0.5)] sm:p-8">
+                {submitState === 'success' ? (
+                  <div className="flex flex-col items-center py-8 text-center">
+                    <div className="flex h-14 w-14 items-center justify-center rounded-full border border-[#63e6be]/35 bg-[#63e6be]/12 text-[#63e6be]">
+                      <CheckCircle2 className="h-7 w-7" />
                     </div>
-                  );
-                })}
+                    <h3 className="font-display mt-4 text-xl font-bold text-[#f6eeee]">
+                      Wiadomość poszła!
+                    </h3>
+                    <p className="mt-2 max-w-md text-sm leading-relaxed text-[#bfa3a7]">
+                      Dzięki za zgłoszenie do Haraka Studio. Odezwemy się na podany kontakt — a jeśli
+                      chcesz szybciej pogadać z ekipą, wbij od razu na naszego Discorda.
+                    </p>
+                    <div className="mt-6 flex flex-wrap justify-center gap-3">
+                      <a
+                        href={DISCORD_INVITE_URL}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-2 rounded-xl bg-[#5865F2] px-4 py-2.5 text-xs font-bold text-white hover:bg-[#4b57e0]"
+                      >
+                        <DiscordIcon className="h-4 w-4" />
+                        Otwórz Discorda
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => setSubmitState('idle')}
+                        className="rounded-xl border border-white/[0.12] bg-[#0b0507] px-4 py-2.5 text-xs font-semibold text-[#f6eeee] hover:border-[#e35b64]/50"
+                      >
+                        Wyślij kolejną wiadomość
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                    <div>
+                      <h3 className="font-display text-lg font-bold text-[#f6eeee]">
+                        Formularz kontaktowy / zgłoszenie
+                      </h3>
+                      <p className="mt-1 text-xs text-[#a5858a]">
+                        Wszystkie pola z gwiazdką są wymagane. Zero spamu — trafia prosto do ekipy.
+                      </p>
+                    </div>
+
+                    {/* Honeypot */}
+                    <input
+                      type="text"
+                      name="website"
+                      value={honeypot}
+                      onChange={(e) => setHoneypot(e.target.value)}
+                      tabIndex={-1}
+                      autoComplete="off"
+                      aria-hidden="true"
+                      className="hidden"
+                    />
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#b99ca0]">
+                          Nick / Imię *
+                        </span>
+                        <input
+                          type="text"
+                          value={nickname}
+                          onChange={(e) => setNickname(e.target.value)}
+                          placeholder="np. Kuba / MyloFan"
+                          maxLength={80}
+                          required
+                          className="mt-1.5 w-full rounded-xl border border-white/[0.1] bg-[#0b0507] px-3.5 py-2.5 text-sm text-[#f6eeee] placeholder:text-[#6f5459] focus:border-[#e35b64] focus:outline-none"
+                        />
+                      </label>
+
+                      <label className="block">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#b99ca0]">
+                          Discord lub e-mail *
+                        </span>
+                        <input
+                          type="text"
+                          value={contact}
+                          onChange={(e) => setContact(e.target.value)}
+                          placeholder="np. @nick lub mail@domena.pl"
+                          maxLength={160}
+                          required
+                          className="mt-1.5 w-full rounded-xl border border-white/[0.1] bg-[#0b0507] px-3.5 py-2.5 text-sm text-[#f6eeee] placeholder:text-[#6f5459] focus:border-[#e35b64] focus:outline-none"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#b99ca0]">
+                          Czym chcesz się zająć?
+                        </span>
+                        <select
+                          value={role}
+                          onChange={(e) => setRole(e.target.value)}
+                          className="mt-1.5 w-full rounded-xl border border-white/[0.1] bg-[#0b0507] px-3.5 py-2.5 text-sm text-[#f6eeee] focus:border-[#e35b64] focus:outline-none"
+                        >
+                          {ROLE_OPTIONS.map((opt) => (
+                            <option key={opt} value={opt} className="bg-[#12080c] text-[#f6eeee]">
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label className="block">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#b99ca0]">
+                          Link do próbki (opcjonalnie)
+                        </span>
+                        <input
+                          type="url"
+                          value={sampleUrl}
+                          onChange={(e) => setSampleUrl(e.target.value)}
+                          placeholder="https://drive.google.com/…"
+                          maxLength={300}
+                          className="mt-1.5 w-full rounded-xl border border-white/[0.1] bg-[#0b0507] px-3.5 py-2.5 text-sm text-[#f6eeee] placeholder:text-[#6f5459] focus:border-[#e35b64] focus:outline-none"
+                        />
+                      </label>
+                    </div>
+
+                    <label className="block">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#b99ca0]">
+                        Wiadomość *
+                      </span>
+                      <textarea
+                        value={message}
+                        onChange={(e) => setMessage(e.target.value)}
+                        placeholder="Napisz parę zdań o sobie, w czym chcesz pomóc albo jaki mikrofon masz pod ręką…"
+                        rows={4}
+                        maxLength={2000}
+                        required
+                        className="mt-1.5 w-full resize-y rounded-xl border border-white/[0.1] bg-[#0b0507] px-3.5 py-2.5 text-sm text-[#f6eeee] placeholder:text-[#6f5459] focus:border-[#e35b64] focus:outline-none"
+                      />
+                    </label>
+
+                    <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-white/[0.07] bg-[#0d0609] px-3.5 py-2.5 text-xs text-[#d8c0c3]">
+                      <input
+                        type="checkbox"
+                        checked={noMicrowave}
+                        onChange={(e) => setNoMicrowave(e.target.checked)}
+                        className="mt-0.5 accent-[#e35b64]"
+                      />
+                      <span>
+                        Potwierdzam, że <strong className="text-[#f6eeee]">nie gadam przez mikrofalówkę</strong>{' '}
+                        (zwykły headset lub mikrofon USB w cichym pokoju w zupełności wystarczy).
+                      </span>
+                    </label>
+
+                    {errorText && (
+                      <div className="rounded-xl border border-rose-500/40 bg-rose-950/50 px-3.5 py-2 text-xs text-rose-200">
+                        {errorText}
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#f6eeee] px-5 py-3 text-sm font-bold text-[#14070a] transition hover:brightness-95 disabled:opacity-55"
+                    >
+                      {submitting ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Send className="h-4 w-4" />
+                      )}
+                      {submitting ? 'Wysyłam…' : 'Wyślij wiadomość'}
+                    </button>
+                  </form>
+                )}
               </div>
             </div>
           </div>
@@ -541,19 +748,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({ studioHref, onNavigate
 
           <div className="flex flex-wrap items-center gap-5 text-xs text-[#a5858a]">
             <a
-              href={studioHref}
-              onClick={onNavigateStudio}
-              className="font-medium text-[#f6eeee] transition hover:text-[#ffd2d6]"
-            >
-              Studio (/studio)
-            </a>
-            <a
-              href="https://github.com/rejson59/haraka-studio"
+              href={DISCORD_INVITE_URL}
               target="_blank"
               rel="noreferrer"
-              className="transition hover:text-[#f6eeee]"
+              className="inline-flex items-center gap-1.5 font-medium text-[#f6eeee] transition hover:text-[#b9bede]"
             >
-              GitHub
+              <DiscordIcon className="h-3.5 w-3.5 text-[#5865F2]" />
+              Discord
+            </a>
+            <a href="#kontakt" className="transition hover:text-[#f6eeee]">
+              Kontakt
             </a>
             <span className="font-mono-tabular text-[#7a5d62]">© 2026 Haraka Studio</span>
           </div>

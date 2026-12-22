@@ -16,6 +16,7 @@ import {
   Plus,
   Redo2,
   Scissors,
+  SkipForward,
   Sparkles,
   Subtitles,
   Trash2,
@@ -115,7 +116,7 @@ type ContextMenuState =
   | { kind: 'sfx'; x: number; y: number; sfxId: string }
   | { kind: 'marker'; x: number; y: number; markerId: string };
 
-const HEADER_W = 192;
+const HEADER_W = 228;
 
 const REVIEW_OPTIONS: Array<{ id: CueReviewStatus; label: string; dot: string }> = [
   { id: 'todo', label: 'Robocza', dot: '#9ca3af' },
@@ -209,6 +210,30 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
     for (const c of project.cues) map.set(c.characterId, (map.get(c.characterId) ?? 0) + 1);
     return map;
   }, [project.cues]);
+  const recordedCountByChar = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const c of project.cues) {
+      if (c.takes.length > 0) map.set(c.characterId, (map.get(c.characterId) ?? 0) + 1);
+    }
+    return map;
+  }, [project.cues]);
+  const unrecordedCount = useMemo(
+    () => project.cues.filter((c) => c.takes.length === 0).length,
+    [project.cues]
+  );
+  const handleJumpNextUnrecorded = () => {
+    const sorted = [...project.cues].sort((a, b) => a.startSec - b.startSec);
+    const activeCharFilter = roleFilter !== 'all' ? roleFilter : null;
+    const pool = activeCharFilter
+      ? sorted.filter((c) => c.characterId === activeCharFilter && c.takes.length === 0)
+      : sorted.filter((c) => c.takes.length === 0);
+    const targetList = pool.length > 0 ? pool : sorted.filter((c) => c.takes.length === 0);
+    if (targetList.length === 0) return;
+    const next =
+      targetList.find((c) => c.startSec > playheadSec + 0.05) ?? targetList[0];
+    onSelectCue(next.id);
+    onScrub(next.startSec);
+  };
   const showSfxAndMusic = showExtraLanes || project.sfxClips.length > 0 || project.music.id !== 'none';
   const showPilotScriptBtn = Boolean(
     onLoadPilotScript &&
@@ -789,10 +814,22 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
           {showPilotScriptBtn && onLoadPilotScript && (
             <button
               onClick={onLoadPilotScript}
-              className="ml-1 flex items-center gap-1 rounded-lg border border-[#63e6be]/50 bg-[#63e6be]/16 px-2 py-1 text-[10px] font-bold text-[#b8ffea] hover:bg-[#63e6be]/28"
+              className="ml-1 flex items-center gap-1 rounded-md border border-[#63e6be]/45 bg-[#63e6be]/14 px-2 py-1 text-[10px] font-semibold text-[#b8ffea] hover:bg-[#63e6be]/24"
               title="Wczytaj pełną polską transkrypcję pilota Paws of Purity (Rozdziały 1–8) zachowując wgrane wideo MP4"
             >
-              📜 Skrypt PL (Pilot)
+              Skrypt PL (Pilot)
+            </button>
+          )}
+          {unrecordedCount > 0 && (
+            <button
+              type="button"
+              onClick={handleJumpNextUnrecorded}
+              className="ml-1 flex items-center gap-1 rounded-md border border-white/[0.1] bg-white/[0.04] px-2 py-1 text-[10px] font-semibold text-[#f0dede] transition hover:border-[#e35b64]/50 hover:bg-[#c93b44]/18 hover:text-white"
+              title="Przeskocz do kolejnej nienagranej kwestii (respektuje filtr postaci)"
+            >
+              <SkipForward className="h-3 w-3 text-[#e35b64]" />
+              <span>Następna pusta</span>
+              <span className="font-mono-tabular text-[9px] text-[#b39498]">{unrecordedCount}</span>
             </button>
           )}
           <button
@@ -1023,69 +1060,91 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
           </div>
 
           {/* Character Dub Lanes */}
-          {visibleCharacters.map((ch) => (
-            <div
-              key={ch.id}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                setCtxMenu({ kind: 'header', x: e.clientX, y: e.clientY, characterId: ch.id });
-              }}
-              className="flex h-14 shrink-0 flex-col justify-center gap-1 border-b border-white/[0.05] px-2.5"
-              style={{ borderLeft: `3px solid ${ch.color}` }}
-              title="Prawy klik: więcej opcji ścieżki"
-            >
-              <div className="flex items-center justify-between gap-1">
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <span className="text-xs leading-none">{ch.avatarEmoji}</span>
-                  <span className="truncate text-[11px] font-semibold text-white">{ch.name}</span>
-                  {(cueCountByChar.get(ch.id) ?? 0) > 0 && (
-                    <span className="shrink-0 rounded bg-white/[0.08] px-1 text-[9px] font-mono-tabular text-[#d8c0c3]">
-                      {cueCountByChar.get(ch.id)}
+          {visibleCharacters.map((ch) => {
+            const totalForChar = cueCountByChar.get(ch.id) ?? 0;
+            const recForChar = recordedCountByChar.get(ch.id) ?? 0;
+            const pctForChar = totalForChar > 0 ? Math.round((recForChar / totalForChar) * 100) : 0;
+            return (
+              <div
+                key={ch.id}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setCtxMenu({ kind: 'header', x: e.clientX, y: e.clientY, characterId: ch.id });
+                }}
+                className="flex h-14 shrink-0 flex-col justify-center gap-1 border-b border-white/[0.05] px-2.5 transition-colors hover:bg-white/[0.02]"
+                style={{ borderLeft: `3px solid ${ch.color}` }}
+                title={`${ch.name} — nagrano ${recForChar}/${totalForChar} kwestii (${pctForChar}%) · prawy klik: opcje`}
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="text-xs leading-none">{ch.avatarEmoji}</span>
+                    <span className="truncate text-[11px] font-semibold text-[#f6eeee]">{ch.name}</span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    <button
+                      onClick={() => onUpdateCharacter(ch.id, { muted: !ch.muted })}
+                      className={`rounded px-1 py-0.5 text-[9px] font-bold transition ${
+                        ch.muted ? 'bg-rose-500 text-white' : 'bg-white/[0.06] text-[#b39498] hover:text-white'
+                      }`}
+                      title="Wycisz (Mute)"
+                    >
+                      M
+                    </button>
+                    <button
+                      onClick={() => onUpdateCharacter(ch.id, { solo: !ch.solo })}
+                      className={`rounded px-1 py-0.5 text-[9px] font-bold transition ${
+                        ch.solo ? 'bg-[#f6eeee] text-[#14070a]' : 'bg-white/[0.06] text-[#b39498] hover:text-white'
+                      }`}
+                      title="Solo"
+                    >
+                      S
+                    </button>
+                    <button
+                      onClick={() => onUpdateCharacter(ch.id, { armed: !ch.armed })}
+                      className={`rounded px-1 py-0.5 text-[9px] font-bold transition ${
+                        ch.armed ? 'bg-[#c93b44] text-white' : 'bg-white/[0.06] text-[#b39498] hover:text-white'
+                      }`}
+                      title="Uzbrój do nagrywania"
+                    >
+                      R
+                    </button>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="range"
+                    min={0}
+                    max={1.5}
+                    step={0.05}
+                    value={ch.volume}
+                    onChange={(e) => onUpdateCharacter(ch.id, { volume: Number(e.target.value) })}
+                    className="studio-range min-w-0 flex-1"
+                    aria-label={`Głośność: ${ch.name}`}
+                  />
+                  {totalForChar > 0 && (
+                    <span
+                      className={`shrink-0 font-mono-tabular text-[9px] font-semibold ${
+                        recForChar === totalForChar ? 'text-[#63e6be]' : 'text-[#9e8086]'
+                      }`}
+                    >
+                      {recForChar}/{totalForChar}
                     </span>
                   )}
                 </div>
-                <div className="flex shrink-0 items-center gap-0.5">
-                  <button
-                    onClick={() => onUpdateCharacter(ch.id, { muted: !ch.muted })}
-                    className={`rounded px-1 py-0.5 text-[9px] font-bold ${
-                      ch.muted ? 'bg-red-500 text-white' : 'bg-[#251218] text-[#b39498] hover:text-white'
-                    }`}
-                    title="Wycisz (Mute)"
-                  >
-                    M
-                  </button>
-                  <button
-                    onClick={() => onUpdateCharacter(ch.id, { solo: !ch.solo })}
-                    className={`rounded px-1 py-0.5 text-[9px] font-bold ${
-                      ch.solo ? 'bg-[#f6eeee] text-[#14070a]' : 'bg-[#251218] text-[#b39498] hover:text-white'
-                    }`}
-                    title="Solo"
-                  >
-                    S
-                  </button>
-                  <button
-                    onClick={() => onUpdateCharacter(ch.id, { armed: !ch.armed })}
-                    className={`rounded px-1 py-0.5 text-[9px] font-bold ${
-                      ch.armed ? 'bg-[#c93b44] text-white' : 'bg-[#251218] text-[#b39498] hover:text-white'
-                    }`}
-                    title="Uzbrój do nagrywania"
-                  >
-                    R
-                  </button>
-                </div>
+                {totalForChar > 0 && (
+                  <div className="h-[2px] w-full overflow-hidden rounded-full bg-white/[0.07]">
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${pctForChar}%`,
+                        backgroundColor: recForChar === totalForChar ? '#63e6be' : ch.color,
+                      }}
+                    />
+                  </div>
+                )}
               </div>
-              <input
-                type="range"
-                min={0}
-                max={1.5}
-                step={0.05}
-                value={ch.volume}
-                onChange={(e) => onUpdateCharacter(ch.id, { volume: Number(e.target.value) })}
-                className="studio-range w-full"
-                aria-label={`Głośność: ${ch.name}`}
-              />
-            </div>
-          ))}
+            );
+          })}
 
           {showSfxAndMusic && (
             <>

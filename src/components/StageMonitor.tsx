@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import type { DubCharacter, DubCue, DubbingProject, SubtitleStyle } from '../types/dubbing';
 import { CharacterAvatar } from './CharacterAvatar';
+import { computeFittedStageSize } from '../lib/stageLayout';
 import {
   drawAdrStreamerBar,
   drawProceduralStage,
@@ -144,6 +145,17 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
   const ytReadyRef = useRef<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const viewMenuRef = useRef<HTMLDivElement | null>(null);
+  const stageBoxRef = useRef<HTMLDivElement | null>(null);
+  const [stageSize, setStageSize] = useState<{ width: number; height: number }>(() =>
+    project.aspectRatio === '9:16' ? { width: 270, height: 480 } : { width: 640, height: 360 }
+  );
+  const [showEnSubtitle, setShowEnSubtitle] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('haraka_preview_show_en_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [dragOver, setDragOver] = useState(false);
   const [stageCtxMenu, setStageCtxMenu] = useState<{ x: number; y: number } | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -450,7 +462,34 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
     project.masterGain,
   ]);
 
-  // Draw composite frame (procedural stage OR video + overlays + ADR streamer + subtitles)
+  // Measure stage container so the video frame and overlay ALWAYS keep exact aspect ratio (never stretched).
+  useEffect(() => {
+    const el = stageBoxRef.current;
+    if (!el) return;
+    const recompute = () => {
+      const style = window.getComputedStyle(el);
+      const padX = parseFloat(style.paddingLeft || '0') + parseFloat(style.paddingRight || '0');
+      const padY = parseFloat(style.paddingTop || '0') + parseFloat(style.paddingBottom || '0');
+      const next = computeFittedStageSize(
+        Math.max(0, el.clientWidth - padX),
+        Math.max(0, el.clientHeight - padY),
+        project.aspectRatio
+      );
+      setStageSize((prev) =>
+        prev.width === next.width && prev.height === next.height ? prev : next
+      );
+    };
+    recompute();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', recompute);
+      return () => window.removeEventListener('resize', recompute);
+    }
+    const ro = new ResizeObserver(recompute);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [project.aspectRatio]);
+
+  // Draw composite frame (procedural stage OR video + overlays + ADR streamer)
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -469,7 +508,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
 
     if (videoUrl || activeYtId) {
       // Transparent overlay canvas above GPU-decoded <video> or muted YT iframe.
-      // Avoiding 4K ctx.drawImage(video) 60x/s eliminates frame drops and CPU spikes!
+      // Subtitles render as crisp Retina HTML/CSS overlay aligned to the exact aspect-ratio box.
       ctx.clearRect(0, 0, targetW, targetH);
     } else {
       drawProceduralStage(ctx, targetW, targetH, playheadSec, project, activeCue, activeChar);
@@ -482,7 +521,9 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
       if (upcoming) drawAdrStreamerBar(ctx, targetW, targetH, upcoming, charMap.get(upcoming.cue.characterId));
     }
 
-    drawSubtitleOverlay(ctx, targetW, targetH, activeCue, activeChar, project.subtitleStyle, project.showSpeakerInSubs);
+    if (!videoUrl && !activeYtId) {
+      drawSubtitleOverlay(ctx, targetW, targetH, activeCue, activeChar, project.subtitleStyle, project.showSpeakerInSubs);
+    }
   }, [playheadSec, project, videoUrl, activeYtId, isPlaying, isRecording, mediaVersion]);
 
   useEffect(() => {
@@ -507,6 +548,76 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
   };
 
   const activeCharForRec = selectedCue ? charMap.get(selectedCue.characterId) : undefined;
+  const activeCueForSub = findActiveCue(project.cues, playheadSec);
+  const activeCharForSub = activeCueForSub ? charMap.get(activeCueForSub.characterId) : undefined;
+  const hasAnyAltText = project.cues.some((c) => Boolean(c.textAlt?.trim()));
+  const subFontPx = Math.max(12, Math.min(24, Math.round(stageSize.height * 0.042)));
+  const toggleShowEnSubtitle = () => {
+    setShowEnSubtitle((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('haraka_preview_show_en_v1', next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+  const renderCrispSubtitleOverlay = () => {
+    if (project.subtitleStyle === 'none' || !activeCueForSub) return null;
+    const text = (activeCueForSub.text || '').trim();
+    if (!text) return null;
+    const speaker = project.showSpeakerInSubs && activeCharForSub ? activeCharForSub.name : '';
+    const alt = showEnSubtitle ? (activeCueForSub.textAlt || '').trim() : '';
+    const accent = activeCharForSub?.color || '#e35b64';
+
+    const styleBoxClass =
+      project.subtitleStyle === 'shorts-pop'
+        ? 'rounded-xl border border-black/50 bg-[#0d070a]/82 px-3.5 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.65)] backdrop-blur-[2px]'
+        : project.subtitleStyle === 'bubble'
+        ? 'rounded-2xl border border-white/25 bg-[#f6eeee] px-4 py-1.5 text-[#14070a] shadow-[0_10px_28px_rgba(0,0,0,0.55)]'
+        : project.subtitleStyle === 'cinema'
+        ? 'px-3 py-1 [text-shadow:0_2px_6px_rgba(0,0,0,0.95),0_0_2px_rgba(0,0,0,1)]'
+        : 'rounded-lg bg-black/76 px-3.5 py-1.5 shadow-[0_6px_22px_rgba(0,0,0,0.5)] backdrop-blur-[2px]';
+
+    const isBubble = project.subtitleStyle === 'bubble';
+    return (
+      <div
+        className="pointer-events-none absolute inset-x-0 bottom-[5.5%] flex flex-col items-center px-[6%] text-center"
+        aria-live="off"
+      >
+        <div className={`max-w-[92%] leading-snug ${styleBoxClass}`}>
+          <p
+            className={`font-semibold tracking-[-0.01em] ${
+              isBubble ? 'text-[#14070a]' : 'text-[#f8f4f4]'
+            }`}
+            style={{ fontSize: `${subFontPx}px` }}
+          >
+            {speaker && (
+              <span
+                className="mr-1.5 font-extrabold uppercase tracking-[0.04em]"
+                style={{
+                  color: isBubble ? '#a8323c' : accent,
+                  fontSize: `${Math.max(10, Math.round(subFontPx * 0.84))}px`,
+                }}
+              >
+                {speaker}:
+              </span>
+            )}
+            <span>{text}</span>
+          </p>
+          {alt && (
+            <p
+              className={`mt-0.5 font-normal ${isBubble ? 'text-[#4c3035]' : 'text-[#d9c3c7]'}`}
+              style={{ fontSize: `${Math.max(10, Math.round(subFontPx * 0.7))}px` }}
+            >
+              {alt}
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div ref={wrapRef} className="flex h-full min-h-0 flex-col bg-[#070405]">
@@ -547,6 +658,20 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
             >
               <Youtube className="mr-1 inline h-3 w-3 text-[#ff5b7f]" />
               {activeYtId ? 'Zmień YT' : 'Link YT'}
+            </button>
+          )}
+          {hasAnyAltText && (
+            <button
+              type="button"
+              onClick={toggleShowEnSubtitle}
+              className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold ring-1 transition ${
+                showEnSubtitle
+                  ? 'bg-[#f6eeee] text-[#14070a] ring-white'
+                  : 'bg-white/[0.04] text-[#c7aeb2] ring-white/[0.08] hover:bg-white/[0.1] hover:text-white'
+              }`}
+              title="Pokaż / ukryj oryginalny tekst EN pod polskimi napisami na podglądzie"
+            >
+              EN
             </button>
           )}
           {onAddTappedCue && (
@@ -826,6 +951,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
 
       {/* Canvas Stage */}
       <div
+        ref={stageBoxRef}
         className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-2 sm:p-3 ${
           dragOver ? 'ring-2 ring-inset ring-[#e35b64] bg-[#c93b44]/10' : 'bg-studio-dots'
         }`}
@@ -849,9 +975,8 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
 
         {activeYtId ? (
           <div
-            className={`relative max-h-full max-w-full overflow-hidden rounded-2xl bg-[#070405] shadow-[0_24px_70px_-16px_rgba(0,0,0,0.85)] ring-1 ring-[#63e6be]/30 ${
-              project.aspectRatio === '9:16' ? 'aspect-[9/16] h-full' : 'aspect-video w-full max-w-[960px]'
-            }`}
+            style={{ width: `${stageSize.width}px`, height: `${stageSize.height}px` }}
+            className="relative shrink-0 overflow-hidden rounded-xl bg-[#070405] shadow-[0_24px_70px_-16px_rgba(0,0,0,0.85)] ring-1 ring-[#63e6be]/30"
           >
             <iframe
               key={activeYtId}
@@ -875,6 +1000,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
               onClick={onTogglePlay}
               className="pointer-events-none absolute inset-0 h-full w-full"
             />
+            {renderCrispSubtitleOverlay()}
             {activeYtMuted && !isPlaying && !isRecording && (
               <div className="pointer-events-none absolute top-3 right-3 rounded-full bg-black/75 px-2.5 py-1 text-[10px] font-bold text-[#9af2d7] ring-1 ring-[#63e6be]/40 backdrop-blur">
                 Wyciszony pod dubbing · kliknij Play lub Nagraj
@@ -884,9 +1010,8 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
         ) : videoUrl ? (
           <div
             onClick={onTogglePlay}
-            className={`relative max-h-full max-w-full cursor-pointer overflow-hidden rounded-2xl bg-[#070405] shadow-[0_24px_70px_-16px_rgba(0,0,0,0.85)] ring-1 ring-white/[0.08] ${
-              project.aspectRatio === '9:16' ? 'aspect-[9/16] h-full' : 'aspect-video w-full max-w-[960px]'
-            }`}
+            style={{ width: `${stageSize.width}px`, height: `${stageSize.height}px` }}
+            className="relative shrink-0 cursor-pointer overflow-hidden rounded-xl bg-[#070405] shadow-[0_24px_70px_-16px_rgba(0,0,0,0.85)] ring-1 ring-white/[0.1]"
           >
             <video
               ref={videoRef}
@@ -899,14 +1024,14 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
               ref={canvasRef}
               className="pointer-events-none absolute inset-0 h-full w-full"
             />
+            {renderCrispSubtitleOverlay()}
           </div>
         ) : (
           <canvas
             ref={canvasRef}
             onClick={onTogglePlay}
-            className={`max-h-full max-w-full cursor-pointer rounded-2xl bg-[#070405] shadow-[0_24px_70px_-16px_rgba(0,0,0,0.85)] ring-1 ring-white/[0.08] ${
-              project.aspectRatio === '9:16' ? 'aspect-[9/16] h-full w-auto' : 'aspect-video w-auto'
-            }`}
+            style={{ width: `${stageSize.width}px`, height: `${stageSize.height}px` }}
+            className="shrink-0 cursor-pointer rounded-xl bg-[#070405] shadow-[0_24px_70px_-16px_rgba(0,0,0,0.85)] ring-1 ring-white/[0.1]"
           />
         )}
 
