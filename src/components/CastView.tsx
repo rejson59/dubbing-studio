@@ -1,10 +1,24 @@
-import React, { useRef, useState } from 'react';
-import { ImagePlus, Mic, Plus, Trash2, Volume2, Wand2 } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  Copy,
+  Download,
+  ImagePlus,
+  Mic,
+  Plus,
+  Search,
+  Trash2,
+  Volume2,
+  VolumeX,
+  Wand2,
+} from 'lucide-react';
 import type { DubCharacter, DubbingProject, VoicePresetId } from '../types/dubbing';
 import { VOICE_PRESETS, cloneVoicePreset } from '../lib/voicePresets';
 import { renderDemoBabble, getAudioContext } from '../lib/audioEngine';
 import { formatClock, getCueEffectiveDuration } from '../lib/timecode';
 import { compressAvatarFileToDataUrl, loadCustomAvatarMap, saveCustomAvatar } from '../lib/avatarStore';
+import { downloadRolePack } from '../lib/rolePack';
+import { buildCastDiscordSummary } from '../lib/scriptStats';
 import { CharacterAvatar } from './CharacterAvatar';
 
 interface CastViewProps {
@@ -33,9 +47,40 @@ export const CastView: React.FC<CastViewProps> = ({
   onSyncCharacterAvatar,
 }) => {
   const [localAvatars, setLocalAvatars] = useState<Record<string, string>>(() => loadCustomAvatarMap());
+  const [castQuery, setCastQuery] = useState('');
+  const [castSort, setCastSort] = useState<'default' | 'cues-desc' | 'pct-asc' | 'name'>('default');
+  const [copiedCast, setCopiedCast] = useState(false);
   const customAvatars = { ...localAvatars, ...(syncedAvatars ?? {}) };
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const avatarTargetRef = useRef<{ charId: string; charName: string } | null>(null);
+
+  const allMuted = project.characters.length > 0 && project.characters.every((c) => c.muted);
+
+  const displayedCharacters = useMemo(() => {
+    const q = castQuery.trim().toLocaleLowerCase('pl-PL');
+    const list = project.characters.filter((ch) => {
+      if (!q) return true;
+      return `${ch.name} ${ch.role} ${ch.actorName ?? ''}`.toLocaleLowerCase('pl-PL').includes(q);
+    });
+    if (castSort === 'cues-desc') {
+      return [...list].sort(
+        (a, b) =>
+          project.cues.filter((c) => c.characterId === b.id).length -
+          project.cues.filter((c) => c.characterId === a.id).length
+      );
+    }
+    if (castSort === 'pct-asc') {
+      const pctOf = (id: string) => {
+        const cs = project.cues.filter((c) => c.characterId === id);
+        return cs.length ? cs.filter((c) => c.takes.length > 0).length / cs.length : 1;
+      };
+      return [...list].sort((a, b) => pctOf(a.id) - pctOf(b.id));
+    }
+    if (castSort === 'name') {
+      return [...list].sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+    }
+    return list;
+  }, [project.characters, project.cues, castQuery, castSort]);
 
   const handleAvatarFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -87,6 +132,42 @@ export const CastView: React.FC<CastViewProps> = ({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {project.characters.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const md = buildCastDiscordSummary(project);
+                    try {
+                      await navigator.clipboard.writeText(md);
+                      setCopiedCast(true);
+                      window.setTimeout(() => setCopiedCast(false), 1800);
+                    } catch {
+                      /* ignore */
+                    }
+                  }}
+                  className="flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3 py-2 text-xs font-semibold text-[#f0dede] hover:border-[#e35b64]/50 hover:text-white"
+                  title="Skopiuj listę obsady i postęp nagrań jako Markdown na Discorda"
+                >
+                  {copiedCast ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5 text-[#a7b2ff]" />}
+                  {copiedCast ? 'Skopiowano!' : 'Obsada na Discorda'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextMuted = !allMuted;
+                    for (const ch of project.characters) {
+                      onUpdateCharacter(ch.id, { muted: nextMuted });
+                    }
+                  }}
+                  className="flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3 py-2 text-xs font-semibold text-[#d8c0c3] hover:text-white"
+                  title={allMuted ? 'Odmutuj wszystkie postacie' : 'Wycisz wszystkie postacie'}
+                >
+                  {allMuted ? <Volume2 className="h-3.5 w-3.5 text-emerald-300" /> : <VolumeX className="h-3.5 w-3.5 text-[#e35b64]" />}
+                  {allMuted ? 'Odmutuj wszystkie' : 'Wycisz wszystkie'}
+                </button>
+              </>
+            )}
             {onOpenCasting && (
               <button
                 onClick={onOpenCasting}
@@ -104,6 +185,33 @@ export const CastView: React.FC<CastViewProps> = ({
           </div>
         </div>
 
+        {project.characters.length > 1 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#96777c]" />
+              <input
+                value={castQuery}
+                onChange={(e) => setCastQuery(e.target.value)}
+                placeholder="Szukaj postaci, roli, aktora…"
+                className="w-60 rounded-xl border border-white/[0.08] bg-[#10080b] py-1.5 pr-3 pl-8 text-xs text-white focus:border-[#e35b64] focus:outline-none"
+              />
+            </div>
+            <select
+              value={castSort}
+              onChange={(e) => setCastSort(e.target.value as typeof castSort)}
+              className="rounded-xl border border-white/[0.08] bg-[#10080b] px-3 py-1.5 text-xs text-white"
+            >
+              <option value="default">Kolejność domyślna</option>
+              <option value="cues-desc">Najwięcej kwestii</option>
+              <option value="pct-asc">Najmniej nagrane (%)</option>
+              <option value="name">Alfabetycznie (A–Z)</option>
+            </select>
+            <span className="text-xs text-[#9e8286]">
+              Wyświetlono: <strong className="text-white">{displayedCharacters.length}</strong>/{project.characters.length}
+            </span>
+          </div>
+        )}
+
         {project.characters.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-white/[0.085] bg-[#10080b] p-12 text-center">
             <p className="text-sm font-semibold text-[#efe3e3]">Brak postaci w projekcie</p>
@@ -113,7 +221,7 @@ export const CastView: React.FC<CastViewProps> = ({
           </div>
         ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {project.characters.map((ch) => {
+          {displayedCharacters.map((ch) => {
             const cues = project.cues.filter((c) => c.characterId === ch.id);
             const recCount = cues.filter((c) => c.takes.length > 0).length;
             const totalSec = cues.reduce((s, c) => s + getCueEffectiveDuration(c), 0);
@@ -272,10 +380,11 @@ export const CastView: React.FC<CastViewProps> = ({
                 </div>
 
                 {/* Actions */}
-                <div className="grid grid-cols-3 gap-1.5 pt-1 text-[11px]">
+                <div className="grid grid-cols-4 gap-1.5 pt-1 text-[11px]">
                   <button
                     onClick={() => auditionVoice(ch)}
                     className="flex items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-[#221016] py-1.5 font-semibold text-[#efe3e3] hover:border-[#e35b64]"
+                    title="Odsłuchaj próbkę syntezatora dla tej postaci"
                   >
                     <Volume2 className="h-3.5 w-3.5 text-[#e35b64]" /> Test
                   </button>
@@ -287,7 +396,14 @@ export const CastView: React.FC<CastViewProps> = ({
                     className="flex items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-[#221016] py-1.5 font-semibold text-[#efe3e3] hover:border-[#e35b64]"
                     title="Zastosuj preset do wszystkich kwestii tej postaci"
                   >
-                    <Wand2 className="h-3.5 w-3.5 text-[#f6eeee]" /> Zastosuj
+                    <Wand2 className="h-3.5 w-3.5 text-[#f6eeee]" /> Preset
+                  </button>
+                  <button
+                    onClick={() => downloadRolePack(project, ch)}
+                    className="flex items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-[#221016] py-1.5 font-semibold text-[#efe3e3] hover:border-[#63e6be]"
+                    title="Pobierz Paczkę roli (.txt) gotową na telefon aktora"
+                  >
+                    <Download className="h-3.5 w-3.5 text-[#63e6be]" /> Rola
                   </button>
                   <button
                     onClick={() => onJumpToNextUnrecorded(ch.id)}

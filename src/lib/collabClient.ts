@@ -15,7 +15,7 @@ export const COLLAB_SESSION_KEY = 'haraka_active_room_session_v1';
 export const COLLAB_NICK_KEY = 'haraka_nickname_v1';
 export const COLLAB_CLIENT_ID_KEY = 'haraka_client_id_v1';
 export const PRIMARY_ROOM_ID = 'HARUKA-STUDIO';
-export const PRIMARY_ROOM_NAME = 'Haruka studio';
+export const PRIMARY_ROOM_NAME = 'Haraka Studio';
 
 const PEER_COLORS = ['#e35b64', '#f6eeee', '#c93b44', '#d9a0a4', '#b197fc', '#ffa94d', '#38d9a9', '#f783ac'];
 

@@ -154,7 +154,7 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
     const newEntry: SeriesCatalogEntry = {
       id: catalog.some((s) => s.id === slug) ? `${slug}-${Date.now().toString(36).slice(-4)}` : slug,
       title,
-      tagline: newSeriesTagline.trim() || 'Własny serial ekipy Haruka studio',
+      tagline: newSeriesTagline.trim() || 'Własny serial ekipy Haraka Studio',
       accentColor: '#e35b64',
       badge: 'Własny',
       defaultAltLang: 'en',

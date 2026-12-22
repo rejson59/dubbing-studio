@@ -2,6 +2,32 @@ export function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
 }
 
+/** Diacritic-safe Polish filename slugger (handles ł/Ł properly). */
+export function slugifyPl(text: string, fallback = 'projekt', maxLen = 48): string {
+  const cleaned = (text || '')
+    .toLocaleLowerCase('pl-PL')
+    .replace(/ł/g, 'l')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, maxLen)
+    .replace(/-+$/, '');
+  return cleaned || fallback;
+}
+
+/** Estimates uncompressed PCM WAV file size in bytes (including 44-byte header). */
+export function estimateWavSizeBytes(
+  durationSec: number,
+  sampleRate = 48000,
+  channels = 2,
+  bitDepth = 16
+): number {
+  const safe = Math.max(0, Number.isFinite(durationSec) ? durationSec : 0);
+  const bytesPerSample = Math.max(1, Math.round(bitDepth / 8));
+  return Math.round(44 + safe * sampleRate * channels * bytesPerSample);
+}
+
 export function formatTimecode(sec: number, fps = 30): string {
   const safe = Math.max(0, Number.isFinite(sec) ? sec : 0);
   const h = Math.floor(safe / 3600);

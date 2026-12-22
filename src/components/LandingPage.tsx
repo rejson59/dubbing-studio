@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
 import {
   ArrowRight,
+  ArrowUp,
   AudioWaveform,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clapperboard,
+  Copy,
   Headphones,
   Loader2,
   MessageSquare,
@@ -85,6 +88,47 @@ const ROLE_OPTIONS = [
   'Inna sprawa / współpraca',
 ] as const;
 
+const HOW_TO_JOIN_STEPS = [
+  {
+    num: '01',
+    title: 'Wpadnij na Discorda lub napisz',
+    desc: 'Dołącz na nasz serwer albo wyślij formularz niżej — bez stresu, bez CV i bez korporacyjnych rozmów.',
+  },
+  {
+    num: '02',
+    title: 'Zrób krótki test głosu',
+    desc: 'Możesz użyć 5-sekundowego „Testu mikrofalówki” na tej stronie albo podesłać krótką próbkę w wiadomości.',
+  },
+  {
+    num: '03',
+    title: 'Wybierz rolę i nagrywamy',
+    desc: 'Dobieramy pasującą postać (lub zadanie z tłumaczenia/montażu) i wspólnie składamy nasze pierwsze odcinki.',
+  },
+] as const;
+
+const FAQ_ITEMS = [
+  {
+    q: 'Czy muszę mieć doświadczenie aktorskie albo profesjonalne studio?',
+    a: 'Nie! Większość osób zaczyna od zera. Wystarczy zwykły mikrofon USB lub przyzwoity headset w miarę cichym pokoju i chęć poćwiczenia głosu.',
+  },
+  {
+    q: 'Czy udział w Haraka Studio jest płatny?',
+    a: 'To niezależny, hobbystyczny projekt fan-dubbingowy tworzony z pasji. Nikt nie wymaga tu pełnego etatu — działamy na spokojnie, w wolnym czasie.',
+  },
+  {
+    q: 'Ile czasu tygodniowo trzeba poświęcić?',
+    a: 'Tyle, ile akurat możesz — czasem wystarczy nagranie kilku kwestii raz w tygodniu albo pomoc przy krótkim fragmencie tekstu czy napisów.',
+  },
+  {
+    q: 'Kiedy ukaże się pierwszy gotowy odcinek?',
+    a: 'Startujemy od polskiego dubbingu finałowego zwiastuna „Łap Oczyszczenia”, a równolegle szlifujemy scenariusz pilota. Gdy tylko będzie gotowy — wrzucimy info na Discordzie.',
+  },
+  {
+    q: 'Nie chcę podkładać głosu — mogę pomóc inaczej?',
+    a: 'Jasne! Bardzo przydają się tłumacze/adaptatorzy PL, osoby do napisów, montażu audio/wideo, miniaturek oraz organizacji ekipy.',
+  },
+] as const;
+
 export const LandingPage: React.FC = () => {
   const [nickname, setNickname] = useState('');
   const [contact, setContact] = useState('');
@@ -96,6 +140,8 @@ export const LandingPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [submitState, setSubmitState] = useState<'idle' | 'success' | 'error'>('idle');
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+  const [copiedDiscord, setCopiedDiscord] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -216,6 +262,9 @@ export const LandingPage: React.FC = () => {
             </a>
             <a href="#rekrutacja" className="transition hover:text-[#f6eeee]">
               Rekrutacja
+            </a>
+            <a href="#faq" className="transition hover:text-[#f6eeee]">
+              FAQ
             </a>
             <a href="#kontakt" className="transition hover:text-[#f6eeee]">
               Kontakt
@@ -520,6 +569,81 @@ export const LandingPage: React.FC = () => {
           </div>
         </section>
 
+        {/* 03b · Jak dołączyć & FAQ */}
+        <section id="faq" className="scroll-mt-20 border-t border-white/[0.06]">
+          <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8">
+            <div className="grid gap-12 lg:grid-cols-[0.95fr_1.05fr]">
+              <div>
+                <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.2em] text-[#e35b64]">
+                  Jak to działa
+                </p>
+                <h2 className="font-display mt-2.5 text-2xl font-bold tracking-tight text-[#f6eeee] sm:text-3xl">
+                  3 proste kroki, żeby dołączyć
+                </h2>
+                <div className="mt-6 space-y-3">
+                  {HOW_TO_JOIN_STEPS.map((step) => (
+                    <div
+                      key={step.num}
+                      className="flex gap-4 rounded-2xl border border-white/[0.07] bg-[#10080b] p-4"
+                    >
+                      <span className="font-mono-tabular flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#e35b64]/35 bg-[#c93b44]/15 text-xs font-bold text-[#ffd2d6]">
+                        {step.num}
+                      </span>
+                      <div>
+                        <h3 className="font-display text-sm font-bold text-[#f6eeee]">
+                          {step.title}
+                        </h3>
+                        <p className="mt-1 text-xs leading-relaxed text-[#b29398]">
+                          {step.desc}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.2em] text-[#e35b64]">
+                  FAQ
+                </p>
+                <h2 className="font-display mt-2.5 text-2xl font-bold tracking-tight text-[#f6eeee] sm:text-3xl">
+                  Najczęstsze pytania
+                </h2>
+                <div className="mt-6 space-y-2.5">
+                  {FAQ_ITEMS.map((item, idx) => {
+                    const isOpen = openFaqIdx === idx;
+                    return (
+                      <div
+                        key={item.q}
+                        className="overflow-hidden rounded-2xl border border-white/[0.07] bg-[#10080b]"
+                      >
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
+                          className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left text-sm font-semibold text-[#f6eeee] transition hover:bg-white/[0.03]"
+                        >
+                          <span>{item.q}</span>
+                          <ChevronDown
+                            className={`h-4 w-4 shrink-0 text-[#e35b64] transition-transform ${
+                              isOpen ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+                        {isOpen && (
+                          <div className="border-t border-white/[0.05] px-4 py-3 text-xs leading-relaxed text-[#bfa3a7]">
+                            {item.a}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* 04 · Kontakt i Discord */}
         <section id="kontakt" className="scroll-mt-20 border-t border-white/[0.06] bg-[#0a0507]/75">
           <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8">
@@ -561,9 +685,32 @@ export const LandingPage: React.FC = () => {
                     <span>Dołącz na Discorda</span>
                     <ArrowRight className="h-4 w-4" />
                   </a>
-                  <p className="mt-2.5 text-center font-mono-tabular text-[11px] text-[#989ec4]">
-                    discord.gg/qXUQcr44EN
-                  </p>
+                  <div className="mt-2.5 flex items-center justify-center gap-2">
+                    <p className="font-mono-tabular text-[11px] text-[#989ec4]">
+                      discord.gg/qXUQcr44EN
+                    </p>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(DISCORD_INVITE_URL);
+                          setCopiedDiscord(true);
+                          window.setTimeout(() => setCopiedDiscord(false), 1800);
+                        } catch {
+                          /* ignore */
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 text-[10px] font-semibold text-[#d9dcf8] transition hover:bg-white/[0.09]"
+                      title="Skopiuj link zaproszenia na Discorda"
+                    >
+                      {copiedDiscord ? (
+                        <Check className="h-3 w-3 text-emerald-400" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                      {copiedDiscord ? 'Skopiowano' : 'Kopiuj link'}
+                    </button>
+                  </div>
                 </div>
 
                 <MicTestWidget />
@@ -773,6 +920,12 @@ export const LandingPage: React.FC = () => {
             </a>
             <a href="#kontakt" className="transition hover:text-[#f6eeee]">
               Kontakt
+            </a>
+            <a
+              href="#top"
+              className="inline-flex items-center gap-1 rounded-full border border-white/[0.1] bg-white/[0.04] px-3 py-1 text-[11px] font-medium text-[#d8c0c3] transition hover:border-[#e35b64]/50 hover:text-[#f6eeee]"
+            >
+              <ArrowUp className="h-3 w-3" /> Góra
             </a>
             <span className="font-mono-tabular text-[#7a5d62]">© 2026 Haraka Studio</span>
           </div>

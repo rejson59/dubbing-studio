@@ -1,5 +1,10 @@
 import type { DubbingProject, QaIssue } from '../types/dubbing';
 import { calcAutoFitSpeed, computeCps, getCueEffectiveDuration } from './timecode.ts';
+import {
+  hasWhitespaceIssue,
+  isLongSubtitleLine,
+  normalizePolishDialogueTypography,
+} from './scriptStats.ts';
 
 export function runProjectQa(project: DubbingProject): QaIssue[] {
   const issues: QaIssue[] = [];
@@ -71,6 +76,28 @@ export function runProjectQa(project: DubbingProject): QaIssue[] {
         severity: 'warn',
         code: 'FAST_CPS',
         message: `Za szybkie napisy w kwestii #${i + 1}: ${cps} zn./s (zalecane ≤ 21).`,
+        cueId: cue.id,
+        timeSec: cue.startSec,
+      });
+    }
+
+    if (isLongSubtitleLine(cue.text)) {
+      issues.push({
+        id: `long-${cue.id}`,
+        severity: 'warn',
+        code: 'TOO_LONG_LINE',
+        message: `Kwestia #${i + 1} (${ch?.name ?? '?'}) ma ${cue.text.trim().length} znaków — rozważ podział na dwie krótsze.`,
+        cueId: cue.id,
+        timeSec: cue.startSec,
+      });
+    }
+
+    if (hasWhitespaceIssue(cue.text)) {
+      issues.push({
+        id: `ws-${cue.id}`,
+        severity: 'info',
+        code: 'WHITESPACE_ISSUE',
+        message: `Kwestia #${i + 1} (${ch?.name ?? '?'}) ma zbędne spacje lub odstęp przed znakiem interpunkcyjnym.`,
         cueId: cue.id,
         timeSec: cue.startSec,
       });
@@ -167,18 +194,27 @@ export function applySafeQaFixes(
   const driftIds = new Set<string>();
   const clippingIds = new Set<string>();
   const overlapIds = new Set<string>();
+  const wsIds = new Set<string>();
 
   for (const issue of issues) {
     if (!issue.cueId) continue;
     if (issue.code === 'LIPSYNC_DRIFT') driftIds.add(issue.cueId);
     else if (issue.code === 'CLIPPING') clippingIds.add(issue.cueId);
     else if (issue.code === 'OVERLAP_SPEAKER') overlapIds.add(issue.cueId);
+    else if (issue.code === 'WHITESPACE_ISSUE') wsIds.add(issue.cueId);
   }
 
   let fixedCount = 0;
   const now = Date.now();
   const cues = project.cues.map((c) => {
     let next = c;
+    if (wsIds.has(c.id)) {
+      const cleaned = normalizePolishDialogueTypography(next.text);
+      if (cleaned && cleaned !== next.text) {
+        next = { ...next, text: cleaned, updatedAt: now };
+        fixedCount += 1;
+      }
+    }
     if (driftIds.has(c.id)) {
       const fit = calcAutoFitSpeed(c);
       if (fit && Math.abs(fit.speed - c.voiceEffects.speed) >= 0.01) {

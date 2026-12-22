@@ -180,7 +180,7 @@ export function exportToAss(
 ): string {
   const resX = opts.resX ?? 1920;
   const resY = opts.resY ?? 1080;
-  const title = (opts.title ?? 'Haruka Studio').replace(/\r?\n/g, ' ');
+  const title = (opts.title ?? 'Haraka Studio').replace(/\r?\n/g, ' ');
   const charMap = new Map(characters.map((c) => [c.id, c]));
   const styleRows: string[] = [
     `Style: Default,Inter,54,&H00FFFFFF,&H000000FF,&H0012080A,&H90000000,1,0,0,0,100,100,0,0,1,3,1.5,2,60,60,52,1`,

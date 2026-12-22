@@ -8,6 +8,7 @@ import {
   Play,
   RotateCcw,
   Save,
+  Scissors,
   Sliders,
   Sparkles,
   Star,
@@ -33,6 +34,13 @@ import type {
 import { DUCK_PRESETS, buildDuckCurve } from '../lib/ducking';
 import { formatDb, formatLufs } from '../lib/loudness';
 import { computeCps, getCueEffectiveDuration, HIGH_CPS_THRESHOLD } from '../lib/timecode';
+import {
+  countWords,
+  hasWhitespaceIssue,
+  isLongSubtitleLine,
+  normalizePolishDialogueTypography,
+  splitLongCueText,
+} from '../lib/scriptStats';
 import {
   REVERB_ROOMS,
   VOICE_PRESETS,
@@ -443,6 +451,44 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   onChange={(e) => onUpdateCue(selectedCue.id, { text: e.target.value })}
                   className="w-full rounded-xl border border-white/[0.08] bg-[#1b0c11] p-2 text-xs text-white focus:border-[#e35b64] focus:outline-none disabled:opacity-40"
                 />
+                <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5 text-[10px] text-[#96777c]">
+                  <span className="font-mono-tabular">
+                    {countWords(selectedCue.text)} słów · {selectedCue.text.trim().length} zn.
+                  </span>
+                  {!selectedCue.locked && (
+                    <div className="flex items-center gap-1">
+                      {hasWhitespaceIssue(selectedCue.text) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateCue(selectedCue.id, {
+                              text: normalizePolishDialogueTypography(selectedCue.text),
+                            })
+                          }
+                          className="rounded border border-white/[0.1] bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-semibold text-[#e8d4d7] hover:border-[#e35b64]"
+                          title="Usuń podwójne spacje i odstępy przed interpunkcją"
+                        >
+                          Wyczyść spacje
+                        </button>
+                      )}
+                      {isLongSubtitleLine(selectedCue.text) && splitLongCueText(selectedCue.text) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const parts = splitLongCueText(selectedCue.text);
+                            if (parts) {
+                              onUpdateCue(selectedCue.id, { text: `${parts[0]}\n${parts[1]}` });
+                            }
+                          }}
+                          className="flex items-center gap-0.5 rounded border border-amber-400/35 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200 hover:bg-amber-500/20"
+                          title="Złam długą kwestię na dwie naturalne linie napisów"
+                        >
+                          <Scissors className="h-2.5 w-2.5" /> Złam na 2 linie
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
               </label>
 
               {/* Alt language */}

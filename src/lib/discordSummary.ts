@@ -15,7 +15,7 @@ export function buildProjectDiscordSummary(project: DubbingProject): string {
   const pctApp = total > 0 ? Math.round((approved / total) * 100) : 0;
 
   const lines: string[] = [
-    `**🎙️ Haruka studio — Status projektu: ${project.title}**`,
+    `**🎙️ Haraka Studio — Status projektu: ${project.title}**`,
     total > 0
       ? `• Postęp nagrań: **${recorded}/${total}** (**${pctRec}%**) · Zatwierdzone: **${approved}/${total}** (**${pctApp}%**)`
       : '• Brak kwestii w scenariuszu (pusty szablon lub podgląd YT).',
@@ -47,7 +47,7 @@ export function buildSeriesDiscordSummary(
   series: SeriesCatalogEntry,
   catalogState: CatalogTeamState,
 ): string {
-  const lines: string[] = [`**🎬 ${series.title} — Status dubbingu (Haruka studio)**`];
+  const lines: string[] = [`**🎬 ${series.title} — Status dubbingu (Haraka Studio)**`];
 
   const bindings = catalogState.castBindings[series.id] ?? {};
   const castEntries = series.characters

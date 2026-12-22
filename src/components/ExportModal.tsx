@@ -2,18 +2,24 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  Copy,
   Download,
   FileAudio,
   FileCode2,
+  FileSpreadsheet,
   Film,
   Layers,
   Loader2,
+  ShieldCheck,
   Subtitles,
   User,
   X,
 } from 'lucide-react';
 import type { DubbingProject } from '../types/dubbing';
 import { exportToAss, exportToRecordingScriptTxt, exportToSrt, exportToVtt } from '../lib/transcript';
+import { exportToCsv, formatQaReportText } from '../lib/scriptStats';
+import { buildProjectDiscordSummary } from '../lib/discordSummary';
+import { formatBytes } from '../lib/audioStore';
 import {
   audioBufferToWavBlob,
   mixProjectAudio,
@@ -22,7 +28,7 @@ import {
 } from '../lib/audioEngine';
 import { runProjectQa } from '../lib/qa';
 import { exportDubbedVideo, probeBrowserCapabilities } from '../lib/videoExporter';
-import { calcProjectTotalDuration, formatClock } from '../lib/timecode';
+import { calcProjectTotalDuration, estimateWavSizeBytes, formatClock, slugifyPl } from '../lib/timecode';
 import { buildZip } from '../lib/projectArchive';
 
 interface ExportModalProps {
@@ -100,7 +106,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
 
   if (!open) return null;
 
-  const slug = project.title.toLowerCase().replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'dubbing-project';
+  const slug = slugifyPl(project.title, 'dubbing-project');
+  const activeExportRange = useRange
+    ? Math.max(0.5, (Number.parseFloat(rangeEnd) || estDur) - Math.max(0, Number.parseFloat(rangeStart) || 0))
+    : estDur;
+  const estWavBytes = estimateWavSizeBytes(activeExportRange, 48000, 2, 16);
+  const invalidRange =
+    useRange && (Number.parseFloat(rangeEnd) || estDur) <= Math.max(0, Number.parseFloat(rangeStart) || 0) + 0.1;
 
   const getActiveRange = (): { startSec: number; endSec: number } | undefined => {
     if (!useRange) return undefined;
@@ -284,9 +296,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
   };
 
   const selectedRole = project.characters.find((c) => c.id === roleCharId);
-  const roleSlug = selectedRole
-    ? selectedRole.name.toLowerCase().replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'rola'
-    : 'rola';
+  const roleSlug = selectedRole ? slugifyPl(selectedRole.name, 'rola', 32) : 'rola';
 
   return (
     <div className="fixed inset-0 z-[105] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
@@ -298,8 +308,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
               {project.title} · {project.aspectRatio} · {formatClock(estDur)} · {project.cues.length} kwestii
             </p>
             <p className="mt-0.5 text-[10px] text-[#8fd9be]">
-              Eksport zawsze używa oryginalnego pliku wideo i pełnej jakości audio — niezależnie od trybu jakości podglądu.
+              Eksport zawsze używa oryginalnego pliku wideo i pełnej jakości audio — niezależnie od trybu jakości podglądu. Szac. WAV (48 kHz stereo): ~{formatBytes(estWavBytes)} · Plik: <code className="text-[#c6f3e2]">{slug}</code>
             </p>
+            {invalidRange && (
+              <p className="mt-1 text-[10px] font-semibold text-rose-300">
+                Uwaga: koniec zakresu In/Out jest równy lub wcześniejszy od początku — sprawdź przed eksportem.
+              </p>
+            )}
           </div>
           <button
             onClick={onClose}
@@ -645,7 +660,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                   </label>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-5">
+              <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
                 <button
                   onClick={() => exportSubFile('srt')}
                   className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] py-2.5 font-semibold text-[#f6eeee] hover:border-[#e35b64]"
@@ -666,16 +681,50 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                   <Subtitles className="h-3.5 w-3.5 text-[#ff8f96]" /> Pobierz .ASS
                 </button>
                 <button
+                  onClick={() => {
+                    const csv = exportToCsv(project);
+                    triggerBlobDownload(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `${slug}-scenariusz.csv`);
+                    onNotify('Pobrano scenariusz .CSV (Excel / Google Sheets).', 'ok');
+                  }}
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] py-2.5 font-semibold text-[#f6eeee] hover:border-[#63e6be]"
+                  title="Arkusz kalkulacyjny CSV UTF-8 z BOM (Excel / Google Sheets)"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5 text-[#63e6be]" /> Arkusz .CSV
+                </button>
+                <button
                   onClick={() => exportSubFile('txt')}
                   className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] py-2.5 font-semibold text-[#f6eeee] hover:border-emerald-400"
                 >
                   <Download className="h-3.5 w-3.5 text-emerald-400" /> Scenariusz .TXT
                 </button>
                 <button
+                  onClick={() => {
+                    const report = formatQaReportText(project, qaIssues);
+                    triggerBlobDownload(new Blob([report], { type: 'text/plain;charset=utf-8' }), `${slug}-raport-qa.txt`);
+                    onNotify('Pobrano raport kontroli jakości (QA .TXT).', 'ok');
+                  }}
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] py-2.5 font-semibold text-[#f6eeee] hover:border-amber-400"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5 text-amber-300" /> Raport QA
+                </button>
+                <button
                   onClick={() => exportSubFile('json')}
                   className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] py-2.5 font-semibold text-[#f6eeee] hover:border-violet-400"
                 >
                   <FileCode2 className="h-3.5 w-3.5 text-violet-400" /> Kopia .JSON
+                </button>
+                <button
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(buildProjectDiscordSummary(project));
+                      onNotify('Skopiowano podsumowanie projektu na Discorda!', 'ok');
+                    } catch {
+                      onNotify('Nie udało się skopiować do schowka.', 'warn');
+                    }
+                  }}
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] py-2.5 font-semibold text-[#f6eeee] hover:border-[#a7b2ff]"
+                >
+                  <Copy className="h-3.5 w-3.5 text-[#a7b2ff]" /> Status Discord
                 </button>
               </div>
             </div>
