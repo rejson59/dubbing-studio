@@ -31,6 +31,7 @@ import {
 import type { DubCharacter, DubCue, DubbingProject, SubtitleStyle } from '../types/dubbing';
 import { CharacterAvatar } from './CharacterAvatar';
 import { computeFittedStageSize } from '../lib/stageLayout';
+import { EMOTION_LABELS_PL } from '../lib/rolePack';
 import {
   drawAdrStreamerBar,
   drawProceduralStage,
@@ -581,11 +582,19 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
         : 'rounded-lg bg-black/76 px-3.5 py-1.5 shadow-[0_6px_22px_rgba(0,0,0,0.5)] backdrop-blur-[2px]';
 
     const isBubble = project.subtitleStyle === 'bubble';
+    const emotionTag = EMOTION_LABELS_PL[activeCueForSub.emotion] || '';
+    const directionNote = (activeCueForSub.voiceNote || '').trim();
+    const cueBadge = [emotionTag, directionNote].filter(Boolean).join(' · ');
     return (
       <div
-        className="pointer-events-none absolute inset-x-0 bottom-[5.5%] flex flex-col items-center px-[6%] text-center"
+        className="pointer-events-none absolute inset-x-0 bottom-[5.5%] flex flex-col items-center gap-1 px-[6%] text-center"
         aria-live="off"
       >
+        {cueBadge && (
+          <div className="max-w-[88%] truncate rounded-full border border-[#e35b64]/45 bg-[#14070a]/85 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-[#ffd4d8] shadow-md backdrop-blur-sm">
+            {cueBadge}
+          </div>
+        )}
         <div className={`max-w-[92%] leading-snug ${styleBoxClass}`}>
           <p
             className={`font-semibold tracking-[-0.01em] ${

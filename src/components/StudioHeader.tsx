@@ -8,6 +8,7 @@ import {
   FileText,
   FolderOpen,
   HelpCircle,
+  Inbox,
   Library,
   Mic,
   MonitorPlay,
@@ -48,6 +49,8 @@ interface StudioHeaderProps {
   onCopyProjectDiscord?: () => void;
   onOpenTeleprompter: () => void;
   onOpenScratchpad: () => void;
+  onOpenInbox?: () => void;
+  inboxNewCount?: number;
   onOpenPalette: () => void;
   onOpenHelp: () => void;
   onOpenExport: () => void;
@@ -78,6 +81,8 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   onCopyProjectDiscord,
   onOpenTeleprompter,
   onOpenScratchpad,
+  onOpenInbox,
+  inboxNewCount = 0,
   onOpenPalette,
   onOpenHelp,
   onOpenExport,
@@ -369,6 +374,25 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                 </span>
                 <kbd className="font-mono-tabular text-[10px] text-[#8f7278]">B</kbd>
               </button>
+
+              {onOpenInbox && (
+                <button
+                  onClick={() => {
+                    onOpenInbox();
+                    setMenuOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[#f0e0e2] hover:bg-white/[0.07]"
+                >
+                  <span className="flex items-center gap-2">
+                    <Inbox className="h-3.5 w-3.5 text-[#63e6be]" /> Skrzynka zgłoszeń
+                  </span>
+                  {inboxNewCount > 0 && (
+                    <span className="rounded-full bg-[#e35b64] px-1.5 py-0.5 font-mono-tabular text-[9px] font-bold text-white">
+                      {inboxNewCount}
+                    </span>
+                  )}
+                </button>
+              )}
 
               {view === 'studio' && onToggleInspector && (
                 <button

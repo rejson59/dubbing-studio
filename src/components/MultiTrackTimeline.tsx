@@ -5,6 +5,7 @@ import {
   ClipboardPaste,
   Copy,
   Crosshair,
+  Download,
   Film,
   Flag,
   Lock,
@@ -16,6 +17,7 @@ import {
   Plus,
   Redo2,
   Scissors,
+  SkipBack,
   SkipForward,
   Sparkles,
   Subtitles,
@@ -30,7 +32,8 @@ import {
 } from 'lucide-react';
 import type { CueReviewStatus, DubCharacter, DubCue, DubbingProject, SfxClip, VoicePresetId } from '../types/dubbing';
 import { buildDuckCurve } from '../lib/ducking';
-import { formatClock, getCueEffectiveDuration, snapTime } from '../lib/timecode';
+import { downloadRolePack } from '../lib/rolePack';
+import { computeCps, formatClock, getCueEffectiveDuration, snapTime } from '../lib/timecode';
 import {
   clampMenuPosition,
   computeFitPxPerSec,
@@ -188,6 +191,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
   recordingCueByPeer,
 }) => {
   const [roleFilter, setRoleFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'todo' | 'recorded' | 'retake' | 'approved'>('all');
   const [pxPerSec, setPxPerSec] = useState(48);
   const [snapEnabled, setSnapEnabled] = useState(true);
   const [autoFollow, setAutoFollow] = useState(true);
@@ -221,7 +225,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
     () => project.cues.filter((c) => c.takes.length === 0).length,
     [project.cues]
   );
-  const handleJumpNextUnrecorded = () => {
+  const handleJumpUnrecorded = (dir: 1 | -1) => {
     const sorted = [...project.cues].sort((a, b) => a.startSec - b.startSec);
     const activeCharFilter = roleFilter !== 'all' ? roleFilter : null;
     const pool = activeCharFilter
@@ -230,7 +234,10 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
     const targetList = pool.length > 0 ? pool : sorted.filter((c) => c.takes.length === 0);
     if (targetList.length === 0) return;
     const next =
-      targetList.find((c) => c.startSec > playheadSec + 0.05) ?? targetList[0];
+      dir === 1
+        ? targetList.find((c) => c.startSec > playheadSec + 0.05) ?? targetList[0]
+        : [...targetList].reverse().find((c) => c.startSec < playheadSec - 0.05) ??
+          targetList[targetList.length - 1];
     onSelectCue(next.id);
     onScrub(next.startSec);
   };
@@ -720,7 +727,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
             aria-label="Filtruj role na osi czasu"
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
-            className={`rounded-lg border px-2 py-1 text-[11px] font-medium focus:outline-none ${
+            className={`rounded-md border px-2 py-1 text-[11px] font-medium focus:outline-none ${
               roleFilter === 'all'
                 ? 'border-white/[0.08] bg-[#190d11] text-[#d6bcc0]'
                 : 'border-[#e35b64]/55 bg-[#c93b44]/22 text-[#ffd9dc]'
@@ -733,6 +740,26 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                 {ch.avatarEmoji} {ch.name}
               </option>
             ))}
+          </select>
+
+          <select
+            aria-label="Filtruj status kwestii na osi czasu"
+            value={statusFilter}
+            onChange={(e) =>
+              setStatusFilter(e.target.value as 'all' | 'todo' | 'recorded' | 'retake' | 'approved')
+            }
+            className={`rounded-md border px-2 py-1 text-[11px] font-medium focus:outline-none ${
+              statusFilter === 'all'
+                ? 'border-white/[0.08] bg-[#190d11] text-[#d6bcc0]'
+                : 'border-[#63e6be]/45 bg-[#63e6be]/14 text-[#b7f5e1]'
+            }`}
+            title="Wyróżnij kwestie według statusu (pozostałe zostaną przyciemnione)"
+          >
+            <option value="all">Status: wszystkie</option>
+            <option value="todo">Tylko puste</option>
+            <option value="recorded">Tylko nagrane</option>
+            <option value="retake">Do poprawki</option>
+            <option value="approved">Zaakceptowane</option>
           </select>
 
           <button
@@ -821,16 +848,27 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
             </button>
           )}
           {unrecordedCount > 0 && (
-            <button
-              type="button"
-              onClick={handleJumpNextUnrecorded}
-              className="ml-1 flex items-center gap-1 rounded-md border border-white/[0.1] bg-white/[0.04] px-2 py-1 text-[10px] font-semibold text-[#f0dede] transition hover:border-[#e35b64]/50 hover:bg-[#c93b44]/18 hover:text-white"
-              title="Przeskocz do kolejnej nienagranej kwestii (respektuje filtr postaci)"
-            >
-              <SkipForward className="h-3 w-3 text-[#e35b64]" />
-              <span>Następna pusta</span>
-              <span className="font-mono-tabular text-[9px] text-[#b39498]">{unrecordedCount}</span>
-            </button>
+            <div className="ml-1 inline-flex items-center overflow-hidden rounded-md border border-white/[0.1] bg-white/[0.04]">
+              <button
+                type="button"
+                onClick={() => handleJumpUnrecorded(-1)}
+                className="flex items-center gap-0.5 px-1.5 py-1 text-[10px] font-semibold text-[#d8c0c3] transition hover:bg-[#c93b44]/22 hover:text-white"
+                title="Poprzednia nienagrana kwestia"
+                aria-label="Poprzednia nienagrana kwestia"
+              >
+                <SkipBack className="h-3 w-3 text-[#e35b64]" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleJumpUnrecorded(1)}
+                className="flex items-center gap-1 border-l border-white/[0.08] px-2 py-1 text-[10px] font-semibold text-[#f0dede] transition hover:bg-[#c93b44]/22 hover:text-white"
+                title="Następna nienagrana kwestia (skrót: Shift+N)"
+              >
+                <span>Pusta</span>
+                <span className="font-mono-tabular text-[9px] text-[#b39498]">{unrecordedCount}</span>
+                <SkipForward className="h-3 w-3 text-[#e35b64]" />
+              </button>
+            </div>
           )}
           <button
             onClick={() => setShowExtraLanes((v) => !v)}
@@ -1108,6 +1146,17 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                     >
                       R
                     </button>
+                    {totalForChar > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => downloadRolePack(project, ch)}
+                        className="rounded bg-white/[0.05] p-0.5 text-[#a98d91] transition hover:bg-white/[0.14] hover:text-[#f6eeee]"
+                        title={`Pobierz paczkę roli (.txt) dla ${ch.name} — gotowa na telefon`}
+                        aria-label={`Pobierz paczkę roli dla ${ch.name}`}
+                      >
+                        <Download className="h-2.5 w-2.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1473,6 +1522,14 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                     )
                     .map((cue) => {
                     const dur = getCueEffectiveDuration(cue);
+                    const cps = computeCps(cue.text, dur);
+                    const highCps = cps > 20;
+                    const matchesStatus =
+                      statusFilter === 'all' ||
+                      (statusFilter === 'todo' && cue.takes.length === 0) ||
+                      (statusFilter === 'recorded' && cue.takes.length > 0) ||
+                      (statusFilter === 'retake' && cue.reviewStatus === 'retake') ||
+                      (statusFilter === 'approved' && cue.reviewStatus === 'approved');
                     const isSelected = activeSelectionSet.has(cue.id);
                     const isOverlapping = overlappingIds.has(cue.id);
                     const take = cue.takes.find((t) => t.id === cue.activeTakeId);
@@ -1498,6 +1555,8 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                           setCtxMenu({ kind: 'cue', x: e.clientX, y: e.clientY, cueId: cue.id });
                         }}
                         className={`group absolute top-1.5 flex h-11 cursor-grab select-none flex-col justify-between overflow-hidden rounded-lg border px-2 py-1 transition-shadow active:cursor-grabbing ${
+                          !matchesStatus && !isSelected ? 'opacity-25 saturate-50' : ''
+                        } ${
                           peerRecording
                             ? 'z-20 ring-2 ring-[#c93b44] shadow-[0_0_16px_rgba(201,59,68,0.65)]'
                             : isSelected
@@ -1506,6 +1565,11 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                             ? 'z-10 ring-2 ring-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.45)]'
                             : 'hover:brightness-110'
                         }`}
+                        title={
+                          highCps
+                            ? `${cue.text} · Tempo: ${cps} zn./s (gęste — sprawdź czy zmieści się w czasie)`
+                            : `${cue.text} · ${cps} zn./s`
+                        }
                         style={{
                           left: cue.startSec * pxPerSec,
                           width: w,
@@ -1519,6 +1583,12 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                             : `${ch.color}66`,
                         }}
                       >
+                        {highCps && (
+                          <div
+                            className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-amber-400/90"
+                            aria-hidden="true"
+                          />
+                        )}
                         {reviewStripe && (
                           <div
                             className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px]"

@@ -76,6 +76,7 @@ import {
   type RoomChannelHandle,
   type RoomMediaMeta,
   type RoomProjectSummary,
+  PRIMARY_ROOM_ID,
 } from './lib/collabClient';
 import {
   SERIES_CATALOG,
@@ -137,6 +138,7 @@ const StartEpisodeModal = lazy(() => import('./components/StartEpisodeModal').th
 const CollabModal = lazy(() => import('./components/CollabModal').then((m) => ({ default: m.CollabModal })));
 const TeleprompterModal = lazy(() => import('./components/TeleprompterModal').then((m) => ({ default: m.TeleprompterModal })));
 const ScratchpadModal = lazy(() => import('./components/ScratchpadModal').then((m) => ({ default: m.ScratchpadModal })));
+const InboxModal = lazy(() => import('./components/InboxModal').then((m) => ({ default: m.InboxModal })));
 const ExportModal = lazy(() => import('./components/ExportModal').then((m) => ({ default: m.ExportModal })));
 const AutoDubModal = lazy(() => import('./components/AutoDubModal').then((m) => ({ default: m.AutoDubModal })));
 
@@ -226,6 +228,8 @@ export default function App() {
   );
   const [teleprompterOpen, setTeleprompterOpen] = useState(false);
   const [scratchpadOpen, setScratchpadOpen] = useState(false);
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const [inboxNewCount, setInboxNewCount] = useState(0);
   const [exportOpen, setExportOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -2726,6 +2730,8 @@ export default function App() {
         }}
         onOpenTeleprompter={() => setTeleprompterOpen(true)}
         onOpenScratchpad={() => setScratchpadOpen(true)}
+        onOpenInbox={collabSession?.roomId === PRIMARY_ROOM_ID ? () => setInboxOpen(true) : undefined}
+        inboxNewCount={inboxNewCount}
         onOpenPalette={() => setPaletteOpen(true)}
         onOpenHelp={() => {
           setHelpTab(qaErrorCount > 0 ? 'qa' : 'shortcuts');
@@ -3674,6 +3680,17 @@ export default function App() {
               await attachTakeToCue(targetId, blob, 'scratchpad', label, false);
               notify(`Przypisano nagranie „${label}” do kwestii.`, 'ok');
             }}
+          />
+        </Suspense>
+      )}
+
+      {inboxOpen && (
+        <Suspense fallback={null}>
+          <InboxModal
+            open={inboxOpen}
+            session={collabSession}
+            onClose={() => setInboxOpen(false)}
+            onNewCountChange={setInboxNewCount}
           />
         </Suspense>
       )}

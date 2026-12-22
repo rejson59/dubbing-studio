@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../lib/supabaseConfig';
 
-const DISCORD_INVITE_URL = 'https://discord.gg/d44udKMJWr';
+const DISCORD_INVITE_URL = 'https://discord.gg/qXUQcr44EN';
 
 const DiscordIcon: React.FC<{ className?: string }> = ({ className = 'h-4 w-4' }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
@@ -549,7 +549,7 @@ export const LandingPage: React.FC = () => {
                     <ArrowRight className="h-4 w-4" />
                   </a>
                   <p className="mt-2.5 text-center font-mono-tabular text-[11px] text-[#989ec4]">
-                    discord.gg/d44udKMJWr
+                    discord.gg/qXUQcr44EN
                   </p>
                 </div>
               </div>
