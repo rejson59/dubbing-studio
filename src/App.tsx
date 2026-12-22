@@ -24,8 +24,10 @@ import { buildCloudAvatarMap, inferCharacterKey } from './lib/avatarStore';
 import { buildProjectDiscordSummary } from './lib/discordSummary';
 import {
   cloneCueForClipboard,
+  compactTrackCues,
   findCueToSplit,
   instantiatePastedCue,
+  moveCuesByDelta,
   rippleDeleteCue,
   type CueClipboardPayload,
 } from './lib/timelineActions';
@@ -232,6 +234,8 @@ export default function App() {
   const [autoDubFile, setAutoDubFile] = useState<File | null>(null);
   const [autoDubScan, setAutoDubScan] = useState<EmbeddedSubtitleResult | null>(null);
   const [clipboardCue, setClipboardCue] = useState<CueClipboardPayload | null>(null);
+  const [selectedCueIds, setSelectedCueIds] = useState<string[]>([]);
+  const [razorMode, setRazorMode] = useState(false);
   const quickVideoInputRef = useRef<HTMLInputElement | null>(null);
 
   // Collaboration (Haraka Studio live rooms + PIN) & Hazbin Hotel Casting samples
@@ -1689,6 +1693,80 @@ export default function App() {
     notify('Podzielono kwestię na kursorze (Split).', 'ok');
   }, [playheadSec, selectedCueId, commitProject, notify]);
 
+  const splitCueAtTime = useCallback(
+    (cueId: string, timeSec: number) => {
+      const cue = projectRef.current.cues.find((c) => c.id === cueId);
+      if (!cue || cue.locked) return;
+      const dur = getCueEffectiveDuration(cue);
+      if (timeSec <= cue.startSec + 0.2 || timeSec >= cue.startSec + dur - 0.2) {
+        notify('Kliknij nieco dalej od krawędzi kwestii, aby ją przeciąć.', 'warn');
+        return;
+      }
+      const splitRel = timeSec - cue.startSec;
+      const words = cue.text.trim().split(/\s+/);
+      const ratio = splitRel / dur;
+      const cutWord = clamp(Math.round(words.length * ratio), 1, Math.max(1, words.length - 1));
+      const leftText = words.slice(0, cutWord).join(' ') || cue.text;
+      const rightText = words.slice(cutWord).join(' ') || '…';
+
+      const left: DubCue = {
+        ...cue,
+        text: leftText,
+        durationSec: Number(splitRel.toFixed(2)),
+        trimEnd: cue.takes.length ? cue.trimStart + splitRel : 0,
+      };
+      const right: DubCue = {
+        ...cue,
+        id: uid('cue'),
+        text: rightText,
+        startSec: Number(timeSec.toFixed(2)),
+        durationSec: Number((dur - splitRel).toFixed(2)),
+        trimStart: cue.takes.length ? cue.trimStart + splitRel : 0,
+        voiceEffects: { ...cue.voiceEffects },
+      };
+
+      commitProject((prev) => ({
+        ...prev,
+        cues: prev.cues.flatMap((c) => (c.id === cue.id ? [left, right] : [c])),
+      }));
+      setSelectedCueId(right.id);
+      notify(`Przecięto kwestię na ${timeSec.toFixed(1)} s.`, 'ok');
+    },
+    [commitProject, notify]
+  );
+
+  const setRangeIn = useCallback(
+    (t: number) => {
+      const clean = Number(Math.max(0, t).toFixed(2));
+      commitProject((p) => ({
+        ...p,
+        rangeInSec: clean,
+        rangeOutSec:
+          typeof p.rangeOutSec === 'number' && p.rangeOutSec <= clean + 0.3
+            ? undefined
+            : p.rangeOutSec,
+      }));
+      notify(`Ustawiono początek zakresu (In): ${clean.toFixed(1)} s.`, 'info');
+    },
+    [commitProject, notify]
+  );
+
+  const setRangeOut = useCallback(
+    (t: number) => {
+      const clean = Number(Math.max(0.4, t).toFixed(2));
+      commitProject((p) => ({
+        ...p,
+        rangeOutSec: clean,
+        rangeInSec:
+          typeof p.rangeInSec === 'number' && p.rangeInSec >= clean - 0.3
+            ? 0
+            : p.rangeInSec,
+      }));
+      notify(`Ustawiono koniec zakresu (Out): ${clean.toFixed(1)} s.`, 'info');
+    },
+    [commitProject, notify]
+  );
+
   const trimCue = useCallback(
     (cueId: string, edge: 'left' | 'right', deltaSec: number) => {
       commitProject((prev) => ({
@@ -2373,6 +2451,18 @@ export default function App() {
         setLoopCue((v) => !v);
       } else if (e.key === 's' || e.key === 'S') {
         splitCueAtPlayhead();
+      } else if (e.key === 'c' || e.key === 'C') {
+        setRazorMode((v) => {
+          const next = !v;
+          notify(next ? 'Tryb Żyletki WŁ. — kliknij kwestię, aby ją przeciąć (C lub Esc wyłącza).' : 'Tryb Żyletki WYŁ.', 'info');
+          return next;
+        });
+      } else if (e.key === 'Escape' && razorMode) {
+        setRazorMode(false);
+      } else if (e.key === '[') {
+        setRangeIn(playheadSec);
+      } else if (e.key === ']') {
+        setRangeOut(playheadSec);
       } else if (e.key === 'n' && !e.shiftKey) {
         addCueAt();
       } else if (e.key === 'N' && e.shiftKey) {
@@ -2417,6 +2507,10 @@ export default function App() {
     duplicateCue,
     deleteCue,
     rippleDeleteCueById,
+    razorMode,
+    setRangeIn,
+    setRangeOut,
+    notify,
     selectedCueId,
     playheadSec,
     totalDurationSec,
@@ -2741,10 +2835,79 @@ export default function App() {
               totalDurationSec={totalDurationSec}
               playheadSec={playheadSec}
               selectedCueId={selectedCueId}
+              selectedCueIds={selectedCueIds}
               selectedSfxId={selectedSfxId}
+              razorMode={razorMode}
+              onToggleRazorMode={() => setRazorMode((v) => !v)}
+              onToggleSelectCue={(id, additive) => {
+                if (!additive) {
+                  setSelectedCueId(id);
+                  setSelectedCueIds([id]);
+                  return;
+                }
+                setSelectedCueIds((prev) => {
+                  const base = prev.length > 0 ? prev : selectedCueId ? [selectedCueId] : [];
+                  return base.includes(id) ? base.filter((x) => x !== id) : [...base, id];
+                });
+                setSelectedCueId(id);
+              }}
+              onClearSelection={() => setSelectedCueIds([])}
+              onBatchDeleteCues={(ids) => {
+                const del = new Set(ids);
+                commitProject((p) => ({
+                  ...p,
+                  cues: p.cues.filter((c) => !del.has(c.id)),
+                  deletedCueIds: [...(p.deletedCueIds ?? []), ...ids].slice(-200),
+                }));
+                setSelectedCueIds([]);
+                setSelectedCueId(null);
+                notify(`Usunięto ${ids.length} zaznaczonych kwestii.`, 'info');
+              }}
+              onBatchSetStatus={(ids, status) => {
+                const set = new Set(ids);
+                commitProject((p) => ({
+                  ...p,
+                  cues: p.cues.map((c) => (set.has(c.id) ? { ...c, reviewStatus: status } : c)),
+                }));
+                notify(`Zmieniono status dla ${ids.length} kwestii.`, 'ok');
+              }}
+              onMoveCueToCharacter={(cueId, characterId, newStartSec) =>
+                commitProject((p) => ({
+                  ...p,
+                  cues: p.cues.map((c) =>
+                    c.id === cueId ? { ...c, characterId, startSec: Number(Math.max(0, newStartSec).toFixed(2)) } : c
+                  ),
+                }))
+              }
+              onMoveCuesBatch={(ids, deltaSec) =>
+                commitProject((p) => ({
+                  ...p,
+                  cues: moveCuesByDelta(p.cues, ids, deltaSec),
+                }))
+              }
+              onSplitCueAtTime={splitCueAtTime}
+              onCompactTrack={(charId) => {
+                const res = compactTrackCues(projectRef.current.cues, charId, 0.15);
+                if (res.movedCount === 0) {
+                  notify('Brak luk do zamknięcia na tej ścieżce.', 'info');
+                  return;
+                }
+                commitProject((p) => ({
+                  ...p,
+                  cues: compactTrackCues(p.cues, charId, 0.15).cues,
+                }));
+                notify(`Zamknięto luki — dosunięto ${res.movedCount} kwestii.`, 'ok');
+              }}
+              onSetRangeIn={setRangeIn}
+              onSetRangeOut={setRangeOut}
+              onClearRange={() => {
+                commitProject((p) => ({ ...p, rangeInSec: undefined, rangeOutSec: undefined }));
+                notify('Wyczyszczono zakres In–Out.', 'info');
+              }}
               onScrub={handleScrub}
               onSelectCue={(id) => {
                 setSelectedCueId(id);
+                setSelectedCueIds([id]);
                 setSelectedSfxId(null);
               }}
               onSelectSfx={(id) => setSelectedSfxId(id)}

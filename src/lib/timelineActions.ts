@@ -178,3 +178,144 @@ export function getActiveMediaSourceKind(project: Pick<DubbingProject, 'video'>,
   if (project.video.youtubeId) return 'youtube';
   return 'none';
 }
+
+/**
+ * Closes empty gaps on a single character track while keeping locked cues in place.
+ */
+export function compactTrackCues(
+  cues: DubCue[],
+  characterId: string,
+  gapSec = 0.15,
+): { cues: DubCue[]; movedCount: number } {
+  const trackCues = cues
+    .filter((c) => c.characterId === characterId)
+    .sort((a, b) => a.startSec - b.startSec);
+
+  if (trackCues.length < 2) return { cues, movedCount: 0 };
+
+  const nextStartById = new Map<string, number>();
+  let cursor = Math.max(0, trackCues[0].startSec);
+  let movedCount = 0;
+
+  for (const cue of trackCues) {
+    const dur = getEffectiveDurationLocal(cue);
+    if (cue.locked) {
+      cursor = Math.max(cursor, cue.startSec + dur + gapSec);
+      continue;
+    }
+    const targetStart = Number(cursor.toFixed(2));
+    if (Math.abs(targetStart - cue.startSec) > 0.04) {
+      nextStartById.set(cue.id, targetStart);
+      movedCount += 1;
+    }
+    cursor = targetStart + dur + gapSec;
+  }
+
+  if (movedCount === 0) return { cues, movedCount: 0 };
+  return {
+    cues: cues.map((c) => (nextStartById.has(c.id) ? { ...c, startSec: nextStartById.get(c.id)! } : c)),
+    movedCount,
+  };
+}
+
+/**
+ * Moves a batch of selected cues horizontally by deltaSec (keeping locked cues fixed).
+ */
+export function moveCuesByDelta(
+  cues: DubCue[],
+  cueIds: string[],
+  deltaSec: number,
+): DubCue[] {
+  if (cueIds.length === 0 || Math.abs(deltaSec) < 0.001) return cues;
+  const set = new Set(cueIds);
+  // Clamp delta so no unlocked selected cue goes below 0s
+  let minStart = Infinity;
+  for (const c of cues) {
+    if (set.has(c.id) && !c.locked) {
+      minStart = Math.min(minStart, c.startSec);
+    }
+  }
+  const safeDelta = Number.isFinite(minStart) ? Math.max(-minStart, deltaSec) : deltaSec;
+  return cues.map((c) => {
+    if (!set.has(c.id) || c.locked) return c;
+    return { ...c, startSec: Number(Math.max(0, c.startSec + safeDelta).toFixed(2)) };
+  });
+}
+
+/**
+ * Validates an optional cloud link (Google Drive / Mega / Dropbox / Discord) for sharing the MP4 with the team.
+ */
+export function normalizeSharedSourceUrl(raw: string | null | undefined): string | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return undefined;
+    return parsed.toString();
+  } catch {
+    return undefined;
+  }
+}
+
+export interface RosterMatchCandidate {
+  key: string;
+  name: string;
+  color: string;
+  avatarEmoji: string;
+  expectedF0Hz: [number, number];
+  defaultVoicePreset: DubCue['voiceEffects']['presetId'];
+}
+
+export interface DetectedSpeakerSummary {
+  speakerIndex: number;
+  label: string;
+  avgPitchHz: number;
+  cueCount?: number;
+}
+
+/**
+ * Greedily maps detected diarization speakers (Mówca 1/2/...) to the closest
+ * unique characters in a series roster (e.g. Paws of Purity's 8 characters)
+ * based on measured fundamental frequency (F0).
+ */
+export function suggestRosterMappingForSpeakers<T extends RosterMatchCandidate>(
+  speakers: DetectedSpeakerSummary[],
+  roster: T[],
+): Map<number, T> {
+  const result = new Map<number, T>();
+  if (speakers.length === 0 || roster.length === 0) return result;
+
+  // Assign speakers with more lines first for higher accuracy on main cast
+  const ordered = [...speakers].sort((a, b) => (b.cueCount ?? 0) - (a.cueCount ?? 0));
+  const usedKeys = new Set<string>();
+
+  for (const spk of ordered) {
+    const hz = spk.avgPitchHz > 40 ? spk.avgPitchHz : 175;
+    let best: T | null = null;
+    let bestDist = Infinity;
+
+    for (const ch of roster) {
+      if (usedKeys.has(ch.key)) continue;
+      const [lo, hi] = ch.expectedF0Hz;
+      const mid = (lo + hi) / 2;
+      const dist =
+        hz < lo
+          ? (lo - hz) * 1.4
+          : hz > hi
+          ? (hz - hi) * 1.4
+          : Math.abs(hz - mid) * 0.45;
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = ch;
+      }
+    }
+
+    if (best) {
+      result.set(spk.speakerIndex, best);
+      usedKeys.add(best.key);
+    }
+  }
+
+  return result;
+}

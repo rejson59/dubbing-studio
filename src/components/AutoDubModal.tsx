@@ -25,6 +25,8 @@ import {
   X,
 } from 'lucide-react';
 import type { CollabSession, DubbingProject } from '../types/dubbing';
+import { getCastingRosterForSeries } from '../lib/hazbinRoster';
+import { suggestRosterMappingForSpeakers } from '../lib/timelineActions';
 import type { EmbeddedSubtitleResult } from '../lib/embeddedSubtitles';
 import { detectEmbeddedSubtitles } from '../lib/embeddedSubtitles';
 import {
@@ -2265,23 +2267,54 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
               </div>
 
               {speakers.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {speakers.map((s) => (
-                    <span
-                      key={s.speakerIndex}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[#391c25] bg-[#12080b] px-2.5 py-0.5 text-[10px] text-[#d8c0c3]"
-                      style={{ borderLeft: `3px solid ${s.color}` }}
-                    >
-                      <span>{s.avatarEmoji}</span>
-                      <span className="font-semibold text-white">{s.label}</span>
-                      <span className="font-mono-tabular text-[#b39498]">
-                        {s.avgPitchHz} Hz{s.timbreHint ? ` · ${s.timbreHint}` : ''}
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {speakers.map((s) => (
+                      <span
+                        key={s.speakerIndex}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[#391c25] bg-[#12080b] px-2.5 py-0.5 text-[10px] text-[#d8c0c3]"
+                        style={{ borderLeft: `3px solid ${s.color}` }}
+                      >
+                        <span>{s.avatarEmoji}</span>
+                        <span className="font-semibold text-white">{s.label}</span>
+                        <span className="font-mono-tabular text-[#b39498]">
+                          {s.avgPitchHz} Hz{s.timbreHint ? ` · ${s.timbreHint}` : ''}
+                        </span>
+                        {typeof s.cueCount === 'number' && (
+                          <span className="text-[#96777c]">({s.cueCount})</span>
+                        )}
                       </span>
-                      {typeof s.cueCount === 'number' && (
-                        <span className="text-[#96777c]">({s.cueCount})</span>
-                      )}
-                    </span>
-                  ))}
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targetSeries = project.seriesId || 'paws-of-purity';
+                        const roster = getCastingRosterForSeries(targetSeries);
+                        const mapped = suggestRosterMappingForSpeakers(speakers, roster);
+                        if (mapped.size === 0) return;
+                        setSpeakers((prev) =>
+                          prev.map((s) => {
+                            const hit = mapped.get(s.speakerIndex);
+                            if (!hit) return s;
+                            return {
+                              ...s,
+                              label: hit.name,
+                              color: hit.color,
+                              avatarEmoji: hit.avatarEmoji,
+                            };
+                          })
+                        );
+                        onNotify(
+                          `Dopasowano ${mapped.size} mówców po wysokości głosu (F0) do obsady (${targetSeries === 'paws-of-purity' ? 'Paws of Purity' : targetSeries === 'helluva-boss' ? 'Helluva Boss' : 'Hazbin Hotel'}).`,
+                          'ok'
+                        );
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#e35b64]/45 bg-[#c93b44]/18 px-2.5 py-0.5 text-[10px] font-bold text-[#ffd9dc] transition hover:bg-[#c93b44]/30"
+                      title="Automatycznie dopasuj wykryte głosy (Mówca 1/2/…) po wysokości F0 do postaci z obsady serialu"
+                    >
+                      <Users className="h-3 w-3" /> Dopasuj do obsady ({(project.seriesId || 'paws-of-purity') === 'paws-of-purity' ? 'Paws of Purity' : project.seriesId === 'helluva-boss' ? 'Helluva Boss' : 'Hazbin Hotel'})
+                    </button>
+                  </div>
                 </div>
               )}
 

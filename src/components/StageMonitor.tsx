@@ -49,7 +49,7 @@ import {
   subscribeYouTubeEvents,
 } from '../lib/youtube';
 import { uid } from '../lib/timecode';
-import { clampMenuPosition, isSupportedMediaFile } from '../lib/timelineActions';
+import { clampMenuPosition, isSupportedMediaFile, normalizeSharedSourceUrl } from '../lib/timelineActions';
 
 interface StageMonitorProps {
   project: DubbingProject;
@@ -150,6 +150,10 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const [mediaVersion, setMediaVersion] = useState(0);
   const [ytInput, setYtInput] = useState('');
+  const [sharedLinkDraft, setSharedLinkDraft] = useState(project.video.sharedSourceUrl ?? '');
+  useEffect(() => {
+    setSharedLinkDraft(project.video.sharedSourceUrl ?? '');
+  }, [project.video.sharedSourceUrl]);
   const [ytPickerOpen, setYtPickerOpen] = useState(false);
   const [tapperOpen, setTapperOpen] = useState(false);
   const [tapStartSec, setTapStartSec] = useState<number | null>(null);
@@ -757,6 +761,45 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
                     <span className="text-[10px] font-bold">{adrCountInEnabled ? 'WŁ.' : 'WYŁ.'}</span>
                   </button>
                 )}
+                <div className="border-t border-white/[0.08] pt-2.5">
+                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#a8898e]">
+                    Link do MP4 dla ekipy
+                  </div>
+                  <form
+                    className="flex gap-1"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const clean = normalizeSharedSourceUrl(sharedLinkDraft);
+                      onUpdateProject({
+                        video: { ...project.video, sharedSourceUrl: clean },
+                      });
+                    }}
+                  >
+                    <input
+                      value={sharedLinkDraft}
+                      onChange={(e) => setSharedLinkDraft(e.target.value)}
+                      placeholder="https://drive.google.com/…"
+                      className="min-w-0 flex-1 rounded-lg border border-white/[0.08] bg-[#0c0508] px-2 py-1 text-[10px] text-white placeholder:text-[#7c5f65] focus:border-[#e35b64] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="rounded-lg bg-white/[0.1] px-2 py-1 text-[10px] font-bold text-white hover:bg-white/[0.2]"
+                      title="Zapisz link w projekcie (synchronizuje się w pokoju)"
+                    >
+                      OK
+                    </button>
+                  </form>
+                  {project.video.sharedSourceUrl && (
+                    <a
+                      href={project.video.sharedSourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-[#9af2d7] hover:underline"
+                    >
+                      <Link2 className="h-3 w-3" /> Otwórz plik ekipy ↗
+                    </a>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -910,6 +953,16 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
                   Upuść swój plik <strong>MP4 / WebM / MOV</strong> (np. odcinek <em>Paws of Purity</em>), aby edytować jak w CapCut — albo włącz wyciszony zwiastun z YT.
                 </p>
               </div>
+              {project.video.sharedSourceUrl && (
+                <a
+                  href={project.video.sharedSourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#63e6be]/45 bg-[#63e6be]/15 px-3 py-1 text-[11px] font-bold text-[#a9f5dd] hover:bg-[#63e6be]/25"
+                >
+                  <Link2 className="h-3 w-3" /> Pobierz wspólne MP4 ekipy ({project.video.fileName || 'link'}) ↗
+                </a>
+              )}
               <div className="flex w-full flex-wrap justify-center gap-2 pt-1">
                 <button
                   onClick={() => fileInputRef.current?.click()}

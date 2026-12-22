@@ -41,19 +41,35 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
   const [preferMp4, setPreferMp4] = useState(true);
   const [resolution, setResolution] = useState<'720p' | '1080p'>('720p');
   const [fps, setFps] = useState<24 | 30 | 60>(30);
+  const [fitMode, setFitMode] = useState<'contain' | 'cover'>(() => project.video.fitMode ?? 'contain');
   const [burnSubtitles, setBurnSubtitles] = useState(true);
   const [exportAltSubs, setExportAltSubs] = useState(false);
   const [includeSpeaker, setIncludeSpeaker] = useState(true);
 
   const estDur = useMemo(() => calcProjectTotalDuration(project), [project]);
-  const [useRange, setUseRange] = useState(false);
-  const [rangeStart, setRangeStart] = useState('0');
-  const [rangeEnd, setRangeEnd] = useState(() => estDur.toFixed(1));
+  const hasProjectRange =
+    typeof project.rangeInSec === 'number' &&
+    typeof project.rangeOutSec === 'number' &&
+    project.rangeOutSec > project.rangeInSec + 0.3;
+  const [useRange, setUseRange] = useState(hasProjectRange);
+  const [rangeStart, setRangeStart] = useState(() =>
+    hasProjectRange ? project.rangeInSec!.toFixed(1) : '0'
+  );
+  const [rangeEnd, setRangeEnd] = useState(() =>
+    hasProjectRange ? project.rangeOutSec!.toFixed(1) : estDur.toFixed(1)
+  );
   const [roleCharId, setRoleCharId] = useState<string>(() => project.characters[0]?.id ?? '');
 
   useEffect(() => {
     if (open) {
-      setRangeEnd(estDur.toFixed(1));
+      setFitMode(project.video.fitMode ?? 'contain');
+      if (hasProjectRange) {
+        setUseRange(true);
+        setRangeStart(project.rangeInSec!.toFixed(1));
+        setRangeEnd(project.rangeOutSec!.toFixed(1));
+      } else {
+        setRangeEnd(estDur.toFixed(1));
+      }
       if (!project.characters.some((c) => c.id === roleCharId)) {
         setRoleCharId(project.characters[0]?.id ?? '');
       }
@@ -61,7 +77,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
         .then((c) => setWebCodecsOk(c.webCodecsMp4))
         .catch(() => {});
     }
-  }, [open, estDur, project.characters, roleCharId]);
+  }, [open, estDur, project.characters, project.video.fitMode, project.rangeInSec, project.rangeOutSec, hasProjectRange, roleCharId]);
 
   const qaIssues = useMemo(() => (open ? runProjectQa(project) : []), [open, project]);
   const qaErrors = qaIssues.filter((i) => i.severity === 'error');
@@ -160,6 +176,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
         resolution,
         fps,
         aspectRatio: project.aspectRatio,
+        fitMode,
         burnSubtitles,
         subtitleStyle: project.subtitleStyle,
         preferMp4,
@@ -340,6 +357,33 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                   </select>
                 </label>
               </div>
+
+              <label className="block text-xs">
+                <span className="mb-1 block text-[10px] uppercase text-[#a8898e]">Dopasowanie kadru wideo</span>
+                <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#0c0508] p-0.5 ring-1 ring-white/[0.08]">
+                  {([
+                    { id: 'contain', label: 'Dopasuj (cały kadr)' },
+                    { id: 'cover', label: 'Wypełnij (przytnij)' },
+                  ] as const).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setFitMode(m.id)}
+                      className={`rounded-md py-1 text-[11px] font-semibold transition ${
+                        fitMode === m.id ? 'bg-[#f6eeee] text-[#14070a]' : 'text-[#bfa4a9] hover:text-white'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </label>
+
+              {hasProjectRange && (
+                <div className="rounded-lg border border-[#e35b64]/40 bg-[#c93b44]/14 px-2.5 py-1.5 text-[11px] text-[#ffd9dc]">
+                  Wykryto zakres <strong>In–Out</strong> z osi czasu: {formatClock(project.rangeInSec!)} → {formatClock(project.rangeOutSec!)} ({(project.rangeOutSec! - project.rangeInSec!).toFixed(1)} s)
+                </div>
+              )}
 
               <div className="space-y-1.5 text-xs text-[#dfc8cb]">
                 <label className="flex cursor-pointer items-center gap-2">

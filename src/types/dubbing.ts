@@ -206,6 +206,7 @@ export interface VideoMediaMeta {
   youtubeTitle?: string;
   youtubeMuted?: boolean;
   fitMode?: 'contain' | 'cover'; // Default 'contain' (show full frame without cropping, like CapCut)
+  sharedSourceUrl?: string; // Optional cloud link (Drive/Mega/Dropbox) so the whole team can download the same MP4
 }
 
 export interface DubbingProject {
@@ -220,6 +221,8 @@ export interface DubbingProject {
   fps: 24 | 25 | 30 | 60;
   aspectRatio: AspectRatio;
   durationSec: number;      // Total project duration (auto-extends to fit video/cues)
+  rangeInSec?: number;      // Optional scene In point ([) for focused export/review
+  rangeOutSec?: number;     // Optional scene Out point (]) for focused export/review
   subtitleStyle: SubtitleStyle;
   showSpeakerInSubs: boolean;
   showSafeZones: boolean;
