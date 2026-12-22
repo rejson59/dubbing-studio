@@ -1162,7 +1162,8 @@ export async function mixProjectAudio(
   project: DubbingProject,
   stem: MixStemMode = { kind: 'master' },
   sampleRate = 48000,
-  range?: { startSec: number; endSec: number }
+  range?: { startSec: number; endSec: number },
+  targetLufsOverride?: number | null
 ): Promise<MixResult> {
   const warnings: string[] = [];
   const charMap = new Map(project.characters.map((c) => [c.id, c]));
@@ -1318,8 +1319,9 @@ export async function mixProjectAudio(
     gain: 1,
     changed: false,
   };
-  if (stem.kind === 'master' && project.targetLufs !== null) {
-    loudness = normalizeLoudnessInPlace([finalL, finalR], sampleRate, project.targetLufs);
+  const effectiveTargetLufs = targetLufsOverride !== undefined ? targetLufsOverride : project.targetLufs;
+  if (stem.kind === 'master' && effectiveTargetLufs !== null) {
+    loudness = normalizeLoudnessInPlace([finalL, finalR], sampleRate, effectiveTargetLufs);
   }
 
   const outBuf = createPcmAudioBuffer(2, finalL.length, sampleRate);

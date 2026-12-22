@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { applySafeQaFixes, runProjectQa } from '../src/lib/qa.ts';
-import { exportToSrt, exportToVtt, parseSrt, parseTranscriptAuto, parseVtt } from '../src/lib/transcript.ts';
+import { exportToAss, exportToSrt, exportToVtt, parseSrt, parseTranscriptAuto, parseVtt } from '../src/lib/transcript.ts';
 import type { DubbingProject } from '../src/types/dubbing.ts';
 
 function makeProject(overrides: Partial<DubbingProject> = {}): DubbingProject {
@@ -196,5 +196,15 @@ describe('transcript SRT / VTT helpers', () => {
     assert.equal(parsedVtt.length, 1);
     assert.equal(parsedVtt[0].text, 'Witaj w hotelu!');
     assert.equal(parseTranscriptAuto(vtt).format, 'vtt');
+  });
+
+  it('exports styled ASS subtitles with BGR per-character colors and speaker tags', () => {
+    const p = makeProject();
+    const ass = exportToAss(p.cues, p.characters, { title: 'Ep 1', includeSpeaker: true });
+    assert.ok(ass.includes('[V4+ Styles]'));
+    assert.ok(ass.includes('Title: Ep 1'));
+    assert.ok(ass.includes('Style: Charlie,'));
+    assert.ok(ass.includes('Dialogue: 0,0:00:01.00,'));
+    assert.ok(ass.includes('{\\b1}Charlie:{\\b0} Witaj w hotelu!'));
   });
 });

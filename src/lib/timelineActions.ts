@@ -319,3 +319,138 @@ export function suggestRosterMappingForSpeakers<T extends RosterMatchCandidate>(
 
   return result;
 }
+
+/**
+ * Returns IDs of all cues that overlap with another cue on the same character track.
+ */
+export function findOverlappingCueIds(cues: DubCue[], toleranceSec = 0.04): Set<string> {
+  const overlapping = new Set<string>();
+  const byChar = new Map<string, DubCue[]>();
+  for (const c of cues) {
+    const arr = byChar.get(c.characterId) ?? [];
+    arr.push(c);
+    byChar.set(c.characterId, arr);
+  }
+  for (const list of byChar.values()) {
+    list.sort((a, b) => a.startSec - b.startSec);
+    for (let i = 0; i < list.length; i += 1) {
+      const a = list[i];
+      const aEnd = a.startSec + getEffectiveDurationLocal(a);
+      for (let j = i + 1; j < list.length; j += 1) {
+        const b = list[j];
+        if (b.startSec >= aEnd - toleranceSec) break;
+        overlapping.add(a.id);
+        overlapping.add(b.id);
+      }
+    }
+  }
+  return overlapping;
+}
+
+/**
+ * Pushes overlapping unlocked cues to the right on one or all character tracks.
+ */
+export function resolveTrackOverlaps(
+  cues: DubCue[],
+  characterId?: string,
+  gapSec = 0.1,
+): { cues: DubCue[]; movedCount: number } {
+  const byChar = new Map<string, DubCue[]>();
+  for (const c of cues) {
+    if (characterId && c.characterId !== characterId) continue;
+    const arr = byChar.get(c.characterId) ?? [];
+    arr.push(c);
+    byChar.set(c.characterId, arr);
+  }
+  const updates = new Map<string, number>();
+  for (const list of byChar.values()) {
+    list.sort((a, b) => a.startSec - b.startSec);
+    let prevEnd = -Infinity;
+    for (const c of list) {
+      const dur = getEffectiveDurationLocal(c);
+      if (!c.locked && c.startSec < prevEnd - 0.04) {
+        const nextStart = Number((prevEnd + gapSec).toFixed(2));
+        updates.set(c.id, nextStart);
+        prevEnd = nextStart + dur;
+      } else {
+        prevEnd = Math.max(prevEnd, c.startSec + dur);
+      }
+    }
+  }
+  if (updates.size === 0) return { cues, movedCount: 0 };
+  return {
+    cues: cues.map((c) => (updates.has(c.id) ? { ...c, startSec: updates.get(c.id)! } : c)),
+    movedCount: updates.size,
+  };
+}
+
+/**
+ * Reassigns a batch of selected cues to another character lane (ignoring locked cues).
+ */
+export function moveCuesToCharacter(cues: DubCue[], cueIds: string[], characterId: string): DubCue[] {
+  if (cueIds.length === 0) return cues;
+  const set = new Set(cueIds);
+  return cues.map((c) => (set.has(c.id) && !c.locked ? { ...c, characterId } : c));
+}
+
+export interface VideoMismatchReport {
+  hasMismatch: boolean;
+  reasons: string[];
+}
+
+/**
+ * Compares the locally loaded MP4 metadata against the synced project video metadata
+ * to warn team members before recording over a different cut or filename.
+ */
+export function detectVideoMismatch(
+  projectVideo: Pick<DubbingProject['video'], 'fileName' | 'durationSec'>,
+  localFileName: string | undefined,
+  localDurationSec: number | undefined,
+): VideoMismatchReport {
+  const reasons: string[] = [];
+  if (
+    projectVideo.fileName &&
+    localFileName &&
+    projectVideo.fileName.trim().toLowerCase() !== localFileName.trim().toLowerCase()
+  ) {
+    reasons.push(`Inna nazwa pliku: masz „${localFileName}”, a projekt używa „${projectVideo.fileName}”.`);
+  }
+  if (
+    typeof projectVideo.durationSec === 'number' &&
+    projectVideo.durationSec > 1 &&
+    typeof localDurationSec === 'number' &&
+    localDurationSec > 1
+  ) {
+    const diff = Math.abs(localDurationSec - projectVideo.durationSec);
+    if (diff > 1.0) {
+      reasons.push(
+        `Inna długość wideo: lokalne ma ${localDurationSec.toFixed(1)} s, a projekt ${projectVideo.durationSec.toFixed(1)} s (różnica ${diff.toFixed(1)} s).`
+      );
+    }
+  }
+  return { hasMismatch: reasons.length > 0, reasons };
+}
+
+/**
+ * Selects cue IDs whose horizontal time range overlaps [startSec, endSec]
+ * and whose character lane index overlaps [minRow, maxRow].
+ */
+export function selectCuesInBox(
+  cues: DubCue[],
+  characterIdsOrder: string[],
+  box: { startSec: number; endSec: number; minRow: number; maxRow: number },
+): string[] {
+  const loT = Math.min(box.startSec, box.endSec);
+  const hiT = Math.max(box.startSec, box.endSec);
+  const loR = Math.min(box.minRow, box.maxRow);
+  const hiR = Math.max(box.minRow, box.maxRow);
+  const rowMap = new Map(characterIdsOrder.map((id, i) => [id, i]));
+  const ids: string[] = [];
+  for (const c of cues) {
+    const row = rowMap.get(c.characterId);
+    if (row === undefined || row < loR || row > hiR) continue;
+    const end = c.startSec + getEffectiveDurationLocal(c);
+    if (end >= loT && c.startSec <= hiT) ids.push(c.id);
+  }
+  return ids;
+}

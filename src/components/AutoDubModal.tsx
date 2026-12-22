@@ -2269,22 +2269,58 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
               {speakers.length > 0 && (
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {speakers.map((s) => (
-                      <span
-                        key={s.speakerIndex}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-[#391c25] bg-[#12080b] px-2.5 py-0.5 text-[10px] text-[#d8c0c3]"
-                        style={{ borderLeft: `3px solid ${s.color}` }}
-                      >
-                        <span>{s.avatarEmoji}</span>
-                        <span className="font-semibold text-white">{s.label}</span>
-                        <span className="font-mono-tabular text-[#b39498]">
-                          {s.avgPitchHz} Hz{s.timbreHint ? ` · ${s.timbreHint}` : ''}
+                    {speakers.map((s) => {
+                      const targetSeries = project.seriesId || 'paws-of-purity';
+                      const roster = getCastingRosterForSeries(targetSeries);
+                      const matchedRoster = roster.find((r) => r.name.toLowerCase() === s.label.toLowerCase());
+                      return (
+                        <span
+                          key={s.speakerIndex}
+                          className="inline-flex items-center gap-1 rounded-full border border-[#391c25] bg-[#12080b] px-2 py-0.5 text-[10px] text-[#d8c0c3]"
+                          style={{ borderLeft: `3px solid ${s.color}` }}
+                        >
+                          <span>{s.avatarEmoji}</span>
+                          <select
+                            aria-label={`Przypisz postać dla mówcy ${s.speakerIndex + 1}`}
+                            value={matchedRoster ? matchedRoster.key : '__custom__'}
+                            onChange={(e) => {
+                              const picked = roster.find((r) => r.key === e.target.value);
+                              if (!picked) return;
+                              setSpeakers((prev) =>
+                                prev.map((item) =>
+                                  item.speakerIndex === s.speakerIndex
+                                    ? {
+                                        ...item,
+                                        label: picked.name,
+                                        color: picked.color,
+                                        avatarEmoji: picked.avatarEmoji,
+                                      }
+                                    : item
+                                )
+                              );
+                            }}
+                            className="bg-transparent text-[10px] font-semibold text-white focus:outline-none"
+                          >
+                            {!matchedRoster && (
+                              <option value="__custom__" className="bg-[#12080b] text-white">
+                                {s.label}
+                              </option>
+                            )}
+                            {roster.map((r) => (
+                              <option key={r.key} value={r.key} className="bg-[#12080b] text-white">
+                                {r.avatarEmoji} {r.name}
+                              </option>
+                            ))}
+                          </select>
+                          <span className="font-mono-tabular text-[#b39498]">
+                            {s.avgPitchHz} Hz
+                          </span>
+                          {typeof s.cueCount === 'number' && (
+                            <span className="text-[#96777c]">({s.cueCount})</span>
+                          )}
                         </span>
-                        {typeof s.cueCount === 'number' && (
-                          <span className="text-[#96777c]">({s.cueCount})</span>
-                        )}
-                      </span>
-                    ))}
+                      );
+                    })}
                     <button
                       type="button"
                       onClick={() => {
