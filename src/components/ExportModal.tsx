@@ -297,6 +297,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
             <p className="text-xs text-[#b89a9e]">
               {project.title} · {project.aspectRatio} · {formatClock(estDur)} · {project.cues.length} kwestii
             </p>
+            <p className="mt-0.5 text-[10px] text-[#8fd9be]">
+              Eksport zawsze używa oryginalnego pliku wideo i pełnej jakości audio — niezależnie od trybu jakości podglądu.
+            </p>
           </div>
           <button
             onClick={onClose}

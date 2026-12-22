@@ -33,6 +33,14 @@ import { CharacterAvatar } from './CharacterAvatar';
 import { computeFittedStageSize } from '../lib/stageLayout';
 import { EMOTION_LABELS_PL } from '../lib/rolePack';
 import {
+  PREVIEW_QUALITY_CONFIGS,
+  shouldResyncVideoElement,
+  stepAutoPreviewQuality,
+  type AutoQualityState,
+  type PreviewQualityMode,
+  type ResolvedPreviewQuality,
+} from '../lib/previewQuality';
+import {
   drawAdrStreamerBar,
   drawProceduralStage,
   drawSafeZones,
@@ -90,6 +98,9 @@ interface StageMonitorProps {
   onAddCueHere?: (atSec: number) => void;
   onSplitCueAtPlayhead?: () => void;
   onAddMarkerHere?: (atSec: number) => void;
+  isNativePlayback?: boolean;
+  onPreviewQualityChange?: (tier: ResolvedPreviewQuality) => void;
+  onNativeVideoTime?: (timeSec: number) => void;
 }
 
 const SUB_STYLES: Array<{ id: SubtitleStyle; label: string }> = [
@@ -137,16 +148,53 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
   onAddCueHere,
   onSplitCueAtPlayhead,
   onAddMarkerHere,
+  isNativePlayback = false,
+  onPreviewQualityChange,
+  onNativeVideoTime,
 }) => {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const lastVideoSeekRef = useRef<number>(0);
   const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
   const ytLastSeekRef = useRef<number>(-1);
   const ytReadyRef = useRef<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const viewMenuRef = useRef<HTMLDivElement | null>(null);
   const stageBoxRef = useRef<HTMLDivElement | null>(null);
+  const [qualityMode, setQualityMode] = useState<PreviewQualityMode>(() => {
+    try {
+      const saved = window.localStorage.getItem('haraka_preview_quality_mode_v1');
+      if (saved === 'auto' || saved === 'full' || saved === 'balanced' || saved === 'smooth') {
+        return saved;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return 'auto';
+  });
+  const autoQualityRef = useRef<AutoQualityState>({ tier: 'full', healthyStreak: 0, lagStreak: 0 });
+  const [autoTier, setAutoTier] = useState<ResolvedPreviewQuality>('full');
+  const [liveFps, setLiveFps] = useState<number | null>(null);
+  const resolvedQuality: ResolvedPreviewQuality = qualityMode === 'auto' ? autoTier : qualityMode;
+  const qualityCfg = PREVIEW_QUALITY_CONFIGS[resolvedQuality];
+  const cycleQualityMode = () => {
+    const order: PreviewQualityMode[] = ['auto', 'full', 'balanced', 'smooth'];
+    const next = order[(order.indexOf(qualityMode) + 1) % order.length];
+    setQualityMode(next);
+    if (next === 'auto') {
+      autoQualityRef.current = { tier: 'full', healthyStreak: 0, lagStreak: 0 };
+      setAutoTier('full');
+    }
+    try {
+      window.localStorage.setItem('haraka_preview_quality_mode_v1', next);
+    } catch {
+      // ignore storage errors
+    }
+  };
+  useEffect(() => {
+    onPreviewQualityChange?.(resolvedQuality);
+  }, [resolvedQuality, onPreviewQualityChange]);
   const [stageSize, setStageSize] = useState<{ width: number; height: number }>(() =>
     project.aspectRatio === '9:16' ? { width: 270, height: 480 } : { width: 640, height: 360 }
   );
@@ -404,7 +452,74 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
   }, [videoUrl]);
   const mismatchReport = videoUrl && localVideoDuration ? detectVideoMismatch(project.video, project.video.fileName, localVideoDuration) : { hasMismatch: false, reasons: [] };
 
-  // Keep <video> element smoothly synced to playheadSec without thrashing `seeking`
+  // Monitor actual decoded video FPS & dropped frames during playback to auto-adapt preview quality
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v || !videoUrl || !isPlaying) {
+      setLiveFps(null);
+      return;
+    }
+    let lastTotal = 0;
+    let lastDropped = 0;
+    let lastTs = performance.now();
+
+    const readQuality = () => {
+      const q = (v as HTMLVideoElement & {
+        getVideoPlaybackQuality?: () => { totalVideoFrames: number; droppedVideoFrames: number };
+      }).getVideoPlaybackQuality?.();
+      if (!q) return null;
+      return q;
+    };
+
+    const initial = readQuality();
+    if (initial) {
+      lastTotal = initial.totalVideoFrames;
+      lastDropped = initial.droppedVideoFrames;
+    }
+
+    const timer = window.setInterval(() => {
+      if (v.paused || v.seeking || v.readyState < 2) return;
+      const now = performance.now();
+      const dt = (now - lastTs) / 1000;
+      if (dt < 0.5) return;
+      const q = readQuality();
+      if (!q) return;
+      const dTotal = Math.max(0, q.totalVideoFrames - lastTotal);
+      const dDropped = Math.max(0, q.droppedVideoFrames - lastDropped);
+      lastTotal = q.totalVideoFrames;
+      lastDropped = q.droppedVideoFrames;
+      lastTs = now;
+      if (dTotal === 0) return;
+
+      const dRendered = Math.max(0, dTotal - dDropped);
+      const fps = dRendered / dt;
+      const droppedRatio = dDropped / dTotal;
+      setLiveFps(Math.round(fps));
+
+      if (qualityMode === 'auto') {
+        const nextState = stepAutoPreviewQuality(autoQualityRef.current, { fps, droppedRatio });
+        autoQualityRef.current = nextState;
+        setAutoTier((prev) => (prev === nextState.tier ? prev : nextState.tier));
+      }
+    }, 1200);
+
+    return () => window.clearInterval(timer);
+  }, [videoUrl, isPlaying, qualityMode]);
+
+  // Report native decoder clock smoothly so fastTick never races ahead of 4K decoding
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v || !videoUrl || !isPlaying || !isNativePlayback || !onNativeVideoTime) return;
+    const onTimeUpdate = () => {
+      if (!v.paused && !v.seeking && Number.isFinite(v.currentTime)) {
+        onNativeVideoTime(v.currentTime);
+      }
+    };
+    v.addEventListener('timeupdate', onTimeUpdate);
+    return () => v.removeEventListener('timeupdate', onTimeUpdate);
+  }, [videoUrl, isPlaying, isNativePlayback, onNativeVideoTime]);
+
+  // Keep <video> element smoothly synced to playheadSec without 4K keyframe seek-thrashing
   useEffect(() => {
     const v = videoRef.current;
     if (!v || !videoUrl) return;
@@ -419,6 +534,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
 
     const dur = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
     const clampedTarget = dur > 0 ? Math.min(Math.max(0, dur - 0.04), Math.max(0, playheadSec)) : Math.max(0, playheadSec);
+    const nowMs = performance.now();
 
     if (isPlaying && !isBuffering) {
       if (Math.abs(v.playbackRate - playbackRate) > 0.01) {
@@ -429,7 +545,19 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
         if (!v.paused) v.pause();
         return;
       }
-      if (!v.seeking && Math.abs(v.currentTime - clampedTarget) > 0.65) {
+      if (
+        !v.seeking &&
+        shouldResyncVideoElement({
+          videoTimeSec: v.currentTime,
+          targetTimeSec: clampedTarget,
+          nowMs,
+          lastSeekMs: lastVideoSeekRef.current,
+          isPlaying: true,
+          isNativeMaster: isNativePlayback && useNativeVideoAudio,
+          tier: resolvedQuality,
+        })
+      ) {
+        lastVideoSeekRef.current = nowMs;
         try {
           v.currentTime = clampedTarget;
         } catch {
@@ -441,7 +569,20 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
       }
     } else {
       if (!v.paused) v.pause();
-      if (dur > 0 && !v.seeking && Math.abs(v.currentTime - clampedTarget) > 0.04) {
+      if (
+        dur > 0 &&
+        !v.seeking &&
+        shouldResyncVideoElement({
+          videoTimeSec: v.currentTime,
+          targetTimeSec: clampedTarget,
+          nowMs,
+          lastSeekMs: lastVideoSeekRef.current,
+          isPlaying: false,
+          isNativeMaster: true,
+          tier: resolvedQuality,
+        })
+      ) {
+        lastVideoSeekRef.current = nowMs;
         try {
           v.currentTime = clampedTarget;
         } catch {
@@ -456,6 +597,8 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
     playbackRate,
     videoUrl,
     useNativeVideoAudio,
+    isNativePlayback,
+    resolvedQuality,
     anySolo,
     project.originalAudio.muted,
     project.originalAudio.solo,
@@ -490,8 +633,15 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
     return () => ro.disconnect();
   }, [project.aspectRatio]);
 
-  // Draw composite frame (procedural stage OR video + overlays + ADR streamer)
+  const hasCanvasOverlay =
+    Boolean(project.showSafeZones) ||
+    (Boolean(project.showAdrStreamer) && (isPlaying || isRecording));
+  const showOverlayCanvas =
+    !(videoUrl || activeYtId) || (qualityCfg.allowOverlayCanvas && hasCanvasOverlay);
+
+  // Draw composite frame (procedural stage OR optional lightweight safe-zone/ADR overlay)
   useEffect(() => {
+    if ((videoUrl || activeYtId) && !showOverlayCanvas) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const isVert = project.aspectRatio === '9:16';
@@ -508,8 +658,6 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
     const activeChar = activeCue ? charMap.get(activeCue.characterId) : undefined;
 
     if (videoUrl || activeYtId) {
-      // Transparent overlay canvas above GPU-decoded <video> or muted YT iframe.
-      // Subtitles render as crisp Retina HTML/CSS overlay aligned to the exact aspect-ratio box.
       ctx.clearRect(0, 0, targetW, targetH);
     } else {
       drawProceduralStage(ctx, targetW, targetH, playheadSec, project, activeCue, activeChar);
@@ -525,7 +673,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
     if (!videoUrl && !activeYtId) {
       drawSubtitleOverlay(ctx, targetW, targetH, activeCue, activeChar, project.subtitleStyle, project.showSpeakerInSubs);
     }
-  }, [playheadSec, project, videoUrl, activeYtId, isPlaying, isRecording, mediaVersion]);
+  }, [playheadSec, project, videoUrl, activeYtId, isPlaying, isRecording, mediaVersion, showOverlayCanvas]);
 
   useEffect(() => {
     const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -572,14 +720,16 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
     const alt = showEnSubtitle ? (activeCueForSub.textAlt || '').trim() : '';
     const accent = activeCharForSub?.color || '#e35b64';
 
+    // No backdrop-blur directly over 4K GPU-decoded <video> — prevents expensive compositor readbacks!
+    const shadowCls = qualityCfg.allowShadows ? 'shadow-[0_8px_24px_rgba(0,0,0,0.6)]' : '';
     const styleBoxClass =
       project.subtitleStyle === 'shorts-pop'
-        ? 'rounded-xl border border-black/50 bg-[#0d070a]/82 px-3.5 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.65)] backdrop-blur-[2px]'
+        ? `rounded-xl border border-black/60 bg-[#0d070a]/88 px-3.5 py-1.5 ${shadowCls}`
         : project.subtitleStyle === 'bubble'
-        ? 'rounded-2xl border border-white/25 bg-[#f6eeee] px-4 py-1.5 text-[#14070a] shadow-[0_10px_28px_rgba(0,0,0,0.55)]'
+        ? `rounded-2xl border border-white/25 bg-[#f6eeee] px-4 py-1.5 text-[#14070a] ${shadowCls}`
         : project.subtitleStyle === 'cinema'
         ? 'px-3 py-1 [text-shadow:0_2px_6px_rgba(0,0,0,0.95),0_0_2px_rgba(0,0,0,1)]'
-        : 'rounded-lg bg-black/76 px-3.5 py-1.5 shadow-[0_6px_22px_rgba(0,0,0,0.5)] backdrop-blur-[2px]';
+        : `rounded-lg bg-black/84 px-3.5 py-1.5 ${shadowCls}`;
 
     const isBubble = project.subtitleStyle === 'bubble';
     const emotionTag = EMOTION_LABELS_PL[activeCueForSub.emotion] || '';
@@ -591,7 +741,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
         aria-live="off"
       >
         {cueBadge && (
-          <div className="max-w-[88%] truncate rounded-full border border-[#e35b64]/45 bg-[#14070a]/85 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-[#ffd4d8] shadow-md backdrop-blur-sm">
+          <div className="max-w-[88%] truncate rounded-full border border-[#e35b64]/45 bg-[#14070a]/92 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-[#ffd4d8]">
             {cueBadge}
           </div>
         )}
@@ -681,6 +831,25 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
               title="Pokaż / ukryj oryginalny tekst EN pod polskimi napisami na podglądzie"
             >
               EN
+            </button>
+          )}
+          {videoUrl && (
+            <button
+              type="button"
+              onClick={cycleQualityMode}
+              className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold ring-1 transition ${
+                resolvedQuality === 'smooth'
+                  ? 'bg-amber-400/18 text-amber-200 ring-amber-400/40'
+                  : resolvedQuality === 'balanced'
+                  ? 'bg-[#63e6be]/14 text-[#b7f5e1] ring-[#63e6be]/35'
+                  : 'bg-white/[0.04] text-[#c7aeb2] ring-white/[0.08] hover:bg-white/[0.1] hover:text-white'
+              }`}
+              title={`Jakość podglądu (kliknij, aby przełączyć: Auto → Pełna → Płynna → Turbo)${
+                liveFps !== null ? ` · aktualnie ~${liveFps} FPS` : ''
+              }. Eksport zawsze używa oryginalnego pliku wideo i pełnej jakości dźwięku. Jeśli plik to 4K HEVC/AV1 bez wsparcia GPU, wrzuć lżejszą kopię 720p do podglądu.`}
+            >
+              {qualityMode === 'auto' ? `Auto · ${qualityCfg.label}` : qualityCfg.label}
+              {liveFps !== null ? ` (${liveFps})` : ''}
             </button>
           )}
           {onAddTappedCue && (
@@ -1004,14 +1173,16 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
               }}
               className="h-full w-full border-0"
             />
-            <canvas
-              ref={canvasRef}
-              onClick={onTogglePlay}
-              className="pointer-events-none absolute inset-0 h-full w-full"
-            />
+            {showOverlayCanvas && (
+              <canvas
+                ref={canvasRef}
+                onClick={onTogglePlay}
+                className="pointer-events-none absolute inset-0 h-full w-full"
+              />
+            )}
             {renderCrispSubtitleOverlay()}
             {activeYtMuted && !isPlaying && !isRecording && (
-              <div className="pointer-events-none absolute top-3 right-3 rounded-full bg-black/75 px-2.5 py-1 text-[10px] font-bold text-[#9af2d7] ring-1 ring-[#63e6be]/40 backdrop-blur">
+              <div className="pointer-events-none absolute top-3 right-3 rounded-full bg-black/82 px-2.5 py-1 text-[10px] font-bold text-[#9af2d7] ring-1 ring-[#63e6be]/40">
                 Wyciszony pod dubbing · kliknij Play lub Nagraj
               </div>
             )}
@@ -1027,12 +1198,14 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
               src={videoUrl}
               playsInline
               preload="auto"
-              className={`block h-full w-full ${(project.video.fitMode ?? 'contain') === 'cover' ? 'object-cover' : 'object-contain'}`}
+              className={`block h-full w-full will-change-transform ${(project.video.fitMode ?? 'contain') === 'cover' ? 'object-cover' : 'object-contain'}`}
             />
-            <canvas
-              ref={canvasRef}
-              className="pointer-events-none absolute inset-0 h-full w-full"
-            />
+            {showOverlayCanvas && (
+              <canvas
+                ref={canvasRef}
+                className="pointer-events-none absolute inset-0 h-full w-full"
+              />
+            )}
             {renderCrispSubtitleOverlay()}
           </div>
         ) : (

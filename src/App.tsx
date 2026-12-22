@@ -78,6 +78,7 @@ import {
   type RoomProjectSummary,
   PRIMARY_ROOM_ID,
 } from './lib/collabClient';
+import { PREVIEW_QUALITY_CONFIGS, type ResolvedPreviewQuality } from './lib/previewQuality';
 import {
   SERIES_CATALOG,
   createBlankSeriesTemplateProject,
@@ -323,6 +324,14 @@ export default function App() {
   const playStartCtxTimeRef = useRef(0);
   const playStartPosRef = useRef(0);
   const playheadRef = useRef(playheadSec);
+  const uiCommitIntervalMsRef = useRef<number>(PREVIEW_QUALITY_CONFIGS.full.uiCommitIntervalMs);
+  const nativeVideoClockRef = useRef<{ timeSec: number; wallMs: number } | null>(null);
+  const handlePreviewQualityChange = useCallback((tier: ResolvedPreviewQuality) => {
+    uiCommitIntervalMsRef.current = PREVIEW_QUALITY_CONFIGS[tier].uiCommitIntervalMs;
+  }, []);
+  const handleNativeVideoTime = useCallback((timeSec: number) => {
+    nativeVideoClockRef.current = { timeSec, wallMs: performance.now() };
+  }, []);
   playheadRef.current = playheadSec;
   const playbackRateRef = useRef(playbackRate);
   const rafRef = useRef(0);
@@ -1180,13 +1189,20 @@ export default function App() {
         let wallStart = performance.now();
         let posBase = startAt;
         let lastUiCommit = 0;
+        nativeVideoClockRef.current = null;
         const fastTick = (nowMs: number) => {
           if (token !== playTokenRef.current) return;
           const r = playbackRateRef.current;
-          const pos = posBase + ((nowMs - wallStart) / 1000) * r;
+          const nativeClock = nativeVideoClockRef.current;
+          // Follow the GPU <video> decoder clock when active so slow 4K frames never cause seek-thrashing
+          const pos =
+            nativeClock && nowMs - nativeClock.wallMs < 1500
+              ? nativeClock.timeSec + ((nowMs - nativeClock.wallMs) / 1000) * r
+              : posBase + ((nowMs - wallStart) / 1000) * r;
           if (loopActive && pos >= cueEnd) {
             posBase = cueStart;
             wallStart = nowMs;
+            nativeVideoClockRef.current = null;
             playheadRef.current = cueStart;
             setPlayheadSec(cueStart);
             lastUiCommit = nowMs;
@@ -1195,12 +1211,13 @@ export default function App() {
           }
           if (pos >= total) {
             playheadRef.current = 0;
+            nativeVideoClockRef.current = null;
             setPlayheadSec(0);
             stopPlayback();
             return;
           }
           playheadRef.current = pos;
-          if (nowMs - lastUiCommit >= 50) {
+          if (nowMs - lastUiCommit >= uiCommitIntervalMsRef.current) {
             lastUiCommit = nowMs;
             setPlayheadSec(pos);
           }
@@ -1303,7 +1320,7 @@ export default function App() {
             return;
           }
           playheadRef.current = pos;
-          if (nowMs - lastUiCommit >= 50) {
+          if (nowMs - lastUiCommit >= uiCommitIntervalMsRef.current) {
             lastUiCommit = nowMs;
             setPlayheadSec(pos);
           }
@@ -2861,6 +2878,9 @@ export default function App() {
                   originalAudio: { ...p.originalAudio, muted: !p.originalAudio.muted },
                 }))
               }
+              isNativePlayback={!hasWebAudioContent(project)}
+              onPreviewQualityChange={handlePreviewQualityChange}
+              onNativeVideoTime={handleNativeVideoTime}
             />
 
             <button
