@@ -1,3 +1,6 @@
+import type { DubCue, VoicePresetId } from '../types/dubbing.ts';
+import { cloneVoicePreset } from './voicePresets.ts';
+
 export interface YouTubePreset {
   id: string;
   label: string;
@@ -110,4 +113,97 @@ export function sendYouTubeCommand(
   } catch {
     /* ignore cross-origin postMessage edge cases */
   }
+}
+
+/**
+ * Subscribe to YouTube iframe `infoDelivery` postMessage events so the studio
+ * receives real video duration and playback time without loading any third-party SDK.
+ */
+export function subscribeYouTubeEvents(iframe: HTMLIFrameElement | null): void {
+  const win = iframe?.contentWindow;
+  if (!win) return;
+  try {
+    win.postMessage(
+      JSON.stringify({
+        event: 'listening',
+        id: 'haraka-yt',
+      }),
+      '*',
+    );
+  } catch {
+    /* ignore */
+  }
+}
+
+export interface YouTubeInfoEvent {
+  durationSec?: number;
+  currentTimeSec?: number;
+  playerState?: number;
+}
+
+export function parseYouTubeInfoMessage(data: unknown): YouTubeInfoEvent | null {
+  let obj: unknown = data;
+  if (typeof data === 'string') {
+    if (!data.startsWith('{')) return null;
+    try {
+      obj = JSON.parse(data);
+    } catch {
+      return null;
+    }
+  }
+  if (!obj || typeof obj !== 'object') return null;
+  const rec = obj as { event?: string; info?: Record<string, unknown> };
+  if (rec.event !== 'infoDelivery' && rec.event !== 'onReady' && rec.event !== 'initialDelivery') {
+    return null;
+  }
+  const info = rec.info;
+  if (!info || typeof info !== 'object') return null;
+  const out: YouTubeInfoEvent = {};
+  if (typeof info.duration === 'number' && Number.isFinite(info.duration) && info.duration > 0) {
+    out.durationSec = info.duration;
+  }
+  if (typeof info.currentTime === 'number' && Number.isFinite(info.currentTime) && info.currentTime >= 0) {
+    out.currentTimeSec = info.currentTime;
+  }
+  if (typeof info.playerState === 'number' && Number.isFinite(info.playerState)) {
+    out.playerState = info.playerState;
+  }
+  return out.durationSec !== undefined || out.currentTimeSec !== undefined || out.playerState !== undefined
+    ? out
+    : null;
+}
+
+/**
+ * Creates a clean empty dubbing cue from a live tap gesture (start → end) while watching a trailer/video.
+ */
+export function createTappedCue(params: {
+  id: string;
+  characterId: string;
+  startSec: number;
+  endSec: number;
+  text?: string;
+  presetId?: VoicePresetId;
+}): DubCue {
+  const safeStart = Math.max(0, Number(params.startSec.toFixed(2)));
+  const rawDur = params.endSec - safeStart;
+  const durationSec = Math.max(0.8, Number((rawDur > 0.15 ? rawDur : 2.2).toFixed(2)));
+  return {
+    id: params.id,
+    characterId: params.characterId,
+    text: (params.text ?? '').trim() || '[Nowa kwestia — wpisz tekst]',
+    startSec: safeStart,
+    durationSec,
+    pauseAfterSec: 0,
+    emotion: 'neutral',
+    takes: [],
+    trimStart: 0,
+    trimEnd: 0,
+    fadeInSec: 0.02,
+    fadeOutSec: 0.02,
+    clipGain: 1,
+    voiceEffects: cloneVoicePreset(params.presetId ?? 'clean'),
+    reviewStatus: 'todo',
+    comments: [],
+    updatedAt: Date.now(),
+  };
 }

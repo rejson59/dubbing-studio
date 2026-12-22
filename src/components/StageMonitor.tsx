@@ -26,6 +26,7 @@ import {
   Youtube,
 } from 'lucide-react';
 import type { DubCharacter, DubCue, DubbingProject, SubtitleStyle } from '../types/dubbing';
+import { CharacterAvatar } from './CharacterAvatar';
 import {
   drawAdrStreamerBar,
   drawProceduralStage,
@@ -38,9 +39,13 @@ import { formatTimecode } from '../lib/timecode';
 import {
   PAWS_OF_PURITY_YOUTUBE_PRESETS,
   buildYouTubeEmbedUrl,
+  createTappedCue,
   extractYouTubeVideoId,
+  parseYouTubeInfoMessage,
   sendYouTubeCommand,
+  subscribeYouTubeEvents,
 } from '../lib/youtube';
+import { uid } from '../lib/timecode';
 
 interface StageMonitorProps {
   project: DubbingProject;
@@ -66,6 +71,10 @@ interface StageMonitorProps {
   onOpenAutoDub: () => void;
   onUpdateProject: (patch: Partial<DubbingProject>) => void;
   onToggleOrigMute: () => void;
+  onAddTappedCue?: (cue: DubCue) => void;
+  abOriginalMode?: boolean;
+  onToggleAbOriginal?: () => void;
+  syncedAvatars?: Record<string, string>;
   inspectorOpen?: boolean;
   onToggleInspector?: () => void;
   adrCountInEnabled?: boolean;
@@ -105,6 +114,10 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
   onOpenAutoDub,
   onUpdateProject,
   onToggleOrigMute,
+  onAddTappedCue,
+  abOriginalMode = false,
+  onToggleAbOriginal,
+  syncedAvatars,
   inspectorOpen = true,
   onToggleInspector,
   adrCountInEnabled = true,
@@ -125,9 +138,19 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
   const [mediaVersion, setMediaVersion] = useState(0);
   const [ytInput, setYtInput] = useState('');
   const [ytPickerOpen, setYtPickerOpen] = useState(false);
+  const [tapperOpen, setTapperOpen] = useState(false);
+  const [tapStartSec, setTapStartSec] = useState<number | null>(null);
+  const [tapCharId, setTapCharId] = useState<string>(project.characters[0]?.id ?? '');
+  const [tapCount, setTapCount] = useState(0);
+
+  useEffect(() => {
+    if (!project.characters.some((c) => c.id === tapCharId)) {
+      setTapCharId(project.characters[0]?.id ?? '');
+    }
+  }, [project.characters, tapCharId]);
 
   const activeYtId = !videoUrl ? project.video.youtubeId : undefined;
-  const activeYtMuted = project.video.youtubeMuted !== false;
+  const activeYtMuted = abOriginalMode ? false : project.video.youtubeMuted !== false;
   const [ytEmbedSrc] = [
     activeYtId
       ? buildYouTubeEmbedUrl(activeYtId, {
@@ -197,6 +220,61 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
     }, 500);
     return () => window.clearInterval(id);
   }, [activeYtId, isPlaying, playheadSec]);
+
+  // Listen to YouTube infoDelivery postMessages to auto-grow project duration to match full trailer/episode
+  useEffect(() => {
+    if (!activeYtId) return;
+    const onMsg = (e: MessageEvent) => {
+      if (typeof e.origin !== 'string' || !/youtube(-nocookie)?\.com$/i.test(new URL(e.origin).hostname)) {
+        return;
+      }
+      const info = parseYouTubeInfoMessage(e.data);
+      if (info?.durationSec && info.durationSec > 5 && info.durationSec > project.durationSec + 2) {
+        onUpdateProject({ durationSec: Math.ceil(info.durationSec) });
+      }
+    };
+    window.addEventListener('message', onMsg);
+    return () => window.removeEventListener('message', onMsg);
+  }, [activeYtId, project.durationSec, onUpdateProject]);
+
+  // Live cue tapper gesture (start → end) + keyboard shortcuts O (A/B YT) and T (tap cue)
+  const triggerTapCue = () => {
+    if (!onAddTappedCue || project.characters.length === 0) return;
+    const charId = tapCharId || project.characters[0].id;
+    if (tapStartSec === null) {
+      setTapStartSec(playheadSec);
+    } else {
+      const cue = createTappedCue({
+        id: uid('cue'),
+        characterId: charId,
+        startSec: tapStartSec,
+        endSec: playheadSec,
+      });
+      onAddTappedCue(cue);
+      setTapStartSec(null);
+      setTapCount((n) => n + 1);
+    }
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === 'o' && activeYtId && onToggleAbOriginal) {
+        e.preventDefault();
+        onToggleAbOriginal();
+      } else if (k === 't' && tapperOpen && onAddTappedCue) {
+        e.preventDefault();
+        triggerTapCue();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   useEffect(() => {
     if (!viewMenuOpen) return;
@@ -397,8 +475,34 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
               {activeYtId ? 'Zmień YT' : 'Link YT'}
             </button>
           )}
+          {onAddTappedCue && (
+            <button
+              onClick={() => setTapperOpen((v) => !v)}
+              className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold ring-1 transition ${
+                tapperOpen
+                  ? 'bg-[#c93b44] text-white ring-[#e35b64]'
+                  : 'bg-white/[0.05] text-[#f0dede] ring-white/[0.08] hover:bg-white/[0.1]'
+              }`}
+              title="Ręcznie stukaj kwestie (klawisz T) w trakcie oglądania zwiastuna"
+            >
+              Stukaj kwestie{tapCount > 0 ? ` (${tapCount})` : ''}
+            </button>
+          )}
           {activeYtId && (
             <>
+              {onToggleAbOriginal && (
+                <button
+                  onClick={onToggleAbOriginal}
+                  className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold ring-1 transition ${
+                    abOriginalMode
+                      ? 'bg-amber-400 text-[#14070a] ring-amber-300'
+                      : 'bg-white/[0.05] text-[#f0dede] ring-white/[0.08] hover:bg-white/[0.1]'
+                  }`}
+                  title="Szybkie porównanie A/B (klawisz O): chwilowo odcisza oryginał YT i wycisza dubbing"
+                >
+                  {abOriginalMode ? 'A/B: Oryginał YT' : 'A/B (O)'}
+                </button>
+              )}
               <button
                 onClick={handleToggleYtMute}
                 className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold ring-1 transition ${
@@ -605,6 +709,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
               allowFullScreen
               onLoad={() => {
                 ytReadyRef.current = true;
+                subscribeYouTubeEvents(ytIframeRef.current);
                 sendYouTubeCommand(ytIframeRef.current, activeYtMuted ? 'mute' : 'unMute');
                 sendYouTubeCommand(ytIframeRef.current, 'setPlaybackRate', [playbackRate]);
                 if (playheadSec > 0.2) sendYouTubeCommand(ytIframeRef.current, 'seekTo', [playheadSec, true]);
@@ -791,6 +896,66 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
                   backgroundColor: micLevel > 0.85 ? '#ff4757' : '#34d399',
                 }}
               />
+            </div>
+          </div>
+        )}
+
+        {/* Live Cue Tapper Overlay Bar (T key or click Start→Koniec) */}
+        {tapperOpen && onAddTappedCue && (
+          <div className="surface-glass pointer-events-auto absolute right-3 bottom-3 left-3 z-20 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3 py-2 shadow-2xl">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#e6c9cd]">Postać:</span>
+              {project.characters.length === 0 ? (
+                <span className="text-[11px] text-[#bda0a5]">Dodaj postać w Obsadzie lub wybierz serial z obsadą.</span>
+              ) : (
+                project.characters.slice(0, 8).map((ch) => (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    onClick={() => setTapCharId(ch.id)}
+                    className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold transition ${
+                      tapCharId === ch.id
+                        ? 'bg-[#f6eeee] text-[#14070a] ring-1 ring-white'
+                        : 'bg-white/[0.06] text-[#e6d1d4] hover:bg-white/[0.12]'
+                    }`}
+                  >
+                    <CharacterAvatar
+                      name={ch.name}
+                      color={ch.color}
+                      avatarUrl={ch.avatarUrl}
+                      customAvatars={syncedAvatars}
+                      size="xs"
+                      rounded="full"
+                    />
+                    <span className="max-w-20 truncate">{ch.name.split(' ')[0]}</span>
+                  </button>
+                ))
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={project.characters.length === 0}
+                onClick={triggerTapCue}
+                className={`rounded-xl px-3 py-1.5 text-xs font-bold transition disabled:opacity-40 ${
+                  tapStartSec !== null
+                    ? 'animate-pulse bg-emerald-400 text-[#08150f]'
+                    : 'bg-[#c93b44] text-white hover:brightness-110'
+                }`}
+              >
+                {tapStartSec !== null
+                  ? `Zakończ kwestię (T) · od ${tapStartSec.toFixed(1)}s`
+                  : 'Oznacz start kwestii (T)'}
+              </button>
+              {tapStartSec !== null && (
+                <button
+                  type="button"
+                  onClick={() => setTapStartSec(null)}
+                  className="rounded-lg bg-white/[0.08] px-2 py-1 text-[10px] font-semibold text-[#e6d1d4] hover:bg-white/[0.14]"
+                >
+                  Anuluj
+                </button>
+              )}
             </div>
           </div>
         )}

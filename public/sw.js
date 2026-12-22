@@ -1,11 +1,16 @@
 // Haraka Studio — Offline-safe PWA Service Worker
 // Caches the app shell for instant startup while never intercepting API/AI/Supabase traffic.
-const CACHE_NAME = 'haraka-studio-shell-v1';
+const CACHE_NAME = 'haraka-studio-shell-v2';
 
 const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './haraka-logo.jpg', './favicon.svg'];
 
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
   event.waitUntil(
     caches
       .open(CACHE_NAME)

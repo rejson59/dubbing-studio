@@ -3,6 +3,9 @@ import {
   CheckCircle2,
   Clapperboard,
   Cloud,
+  Copy,
+  ImagePlus,
+  Link2,
   FolderOpen,
   Layers,
   Plus,
@@ -16,6 +19,8 @@ import {
 import type { CollabSession, DubbingProject, VoicePresetId } from '../types/dubbing';
 import { VOICE_PRESETS } from '../lib/voicePresets';
 import { CharacterAvatar } from './CharacterAvatar';
+import { compressAvatarFileToDataUrl, isValidAvatarUrl } from '../lib/avatarStore';
+import { buildSeriesDiscordSummary } from '../lib/discordSummary';
 import type { RoomProjectSummary } from '../lib/collabClient';
 import {
   EPISODE_STAGE_META,
@@ -45,6 +50,7 @@ interface SeriesCatalogViewProps {
   onOpenStartEpisode: (series: SeriesCatalogEntry, season: SeriesSeasonEntry, episode: SeriesEpisodeEntry) => void;
   onCreateBlankSeasonTemplate: (series: SeriesCatalogEntry, season: SeriesSeasonEntry, castBindings: Record<string, SeriesCastBinding>) => void;
   onOpenProjectsModal: () => void;
+  onNotify?: (text: string, tone?: 'ok' | 'warn' | 'info') => void;
 }
 
 export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
@@ -61,7 +67,12 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
   onOpenStartEpisode,
   onCreateBlankSeasonTemplate,
   onOpenProjectsModal,
+  onNotify,
 }) => {
+  const avatarFileInputRef = React.useRef<HTMLInputElement | null>(null);
+  const avatarTargetRef = React.useRef<{ seriesId: string; charKey: string } | null>(null);
+  const [urlEditKey, setUrlEditKey] = useState<string | null>(null);
+  const [urlDraft, setUrlDraft] = useState('');
   const [selectedSeriesId, setSelectedSeriesId] = useState<string>(catalog[0]?.id ?? '');
   const [selectedSeasonNum, setSelectedSeasonNum] = useState<number>(catalog[0]?.seasons[0]?.seasonNumber ?? 1);
   const [subTab, setSubTab] = useState<'episodes' | 'cast'>('episodes');
@@ -239,6 +250,32 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
         },
       };
     });
+  };
+
+  const handleAvatarFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    const target = avatarTargetRef.current;
+    avatarTargetRef.current = null;
+    if (!file || !target) return;
+    try {
+      const dataUrl = await compressAvatarFileToDataUrl(file, 160);
+      handleUpdateCastBinding(target.seriesId, target.charKey, { avatarUrl: dataUrl });
+      onNotify?.('Zapisano obrazek postaci i zsynchronizowano z pokojem.', 'ok');
+    } catch {
+      onNotify?.('Nie udało się odczytać obrazu.', 'warn');
+    }
+  };
+
+  const handleCopySeriesDiscord = async () => {
+    if (!activeSeries) return;
+    const text = buildSeriesDiscordSummary(activeSeries, catalogState);
+    try {
+      await navigator.clipboard.writeText(text);
+      onNotify?.(`Skopiowano status ${activeSeries.title} dla Discorda!`, 'ok');
+    } catch {
+      onNotify?.('Nie udało się skopiować do schowka.', 'warn');
+    }
   };
 
   const handleUpdateCastBinding = (seriesId: string, charKey: string, patch: Partial<SeriesCastBinding>) => {
@@ -468,7 +505,23 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                   <p className="text-[11px] text-[#b39498]">{activeSeries.tagline}</p>
                 </div>
 
-                <div className="flex items-center gap-1 rounded-xl border border-white/[0.07] bg-[#0a0406] p-1 text-xs">
+                <input
+                  ref={avatarFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleAvatarFileSelected}
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopySeriesDiscord}
+                    className="flex items-center gap-1 rounded-xl border border-white/[0.1] bg-white/[0.05] px-2.5 py-1.5 text-[11px] font-semibold text-[#f0dede] hover:border-[#e35b64]/60 hover:bg-white/[0.1]"
+                    title="Kopiuj status serialu, obsady i rezerwacji odcinków na Discorda"
+                  >
+                    <Copy className="h-3.5 w-3.5 text-[#e35b64]" /> Discord
+                  </button>
+                  <div className="flex items-center gap-1 rounded-xl border border-white/[0.07] bg-[#0a0406] p-1 text-xs">
                   <button
                     type="button"
                     onClick={() => setSubTab('episodes')}
@@ -487,6 +540,7 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                   >
                     <Users className="h-3.5 w-3.5" /> Stała obsada ({activeSeries.characters.length})
                   </button>
+                  </div>
                 </div>
               </div>
 
@@ -827,18 +881,89 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2.5">
-                              <CharacterAvatar
-                                name={ch.name}
-                                characterKey={ch.key}
-                                color={ch.color}
-                                size="sm"
-                                rounded="xl"
-                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  avatarTargetRef.current = { seriesId: activeSeries.id, charKey: ch.key };
+                                  avatarFileInputRef.current?.click();
+                                }}
+                                title="Kliknij, aby wgrać obrazek postaci (sync z pokojem)"
+                                className="group relative shrink-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#e35b64]"
+                              >
+                                <CharacterAvatar
+                                  name={ch.name}
+                                  characterKey={ch.key}
+                                  color={ch.color}
+                                  avatarUrl={binding.avatarUrl}
+                                  size="sm"
+                                  rounded="xl"
+                                />
+                                <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-black/60 opacity-0 transition group-hover:opacity-100">
+                                  <ImagePlus className="h-3.5 w-3.5 text-white" />
+                                </span>
+                              </button>
                               <div>
-                                <div className="font-display text-sm font-bold text-[#f6eeee]">{ch.name}</div>
+                                <div className="flex items-center gap-1.5 font-display text-sm font-bold text-[#f6eeee]">
+                                  <span>{ch.name}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setUrlEditKey(urlEditKey === ch.key ? null : ch.key);
+                                      setUrlDraft(binding.avatarUrl?.startsWith('https://') ? binding.avatarUrl : '');
+                                    }}
+                                    title="Wklej link HTTPS do obrazka postaci (sync dla całej ekipy)"
+                                    className="rounded p-0.5 text-[#8d6e74] hover:bg-white/[0.08] hover:text-[#63e6be]"
+                                  >
+                                    <Link2 className="h-3 w-3" />
+                                  </button>
+                                  {binding.avatarUrl && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleUpdateCastBinding(activeSeries.id, ch.key, { avatarUrl: undefined })
+                                      }
+                                      title="Usuń obrazek i przywróć monogram"
+                                      className="rounded px-1 text-[10px] text-[#8d6e74] hover:bg-rose-500/20 hover:text-rose-200"
+                                    >
+                                      ×
+                                    </button>
+                                  )}
+                                </div>
                                 <div className="text-[10px] text-[#a88a8f]">{ch.role}</div>
                               </div>
                             </div>
+                            {urlEditKey === ch.key && (
+                              <form
+                                className="flex w-full items-center gap-1.5 pt-1"
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  const cleaned = urlDraft.trim();
+                                  if (!cleaned) {
+                                    handleUpdateCastBinding(activeSeries.id, ch.key, { avatarUrl: undefined });
+                                    setUrlEditKey(null);
+                                  } else if (isValidAvatarUrl(cleaned)) {
+                                    handleUpdateCastBinding(activeSeries.id, ch.key, { avatarUrl: cleaned });
+                                    setUrlEditKey(null);
+                                    onNotify?.('Zapisano link obrazka postaci w chmurze pokoju.', 'ok');
+                                  } else {
+                                    onNotify?.('Podaj poprawny link zaczynający się od https://', 'warn');
+                                  }
+                                }}
+                              >
+                                <input
+                                  value={urlDraft}
+                                  onChange={(e) => setUrlDraft(e.target.value)}
+                                  placeholder="https://... (link PNG/JPG)"
+                                  className="min-w-0 flex-1 rounded-lg border border-white/[0.1] bg-[#0b0406] px-2 py-1 text-[10px] text-white placeholder:text-[#7e6066] focus:border-[#63e6be] focus:outline-none"
+                                />
+                                <button
+                                  type="submit"
+                                  className="rounded-lg bg-[#63e6be] px-2 py-1 text-[10px] font-bold text-[#091512]"
+                                >
+                                  OK
+                                </button>
+                              </form>
+                            )}
                             {myNick && binding.actorName.toLowerCase() !== myNick.toLowerCase() && (
                               <button
                                 type="button"

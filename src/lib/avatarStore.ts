@@ -105,6 +105,36 @@ export function removeCustomAvatar(characterKey: string): Record<string, string>
   return next;
 }
 
+export function isValidAvatarUrl(raw: string | null | undefined): boolean {
+  if (!raw) return false;
+  const s = raw.trim();
+  if (!s) return false;
+  if (/^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s) && s.length < 180_000) {
+    return true;
+  }
+  try {
+    const u = new URL(s);
+    return u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export function buildCloudAvatarMap(
+  castBindings: Record<string, Record<string, { avatarUrl?: string }>> | undefined,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!castBindings) return out;
+  for (const seriesMap of Object.values(castBindings)) {
+    for (const [charKey, binding] of Object.entries(seriesMap)) {
+      if (binding?.avatarUrl && isValidAvatarUrl(binding.avatarUrl)) {
+        out[inferCharacterKey(charKey)] = binding.avatarUrl;
+      }
+    }
+  }
+  return out;
+}
+
 export function resolveCharacterAvatarUrl(
   characterKeyOrName: string | null | undefined,
   explicitUrl?: string,

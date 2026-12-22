@@ -22,6 +22,7 @@ import type {
 } from '../types/dubbing';
 import { calcAutoFitSpeed, formatClock, getCueEffectiveDuration } from '../lib/timecode';
 import { CueCommentsSection } from './CueCommentsSection';
+import { buildYouTubeEmbedUrl, sendYouTubeCommand } from '../lib/youtube';
 
 interface BoothViewProps {
   project: DubbingProject;
@@ -85,6 +86,8 @@ export const BoothView: React.FC<BoothViewProps> = ({
     }
   });
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const ytRef = useRef<HTMLIFrameElement | null>(null);
+  const [ytMuted, setYtMuted] = useState(true);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const prevRecordingRef = useRef<boolean>(false);
   const prevTakeCountRef = useRef<number>(0);
@@ -173,6 +176,15 @@ export const BoothView: React.FC<BoothViewProps> = ({
     return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRecording, activeCue?.id, activeCue?.takes.length, autoAdvance]);
+
+  // Sync embedded YouTube iframe in Booth when switching cues or starting recording
+  useEffect(() => {
+    if (videoUrl || !project.video.youtubeId || !activeCue) return;
+    sendYouTubeCommand(ytRef.current, ytMuted ? 'mute' : 'unMute');
+    sendYouTubeCommand(ytRef.current, 'seekTo', [activeCue.startSec, true]);
+    if (isRecording) sendYouTubeCommand(ytRef.current, 'playVideo');
+    else sendYouTubeCommand(ytRef.current, 'pauseVideo');
+  }, [videoUrl, project.video.youtubeId, activeCue?.id, activeCue?.startSec, isRecording, ytMuted]);
 
   // Seek preview video gently when active cue changes
   React.useEffect(() => {
@@ -373,6 +385,40 @@ export const BoothView: React.FC<BoothViewProps> = ({
                     playsInline
                     className="max-h-60 w-full bg-black object-contain sm:max-h-72"
                   />
+                ) : project.video.youtubeId ? (
+                  <div className="relative aspect-video max-h-72 w-full bg-black">
+                    <iframe
+                      key={project.video.youtubeId}
+                      ref={ytRef}
+                      src={buildYouTubeEmbedUrl(project.video.youtubeId, {
+                        muted: ytMuted,
+                        startSec: activeCue?.startSec ?? 0,
+                        origin: typeof window !== 'undefined' ? window.location.origin : undefined,
+                      })}
+                      title={project.video.youtubeTitle || 'YouTube preview'}
+                      allow="autoplay; encrypted-media; picture-in-picture"
+                      onLoad={() => {
+                        sendYouTubeCommand(ytRef.current, ytMuted ? 'mute' : 'unMute');
+                        if (activeCue) sendYouTubeCommand(ytRef.current, 'seekTo', [activeCue.startSec, true]);
+                      }}
+                      className="h-full w-full border-0"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = !ytMuted;
+                        setYtMuted(next);
+                        sendYouTubeCommand(ytRef.current, next ? 'mute' : 'unMute');
+                      }}
+                      className={`absolute top-2.5 right-2.5 rounded-full px-2.5 py-1 text-[10px] font-bold backdrop-blur ring-1 transition ${
+                        ytMuted
+                          ? 'bg-black/75 text-[#9af2d7] ring-[#63e6be]/45'
+                          : 'bg-amber-400 text-[#14070a] ring-amber-200'
+                      }`}
+                    >
+                      {ytMuted ? 'YT wyciszony' : 'YT gra'}
+                    </button>
+                  </div>
                 ) : (
                   <div className="flex h-44 flex-col items-center justify-center gap-2 bg-gradient-to-b from-[#1f0c11] to-[#0c0507] px-4 text-center">
                     <img

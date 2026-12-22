@@ -80,6 +80,8 @@ interface CastingViewProps {
     suggestedFx: VoiceMatchScore['suggestedFx'],
   ) => void;
   onNotify: (text: string, tone?: 'ok' | 'warn' | 'info') => void;
+  syncedAvatars?: Record<string, string>;
+  onSyncCharacterAvatar?: (seriesId: string, characterKey: string, avatarUrl: string | undefined) => void;
 }
 
 type CastingTab = 'matrix' | 'characters' | 'team' | 'best';
@@ -109,6 +111,8 @@ export const CastingView: React.FC<CastingViewProps> = ({
   onSaveCastBindingsToSeries,
   onApplySuggestedFx,
   onNotify,
+  syncedAvatars,
+  onSyncCharacterAvatar,
 }) => {
   const [tab, setTab] = useState<CastingTab>('matrix');
   const [selectedSeriesId, setSelectedSeriesId] = useState<string>(() => {
@@ -116,7 +120,8 @@ export const CastingView: React.FC<CastingViewProps> = ({
     return known && project.seriesId ? project.seriesId : 'paws-of-purity';
   });
   const [matchStrategy, setMatchStrategy] = useState<'natural' | 'with_fx'>('natural');
-  const [customAvatars, setCustomAvatars] = useState<Record<string, string>>(() => loadCustomAvatarMap());
+  const [localAvatars, setLocalAvatars] = useState<Record<string, string>>(() => loadCustomAvatarMap());
+  const customAvatars = { ...localAvatars, ...(syncedAvatars ?? {}) };
   const avatarFileRef = useRef<HTMLInputElement | null>(null);
   const pendingAvatarCharRef = useRef<string | null>(null);
   const [customChars, setCustomChars] = useState<HazbinCharacterTemplate[]>([]);
@@ -524,8 +529,14 @@ export const CastingView: React.FC<CastingViewProps> = ({
     if (!file || !charKey) return;
     try {
       const dataUrl = await compressAvatarFileToDataUrl(file, 224);
-      setCustomAvatars(saveCustomAvatar(charKey, dataUrl));
-      onNotify('Zaktualizowano portret postaci na tym urządzeniu.', 'ok');
+      setLocalAvatars(saveCustomAvatar(charKey, dataUrl));
+      onSyncCharacterAvatar?.(selectedSeriesId, charKey, dataUrl);
+      onNotify(
+        onSyncCharacterAvatar
+          ? 'Zaktualizowano portret postaci i zsynchronizowano z pokojem!'
+          : 'Zaktualizowano portret postaci na tym urządzeniu.',
+        'ok',
+      );
     } catch {
       onNotify('Nie udało się odczytać wybranego obrazu.', 'warn');
     }
@@ -1179,7 +1190,8 @@ export const CastingView: React.FC<CastingViewProps> = ({
                             <button
                               type="button"
                               onClick={() => {
-                                setCustomAvatars(removeCustomAvatar(ch.key));
+                                setLocalAvatars(removeCustomAvatar(ch.key));
+                                onSyncCharacterAvatar?.(selectedSeriesId, ch.key, undefined);
                                 onNotify('Usunięto własny portret — przywrócono monogram.', 'info');
                               }}
                               title="Usuń własny portret"
