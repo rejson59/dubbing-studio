@@ -1,5 +1,7 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CheckCircle2,
+  ClipboardPaste,
   Copy,
   Crosshair,
   Film,
@@ -9,20 +11,30 @@ import {
   Maximize,
   Mic,
   Music,
+  Play,
   Plus,
+  Redo2,
   Scissors,
   Sparkles,
   Subtitles,
   Trash2,
+  Undo2,
   Unlock,
+  Upload,
   Volume2,
   VolumeX,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import type { DubCharacter, DubCue, DubbingProject, SfxClip } from '../types/dubbing';
+import type { CueReviewStatus, DubCharacter, DubCue, DubbingProject, SfxClip } from '../types/dubbing';
 import { buildDuckCurve } from '../lib/ducking';
 import { formatClock, getCueEffectiveDuration, snapTime } from '../lib/timecode';
+import {
+  clampMenuPosition,
+  computeFitPxPerSec,
+  computeZoomBounds,
+  findCueToSplit,
+} from '../lib/timelineActions';
 
 interface MultiTrackTimelineProps {
   project: DubbingProject;
@@ -30,6 +42,11 @@ interface MultiTrackTimelineProps {
   playheadSec: number;
   selectedCueId: string | null;
   selectedSfxId: string | null;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  hasClipboardCue?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
   onScrub: (timeSec: number) => void;
   onSelectCue: (cueId: string) => void;
   onSelectSfx: (sfxId: string | null) => void;
@@ -37,22 +54,48 @@ interface MultiTrackTimelineProps {
   onMoveCueCommit: (cueId: string, newStartSec: number) => void;
   onTrimCue: (cueId: string, edge: 'left' | 'right', deltaSec: number) => void;
   onSplitCueAtPlayhead: () => void;
-  onAddCueAtPlayhead: () => void;
+  onAddCueAtPlayhead: (atSec?: number, characterId?: string) => void;
+  onCopyCue?: (cueId: string) => void;
+  onPasteCueAt?: (atSec: number, characterId?: string) => void;
   onDuplicateCue: (cueId: string) => void;
   onDeleteCue: (cueId: string) => void;
+  onRippleDeleteCue?: (cueId: string) => void;
   onToggleLockCue: (cueId: string) => void;
-  onAddMarkerAtPlayhead: () => void;
+  onAddMarkerAtPlayhead: (atSec?: number) => void;
+  onRenameMarker?: (markerId: string, label: string) => void;
   onDeleteMarker: (markerId: string) => void;
   onUpdateCharacter: (charId: string, patch: Partial<DubCharacter>) => void;
   onMoveSfx: (sfxId: string, newStartSec: number) => void;
+  onDuplicateSfx?: (sfxId: string) => void;
   onDeleteSfx: (sfxId: string) => void;
   onUpdateOrig: (patch: Partial<DubbingProject['originalAudio']>) => void;
   onUpdateMusic: (patch: Partial<DubbingProject['music']>) => void;
   onRecordCue: (cueId: string) => void;
+  onPlayCue?: (cueId: string) => void;
+  onTriggerImportVideo?: () => void;
+  onRemoveVideo?: () => void;
+  onOpenAutoDub?: () => void;
   recordingCueByPeer?: Record<string, string>;
 }
 
-const HEADER_W = 190;
+type ContextMenuState =
+  | { kind: 'cue'; x: number; y: number; cueId: string }
+  | { kind: 'lane'; x: number; y: number; characterId: string; timeSec: number }
+  | { kind: 'header'; x: number; y: number; characterId: string }
+  | { kind: 'video'; x: number; y: number; timeSec: number }
+  | { kind: 'orig'; x: number; y: number; timeSec: number }
+  | { kind: 'music'; x: number; y: number; timeSec: number }
+  | { kind: 'sfx'; x: number; y: number; sfxId: string }
+  | { kind: 'marker'; x: number; y: number; markerId: string };
+
+const HEADER_W = 166;
+
+const REVIEW_OPTIONS: Array<{ id: CueReviewStatus; label: string; dot: string }> = [
+  { id: 'todo', label: 'Robocza', dot: '#9ca3af' },
+  { id: 'review', label: 'Do oceny', dot: '#fbbf24' },
+  { id: 'retake', label: 'Powtórka', dot: '#e35b64' },
+  { id: 'approved', label: 'OK', dot: '#34d399' },
+];
 
 export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
   project,
@@ -60,33 +103,70 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
   playheadSec,
   selectedCueId,
   selectedSfxId,
+  canUndo = false,
+  canRedo = false,
+  hasClipboardCue = false,
+  onUndo,
+  onRedo,
   onScrub,
   onSelectCue,
   onSelectSfx,
+  onUpdateCue,
   onMoveCueCommit,
   onTrimCue,
   onSplitCueAtPlayhead,
   onAddCueAtPlayhead,
+  onCopyCue,
+  onPasteCueAt,
   onDuplicateCue,
   onDeleteCue,
+  onRippleDeleteCue,
   onToggleLockCue,
   onAddMarkerAtPlayhead,
+  onRenameMarker,
   onDeleteMarker,
   onUpdateCharacter,
   onMoveSfx,
+  onDuplicateSfx,
   onDeleteSfx,
   onUpdateOrig,
   onUpdateMusic,
   onRecordCue,
+  onPlayCue,
+  onTriggerImportVideo,
+  onRemoveVideo,
+  onOpenAutoDub,
   recordingCueByPeer,
 }) => {
   const [roleFilter, setRoleFilter] = useState<string>('all');
-  const [pxPerSec, setPxPerSec] = useState(56);
+  const [pxPerSec, setPxPerSec] = useState(48);
   const [snapEnabled, setSnapEnabled] = useState(true);
   const [autoFollow, setAutoFollow] = useState(true);
-  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; cueId: string } | null>(null);
+  const [ctxMenu, setCtxMenu] = useState<ContextMenuState | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const scrubActiveRef = useRef(false);
+
+  const zoomBounds = useMemo(() => computeZoomBounds(totalDurationSec), [totalDurationSec]);
+
+  // Keep pxPerSec within valid bounds when project duration changes (e.g. loading 25-min MP4)
+  useEffect(() => {
+    setPxPerSec((prev) => Math.max(zoomBounds.minPxPerSec, Math.min(zoomBounds.maxPxPerSec, prev)));
+  }, [zoomBounds.minPxPerSec, zoomBounds.maxPxPerSec]);
+
+  // Close context menu on Escape or outside mousedown
+  useEffect(() => {
+    if (!ctxMenu) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCtxMenu(null);
+    };
+    const onDown = () => setCtxMenu(null);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('mousedown', onDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('mousedown', onDown);
+    };
+  }, [ctxMenu]);
 
   const trackWidth = Math.max(820, Math.ceil((totalDurationSec + 3) * pxPerSec));
 
@@ -122,7 +202,21 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
     return pts.join(' ');
   }, [duckCurve, pxPerSec]);
 
-  const rulerStep = pxPerSec >= 100 ? 1 : pxPerSec >= 45 ? 2 : pxPerSec >= 24 ? 5 : 10;
+  const rulerStep =
+    pxPerSec >= 100
+      ? 1
+      : pxPerSec >= 45
+      ? 2
+      : pxPerSec >= 20
+      ? 5
+      : pxPerSec >= 8
+      ? 10
+      : pxPerSec >= 3
+      ? 30
+      : pxPerSec >= 1.2
+      ? 60
+      : 120;
+
   const rulerTicks = useMemo(() => {
     const ticks: number[] = [];
     for (let s = 0; s <= totalDurationSec + 2; s += rulerStep) ticks.push(s);
@@ -151,6 +245,13 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
 
   const handleRulerPointerUp = () => {
     scrubActiveRef.current = false;
+  };
+
+  // CapCut-style: clicking empty timeline lane jumps playhead immediately
+  const handleEmptyLanePointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    if (e.target !== e.currentTarget) return;
+    onScrub(snapTime(timeFromClientX(e.clientX), snapEnabled, 0.08, snapTargets));
   };
 
   const startDragCue = (e: React.PointerEvent, cue: DubCue) => {
@@ -214,14 +315,16 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
   const handleWheel = (e: React.WheelEvent) => {
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
-      setPxPerSec((prev) => Math.max(16, Math.min(200, prev + (e.deltaY < 0 ? 10 : -10))));
+      const step = pxPerSec < 8 ? (e.deltaY < 0 ? 1.5 : -1.5) : e.deltaY < 0 ? 10 : -10;
+      setPxPerSec((prev) =>
+        Number(Math.max(zoomBounds.minPxPerSec, Math.min(zoomBounds.maxPxPerSec, prev + step)).toFixed(2))
+      );
     }
   };
 
   const handleFit = () => {
     const w = scrollRef.current?.clientWidth ?? 800;
-    const next = Math.max(16, Math.min(180, Math.floor((w - 32) / Math.max(5, totalDurationSec))));
-    setPxPerSec(next);
+    setPxPerSec(computeFitPxPerSec(w, totalDurationSec));
   };
 
   // Keep playhead visible when autoFollow is active
@@ -238,22 +341,109 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
     [project.characters, roleFilter]
   );
 
+  const canSplitNow = Boolean(findCueToSplit(project.cues, selectedCueId, playheadSec));
+
+  const formatZoom = (val: number) => (val < 10 ? `${val.toFixed(1)}` : `${Math.round(val)}`);
+
   return (
     <div
       className="relative flex h-full min-h-0 flex-col bg-[#0b0608]"
       onClick={() => setCtxMenu(null)}
     >
-      {/* Timeline Toolbar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] bg-[#0e0709] px-3 py-1.5 text-[11px]">
-        <div className="flex flex-wrap items-center gap-1.5">
+      {/* CapCut-Style Timeline Toolbar */}
+      <div className="flex shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-white/[0.06] bg-[#0e0709] px-2.5 py-1.5 text-[11px]">
+        <div className="flex shrink-0 items-center gap-1">
+          {onUndo && (
+            <button
+              onClick={onUndo}
+              disabled={!canUndo}
+              className="rounded-lg p-1.5 text-[#d8c0c3] hover:bg-[#231017] hover:text-white disabled:opacity-30"
+              title="Cofnij (Ctrl+Z)"
+              aria-label="Cofnij"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+            </button>
+          )}
+          {onRedo && (
+            <button
+              onClick={onRedo}
+              disabled={!canRedo}
+              className="rounded-lg p-1.5 text-[#d8c0c3] hover:bg-[#231017] hover:text-white disabled:opacity-30"
+              title="Ponów (Ctrl+Shift+Z)"
+              aria-label="Ponów"
+            >
+              <Redo2 className="h-3.5 w-3.5" />
+            </button>
+          )}
+
+          {(onUndo || onRedo) && <div className="mx-1 h-4 w-px bg-[#341923]" />}
+
           <button
-            onClick={onAddCueAtPlayhead}
+            onClick={() => onAddCueAtPlayhead()}
             className="flex items-center gap-1 rounded-lg bg-[#f6eeee] px-2.5 py-1 font-bold text-[#14070a] hover:brightness-105"
             title="Dodaj nową kwestię na kursorze (N)"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>Kwestia</span>
           </button>
+
+          <button
+            onClick={onSplitCueAtPlayhead}
+            disabled={!canSplitNow}
+            className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#190d11] px-2 py-1 text-[#efe3e3] hover:border-[#e35b64]/60 disabled:opacity-35"
+            title="Podziel kwestię na kursorze (Ctrl+B / S)"
+          >
+            <Scissors className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Podziel</span>
+          </button>
+
+          {onCopyCue && (
+            <button
+              onClick={() => selectedCueId && onCopyCue(selectedCueId)}
+              disabled={!selectedCueId}
+              className="hidden items-center gap-1 rounded-lg border border-white/[0.08] bg-[#190d11] px-2 py-1 text-[#efe3e3] hover:border-[#e35b64]/60 disabled:opacity-35 md:flex"
+              title="Kopiuj kwestię (Ctrl+C)"
+            >
+              <Copy className="h-3.5 w-3.5" />
+            </button>
+          )}
+
+          {onPasteCueAt && (
+            <button
+              onClick={() => onPasteCueAt(playheadSec)}
+              disabled={!hasClipboardCue}
+              className={`hidden items-center gap-1 rounded-lg border px-2 py-1 md:flex ${
+                hasClipboardCue
+                  ? 'border-[#e35b64]/50 bg-[#c93b44]/18 text-[#ffd9dc] hover:bg-[#c93b44]/30'
+                  : 'border-white/[0.06] bg-[#190d11] text-[#b39498] opacity-35'
+              }`}
+              title="Wklej kwestię na kursorze (Ctrl+V)"
+            >
+              <ClipboardPaste className="h-3.5 w-3.5" />
+            </button>
+          )}
+
+          <button
+            onClick={() => selectedCueId && onDeleteCue(selectedCueId)}
+            disabled={!selectedCueId}
+            className="rounded-lg border border-white/[0.08] bg-[#190d11] p-1.5 text-[#f0a8af] hover:border-red-400/60 hover:bg-red-500/15 disabled:opacity-30"
+            title="Usuń zaznaczoną kwestię (Delete · Shift+Delete = Usuń i dosuń)"
+            aria-label="Usuń kwestię"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+
+          <button
+            onClick={() => onAddMarkerAtPlayhead()}
+            className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#190d11] px-2 py-1 text-[#efe3e3] hover:border-[#e35b64]/60"
+            title="Dodaj znacznik na kursorze (M)"
+          >
+            <Flag className="h-3.5 w-3.5 text-[#f6eeee]" />
+            <span className="hidden xl:inline">Znacznik</span>
+          </button>
+
+          <div className="mx-0.5 h-4 w-px bg-[#341923]" />
+
           <select
             aria-label="Filtruj role na osi czasu"
             value={roleFilter}
@@ -272,25 +462,6 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
               </option>
             ))}
           </select>
-          <button
-            onClick={onSplitCueAtPlayhead}
-            disabled={!selectedCueId}
-            className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#190d11] px-2 py-1 text-[#efe3e3] hover:border-[#e35b64]/60 disabled:opacity-35"
-            title="Podziel aktywną kwestię na kursorze (S)"
-          >
-            <Scissors className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Podziel</span>
-          </button>
-          <button
-            onClick={onAddMarkerAtPlayhead}
-            className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#190d11] px-2 py-1 text-[#efe3e3] hover:border-[#e35b64]/60"
-            title="Dodaj znacznik na kursorze (M)"
-          >
-            <Flag className="h-3.5 w-3.5 text-[#f6eeee]" />
-            <span className="hidden sm:inline">Znacznik</span>
-          </button>
-
-          <div className="h-4 w-px bg-[#341923] mx-0.5" />
 
           <button
             onClick={() => setSnapEnabled((v) => !v)}
@@ -302,7 +473,7 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
             title="Przyciąganie (Snap) do siatki i krawędzi"
           >
             <Magnet className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">Snap</span>
+            <span className="hidden lg:inline">Snap</span>
           </button>
           <button
             onClick={() => setAutoFollow((v) => !v)}
@@ -314,44 +485,58 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
             title="Auto-przewijanie za kursorem"
           >
             <Crosshair className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">Śledź</span>
+            <span className="hidden lg:inline">Śledź</span>
           </button>
         </div>
 
         {/* Zoom Controls */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
           <button
-            onClick={() => setPxPerSec((z) => Math.max(16, z - 12))}
+            onClick={() =>
+              setPxPerSec((z) =>
+                Number(Math.max(zoomBounds.minPxPerSec, z * (z <= 12 ? 0.65 : 0.78)).toFixed(2))
+              )
+            }
             className="rounded p-1 text-[#b39498] hover:bg-[#28131a] hover:text-white"
             aria-label="Oddal oś czasu"
+            title="Oddal oś czasu (Ctrl+Scroll)"
           >
             <ZoomOut className="h-3.5 w-3.5" />
           </button>
           <input
             type="range"
-            min={16}
-            max={200}
+            min={zoomBounds.minPxPerSec}
+            max={zoomBounds.maxPxPerSec}
+            step={zoomBounds.minPxPerSec < 2 ? 0.5 : 1}
             value={pxPerSec}
             onChange={(e) => setPxPerSec(Number(e.target.value))}
-            className="studio-range w-24"
+            className="studio-range w-20 sm:w-24"
             aria-label="Zoom osi czasu"
           />
           <button
-            onClick={() => setPxPerSec((z) => Math.min(200, z + 12))}
+            onClick={() =>
+              setPxPerSec((z) =>
+                Number(Math.min(zoomBounds.maxPxPerSec, z < 4 ? z + 2 : z * 1.28).toFixed(2))
+              )
+            }
             className="rounded p-1 text-[#b39498] hover:bg-[#28131a] hover:text-white"
             aria-label="Przybliż oś czasu"
+            title="Przybliż oś czasu (Ctrl+Scroll)"
           >
             <ZoomIn className="h-3.5 w-3.5" />
           </button>
           <button
             onClick={handleFit}
-            className="rounded-md border border-white/[0.08] bg-[#190d11] px-1.5 py-1 text-[#d8c0c3] hover:text-white"
-            title="Dopasuj cały projekt"
+            className="flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#190d11] px-2 py-1 text-[10px] font-semibold text-[#d8c0c3] hover:text-white"
+            title="Dopasuj cały film / odcinek do szerokości ekranu"
             aria-label="Dopasuj cały projekt"
           >
             <Maximize className="h-3 w-3" />
+            <span className="hidden md:inline">Dopasuj</span>
           </button>
-          <span className="font-mono-tabular hidden text-[10px] text-[#96777c] sm:inline">{pxPerSec} px/s</span>
+          <span className="font-mono-tabular hidden text-[10px] text-[#96777c] sm:inline">
+            {formatZoom(pxPerSec)} px/s
+          </span>
         </div>
       </div>
 
@@ -369,13 +554,37 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
           </div>
 
           {/* Video lane header */}
-          <div className="flex h-10 shrink-0 items-center gap-2 border-b border-[#241017] px-2.5 text-[11px] font-semibold text-[#d8c0c3]">
-            <Film className="h-3.5 w-3.5 text-[#e35b64]" />
-            <span className="truncate">Wideo</span>
+          <div
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setCtxMenu({ kind: 'video', x: e.clientX, y: e.clientY, timeSec: playheadSec });
+            }}
+            className="flex h-10 shrink-0 items-center justify-between gap-1 border-b border-[#241017] px-2.5 text-[11px] font-semibold text-[#d8c0c3]"
+            title="Kliknij prawym, aby wgrać/zmienić MP4"
+          >
+            <div className="flex min-w-0 items-center gap-1.5">
+              <Film className="h-3.5 w-3.5 shrink-0 text-[#e35b64]" />
+              <span className="truncate">Wideo</span>
+            </div>
+            {onTriggerImportVideo && (
+              <button
+                onClick={onTriggerImportVideo}
+                className="rounded bg-[#251218] px-1.5 py-0.5 text-[9px] font-bold text-[#ffd6d9] hover:bg-[#3a1c25]"
+                title="Wgraj lub podmień plik MP4"
+              >
+                MP4
+              </button>
+            )}
           </div>
 
           {/* Original Audio header */}
-          <div className="flex h-11 shrink-0 items-center justify-between gap-1 border-b border-[#241017] px-2.5">
+          <div
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setCtxMenu({ kind: 'orig', x: e.clientX, y: e.clientY, timeSec: playheadSec });
+            }}
+            className="flex h-10 shrink-0 items-center justify-between gap-1 border-b border-[#241017] px-2.5"
+          >
             <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-cyan-200">
               {project.originalAudio.muted ? (
                 <VolumeX className="h-3.5 w-3.5 shrink-0 text-red-400" />
@@ -390,7 +599,7 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                 className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
                   project.originalAudio.muted ? 'bg-red-500 text-white' : 'bg-[#251218] text-[#b39498] hover:text-white'
                 }`}
-                title="Wycisz oryginał (M)"
+                title="Wycisz oryginał"
               >
                 M
               </button>
@@ -399,7 +608,7 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                 className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
                   project.originalAudio.solo ? 'bg-[#f6eeee] text-[#14070a]' : 'bg-[#251218] text-[#b39498] hover:text-white'
                 }`}
-                title="Solo oryginał (S)"
+                title="Solo oryginał"
               >
                 S
               </button>
@@ -410,8 +619,13 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
           {visibleCharacters.map((ch) => (
             <div
               key={ch.id}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setCtxMenu({ kind: 'header', x: e.clientX, y: e.clientY, characterId: ch.id });
+              }}
               className="flex h-14 shrink-0 flex-col justify-center gap-1 border-b border-white/[0.05] px-2.5"
               style={{ borderLeft: `3px solid ${ch.color}` }}
+              title="Prawy klik: więcej opcji ścieżki"
             >
               <div className="flex items-center justify-between gap-1">
                 <div className="flex min-w-0 items-center gap-1.5">
@@ -424,7 +638,7 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                     className={`rounded px-1 py-0.5 text-[9px] font-bold ${
                       ch.muted ? 'bg-red-500 text-white' : 'bg-[#251218] text-[#b39498] hover:text-white'
                     }`}
-                    title="Mute"
+                    title="Wycisz (Mute)"
                   >
                     M
                   </button>
@@ -470,11 +684,17 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
           {/* SFX lane header */}
           <div className="flex h-10 shrink-0 items-center gap-2 border-b border-[#241017] px-2.5 text-[11px] font-semibold text-purple-200">
             <Sparkles className="h-3.5 w-3.5 text-purple-400" />
-            <span>Efekty SFX ({project.sfxClips.length})</span>
+            <span>SFX ({project.sfxClips.length})</span>
           </div>
 
           {/* Music lane header */}
-          <div className="flex h-12 shrink-0 items-center justify-between gap-1 px-2.5">
+          <div
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setCtxMenu({ kind: 'music', x: e.clientX, y: e.clientY, timeSec: playheadSec });
+            }}
+            className="flex h-12 shrink-0 items-center justify-between gap-1 px-2.5"
+          >
             <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-emerald-200">
               <Music className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
               <span className="truncate">Muzyka</span>
@@ -536,9 +756,14 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                     e.stopPropagation();
                     onDeleteMarker(mk.id);
                   }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setCtxMenu({ kind: 'marker', x: e.clientX, y: e.clientY, markerId: mk.id });
+                  }}
                   className="absolute top-0 z-30 flex items-center gap-1 rounded-b px-1.5 py-0.5 text-[9px] font-bold text-[#14070a] shadow"
                   style={{ left: mk.timeSec * pxPerSec, backgroundColor: mk.color }}
-                  title={`${mk.label} (${formatClock(mk.timeSec)}) — kliknij aby skoczyć, dwuklik usuwa`}
+                  title={`${mk.label} (${formatClock(mk.timeSec)}) — klik = skocz, PPM = opcje, dwuklik = usuń`}
                 >
                   <Flag className="h-2.5 w-2.5" />
                   <span className="max-w-20 truncate">{mk.label}</span>
@@ -547,10 +772,22 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
             </div>
 
             {/* Video / Filmstrip Track */}
-            <div className="relative flex h-10 items-center overflow-hidden border-b border-[#200e14] bg-[#13080c]">
+            <div
+              onPointerDown={handleEmptyLanePointerDown}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setCtxMenu({
+                  kind: 'video',
+                  x: e.clientX,
+                  y: e.clientY,
+                  timeSec: timeFromClientX(e.clientX),
+                });
+              }}
+              className="relative flex h-10 items-center overflow-hidden border-b border-[#200e14] bg-[#13080c]"
+            >
               {project.video.thumbnails && project.video.thumbnails.length > 0 ? (
                 <div
-                  className="flex h-full overflow-hidden rounded border border-[#e35b64]/30"
+                  className="pointer-events-none flex h-full overflow-hidden rounded border border-[#e35b64]/30"
                   style={{ width: (project.video.durationSec ?? totalDurationSec) * pxPerSec }}
                 >
                   {project.video.thumbnails.map((src, i) => (
@@ -565,19 +802,35 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                 </div>
               ) : (
                 <div
-                  className="flex h-7 items-center rounded border border-dashed border-[#3c1d26] bg-[#180a0f] px-3 text-[10px] text-[#b39498]"
-                  style={{ width: Math.max(160, (project.video.durationSec ?? totalDurationSec) * pxPerSec) }}
+                  onClick={() => onTriggerImportVideo?.()}
+                  className="flex h-7 cursor-pointer items-center rounded border border-dashed border-[#4d2430] bg-[#180a0f] px-3 text-[10px] text-[#cbb0b5] hover:border-[#e35b64] hover:text-white"
+                  style={{ width: Math.max(220, (project.video.durationSec ?? totalDurationSec) * pxPerSec) }}
                 >
-                  {project.video.fileName || 'Wgraj wideo, aby zobaczyć klatki'}
+                  {project.video.fileName ||
+                    (project.video.youtubeId
+                      ? `YT: ${project.video.youtubeTitle || project.video.youtubeId} — kliknij lub PPM, aby podmienić na MP4`
+                      : 'Kliknij tutaj lub upuść MP4, aby wczytać film')}
                 </div>
               )}
             </div>
 
             {/* Original Audio Track */}
-            <div className="relative flex h-11 items-center border-b border-[#200e14] bg-[#10070a]">
+            <div
+              onPointerDown={handleEmptyLanePointerDown}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setCtxMenu({
+                  kind: 'orig',
+                  x: e.clientX,
+                  y: e.clientY,
+                  timeSec: timeFromClientX(e.clientX),
+                });
+              }}
+              className="relative flex h-10 items-center border-b border-[#200e14] bg-[#10070a]"
+            >
               {project.originalAudio.waveform && project.originalAudio.waveform.length > 0 ? (
                 <div
-                  className={`flex h-8 items-center gap-[1px] overflow-hidden rounded border px-1 ${
+                  className={`pointer-events-none flex h-8 items-center gap-[1px] overflow-hidden rounded border px-1 ${
                     project.originalAudio.muted
                       ? 'border-[#3f1f29] bg-[#241117]/65 opacity-35'
                       : 'border-[#e35b64]/40 bg-[#e35b64]/12'
@@ -593,8 +846,10 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                   ))}
                 </div>
               ) : (
-                <div className="px-3 text-[10px] text-[#7f6267]">
-                  {project.video.videoId ? 'Brak ścieżki audio w wideo' : 'Audio wideo pojawi się po wgraniu pliku MP4/WebM'}
+                <div className="pointer-events-none px-3 text-[10px] text-[#7f6267]">
+                  {project.video.videoId
+                    ? 'Audio odtwarzane natywnie z pliku MP4 (prawy klik = wycisz / Auto-napisy PL)'
+                    : 'Audio wideo pojawi się po wgraniu pliku MP4/WebM'}
                 </div>
               )}
             </div>
@@ -605,6 +860,18 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
               return (
                 <div
                   key={ch.id}
+                  onPointerDown={handleEmptyLanePointerDown}
+                  onContextMenu={(e) => {
+                    if (e.target !== e.currentTarget) return;
+                    e.preventDefault();
+                    setCtxMenu({
+                      kind: 'lane',
+                      x: e.clientX,
+                      y: e.clientY,
+                      characterId: ch.id,
+                      timeSec: Number(timeFromClientX(e.clientX).toFixed(2)),
+                    });
+                  }}
                   className={`relative h-14 border-b border-[#200e14] ${ch.muted ? 'opacity-40' : ''}`}
                   style={{ backgroundColor: '#0f0609' }}
                 >
@@ -612,7 +879,7 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                     const dur = getCueEffectiveDuration(cue);
                     const isSelected = cue.id === selectedCueId;
                     const take = cue.takes.find((t) => t.id === cue.activeTakeId);
-                    const w = Math.max(32, dur * pxPerSec);
+                    const w = Math.max(28, dur * pxPerSec);
                     const fxActive = cue.voiceEffects.presetId !== 'original' && !cue.voiceEffects.bypass;
                     const peerRecording = recordingCueByPeer?.[cue.id];
                     const reviewStripe =
@@ -629,20 +896,21 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                         onPointerDown={(e) => startDragCue(e, cue)}
                         onContextMenu={(e) => {
                           e.preventDefault();
+                          e.stopPropagation();
                           onSelectCue(cue.id);
-                          setCtxMenu({ x: e.clientX, y: e.clientY, cueId: cue.id });
+                          setCtxMenu({ kind: 'cue', x: e.clientX, y: e.clientY, cueId: cue.id });
                         }}
                         className={`group absolute top-1.5 flex h-11 cursor-grab select-none flex-col justify-between overflow-hidden rounded-lg border px-2 py-1 transition-shadow active:cursor-grabbing ${
                           peerRecording
                             ? 'z-20 ring-2 ring-[#c93b44] shadow-[0_0_16px_rgba(201,59,68,0.65)]'
                             : isSelected
-                            ? 'z-10 ring-2 ring-[#e35b64] shadow-lg'
+                            ? 'z-10 ring-2 ring-[#f6eeee] shadow-lg'
                             : 'hover:brightness-110'
                         }`}
                         style={{
                           left: cue.startSec * pxPerSec,
                           width: w,
-                          backgroundColor: take ? `${ch.color}30` : `${ch.color}16`,
+                          backgroundColor: take ? `${ch.color}34` : `${ch.color}1a`,
                           borderColor: peerRecording
                             ? '#e35b64'
                             : isSelected
@@ -658,7 +926,6 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                             style={{ backgroundColor: reviewStripe }}
                           />
                         )}
-                        {/* Fade ramps */}
                         {cue.fadeInSec > 0.03 && (
                           <div
                             className="pointer-events-none absolute top-0 bottom-0 left-0 bg-gradient-to-r from-black/50 to-transparent"
@@ -672,7 +939,6 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                           />
                         )}
 
-                        {/* Waveform background bars */}
                         {take?.waveform && (
                           <div className="pointer-events-none absolute inset-x-1 bottom-0.5 flex h-6 items-center gap-[1px] opacity-65">
                             {take.waveform.map((v, i) => (
@@ -685,7 +951,6 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                           </div>
                         )}
 
-                        {/* Top label line */}
                         <div className="relative z-10 flex items-center justify-between gap-1 text-[10px]">
                           <span className="truncate font-semibold text-white drop-shadow">{cue.text}</span>
                           <div className="flex shrink-0 items-center gap-0.5">
@@ -716,19 +981,27 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                           </div>
                         </div>
 
-                        {/* Edge Trim Handles */}
+                        {/* CapCut-style Visible Edge Trim Handles */}
                         {!cue.locked && (
                           <>
                             <div
                               onPointerDown={(e) => startTrimCue(e, cue, 'left')}
-                              className="absolute top-0 bottom-0 left-0 w-2 cursor-ew-resize bg-white/0 hover:bg-[#f6eeee]/60"
-                              title="Przytnij początek"
-                            />
+                              className={`absolute top-0 bottom-0 left-0 flex w-2.5 cursor-ew-resize items-center justify-center transition ${
+                                isSelected ? 'bg-[#f6eeee]/85' : 'bg-white/0 group-hover:bg-[#f6eeee]/55'
+                              }`}
+                              title="Przytnij początek (przeciągnij)"
+                            >
+                              <div className={`h-4 w-0.5 rounded-full ${isSelected ? 'bg-[#14070a]/70' : 'bg-transparent group-hover:bg-[#14070a]/60'}`} />
+                            </div>
                             <div
                               onPointerDown={(e) => startTrimCue(e, cue, 'right')}
-                              className="absolute top-0 right-0 bottom-0 w-2 cursor-ew-resize bg-white/0 hover:bg-[#f6eeee]/60"
-                              title="Przytnij koniec"
-                            />
+                              className={`absolute top-0 right-0 bottom-0 flex w-2.5 cursor-ew-resize items-center justify-center transition ${
+                                isSelected ? 'bg-[#f6eeee]/85' : 'bg-white/0 group-hover:bg-[#f6eeee]/55'
+                              }`}
+                              title="Przytnij koniec (przeciągnij)"
+                            >
+                              <div className={`h-4 w-0.5 rounded-full ${isSelected ? 'bg-[#14070a]/70' : 'bg-transparent group-hover:bg-[#14070a]/60'}`} />
+                            </div>
                           </>
                         )}
                       </div>
@@ -739,7 +1012,10 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
             })}
 
             {/* Subtitles Track */}
-            <div className="relative h-9 border-b border-[#200e14] bg-[#0d1016]">
+            <div
+              onPointerDown={handleEmptyLanePointerDown}
+              className="relative h-9 border-b border-[#200e14] bg-[#0d1016]"
+            >
               {project.cues.map((cue) => {
                 const dur = getCueEffectiveDuration(cue);
                 return (
@@ -749,13 +1025,19 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                       onSelectCue(cue.id);
                       onScrub(cue.startSec);
                     }}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onSelectCue(cue.id);
+                      setCtxMenu({ kind: 'cue', x: e.clientX, y: e.clientY, cueId: cue.id });
+                    }}
                     className={`absolute top-1 flex h-7 items-center truncate rounded border px-1.5 text-[10px] font-medium ${
                       cue.id === selectedCueId
                         ? 'border-[#e35b64] bg-[#c93b44]/24 text-[#f6eeee]'
                         : 'border-[#42202b] bg-[#1d0d13] text-[#d8c0c3] hover:border-[#6e3a46]'
                     }`}
                     style={{ left: cue.startSec * pxPerSec, width: Math.max(24, dur * pxPerSec) }}
-                    title={cue.text}
+                    title={`${cue.text} (PPM = menu kontekstowe)`}
                   >
                     {cue.text}
                   </button>
@@ -764,12 +1046,21 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
             </div>
 
             {/* SFX Track */}
-            <div className="relative h-10 border-b border-[#200e14] bg-[#100d18]">
+            <div
+              onPointerDown={handleEmptyLanePointerDown}
+              className="relative h-10 border-b border-[#200e14] bg-[#100d18]"
+            >
               {project.sfxClips.map((sfx) => (
                 <div
                   key={sfx.id}
                   onPointerDown={(e) => startDragSfx(e, sfx)}
                   onDoubleClick={() => onDeleteSfx(sfx.id)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onSelectSfx(sfx.id);
+                    setCtxMenu({ kind: 'sfx', x: e.clientX, y: e.clientY, sfxId: sfx.id });
+                  }}
                   className={`absolute top-1.5 flex h-7 cursor-grab items-center justify-between gap-1 rounded-md border px-2 text-[10px] font-semibold text-white ${
                     sfx.id === selectedSfxId ? 'ring-2 ring-[#e35b64]' : ''
                   }`}
@@ -779,7 +1070,7 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                     backgroundColor: `${sfx.color ?? '#a855f7'}36`,
                     borderColor: sfx.color ?? '#a855f7',
                   }}
-                  title={`${sfx.label} — przeciągnij lub dwuklik aby usunąć`}
+                  title={`${sfx.label} — przeciągnij, PPM = opcje, dwuklik = usuń`}
                 >
                   <span className="truncate">{sfx.label}</span>
                 </div>
@@ -787,23 +1078,35 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
             </div>
 
             {/* Music Bed + Ducking Curve Track */}
-            <div className="relative h-12 bg-[#0c1411]">
+            <div
+              onPointerDown={handleEmptyLanePointerDown}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setCtxMenu({
+                  kind: 'music',
+                  x: e.clientX,
+                  y: e.clientY,
+                  timeSec: timeFromClientX(e.clientX),
+                });
+              }}
+              className="relative h-12 bg-[#0c1411]"
+            >
               {project.music.id !== 'none' ? (
                 <div
-                  className={`relative flex h-10 translate-y-1 items-center overflow-hidden rounded border ${
+                  className={`pointer-events-none relative flex h-10 translate-y-1 items-center overflow-hidden rounded border ${
                     project.music.muted
                       ? 'border-[#3f1f29] bg-[#241117]/50 opacity-35'
                       : 'border-emerald-500/45 bg-emerald-500/12'
                   }`}
                   style={{ width: totalDurationSec * pxPerSec }}
                 >
-                  <span className="pointer-events-none relative z-10 px-2 text-[10px] font-semibold text-emerald-200">
+                  <span className="relative z-10 px-2 text-[10px] font-semibold text-emerald-200">
                     ♪ {project.music.id === 'custom' ? project.music.customFileName || 'Własny podkład' : project.music.id.toUpperCase()}
                     {project.music.duckingEnabled ? ` · Duck −${project.music.duckAmountDb} dB` : ''}
                   </span>
                   {duckPath && (
                     <svg
-                      className="pointer-events-none absolute inset-0 h-full w-full"
+                      className="absolute inset-0 h-full w-full"
                       preserveAspectRatio="none"
                       viewBox={`0 0 ${totalDurationSec * pxPerSec} 38`}
                     >
@@ -812,7 +1115,7 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                   )}
                 </div>
               ) : (
-                <div className="flex h-full items-center px-3 text-[10px] text-[#7f6267]">
+                <div className="pointer-events-none flex h-full items-center px-3 text-[10px] text-[#7f6267]">
                   Brak podkładu — wybierz muzykę w zakładce „Mikser & Audio”
                 </div>
               )}
@@ -829,62 +1132,523 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
         </div>
       </div>
 
-      {/* Context Menu */}
+      {/* Universal CapCut-Style Context Menu (PPM) */}
       {ctxMenu && (() => {
-        const cue = project.cues.find((c) => c.id === ctxMenu.cueId);
-        if (!cue) return null;
+        const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+        const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
+
+        if (ctxMenu.kind === 'cue') {
+          const cue = project.cues.find((c) => c.id === ctxMenu.cueId);
+          if (!cue) return null;
+          const pos = clampMenuPosition(ctxMenu.x, ctxMenu.y, 240, 420, vw, vh);
+          return (
+            <div
+              className="fixed z-[95] w-[240px] rounded-xl border border-white/[0.1] bg-[#150b0e]/98 p-1.5 text-xs shadow-2xl backdrop-blur"
+              style={{ left: pos.left, top: pos.top }}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                onClick={() => {
+                  onRecordCue(cue.id);
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#ffb3ba] hover:bg-[#c93b44]/20"
+              >
+                <span className="flex items-center gap-2"><Mic className="h-3.5 w-3.5" /> Nagraj dubel</span>
+                <span className="text-[10px] text-[#9b7f84]">R</span>
+              </button>
+              {onPlayCue && (
+                <button
+                  onClick={() => {
+                    onPlayCue(cue.id);
+                    setCtxMenu(null);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+                >
+                  <Play className="h-3.5 w-3.5 text-[#f6eeee]" /> Odtwórz kwestię
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  onSplitCueAtPlayhead();
+                  setCtxMenu(null);
+                }}
+                disabled={!canSplitNow}
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e] disabled:opacity-35"
+              >
+                <span className="flex items-center gap-2"><Scissors className="h-3.5 w-3.5" /> Podziel na kursorze</span>
+                <span className="text-[10px] text-[#9b7f84]">Ctrl+B</span>
+              </button>
+              {onCopyCue && (
+                <button
+                  onClick={() => {
+                    onCopyCue(cue.id);
+                    setCtxMenu(null);
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+                >
+                  <span className="flex items-center gap-2"><Copy className="h-3.5 w-3.5" /> Kopiuj</span>
+                  <span className="text-[10px] text-[#9b7f84]">Ctrl+C</span>
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  onDuplicateCue(cue.id);
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+              >
+                <span className="flex items-center gap-2"><Plus className="h-3.5 w-3.5" /> Duplikuj</span>
+                <span className="text-[10px] text-[#9b7f84]">Ctrl+D</span>
+              </button>
+
+              {/* Move to character quick switcher */}
+              {project.characters.length > 1 && (
+                <>
+                  <div className="my-1 h-px bg-[#321821]" />
+                  <div className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#8d6e74]">
+                    Przenieś na postać
+                  </div>
+                  <div className="flex max-h-24 flex-wrap gap-1 overflow-y-auto px-2 pb-1">
+                    {project.characters.map((ch) => (
+                      <button
+                        key={ch.id}
+                        onClick={() => {
+                          onUpdateCue(cue.id, { characterId: ch.id });
+                          setCtxMenu(null);
+                        }}
+                        className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold transition ${
+                          ch.id === cue.characterId
+                            ? 'bg-[#f6eeee] text-[#14070a]'
+                            : 'bg-[#261219] text-[#e0c8cb] hover:bg-[#3a1c26]'
+                        }`}
+                      >
+                        {ch.avatarEmoji} {ch.name.split(' ')[0]}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              {/* Quick Review Status */}
+              <div className="my-1 h-px bg-[#321821]" />
+              <div className="flex gap-1 px-2 py-0.5">
+                {REVIEW_OPTIONS.map((st) => (
+                  <button
+                    key={st.id}
+                    onClick={() => {
+                      onUpdateCue(cue.id, { reviewStatus: st.id });
+                      setCtxMenu(null);
+                    }}
+                    className={`flex flex-1 items-center justify-center gap-1 rounded-md py-1 text-[9px] font-bold transition ${
+                      (cue.reviewStatus ?? 'todo') === st.id
+                        ? 'bg-white/15 text-white ring-1 ring-white/30'
+                        : 'bg-black/30 text-[#b39498] hover:text-white'
+                    }`}
+                    title={`Status: ${st.label}`}
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: st.dot }} />
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="my-1 h-px bg-[#321821]" />
+              <button
+                onClick={() => {
+                  onToggleLockCue(cue.id);
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+              >
+                {cue.locked ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                {cue.locked ? 'Odblokuj' : 'Zablokuj'}
+              </button>
+              <button
+                onClick={() => {
+                  onDeleteCue(cue.id);
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-red-400 hover:bg-red-500/15"
+              >
+                <span className="flex items-center gap-2"><Trash2 className="h-3.5 w-3.5" /> Usuń</span>
+                <span className="text-[10px] text-[#9b7f84]">Del</span>
+              </button>
+              {onRippleDeleteCue && (
+                <button
+                  onClick={() => {
+                    onRippleDeleteCue(cue.id);
+                    setCtxMenu(null);
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-amber-300 hover:bg-amber-500/15"
+                >
+                  <span className="flex items-center gap-2"><CheckCircle2 className="h-3.5 w-3.5" /> Usuń i dosuń</span>
+                  <span className="text-[10px] text-[#9b7f84]">Shift+Del</span>
+                </button>
+              )}
+            </div>
+          );
+        }
+
+        if (ctxMenu.kind === 'lane') {
+          const ch = project.characters.find((c) => c.id === ctxMenu.characterId);
+          if (!ch) return null;
+          const pos = clampMenuPosition(ctxMenu.x, ctxMenu.y, 235, 250, vw, vh);
+          return (
+            <div
+              className="fixed z-[95] w-[235px] rounded-xl border border-white/[0.1] bg-[#150b0e]/98 p-1.5 text-xs shadow-2xl backdrop-blur"
+              style={{ left: pos.left, top: pos.top }}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#9e8086]">
+                {ch.avatarEmoji} {ch.name} · {formatClock(ctxMenu.timeSec)}
+              </div>
+              <button
+                onClick={() => {
+                  onAddCueAtPlayhead(ctxMenu.timeSec, ch.id);
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#f6eeee] hover:bg-[#2e151e]"
+              >
+                <Plus className="h-3.5 w-3.5 text-[#f6eeee]" /> Dodaj kwestię tutaj
+              </button>
+              {onPasteCueAt && hasClipboardCue && (
+                <button
+                  onClick={() => {
+                    onPasteCueAt(ctxMenu.timeSec, ch.id);
+                    setCtxMenu(null);
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#ffd9dc] hover:bg-[#c93b44]/20"
+                >
+                  <span className="flex items-center gap-2"><ClipboardPaste className="h-3.5 w-3.5" /> Wklej kwestię tutaj</span>
+                  <span className="text-[10px] text-[#9b7f84]">Ctrl+V</span>
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  onAddMarkerAtPlayhead(ctxMenu.timeSec);
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+              >
+                <Flag className="h-3.5 w-3.5" /> Dodaj znacznik tutaj
+              </button>
+              <button
+                onClick={() => {
+                  onScrub(ctxMenu.timeSec);
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+              >
+                <Play className="h-3.5 w-3.5" /> Przesuń kursor tutaj
+              </button>
+              <div className="my-1 h-px bg-[#321821]" />
+              <button
+                onClick={() => {
+                  onUpdateCharacter(ch.id, { muted: !ch.muted });
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+              >
+                {ch.muted ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+                {ch.muted ? 'Odcisz ścieżkę' : 'Wycisz ścieżkę'}
+              </button>
+              <button
+                onClick={() => {
+                  onUpdateCharacter(ch.id, { solo: !ch.solo });
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+              >
+                <Crosshair className="h-3.5 w-3.5" /> {ch.solo ? 'Wyłącz Solo' : 'Solo ścieżka'}
+              </button>
+            </div>
+          );
+        }
+
+        if (ctxMenu.kind === 'header') {
+          const ch = project.characters.find((c) => c.id === ctxMenu.characterId);
+          if (!ch) return null;
+          const pos = clampMenuPosition(ctxMenu.x, ctxMenu.y, 220, 180, vw, vh);
+          return (
+            <div
+              className="fixed z-[95] w-[220px] rounded-xl border border-white/[0.1] bg-[#150b0e]/98 p-1.5 text-xs shadow-2xl backdrop-blur"
+              style={{ left: pos.left, top: pos.top }}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#9e8086]">
+                {ch.avatarEmoji} {ch.name}
+              </div>
+              <button
+                onClick={() => {
+                  onAddCueAtPlayhead(playheadSec, ch.id);
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#f6eeee] hover:bg-[#2e151e]"
+              >
+                <Plus className="h-3.5 w-3.5" /> Dodaj kwestię na kursorze
+              </button>
+              <button
+                onClick={() => {
+                  onUpdateCharacter(ch.id, { muted: !ch.muted });
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+              >
+                {ch.muted ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+                {ch.muted ? 'Odcisz' : 'Wycisz'}
+              </button>
+              <button
+                onClick={() => {
+                  onUpdateCharacter(ch.id, { solo: !ch.solo });
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+              >
+                <Crosshair className="h-3.5 w-3.5" /> {ch.solo ? 'Wyłącz Solo' : 'Solo'}
+              </button>
+              <button
+                onClick={() => {
+                  onUpdateCharacter(ch.id, { armed: !ch.armed });
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#ffb3ba] hover:bg-[#c93b44]/20"
+              >
+                <Mic className="h-3.5 w-3.5" /> {ch.armed ? 'Rozbrój nagrywanie' : 'Uzbrój do nagrywania'}
+              </button>
+            </div>
+          );
+        }
+
+        if (ctxMenu.kind === 'video') {
+          const pos = clampMenuPosition(ctxMenu.x, ctxMenu.y, 220, 175, vw, vh);
+          return (
+            <div
+              className="fixed z-[95] w-[220px] rounded-xl border border-white/[0.1] bg-[#150b0e]/98 p-1.5 text-xs shadow-2xl backdrop-blur"
+              style={{ left: pos.left, top: pos.top }}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {onTriggerImportVideo && (
+                <button
+                  onClick={() => {
+                    onTriggerImportVideo();
+                    setCtxMenu(null);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#f6eeee] hover:bg-[#2e151e]"
+                >
+                  <Upload className="h-3.5 w-3.5 text-[#e35b64]" />
+                  {project.video.videoId ? 'Zmień plik MP4…' : 'Wgraj plik MP4…'}
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  onScrub(ctxMenu.timeSec);
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+              >
+                <Play className="h-3.5 w-3.5" /> Przesuń kursor tutaj
+              </button>
+              <button
+                onClick={() => {
+                  onAddMarkerAtPlayhead(ctxMenu.timeSec);
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+              >
+                <Flag className="h-3.5 w-3.5" /> Dodaj znacznik tutaj
+              </button>
+              {onRemoveVideo && project.video.videoId && (
+                <>
+                  <div className="my-1 h-px bg-[#321821]" />
+                  <button
+                    onClick={() => {
+                      onRemoveVideo();
+                      setCtxMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-red-400 hover:bg-red-500/15"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> Usuń wideo
+                  </button>
+                </>
+              )}
+            </div>
+          );
+        }
+
+        if (ctxMenu.kind === 'orig') {
+          const pos = clampMenuPosition(ctxMenu.x, ctxMenu.y, 220, 140, vw, vh);
+          return (
+            <div
+              className="fixed z-[95] w-[220px] rounded-xl border border-white/[0.1] bg-[#150b0e]/98 p-1.5 text-xs shadow-2xl backdrop-blur"
+              style={{ left: pos.left, top: pos.top }}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                onClick={() => {
+                  onUpdateOrig({ muted: !project.originalAudio.muted });
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+              >
+                {project.originalAudio.muted ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+                {project.originalAudio.muted ? 'Odcisz oryginał' : 'Wycisz oryginał'}
+              </button>
+              <button
+                onClick={() => {
+                  onUpdateOrig({ solo: !project.originalAudio.solo });
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+              >
+                <Crosshair className="h-3.5 w-3.5" /> {project.originalAudio.solo ? 'Wyłącz Solo' : 'Solo oryginał'}
+              </button>
+              {onOpenAutoDub && (
+                <button
+                  onClick={() => {
+                    onOpenAutoDub();
+                    setCtxMenu(null);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#ffd9dc] hover:bg-[#c93b44]/20"
+                >
+                  <Sparkles className="h-3.5 w-3.5" /> Auto-napisy PL…
+                </button>
+              )}
+            </div>
+          );
+        }
+
+        if (ctxMenu.kind === 'music') {
+          const pos = clampMenuPosition(ctxMenu.x, ctxMenu.y, 220, 140, vw, vh);
+          return (
+            <div
+              className="fixed z-[95] w-[220px] rounded-xl border border-white/[0.1] bg-[#150b0e]/98 p-1.5 text-xs shadow-2xl backdrop-blur"
+              style={{ left: pos.left, top: pos.top }}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                onClick={() => {
+                  onUpdateMusic({ muted: !project.music.muted });
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+              >
+                {project.music.muted ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+                {project.music.muted ? 'Odcisz muzykę' : 'Wycisz muzykę'}
+              </button>
+              <button
+                onClick={() => {
+                  onUpdateMusic({ solo: !project.music.solo });
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+              >
+                <Crosshair className="h-3.5 w-3.5" /> {project.music.solo ? 'Wyłącz Solo' : 'Solo muzyka'}
+              </button>
+              <button
+                onClick={() => {
+                  onUpdateMusic({ duckingEnabled: !project.music.duckingEnabled });
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-emerald-200 hover:bg-emerald-500/15"
+              >
+                <Music className="h-3.5 w-3.5" />
+                {project.music.duckingEnabled ? 'Wyłącz Auto-Ducking' : 'Włącz Auto-Ducking'}
+              </button>
+            </div>
+          );
+        }
+
+        if (ctxMenu.kind === 'sfx') {
+          const sfx = project.sfxClips.find((s) => s.id === ctxMenu.sfxId);
+          if (!sfx) return null;
+          const pos = clampMenuPosition(ctxMenu.x, ctxMenu.y, 210, 140, vw, vh);
+          return (
+            <div
+              className="fixed z-[95] w-[210px] rounded-xl border border-white/[0.1] bg-[#150b0e]/98 p-1.5 text-xs shadow-2xl backdrop-blur"
+              style={{ left: pos.left, top: pos.top }}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                onClick={() => {
+                  onMoveSfx(sfx.id, Number(playheadSec.toFixed(2)));
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+              >
+                <Play className="h-3.5 w-3.5" /> Przesuń do kursora
+              </button>
+              {onDuplicateSfx && (
+                <button
+                  onClick={() => {
+                    onDuplicateSfx(sfx.id);
+                    setCtxMenu(null);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+                >
+                  <Copy className="h-3.5 w-3.5" /> Duplikuj SFX
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  onDeleteSfx(sfx.id);
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-red-400 hover:bg-red-500/15"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Usuń SFX
+              </button>
+            </div>
+          );
+        }
+
+        // marker
+        const mk = project.markers.find((m) => m.id === ctxMenu.markerId);
+        if (!mk) return null;
+        const pos = clampMenuPosition(ctxMenu.x, ctxMenu.y, 200, 140, vw, vh);
         return (
           <div
-            className="fixed z-[90] min-w-44 rounded-xl border border-white/[0.08] bg-[#150b0e] p-1 text-xs shadow-2xl"
-            style={{ left: Math.min(window.innerWidth - 190, ctxMenu.x), top: Math.min(window.innerHeight - 210, ctxMenu.y) }}
+            className="fixed z-[95] w-[200px] rounded-xl border border-white/[0.1] bg-[#150b0e]/98 p-1.5 text-xs shadow-2xl backdrop-blur"
+            style={{ left: pos.left, top: pos.top }}
+            onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
           >
             <button
               onClick={() => {
-                onRecordCue(cue.id);
-                setCtxMenu(null);
-              }}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#ff9583] hover:bg-[#c93b44]/15"
-            >
-              <Mic className="h-3.5 w-3.5" /> Nagraj dubel
-            </button>
-            <button
-              onClick={() => {
-                onSplitCueAtPlayhead();
+                onScrub(mk.timeSec);
                 setCtxMenu(null);
               }}
               className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
             >
-              <Scissors className="h-3.5 w-3.5" /> Podziel na kursorze
+              <Play className="h-3.5 w-3.5" /> Skocz tutaj ({formatClock(mk.timeSec)})
             </button>
+            {onRenameMarker && (
+              <button
+                onClick={() => {
+                  const next = window.prompt('Nowa nazwa znacznika:', mk.label);
+                  if (next && next.trim()) onRenameMarker(mk.id, next.trim());
+                  setCtxMenu(null);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+              >
+                <Flag className="h-3.5 w-3.5" /> Zmień nazwę…
+              </button>
+            )}
             <button
               onClick={() => {
-                onDuplicateCue(cue.id);
-                setCtxMenu(null);
-              }}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
-            >
-              <Copy className="h-3.5 w-3.5" /> Duplikuj kwestię
-            </button>
-            <button
-              onClick={() => {
-                onToggleLockCue(cue.id);
-                setCtxMenu(null);
-              }}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
-            >
-              {cue.locked ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
-              {cue.locked ? 'Odblokuj' : 'Zablokuj'}
-            </button>
-            <div className="my-1 h-px bg-[#321821]" />
-            <button
-              onClick={() => {
-                onDeleteCue(cue.id);
+                onDeleteMarker(mk.id);
                 setCtxMenu(null);
               }}
               className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-red-400 hover:bg-red-500/15"
             >
-              <Trash2 className="h-3.5 w-3.5" /> Usuń kwestię
+              <Trash2 className="h-3.5 w-3.5" /> Usuń znacznik
             </button>
           </div>
         );

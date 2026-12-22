@@ -22,6 +22,13 @@ import { useToasts } from './hooks/useToasts';
 import { useAppUpdatePrompt } from './hooks/useAppUpdatePrompt';
 import { buildCloudAvatarMap, inferCharacterKey } from './lib/avatarStore';
 import { buildProjectDiscordSummary } from './lib/discordSummary';
+import {
+  cloneCueForClipboard,
+  findCueToSplit,
+  instantiatePastedCue,
+  rippleDeleteCue,
+  type CueClipboardPayload,
+} from './lib/timelineActions';
 import { useUiLayout } from './hooks/useUiLayout';
 import { createBlankProject } from './lib/demoProject';
 import {
@@ -224,6 +231,8 @@ export default function App() {
   const [autoDubOpen, setAutoDubOpen] = useState(false);
   const [autoDubFile, setAutoDubFile] = useState<File | null>(null);
   const [autoDubScan, setAutoDubScan] = useState<EmbeddedSubtitleResult | null>(null);
+  const [clipboardCue, setClipboardCue] = useState<CueClipboardPayload | null>(null);
+  const quickVideoInputRef = useRef<HTMLInputElement | null>(null);
 
   // Collaboration (Haraka Studio live rooms + PIN) & Hazbin Hotel Casting samples
   const [collabOpen, setCollabOpen] = useState(false);
@@ -1514,9 +1523,12 @@ export default function App() {
   );
 
   const addCueAt = useCallback(
-    (atSec?: number) => {
+    (atSec?: number, preferredCharId?: string) => {
       const start = Number((atSec ?? playheadSec).toFixed(2));
-      const existingChar = projectRef.current.characters[0];
+      const existingChar =
+        (preferredCharId
+          ? projectRef.current.characters.find((c) => c.id === preferredCharId)
+          : undefined) ?? projectRef.current.characters[0];
       const char: DubCharacter = existingChar ?? {
         id: uid('char'),
         name: 'Narrator',
@@ -1578,6 +1590,37 @@ export default function App() {
     [commitProject, notify]
   );
 
+  const copyCue = useCallback(
+    (cueId: string) => {
+      const orig = projectRef.current.cues.find((c) => c.id === cueId);
+      if (!orig) return;
+      setClipboardCue(cloneCueForClipboard(orig));
+      notify(`Skopiowano kwestię „${orig.text.slice(0, 28)}”. Wklej przez Ctrl+V.`, 'info');
+    },
+    [notify]
+  );
+
+  const pasteCueAt = useCallback(
+    (atSec: number, preferredCharId?: string) => {
+      if (!clipboardCue) return;
+      const charIds = projectRef.current.characters.map((c) => c.id);
+      const pasted = instantiatePastedCue(clipboardCue, {
+        id: uid('cue'),
+        targetSec: atSec,
+        characterId: preferredCharId,
+        availableCharacterIds: charIds,
+      });
+      commitProject((prev) => ({
+        ...prev,
+        cues: [...prev.cues, pasted],
+        durationSec: Math.max(prev.durationSec, Math.ceil(pasted.startSec + pasted.durationSec + 2)),
+      }));
+      setSelectedCueId(pasted.id);
+      notify(`Wklejono kwestię na ${pasted.startSec.toFixed(1)} s.`, 'ok');
+    },
+    [clipboardCue, commitProject, notify]
+  );
+
   const deleteCue = useCallback(
     (cueId: string) => {
       commitProject((prev) => ({
@@ -1591,13 +1634,31 @@ export default function App() {
     [commitProject, selectedCueId, notify]
   );
 
+  const rippleDeleteCueById = useCallback(
+    (cueId: string) => {
+      const res = rippleDeleteCue(projectRef.current.cues, cueId);
+      if (!res.removed) return;
+      commitProject((prev) => {
+        const out = rippleDeleteCue(prev.cues, cueId);
+        return {
+          ...prev,
+          cues: out.cues,
+          deletedCueIds: [...(prev.deletedCueIds ?? []), cueId].slice(-200),
+        };
+      });
+      if (selectedCueId === cueId) setSelectedCueId(null);
+      notify(
+        res.shiftedCount > 0
+          ? `Usunięto kwestię i dosunięto ${res.shiftedCount} kolejnych (Ripple).`
+          : 'Usunięto kwestię.',
+        'info'
+      );
+    },
+    [commitProject, selectedCueId, notify]
+  );
+
   const splitCueAtPlayhead = useCallback(() => {
-    const cue = projectRef.current.cues.find(
-      (c) =>
-        (c.id === selectedCueId || true) &&
-        playheadSec > c.startSec + 0.25 &&
-        playheadSec < c.startSec + getCueEffectiveDuration(c) - 0.25
-    );
+    const cue = findCueToSplit(projectRef.current.cues, selectedCueId, playheadSec, 0.2);
     if (!cue || cue.locked) {
       notify('Ustaw kursor wewnątrz odblokowanej kwestii, aby ją podzielić.', 'warn');
       return;
@@ -1755,16 +1816,23 @@ export default function App() {
         await saveMediaBlob(id, file);
         const meta = await extractVideoMetadataAndThumbnails(file, 10);
 
+        const hadYoutube = Boolean(projectRef.current.video.youtubeId);
         let origWaveform: number[] | undefined;
         let hasAudio = false;
         let audioFallback = false;
-        try {
-          const decoded = await decodeBlobToAudioBuffer(file);
-          origWaveform = computeWaveformBars(decoded, 160);
-          hasAudio = decoded.numberOfChannels > 0 && decoded.duration > 0.1;
-        } catch {
-          // Nietypowy kodek audio / duży plik: użyjemy natywnego dźwięku elementu <video> w StageMonitor
+        const isLargeVideo = file.size > 120 * 1024 * 1024;
+        if (isLargeVideo) {
+          // Duże pliki MP4 (np. 25-min odcinek) odtwarzamy płynnie z natywnym dźwiękiem <video> bez blokowania RAM.
           audioFallback = true;
+        } else {
+          try {
+            const decoded = await decodeBlobToAudioBuffer(file);
+            origWaveform = computeWaveformBars(decoded, 160);
+            hasAudio = decoded.numberOfChannels > 0 && decoded.duration > 0.1;
+          } catch {
+            // Nietypowy kodek audio / duży plik: użyjemy natywnego dźwięku elementu <video> w StageMonitor
+            audioFallback = true;
+          }
         }
 
         stopPlayback();
@@ -1774,7 +1842,7 @@ export default function App() {
         commitProject((prev) => ({
           ...prev,
           aspectRatio: meta.height > meta.width ? '9:16' : '16:9',
-          durationSec: Math.max(prev.durationSec, meta.durationSec),
+          durationSec: Math.max(prev.cues.reduce((m, c) => Math.max(m, c.startSec + getCueEffectiveDuration(c)), 0), meta.durationSec),
           video: {
             videoId: id,
             fileName: file.name,
@@ -1782,7 +1850,8 @@ export default function App() {
             width: meta.width,
             height: meta.height,
             thumbnails: meta.thumbnails,
-            hasAudioTrack: hasAudio,
+            hasAudioTrack: hasAudio || audioFallback,
+            fitMode: 'contain',
           },
           originalAudio: {
             ...prev.originalAudio,
@@ -1792,20 +1861,26 @@ export default function App() {
           },
         }));
         clearVoiceCache();
+        setAutoDubFile(file);
         notify(
-          audioFallback
-            ? `Załadowano ${file.name} (${meta.durationSec.toFixed(1)}s). Audio odtwarzane natywnie z wideo.`
+          hadYoutube
+            ? `Podmieniono YouTube na ${file.name} (${meta.width}×${meta.height}, ${meta.durationSec.toFixed(1)}s).`
+            : audioFallback
+            ? `Załadowano ${file.name} (${meta.durationSec.toFixed(1)}s). Audio działa natywnie z MP4.`
             : `Załadowano ${file.name} (${meta.width}×${meta.height}, ${meta.durationSec.toFixed(1)}s).`,
           'ok'
         );
 
-        // Automatyczne wykrywanie osadzonych napisów w kontenerze
-        const scanResult = await detectEmbeddedSubtitles(file, file.name).catch(() => null);
-        setAutoDubFile(file);
-        setAutoDubScan(scanResult);
-        setAutoDubOpen(true);
-        if (scanResult && scanResult.cues.length > 0) {
-          notify(`Wykryto ${scanResult.cues.length} osadzonych napisów — gotowe do tłumaczenia na PL!`, 'ok');
+        // W tle skanujemy osadzone napisy — bez zasłaniania filmu modalem! (Kliknij „Napisy (+N)” gdy chcesz tłumaczyć.)
+        if (!isLargeVideo || file.size <= 350 * 1024 * 1024) {
+          detectEmbeddedSubtitles(file, file.name)
+            .then((scanResult) => {
+              setAutoDubScan(scanResult);
+              if (scanResult && scanResult.cues.length > 0) {
+                notify(`Wykryto ${scanResult.cues.length} napisów w MP4 — kliknij „Napisy (+${scanResult.cues.length})” na pasku wideo.`, 'info');
+              }
+            })
+            .catch(() => {});
         }
       } catch (e) {
         notify(e instanceof Error ? e.message : 'Nie udało się wczytać pliku wideo.', 'warn');
@@ -1833,6 +1908,8 @@ export default function App() {
       evictDecodedMedia(oldAudId);
       await deleteMediaBlob(oldAudId).catch(() => {});
     }
+    setAutoDubFile(null);
+    setAutoDubScan(null);
     notify('Usunięto wideo z projektu.', 'info');
   }, [commitProject, notify, stopPlayback]);
 
@@ -2260,6 +2337,26 @@ export default function App() {
         else handleUndo();
         return;
       }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b' && !inInput) {
+        e.preventDefault();
+        splitCueAtPlayhead();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c' && !inInput && selectedCueId && !window.getSelection()?.toString()) {
+        e.preventDefault();
+        copyCue(selectedCueId);
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'v' && !inInput && clipboardCue) {
+        e.preventDefault();
+        pasteCueAt(playheadSec);
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd' && !inInput && selectedCueId) {
+        e.preventDefault();
+        duplicateCue(selectedCueId);
+        return;
+      }
       if (inInput) return;
 
       if (e.code === 'Space') {
@@ -2300,8 +2397,10 @@ export default function App() {
       } else if (e.key === '?') {
         setHelpTab('shortcuts');
         setHelpOpen(true);
-      } else if (e.key === 'Delete' && e.shiftKey && selectedCueId) {
-        deleteCue(selectedCueId);
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedCueId) {
+        e.preventDefault();
+        if (e.shiftKey) rippleDeleteCueById(selectedCueId);
+        else deleteCue(selectedCueId);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -2312,8 +2411,12 @@ export default function App() {
     splitCueAtPlayhead,
     addCueAt,
     jumpNextUnrecorded,
+    copyCue,
+    pasteCueAt,
+    clipboardCue,
     duplicateCue,
     deleteCue,
+    rippleDeleteCueById,
     selectedCueId,
     playheadSec,
     totalDurationSec,
@@ -2437,10 +2540,21 @@ export default function App() {
       {/* MAIN WORKBENCH */}
       {view === 'studio' && (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <input
+            ref={quickVideoInputRef}
+            type="file"
+            accept="video/*,audio/*,.mkv"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) handleImportVideo(f);
+              e.target.value = '';
+            }}
+          />
           {/* Upper split: Stage Monitor + Collapsible Inspector */}
           <div
             className={`relative grid min-h-0 flex-1 grid-cols-1 overflow-hidden ${
-              inspectorOpen ? 'lg:grid-cols-[minmax(0,1fr)_356px]' : 'lg:grid-cols-1'
+              inspectorOpen ? 'lg:grid-cols-[minmax(0,1fr)_336px]' : 'lg:grid-cols-1'
             }`}
           >
             <StageMonitor
@@ -2469,11 +2583,19 @@ export default function App() {
               onToggleRecord={() => toggleRecordForCue()}
               onImportVideo={handleImportVideo}
               onRemoveVideo={handleRemoveVideo}
-              onOpenAutoDub={() => {
-                setAutoDubFile(null);
-                setAutoDubScan(null);
-                setAutoDubOpen(true);
-              }}
+              pendingSubtitleCount={autoDubScan?.cues.length ?? 0}
+              onAddCueHere={(at) => addCueAt(at)}
+              onSplitCueAtPlayhead={splitCueAtPlayhead}
+              onAddMarkerHere={(at) =>
+                commitProject((p) => ({
+                  ...p,
+                  markers: [
+                    ...p.markers,
+                    { id: uid('m'), timeSec: Number(at.toFixed(2)), label: `Marker ${p.markers.length + 1}`, color: '#f6eeee' },
+                  ],
+                }))
+              }
+              onOpenAutoDub={() => setAutoDubOpen(true)}
               onUpdateProject={(patch) => commitProject((p) => ({ ...p, ...patch }))}
               abOriginalMode={abOriginalMode}
               onToggleAbOriginal={() => {
@@ -2606,7 +2728,7 @@ export default function App() {
             aria-label="Zmień wysokość osi czasu"
             title="Przeciągnij, aby zmienić wysokość osi czasu · podwójne kliknięcie = reset"
             onPointerDown={startTimelineResize}
-            onDoubleClick={() => setTimelineHeight(296)}
+            onDoubleClick={() => setTimelineHeight(268)}
             className="group relative flex h-1.5 shrink-0 cursor-ns-resize items-center justify-center border-t border-white/[0.06] bg-[#0a0507] transition hover:bg-[#c93b44]/25"
           >
             <div className="h-0.5 w-10 rounded-full bg-white/[0.14] transition group-hover:w-16 group-hover:bg-[#e35b64]" />
@@ -2630,20 +2752,34 @@ export default function App() {
               onMoveCueCommit={(cueId, newStartSec) => updateCue(cueId, { startSec: Number(Math.max(0, newStartSec).toFixed(2)) })}
               onTrimCue={trimCue}
               onSplitCueAtPlayhead={splitCueAtPlayhead}
-              onAddCueAtPlayhead={() => addCueAt(playheadSec)}
+              canUndo={canUndo}
+              canRedo={canRedo}
+              hasClipboardCue={Boolean(clipboardCue)}
+              onUndo={handleUndo}
+              onRedo={handleRedo}
+              onAddCueAtPlayhead={(at, charId) => addCueAt(at ?? playheadSec, charId)}
+              onCopyCue={copyCue}
+              onPasteCueAt={pasteCueAt}
               onDuplicateCue={duplicateCue}
               onDeleteCue={deleteCue}
+              onRippleDeleteCue={rippleDeleteCueById}
               onToggleLockCue={(cueId) => {
                 const c = projectRef.current.cues.find((x) => x.id === cueId);
                 if (c) updateCue(cueId, { locked: !c.locked });
               }}
-              onAddMarkerAtPlayhead={() =>
+              onAddMarkerAtPlayhead={(at) =>
                 commitProject((p) => ({
                   ...p,
                   markers: [
                     ...p.markers,
-                    { id: uid('m'), timeSec: Number(playheadSec.toFixed(2)), label: `Marker ${p.markers.length + 1}`, color: '#f6eeee' },
+                    { id: uid('m'), timeSec: Number((at ?? playheadSec).toFixed(2)), label: `Marker ${p.markers.length + 1}`, color: '#f6eeee' },
                   ],
+                }))
+              }
+              onRenameMarker={(id, label) =>
+                commitProject((p) => ({
+                  ...p,
+                  markers: p.markers.map((m) => (m.id === id ? { ...m, label } : m)),
                 }))
               }
               onDeleteMarker={(id) => commitProject((p) => ({ ...p, markers: p.markers.filter((m) => m.id !== id) }))}
@@ -2659,12 +2795,26 @@ export default function App() {
                   sfxClips: p.sfxClips.map((s) => (s.id === sfxId ? { ...s, startSec: Number(Math.max(0, newStartSec).toFixed(2)) } : s)),
                 }))
               }
+              onDuplicateSfx={(sfxId) =>
+                commitProject((p) => {
+                  const s = p.sfxClips.find((x) => x.id === sfxId);
+                  if (!s) return p;
+                  return {
+                    ...p,
+                    sfxClips: [...p.sfxClips, { ...s, id: uid('sfx'), startSec: Number((s.startSec + s.durationSec + 0.2).toFixed(2)) }],
+                  };
+                })
+              }
               onDeleteSfx={(sfxId) =>
                 commitProject((p) => ({ ...p, sfxClips: p.sfxClips.filter((s) => s.id !== sfxId) }))
               }
               onUpdateOrig={(patch) => commitProject((p) => ({ ...p, originalAudio: { ...p.originalAudio, ...patch } }))}
               onUpdateMusic={(patch) => commitProject((p) => ({ ...p, music: { ...p.music, ...patch } }))}
-            onRecordCue={(cueId) => toggleRecordForCue(cueId)}
+              onPlayCue={(cueId) => previewCue(cueId)}
+              onTriggerImportVideo={() => quickVideoInputRef.current?.click()}
+              onRemoveVideo={handleRemoveVideo}
+              onOpenAutoDub={() => setAutoDubOpen(true)}
+              onRecordCue={(cueId) => toggleRecordForCue(cueId)}
             recordingCueByPeer={Object.fromEntries(
               collabPeers
                 .filter((p) => p.recordingCueId)

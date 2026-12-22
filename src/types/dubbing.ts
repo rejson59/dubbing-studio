@@ -205,6 +205,7 @@ export interface VideoMediaMeta {
   youtubeId?: string;       // Optional embedded YouTube iframe (muted by default for dubbing)
   youtubeTitle?: string;
   youtubeMuted?: boolean;
+  fitMode?: 'contain' | 'cover'; // Default 'contain' (show full frame without cropping, like CapCut)
 }
 
 export interface DubbingProject {
