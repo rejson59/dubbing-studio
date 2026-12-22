@@ -1,9 +1,10 @@
 import type { DubbingProject, QaIssue } from '../types/dubbing';
-import { calcAutoFitSpeed, computeCps, getCueEffectiveDuration } from './timecode.ts';
+import { calcAutoFitSpeed, computeCps, getCueEffectiveDuration, HIGH_CPS_THRESHOLD } from './timecode.ts';
 import {
   hasWhitespaceIssue,
   isLongSubtitleLine,
   normalizePolishDialogueTypography,
+  wrapLongLineInCue,
 } from './scriptStats.ts';
 
 export function runProjectQa(project: DubbingProject): QaIssue[] {
@@ -70,12 +71,12 @@ export function runProjectQa(project: DubbingProject): QaIssue[] {
     }
 
     const cps = computeCps(cue.text, dur);
-    if (cps > 22) {
+    if (cps > HIGH_CPS_THRESHOLD) {
       issues.push({
         id: `cps-${cue.id}`,
         severity: 'warn',
         code: 'FAST_CPS',
-        message: `Za szybkie napisy w kwestii #${i + 1}: ${cps} zn./s (zalecane ≤ 21).`,
+        message: `Za szybkie napisy w kwestii #${i + 1}: ${cps} zn./s (zalecane ≤ ${HIGH_CPS_THRESHOLD}).`,
         cueId: cue.id,
         timeSec: cue.startSec,
       });
@@ -195,6 +196,7 @@ export function applySafeQaFixes(
   const clippingIds = new Set<string>();
   const overlapIds = new Set<string>();
   const wsIds = new Set<string>();
+  const longIds = new Set<string>();
 
   for (const issue of issues) {
     if (!issue.cueId) continue;
@@ -202,6 +204,7 @@ export function applySafeQaFixes(
     else if (issue.code === 'CLIPPING') clippingIds.add(issue.cueId);
     else if (issue.code === 'OVERLAP_SPEAKER') overlapIds.add(issue.cueId);
     else if (issue.code === 'WHITESPACE_ISSUE') wsIds.add(issue.cueId);
+    else if (issue.code === 'TOO_LONG_LINE') longIds.add(issue.cueId);
   }
 
   let fixedCount = 0;
@@ -212,6 +215,13 @@ export function applySafeQaFixes(
       const cleaned = normalizePolishDialogueTypography(next.text);
       if (cleaned && cleaned !== next.text) {
         next = { ...next, text: cleaned, updatedAt: now };
+        fixedCount += 1;
+      }
+    }
+    if (longIds.has(c.id)) {
+      const wrapped = wrapLongLineInCue(next.text);
+      if (wrapped) {
+        next = { ...next, text: wrapped, updatedAt: now };
         fixedCount += 1;
       }
     }

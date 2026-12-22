@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowRight,
   Check,
   CheckCircle2,
   Copy,
@@ -15,6 +16,7 @@ import type { DubbingProject, QaIssue } from '../types/dubbing';
 import { filterShortcuts, SHORTCUT_GROUPS, SHORTCUTS } from '../lib/shortcuts';
 import { runProjectQa } from '../lib/qa';
 import { formatQaReportText } from '../lib/scriptStats';
+import { HIGH_CPS_THRESHOLD } from '../lib/timecode';
 
 interface HelpQaModalProps {
   open: boolean;
@@ -31,6 +33,7 @@ const SAFE_AUTO_FIX_CODES = new Set([
   'CLIPPING',
   'OVERLAP_SPEAKER',
   'WHITESPACE_ISSUE',
+  'TOO_LONG_LINE',
 ]);
 
 const FIX_LABELS: Record<string, string> = {
@@ -38,6 +41,7 @@ const FIX_LABELS: Record<string, string> = {
   CLIPPING: 'Normalizuj',
   OVERLAP_SPEAKER: 'Rozsuń',
   WHITESPACE_ISSUE: 'Wyczyść spacje',
+  TOO_LONG_LINE: 'Podziel linię',
   RETAKE_NEEDED: 'W Kabinie',
   OPEN_COMMENTS: 'Otwórz uwagi',
 };
@@ -56,6 +60,7 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
   const [qaQuery, setQaQuery] = useState('');
   const [qaSeverity, setQaSeverity] = useState<'all' | 'error' | 'warn' | 'info'>('all');
   const [copiedReport, setCopiedReport] = useState(false);
+  const [qaCursor, setQaCursor] = useState(0);
 
   const issues = useMemo(() => (open ? runProjectQa(project) : []), [open, project]);
   const safeIssues = useMemo(
@@ -233,13 +238,36 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
                     </button>
                   ))}
                 </div>
-                <button
-                  onClick={handleCopyReport}
-                  className="flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-[#f2dede] hover:bg-white/[0.08]"
-                >
-                  {copiedReport ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copiedReport ? 'Skopiowano raport!' : 'Kopiuj raport QA'}
-                </button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {filteredIssues.some((it) => it.cueId) && (
+                    <button
+                      onClick={() => {
+                        const jumpable = filteredIssues.filter((it) => Boolean(it.cueId));
+                        if (jumpable.length === 0) return;
+                        const target = jumpable[qaCursor % jumpable.length];
+                        setQaCursor((prev) => (prev + 1) % jumpable.length);
+                        onJumpToCue(target.cueId!);
+                        onClose();
+                      }}
+                      className="flex items-center gap-1 rounded-lg border border-[#e35b64]/45 bg-[#c93b44]/18 px-2.5 py-1 text-[11px] font-semibold text-[#ffd6d9] hover:bg-[#c93b44]/30"
+                      title="Skocz do kolejnego problemu z listy"
+                    >
+                      <ArrowRight className="h-3.5 w-3.5" /> Następny problem
+                    </button>
+                  )}
+                  <button
+                    onClick={handleCopyReport}
+                    className="flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-[#f2dede] hover:bg-white/[0.08]"
+                  >
+                    {copiedReport ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copiedReport ? 'Skopiowano raport!' : 'Kopiuj raport QA'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#9f8286]">
+                <span>Jednolity próg tempa napisów: ≤ <strong className="text-[#f2dede]">{HIGH_CPS_THRESHOLD} zn./s</strong> · maks. 2 linie</span>
+                {safeIssues.length > 0 && <span>{safeIssues.length} gotowych do auto-naprawy</span>}
               </div>
 
               <div className="relative">
@@ -259,7 +287,7 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
                     {safeIssues.length === 1
                       ? 'problem można naprawić automatycznie'
                       : 'problemów można naprawić automatycznie'}{' '}
-                    (Auto-Fit, normalizacja, rozsunięcie, spacje — 1 krok Cofnij).
+                    (Auto-Fit, normalizacja, rozsunięcie, spacje, podział długich linii — 1 krok Cofnij).
                   </div>
                   <button
                     onClick={() => onFixAllSafe(safeIssues)}

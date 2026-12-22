@@ -65,8 +65,48 @@ export function hasWhitespaceIssue(text: string): boolean {
 export function isLongSubtitleLine(text: string): boolean {
   const trimmed = text.trim();
   if (!trimmed) return false;
-  if (trimmed.length > MAX_CUE_CHARS) return true;
-  return trimmed.split(/\r?\n/).some((line) => line.trim().length > MAX_SUBTITLE_LINE_CHARS * 1.45 && trimmed.length > MAX_CUE_CHARS * 0.75);
+  const lines = trimmed
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return false;
+  const maxLineLen = Math.round(MAX_SUBTITLE_LINE_CHARS * 1.5); // 63 chars per visual line
+  if (lines.some((line) => line.length > maxLineLen)) return true;
+  // Single-line blocks over MAX_CUE_CHARS should be wrapped into two lines.
+  return lines.length === 1 && trimmed.length > MAX_CUE_CHARS;
+}
+
+/**
+ * Wraps a long single-line cue into two balanced subtitle lines without dropping words.
+ * Returns null if the cue already wraps cleanly or cannot be split naturally.
+ */
+export function wrapLongLineInCue(text: string): string | null {
+  if (!isLongSubtitleLine(text)) return null;
+  const maxLineLen = Math.round(MAX_SUBTITLE_LINE_CHARS * 1.5);
+  const parts = splitLongCueText(text);
+  if (parts && parts[0].length <= maxLineLen && parts[1].length <= maxLineLen) {
+    const wrapped = `${parts[0]}\n${parts[1]}`;
+    return wrapped !== text.trim() ? wrapped : null;
+  }
+  // Fall back to a midpoint space split so both lines stay balanced within visual limit.
+  const cleaned = text.replace(/\s+/g, ' ').trim();
+  const mid = Math.floor(cleaned.length / 2);
+  let bestIdx = -1;
+  let bestDist = Infinity;
+  for (let i = 0; i < cleaned.length; i += 1) {
+    if (cleaned[i] !== ' ') continue;
+    const dist = Math.abs(i - mid);
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestIdx = i;
+    }
+  }
+  if (bestIdx <= 0) return null;
+  const left = cleaned.slice(0, bestIdx).trim();
+  const right = cleaned.slice(bestIdx + 1).trim();
+  if (!left || !right) return null;
+  const wrapped = `${left}\n${right}`;
+  return wrapped !== text.trim() ? wrapped : null;
 }
 
 /**
