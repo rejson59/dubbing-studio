@@ -144,12 +144,17 @@ input[type="range"] {
   background: #e35b64;
 }
 
+/* Crisp studio icon strokes across the CapCut-inspired workspace */
+svg.lucide {
+  stroke-width: 1.85;
+}
+
 /* Surface elevation system — borderless tonal minimalism */
 .surface-chrome {
-  background: rgba(11, 5, 7, 0.88);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border-color: var(--border-subtle);
+  background: rgba(11, 5, 7, 0.92);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-color: rgba(255, 255, 255, 0.07);
 }
 
 .surface-card {

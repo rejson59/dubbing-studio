@@ -1,8 +1,7 @@
-import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import {
-  getStudioHref,
   resolveStudioView,
   shouldNormalizeStudioTrailingSlash,
   type TopLevelView,
@@ -47,7 +46,6 @@ const RouteFallback: React.FC<{ label: string }> = ({ label }) => (
 
 const RootRouter: React.FC = () => {
   const [view, setView] = useState<TopLevelView>(() => getCurrentView());
-  const studioHref = getStudioHref(window.location.hostname);
 
   useEffect(() => {
     const onPopState = () => setView(getCurrentView());
@@ -59,17 +57,6 @@ const RootRouter: React.FC = () => {
     };
   }, []);
 
-  const handleNavigateStudio = useCallback(
-    (e: React.MouseEvent<HTMLAnchorElement>) => {
-      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-      e.preventDefault();
-      window.history.pushState(null, '', studioHref);
-      setView('studio');
-      window.scrollTo({ top: 0 });
-    },
-    [studioHref]
-  );
-
   if (view === 'studio') {
     return (
       <Suspense fallback={<RouteFallback label="Ładowanie Haraka Studio…" />}>
@@ -80,7 +67,7 @@ const RootRouter: React.FC = () => {
 
   return (
     <Suspense fallback={<RouteFallback label="Ładowanie strony…" />}>
-      <LazyLandingPage studioHref={studioHref} onNavigateStudio={handleNavigateStudio} />
+      <LazyLandingPage />
     </Suspense>
   );
 };

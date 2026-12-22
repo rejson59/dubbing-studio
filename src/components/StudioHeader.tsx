@@ -171,10 +171,10 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                 <button
                   type="button"
                   onClick={onCopyProjectDiscord}
-                  className="hidden shrink-0 items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.04] px-2 py-1 text-[11px] font-semibold text-[#cbb0b5] transition hover:border-[#e35b64]/60 hover:text-white xl:inline-flex"
+                  className="hidden shrink-0 items-center gap-1 rounded-lg bg-white/[0.04] px-2 py-1 text-[11px] font-medium text-[#cbb0b5] ring-1 ring-white/[0.07] transition hover:bg-white/[0.09] hover:text-white xl:inline-flex"
                   title="Kopiuj status projektu, % nagrań i obsady na Discorda"
                 >
-                  <span>Discord</span>
+                  <span>Status Discord</span>
                 </button>
               )}
             </div>
@@ -251,7 +251,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
 
       {/* Zone 2: Floating View Capsule */}
       <nav
-        className="flex items-center gap-0.5 rounded-xl bg-white/[0.035] p-1 ring-1 ring-white/[0.06]"
+        className="flex items-center gap-0.5 rounded-xl bg-white/[0.04] p-0.5 ring-1 ring-white/[0.07]"
         aria-label="Widoki studia"
       >
         {navItems.map((item) => {
@@ -261,14 +261,14 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
             <button
               key={item.id}
               onClick={() => onViewChange(item.id)}
-              className={`flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium transition sm:px-2.5 ${
+              className={`flex items-center gap-1.5 rounded-[10px] px-2.5 py-1.5 text-xs font-medium transition sm:px-3 ${
                 active
                   ? item.id === 'casting'
-                    ? 'bg-gradient-to-r from-[#a8323c] to-[#d9505a] text-white shadow-[0_2px_14px_-2px_rgba(201,59,68,0.65)]'
+                    ? 'bg-gradient-to-r from-[#a8323c] to-[#d9505a] text-white shadow-[0_2px_14px_-2px_rgba(201,59,68,0.6)]'
                     : item.id === 'booth'
-                    ? 'bg-[#c93b44] text-white shadow-[0_2px_14px_-2px_rgba(201,59,68,0.65)]'
+                    ? 'bg-[#c93b44] text-white shadow-[0_2px_14px_-2px_rgba(201,59,68,0.6)]'
                     : 'bg-[#f6eeee] font-semibold text-[#14070a] shadow-sm'
-                  : 'text-[#bfa4a9] hover:bg-white/[0.05] hover:text-[#f6eeee]'
+                  : 'text-[#c3a8ad] hover:bg-white/[0.06] hover:text-[#f6eeee]'
               }`}
               title={item.label}
             >

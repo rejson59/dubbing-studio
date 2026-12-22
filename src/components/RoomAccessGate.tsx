@@ -5,7 +5,6 @@ import {
   joinPrimaryStudioRoom,
   loadSavedNickname,
   pickPeerColor,
-  PRIMARY_ROOM_ID,
   PRIMARY_ROOM_NAME,
   saveCollabSession,
   saveNickname,
@@ -82,10 +81,10 @@ export const RoomAccessGate: React.FC<RoomAccessGateProps> = ({ notice, onUnlock
             <Lock className="h-3 w-3" /> Dostęp chroniony kodem
           </div>
           <h1 className="font-display mt-2.5 text-2xl font-bold tracking-tight text-white">
-            {PRIMARY_ROOM_NAME}
+            Haraka Studio
           </h1>
           <p className="mt-1 text-xs text-[#b39498]">
-            Podaj kod pokoju, aby wejść do studia, nagrywać kwestie i współdzielić pulę AI ekipy.
+            Panel zespołu — podaj kod pokoju, aby wejść do studia.
           </p>
         </div>
 
@@ -120,7 +119,7 @@ export const RoomAccessGate: React.FC<RoomAccessGateProps> = ({ notice, onUnlock
 
           <label className="block space-y-1.5">
             <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#b39498]">
-              <KeyRound className="h-3.5 w-3.5 text-[#e35b64]" /> Kod pokoju ({PRIMARY_ROOM_ID})
+              <KeyRound className="h-3.5 w-3.5 text-[#e35b64]" /> Kod pokoju
             </span>
             <div className="relative">
               <input
@@ -161,7 +160,7 @@ export const RoomAccessGate: React.FC<RoomAccessGateProps> = ({ notice, onUnlock
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#f6eeee] px-4 py-2.5 text-sm font-bold text-[#14070a] transition hover:brightness-105 disabled:opacity-45"
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
-            {busy ? 'Sprawdzam kod…' : `Wejdź do ${PRIMARY_ROOM_NAME}`}
+            {busy ? 'Sprawdzam kod…' : 'Wejdź do Haraka Studio'}
           </button>
 
           <p className="text-center text-[10px] leading-relaxed text-[#96777c]">
