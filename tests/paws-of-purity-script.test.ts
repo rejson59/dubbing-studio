@@ -6,6 +6,7 @@ import {
   PAWS_PILOT_CHAPTERS,
   buildPawsOfPurityPilotData,
   shouldAutoLoadPawsPilot,
+  shouldAutoUpgradePawsPilotTiming,
 } from '../src/lib/pawsOfPurityPilotScript.ts';
 import type { DubbingProject } from '../src/types/dubbing.ts';
 import { computeVisibleVideoTiles, findOverlappingCueIds } from '../src/lib/timelineActions.ts';
@@ -34,18 +35,40 @@ describe('Paws of Purity Pilot Polish script', () => {
       assert.ok(data.markers[i].timeSec > data.markers[i - 1].timeSec);
     }
 
-    // Spot check iconic lines across start, middle, and ending
-    assert.ok(data.cues.some((c) => c.text.includes('Chodź, pogadajmy o tym.')));
-    assert.ok(data.cues.some((c) => c.voiceNote === 'Śpiew'));
-    assert.ok(data.cues.some((c) => c.text.includes('Brownsdale')));
-    assert.ok(data.cues.some((c) => c.text.includes('działają.')));
+    // Spot check iconic lines & exact SRT timestamps across start, middle, and ending
+    const first = data.cues.find((c) => c.text.includes('Chodź, pogadajmy o tym.'));
+    assert.equal(first?.startSec, 16.97);
+    assert.equal(first?.textAlt, "Come on, let's talk about this.");
 
-    // Verify speaker & grammar fixes from full script audit
+    const ricoIntro = data.cues.find((c) => c.text.includes('O, obudziłeś się.'));
+    assert.equal(ricoIntro?.startSec, 207.61);
+
+    const splitRico = data.cues.find((c) => c.text === 'Co chcesz powiedzieć?');
+    assert.equal(splitRico?.characterId, 'pop-rico');
+    assert.equal(splitRico?.startSec, 279.23);
+
+    const brownsdale = data.cues.find((c) => c.text.includes('Brownsdale'));
+    assert.equal(brownsdale?.startSec, 627.27);
+
+    const soxLookout = data.cues.find((c) => c.text === 'SOX, UWAŻAJ!');
+    assert.equal(soxLookout?.characterId, 'pop-mylo');
+    assert.equal(soxLookout?.startSec, 1131.56);
+
+    const ending = data.cues.find((c) => c.text === 'działają.');
+    assert.equal(ending?.characterId, 'pop-mr-howl');
+    assert.equal(ending?.startSec, 1495.38);
+
+    assert.equal(data.cues.length, 404);
+    assert.ok(data.cues.every((c) => Boolean(c.textAlt && c.textAlt.trim().length > 0)));
+    assert.ok(data.cues.some((c) => c.voiceNote === 'Śpiew'));
+
+    // Verify speaker & grammar fixes from full script + SRT audit
     const teaseLine = data.cues.find((c) => c.text.includes('totalnie w twoim typie'));
     assert.equal(teaseLine?.characterId, 'pop-sox');
     const ivyReact = data.cues.find((c) => c.text === 'Wolałabym umrzeć!');
     assert.equal(ivyReact?.characterId, 'pop-ivy');
     assert.ok(data.cues.some((c) => c.characterId === 'pop-ivy' && c.text.includes('Myślałam')));
+    assert.ok(data.cues.some((c) => c.characterId === 'pop-ivy' && c.text.includes('samej nie zginąć')));
     assert.ok(data.cues.some((c) => c.characterId === 'pop-ivy' && c.text.includes('nie winiłabym')));
 
     // Verify auto-load detection for untouched "Postać 1" + Pilot MP4
@@ -57,6 +80,29 @@ describe('Paws of Purity Pilot Polish script', () => {
     assert.equal(shouldAutoLoadPawsPilot(baseProj), true);
     assert.equal(
       shouldAutoLoadPawsPilot({ ...baseProj, cues: [data.cues[0]] } as unknown as DubbingProject),
+      false
+    );
+
+    // Verify safe auto-upgrade for older pre-SRT Pilot projects without takes
+    const oldPopCues = Array.from({ length: 339 }, (_, i) => ({
+      id: `pop-cue-${i + 1}`,
+      startSec: i === 0 ? 16 : 20 + i,
+      durationSec: 1.5,
+      takes: [],
+    }));
+    assert.equal(
+      shouldAutoUpgradePawsPilotTiming({ ...baseProj, cues: oldPopCues } as unknown as DubbingProject),
+      true
+    );
+    assert.equal(
+      shouldAutoUpgradePawsPilotTiming({
+        ...baseProj,
+        cues: oldPopCues.map((c, i) => (i === 0 ? { ...c, takes: [{ id: 't1' }] } : c)),
+      } as unknown as DubbingProject),
+      false
+    );
+    assert.equal(
+      shouldAutoUpgradePawsPilotTiming({ ...baseProj, cues: data.cues } as unknown as DubbingProject),
       false
     );
   });
