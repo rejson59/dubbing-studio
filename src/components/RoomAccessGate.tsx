@@ -10,6 +10,7 @@ import {
   saveCollabSession,
   saveNickname,
 } from '../lib/collabClient';
+import { getLandingHref } from '../lib/studioRoute';
 
 interface RoomAccessGateProps {
   notice?: string | null;
@@ -167,6 +168,15 @@ export const RoomAccessGate: React.FC<RoomAccessGateProps> = ({ notice, onUnlock
             Kod pokoju pozostaje stały, dopóki ekipa go nie zmieni po ewentualnym wycieku —
             zmiana w panelu <strong>Pokój</strong> natychmiast wylogowuje wszystkie stare sesje.
           </p>
+
+          <div className="pt-1 text-center">
+            <a
+              href={getLandingHref(typeof window !== 'undefined' ? window.location.hostname : '')}
+              className="text-xs font-medium text-[#b99ca0] underline decoration-white/15 underline-offset-4 transition hover:text-[#f6eeee]"
+            >
+              ← Wróć na stronę główną
+            </a>
+          </div>
         </form>
       </div>
     </div>
