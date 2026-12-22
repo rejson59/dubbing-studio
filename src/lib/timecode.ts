@@ -43,7 +43,10 @@ export function estimatePolishDuration(text: string): number {
   return Math.max(1.0, Math.min(20, Number((words / 2.8 + 0.45).toFixed(2))));
 }
 
-/** Characters per second (CPS) reading speed for subtitles (ideal <= 17, max ~21). */
+/** Consistent CPS warning threshold across timeline, script table, and inspector. */
+export const HIGH_CPS_THRESHOLD = 20;
+
+/** Characters per second (CPS) reading speed for subtitles (ideal <= 17, max ~20). */
 export function computeCps(text: string, durationSec: number): number {
   const len = text.replace(/\s+/g, ' ').trim().length;
   if (len === 0 || durationSec <= 0.1) return 0;

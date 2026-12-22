@@ -1,11 +1,13 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  Download,
   FileUp,
   Lock,
   Mic,
   Play,
   Plus,
+  Replace,
   Search,
   Sparkles,
   Star,
@@ -15,7 +17,8 @@ import {
 } from 'lucide-react';
 import type { DubCue, DubbingProject } from '../types/dubbing';
 import { parseTranscriptAuto, rescaleCues, type TranscriptCue } from '../lib/transcript';
-import { computeCps, formatClock, getCueEffectiveDuration } from '../lib/timecode';
+import { downloadRolePack } from '../lib/rolePack';
+import { computeCps, formatClock, getCueEffectiveDuration, HIGH_CPS_THRESHOLD } from '../lib/timecode';
 import { PLURAL, withCountPl } from '../lib/pluralizePl';
 
 interface ScriptViewProps {
@@ -51,6 +54,10 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
   const [showAlt, setShowAlt] = useState(false);
 
   const [importOpen, setImportOpen] = useState(false);
+  const [replaceOpen, setReplaceOpen] = useState(false);
+  const [findText, setFindText] = useState('');
+  const [replaceText, setReplaceText] = useState('');
+  const [replaceNotice, setReplaceNotice] = useState<string | null>(null);
   const [rawImport, setRawImport] = useState('');
   const [importMode, setImportMode] = useState<'replace' | 'append'>('replace');
   const [rescaleToVideo, setRescaleToVideo] = useState(false);
@@ -175,7 +182,32 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {charFilter !== 'all' && charMap.get(charFilter) && (
+            <button
+              type="button"
+              onClick={() => downloadRolePack(project, charMap.get(charFilter)!)}
+              className="flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.05] px-2.5 py-1.5 text-xs font-semibold text-[#f0dede] hover:border-[#e35b64]/50 hover:text-white"
+              title="Pobierz paczkę roli (.txt) dla wybranej postaci — gotowa na telefon"
+            >
+              <Download className="h-3.5 w-3.5 text-[#63e6be]" /> Role Pack
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setReplaceOpen((v) => !v);
+              setReplaceNotice(null);
+            }}
+            className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+              replaceOpen
+                ? 'border-[#e35b64]/55 bg-[#c93b44]/20 text-white'
+                : 'border-white/[0.1] bg-white/[0.04] text-[#d8c0c3] hover:text-white'
+            }`}
+            title="Hurtowo zamień słowo lub zwrot w polskim tekście (respektuje filtr roli i blokady)"
+          >
+            <Replace className="h-3.5 w-3.5 text-[#e35b64]" /> Zamień
+          </button>
           <button
             onClick={onOpenAutoDub}
             className="flex items-center gap-1.5 rounded-lg border border-[#e35b64]/55 bg-[#f6eeee]/14 px-3 py-1.5 text-xs font-bold text-[#f6eeee] hover:bg-[#f6eeee]/24"
@@ -198,6 +230,53 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
       </div>
 
       {/* Collapsible Import Drawer */}
+      {/* Bulk Find & Replace Drawer */}
+      {replaceOpen && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.07] bg-[#160b0f] px-4 py-2.5 text-xs">
+          <input
+            value={findText}
+            onChange={(e) => {
+              setFindText(e.target.value);
+              setReplaceNotice(null);
+            }}
+            placeholder="Znajdź w tekście PL…"
+            className="w-48 rounded-lg border border-white/[0.1] bg-[#0b0507] px-2.5 py-1.5 text-xs text-white focus:border-[#e35b64] focus:outline-none"
+          />
+          <input
+            value={replaceText}
+            onChange={(e) => setReplaceText(e.target.value)}
+            placeholder="Zamień na…"
+            className="w-48 rounded-lg border border-white/[0.1] bg-[#0b0507] px-2.5 py-1.5 text-xs text-white focus:border-[#e35b64] focus:outline-none"
+          />
+          <button
+            type="button"
+            disabled={!findText}
+            onClick={() => {
+              const target = findText;
+              if (!target) return;
+              const candidates = filtered.filter((c) => !c.locked && c.text.includes(target));
+              if (candidates.length === 0) {
+                setReplaceNotice('Brak odblokowanych dopasowań w bieżącym filtrze.');
+                return;
+              }
+              for (const c of candidates) {
+                onUpdateCue(c.id, { text: c.text.split(target).join(replaceText) });
+              }
+              setReplaceNotice(`Zamieniono w ${candidates.length} kwestiach.`);
+            }}
+            className="rounded-lg bg-[#f6eeee] px-3 py-1.5 font-bold text-[#14070a] transition hover:brightness-95 disabled:opacity-40"
+          >
+            Zamień wszystko
+          </button>
+          <span className="text-[11px] text-[#a5858a]">
+            {replaceNotice ||
+              (findText
+                ? `Dopasowania (odblokowane): ${filtered.filter((c) => !c.locked && c.text.includes(findText)).length}`
+                : 'Działa na kwestiach z bieżącego filtra')}
+          </span>
+        </div>
+      )}
+
       {importOpen && (
         <div className="animate-fade-up border-b border-[#381b24] bg-[#180a0f] p-4">
           <div className="mx-auto max-w-4xl space-y-2.5">
@@ -327,7 +406,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
                       </select>
                       <div className="font-mono-tabular mt-1 flex items-center gap-2 text-[10px] text-[#b39498]">
                         <span>{formatClock(cue.startSec)} → {formatClock(cue.startSec + dur)}</span>
-                        <span className={cps > 21 ? 'text-amber-400 font-bold' : ''}>{cps} zn./s</span>
+                        <span className={cps > HIGH_CPS_THRESHOLD ? 'text-amber-400 font-bold' : ''}>{cps} zn./s</span>
                         {(cue.comments?.some((cm) => !cm.resolved) ?? false) && (
                           <span className="rounded bg-[#c93b44]/22 px-1 py-px text-[9px] font-bold text-[#ffd2d6]">
                             {cue.comments!.filter((cm) => !cm.resolved).length} uw.

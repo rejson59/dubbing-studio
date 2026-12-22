@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Download,
   Film,
   Gauge,
   Mic,
@@ -21,6 +22,7 @@ import type {
   DubbingProject,
 } from '../types/dubbing';
 import { calcAutoFitSpeed, formatClock, getCueEffectiveDuration } from '../lib/timecode';
+import { downloadRolePack, EMOTION_LABELS_PL } from '../lib/rolePack';
 import { CueCommentsSection } from './CueCommentsSection';
 import { buildYouTubeEmbedUrl, sendYouTubeCommand } from '../lib/youtube';
 
@@ -127,6 +129,13 @@ export const BoothView: React.FC<BoothViewProps> = ({
 
   const activeIdx = activeCue ? filteredCues.findIndex((c) => c.id === activeCue.id) : -1;
   const activeChar = activeCue ? charMap.get(activeCue.characterId) : undefined;
+  const prevContextCue = useMemo(() => {
+    if (!activeCue) return null;
+    const sorted = [...project.cues].sort((a, b) => a.startSec - b.startSec);
+    const pos = sorted.findIndex((c) => c.id === activeCue.id);
+    if (pos <= 0) return null;
+    return sorted[pos - 1];
+  }, [project.cues, activeCue]);
   const activeStatus: CueReviewStatus = activeCue
     ? activeCue.reviewStatus ?? (activeCue.takes.length > 0 ? 'review' : 'todo')
     : 'todo';
@@ -491,9 +500,21 @@ export const BoothView: React.FC<BoothViewProps> = ({
                       </div>
                       <div className="text-[11px] text-[#b8979c]">
                         Kwestia #{activeIdx >= 0 ? activeIdx + 1 : 1} z {filteredCues.length} · emocja:{' '}
-                        <span className="text-[#f0dcdc]">{activeCue.emotion}</span>
+                        <span className="font-semibold text-[#f0dcdc]">
+                          {EMOTION_LABELS_PL[activeCue.emotion] || 'NEUTRALNA'}
+                        </span>
                       </div>
                     </div>
+                    {activeChar && (
+                      <button
+                        type="button"
+                        onClick={() => downloadRolePack(project, activeChar)}
+                        className="ml-1 inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2 py-1 text-[10px] font-semibold text-[#d8c0c3] transition hover:border-[#63e6be]/45 hover:text-white"
+                        title={`Pobierz paczkę roli (.txt) dla ${activeChar.name}`}
+                      >
+                        <Download className="h-3 w-3 text-[#63e6be]" /> Role Pack
+                      </button>
+                    )}
                   </div>
 
                   {/* Review Status Pills */}
@@ -519,6 +540,16 @@ export const BoothView: React.FC<BoothViewProps> = ({
                     ))}
                   </div>
                 </div>
+
+                {/* Previous Line Context for Actor */}
+                {prevContextCue && (
+                  <div className="mb-3 rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-1.5 text-[11px] text-[#a98d91]">
+                    <span className="font-semibold text-[#d9c0c4]">
+                      Tuż przed Tobą ({charMap.get(prevContextCue.characterId)?.name ?? 'Inna postać'}):
+                    </span>{' '}
+                    <span className="italic">„{prevContextCue.text}”</span>
+                  </div>
+                )}
 
                 {/* Main Polish Line */}
                 <p className="text-xl leading-snug font-semibold text-[#fff7f7] sm:text-2xl">

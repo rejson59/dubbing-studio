@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../lib/supabaseConfig';
+import { MicTestWidget } from './MicTestWidget';
 
 const DISCORD_INVITE_URL = 'https://discord.gg/qXUQcr44EN';
 
@@ -53,21 +54,25 @@ const OPEN_ROLES = [
   {
     icon: Mic2,
     title: 'Głosy / aktorzy dubbingowi',
+    formRole: 'Dubbing / głos',
     desc: 'Role główne, poboczne i epizody — liczy się naturalność, klimat i chęć spróbowania.',
   },
   {
     icon: Clapperboard,
     title: 'Tłumaczenie i adaptacja PL',
+    formRole: 'Tłumaczenie i adaptacja PL',
     desc: 'Pomoc przy żywych dialogach, dopasowaniu tekstu pod ruch ust i wyłapywaniu zgrzytów.',
   },
   {
     icon: AudioWaveform,
     title: 'Montaż audio i realizacja',
+    formRole: 'Montaż audio / realizacja',
     desc: 'Czyszczenie ścieżek, wyrównywanie głośności, drobne efekty i składanie odcinków w całość.',
   },
   {
     icon: Wand2,
     title: 'Grafika, napisy i pomoc wideo',
+    formRole: 'Grafika / napisy / wideo',
     desc: 'Miniatury, napisy, proste montaże klipów albo po prostu ogarnięta głowa do organizacji.',
   },
 ] as const;
@@ -484,22 +489,30 @@ export const LandingPage: React.FC = () => {
                 {OPEN_ROLES.map((roleItem) => {
                   const Icon = roleItem.icon;
                   return (
-                    <div
+                    <button
+                      type="button"
                       key={roleItem.title}
-                      className="flex items-start gap-3.5 rounded-2xl border border-white/[0.075] bg-[#10080b] p-4 transition hover:border-white/[0.15]"
+                      onClick={() => {
+                        setRole(roleItem.formRole);
+                        document.getElementById('kontakt')?.scrollIntoView({ behavior: 'smooth' });
+                      }}
+                      className="group flex w-full items-start gap-3.5 rounded-2xl border border-white/[0.075] bg-[#10080b] p-4 text-left transition hover:border-[#e35b64]/45 hover:bg-[#170b10]"
                     >
-                      <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#e35b64]/25 bg-[#c93b44]/12 text-[#f0a8ae]">
+                      <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#e35b64]/25 bg-[#c93b44]/12 text-[#f0a8ae] transition group-hover:bg-[#c93b44]/25">
                         <Icon className="h-4 w-4" />
                       </div>
-                      <div>
-                        <h3 className="font-display text-sm font-bold text-[#f6eeee]">
-                          {roleItem.title}
-                        </h3>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="font-display text-sm font-bold text-[#f6eeee]">
+                            {roleItem.title}
+                          </h3>
+                          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#8f7278] transition group-hover:translate-x-0.5 group-hover:text-[#e35b64]" />
+                        </div>
                         <p className="mt-0.5 text-xs leading-relaxed text-[#b29398]">
                           {roleItem.desc}
                         </p>
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
@@ -552,6 +565,8 @@ export const LandingPage: React.FC = () => {
                     discord.gg/qXUQcr44EN
                   </p>
                 </div>
+
+                <MicTestWidget />
               </div>
 
               {/* Working Supabase Contact Form */}

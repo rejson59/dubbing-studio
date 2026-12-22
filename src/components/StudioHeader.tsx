@@ -319,6 +319,13 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                 {qaTotal}
               </span>
             )}
+            {inboxNewCount > 0 && (
+              <span
+                className="h-2 w-2 rounded-full bg-[#63e6be] shadow-[0_0_8px_#63e6be]"
+                title={`Nowe zgłoszenia w skrzynce: ${inboxNewCount}`}
+                aria-label={`Nowe zgłoszenia: ${inboxNewCount}`}
+              />
+            )}
           </button>
 
           {menuOpen && (

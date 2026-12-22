@@ -32,7 +32,7 @@ import type {
 } from '../types/dubbing';
 import { DUCK_PRESETS, buildDuckCurve } from '../lib/ducking';
 import { formatDb, formatLufs } from '../lib/loudness';
-import { computeCps, getCueEffectiveDuration } from '../lib/timecode';
+import { computeCps, getCueEffectiveDuration, HIGH_CPS_THRESHOLD } from '../lib/timecode';
 import {
   REVERB_ROOMS,
   VOICE_PRESETS,
@@ -312,21 +312,25 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 />
               </div>
 
-              {/* Multi-Take Selector */}
-              <div className="rounded-xl border border-white/[0.06] bg-[#1a0c10] p-2.5">
-                <div className="mb-1.5 flex items-center justify-between">
+              {/* Multi-Take Selector (collapsible CapCut-style section) */}
+              <details open className="group rounded-xl border border-white/[0.06] bg-[#1a0c10] p-2.5">
+                <summary className="mb-1.5 flex cursor-pointer list-none items-center justify-between">
                   <span className="text-[11px] font-semibold text-[#d8c0c3]">
                     Duble / Takes ({selectedCue.takes.length})
                   </span>
                   {activeTake && (
                     <button
-                      onClick={() => onAutoTrimCue(selectedCue.id)}
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onAutoTrimCue(selectedCue.id);
+                      }}
                       className="rounded border border-[#e35b64]/40 bg-[#e35b64]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#e35b64] hover:bg-[#e35b64]/20"
                     >
                       Auto-trim ciszy
                     </button>
                   )}
-                </div>
+                </summary>
                 {selectedCue.takes.length === 0 ? (
                   <div className="text-[11px] text-[#96777c]">Brak własnych dubli — aktywny głos podglądu demo.</div>
                 ) : (
@@ -382,7 +386,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     })}
                   </div>
                 )}
-              </div>
+              </details>
 
               {/* Speaker & Emotion */}
               <div className="grid grid-cols-2 gap-2">
@@ -424,7 +428,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   <span className="text-[10px] font-semibold uppercase text-[#b39498]">Tekst kwestii</span>
                   <span
                     className={`font-mono-tabular text-[10px] ${
-                      computeCps(selectedCue.text, getCueEffectiveDuration(selectedCue)) > 21
+                      computeCps(selectedCue.text, getCueEffectiveDuration(selectedCue)) > HIGH_CPS_THRESHOLD
                         ? 'text-amber-400'
                         : 'text-[#96777c]'
                     }`}

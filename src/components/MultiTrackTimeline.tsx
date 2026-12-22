@@ -33,10 +33,19 @@ import {
 import type { CueReviewStatus, DubCharacter, DubCue, DubbingProject, SfxClip, VoicePresetId } from '../types/dubbing';
 import { buildDuckCurve } from '../lib/ducking';
 import { downloadRolePack } from '../lib/rolePack';
-import { computeCps, formatClock, getCueEffectiveDuration, snapTime } from '../lib/timecode';
+import {
+  computeCps,
+  formatClock,
+  getCueEffectiveDuration,
+  HIGH_CPS_THRESHOLD,
+  snapTime,
+} from '../lib/timecode';
+import {
+  computeResponsiveTimelineZoom,
+  computeWheelHorizontalDelta,
+} from '../lib/timelineScroll';
 import {
   clampMenuPosition,
-  computeFitPxPerSec,
   computeVisibleVideoTiles,
   computeZoomBounds,
   findCueToSplit,
@@ -193,6 +202,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
   const [roleFilter, setRoleFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'todo' | 'recorded' | 'retake' | 'approved'>('all');
   const [pxPerSec, setPxPerSec] = useState(48);
+  const autoFitLockedRef = useRef(false);
   const [snapEnabled, setSnapEnabled] = useState(true);
   const [autoFollow, setAutoFollow] = useState(true);
   const [showExtraLanes, setShowExtraLanes] = useState(false);
@@ -576,19 +586,61 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
     window.addEventListener('pointerup', onUp);
   };
 
-  const handleWheel = (e: React.WheelEvent) => {
-    if (e.ctrlKey || e.metaKey) {
-      e.preventDefault();
-      const step = pxPerSec < 8 ? (e.deltaY < 0 ? 1.5 : -1.5) : e.deltaY < 0 ? 10 : -10;
-      setPxPerSec((prev) =>
-        Number(Math.max(zoomBounds.minPxPerSec, Math.min(zoomBounds.maxPxPerSec, prev + step)).toFixed(2))
-      );
-    }
+  const handleFit = () => {
+    autoFitLockedRef.current = false;
+    const w = scrollRef.current?.clientWidth ?? 800;
+    setPxPerSec(computeResponsiveTimelineZoom(w, totalDurationSec));
   };
 
-  const handleFit = () => {
-    const w = scrollRef.current?.clientWidth ?? 800;
-    setPxPerSec(computeFitPxPerSec(w, totalDurationSec));
+  // Auto-adapt timeline zoom when opening/switching projects or resizing viewport
+  useEffect(() => {
+    autoFitLockedRef.current = false;
+  }, [project.id]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const applyFit = () => {
+      if (autoFitLockedRef.current) return;
+      if (el.clientWidth < 120) return;
+      setPxPerSec(computeResponsiveTimelineZoom(el.clientWidth, totalDurationSec));
+    };
+    applyFit();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(applyFit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [project.id, totalDurationSec]);
+
+  // Non-passive wheel handler: plain wheel scrolls HORIZONTALLY (CapCut-style), Ctrl/Cmd+wheel zooms
+  const zoomStateRef = useRef({ pxPerSec, min: zoomBounds.minPxPerSec, max: zoomBounds.maxPxPerSec });
+  zoomStateRef.current = { pxPerSec, min: zoomBounds.minPxPerSec, max: zoomBounds.maxPxPerSec };
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onNativeWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        autoFitLockedRef.current = true;
+        const { pxPerSec: cur, min, max } = zoomStateRef.current;
+        const step = cur < 8 ? (e.deltaY < 0 ? 1.5 : -1.5) : e.deltaY < 0 ? 10 : -10;
+        setPxPerSec(Number(Math.max(min, Math.min(max, cur + step)).toFixed(2)));
+        return;
+      }
+      const maxScrollX = Math.max(0, el.scrollWidth - el.clientWidth);
+      if (maxScrollX <= 0) return;
+      const horizDelta = computeWheelHorizontalDelta(e.deltaX, e.deltaY, e.deltaMode, el.clientWidth);
+      if (horizDelta !== 0) {
+        e.preventDefault();
+        el.scrollLeft = Math.max(0, Math.min(maxScrollX, el.scrollLeft + horizDelta));
+      }
+    };
+    el.addEventListener('wheel', onNativeWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onNativeWheel);
+  }, []);
+
+  const handleWheel = (_e: React.WheelEvent) => {
+    // Handled via non-passive native listener on scrollRef so horizontal panning always wins cleanly.
   };
 
   // Keep playhead visible when autoFollow is active
@@ -895,11 +947,12 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
         {/* Zoom Controls */}
         <div className="flex shrink-0 items-center gap-1">
           <button
-            onClick={() =>
+            onClick={() => {
+              autoFitLockedRef.current = true;
               setPxPerSec((z) =>
                 Number(Math.max(zoomBounds.minPxPerSec, z * (z <= 12 ? 0.65 : 0.78)).toFixed(2))
-              )
-            }
+              );
+            }}
             className="rounded p-1 text-[#b39498] hover:bg-[#28131a] hover:text-white"
             aria-label="Oddal oś czasu"
             title="Oddal oś czasu (Ctrl+Scroll)"
@@ -912,16 +965,20 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
             max={zoomBounds.maxPxPerSec}
             step={zoomBounds.minPxPerSec < 2 ? 0.5 : 1}
             value={pxPerSec}
-            onChange={(e) => setPxPerSec(Number(e.target.value))}
+            onChange={(e) => {
+              autoFitLockedRef.current = true;
+              setPxPerSec(Number(e.target.value));
+            }}
             className="studio-range w-20 sm:w-24"
             aria-label="Zoom osi czasu"
           />
           <button
-            onClick={() =>
+            onClick={() => {
+              autoFitLockedRef.current = true;
               setPxPerSec((z) =>
                 Number(Math.min(zoomBounds.maxPxPerSec, z < 4 ? z + 2 : z * 1.28).toFixed(2))
-              )
-            }
+              );
+            }}
             className="rounded p-1 text-[#b39498] hover:bg-[#28131a] hover:text-white"
             aria-label="Przybliż oś czasu"
             title="Przybliż oś czasu (Ctrl+Scroll)"
@@ -1242,7 +1299,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
         <div
           ref={scrollRef}
           onWheel={handleWheel}
-          className="relative flex-1 overflow-x-auto overflow-y-auto bg-[#0b0e13]"
+          className="relative flex-1 overflow-x-auto overflow-y-auto bg-[#070405]"
         >
           <div ref={lanesContainerRef} className="relative" style={{ width: trackWidth }}>
             {lassoBox && (
@@ -1523,7 +1580,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                     .map((cue) => {
                     const dur = getCueEffectiveDuration(cue);
                     const cps = computeCps(cue.text, dur);
-                    const highCps = cps > 20;
+                    const highCps = cps > HIGH_CPS_THRESHOLD;
                     const matchesStatus =
                       statusFilter === 'all' ||
                       (statusFilter === 'todo' && cue.takes.length === 0) ||
