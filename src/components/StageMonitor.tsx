@@ -98,7 +98,7 @@ const SUB_STYLES: Array<{ id: SubtitleStyle; label: string }> = [
   { id: 'none', label: 'Wyłączone' },
 ];
 
-export const StageMonitor: React.FC<StageMonitorProps> = ({
+const StageMonitorInner: React.FC<StageMonitorProps> = ({
   project,
   videoUrl,
   playheadSec,
@@ -416,7 +416,7 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
         if (!v.paused) v.pause();
         return;
       }
-      if (!v.seeking && Math.abs(v.currentTime - clampedTarget) > 0.38) {
+      if (!v.seeking && Math.abs(v.currentTime - clampedTarget) > 0.65) {
         try {
           v.currentTime = clampedTarget;
         } catch {
@@ -466,20 +466,10 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
 
     const activeCue = findActiveCue(project.cues, playheadSec);
     const activeChar = activeCue ? charMap.get(activeCue.characterId) : undefined;
-    const v = videoRef.current;
 
-    if (videoUrl && v && v.readyState >= 2) {
-      ctx.fillStyle = '#070405';
-      ctx.fillRect(0, 0, targetW, targetH);
-      const vw = v.videoWidth || targetW;
-      const vh = v.videoHeight || targetH;
-      const fitMode = project.video.fitMode ?? 'contain';
-      const scale = fitMode === 'cover' ? Math.max(targetW / vw, targetH / vh) : Math.min(targetW / vw, targetH / vh);
-      const dw = vw * scale;
-      const dh = vh * scale;
-      ctx.drawImage(v, (targetW - dw) / 2, (targetH - dh) / 2, dw, dh);
-    } else if (activeYtId) {
-      // Transparent overlay canvas above muted YouTube iframe (renders subtitles, ADR streamer, safe zones only)
+    if (videoUrl || activeYtId) {
+      // Transparent overlay canvas above GPU-decoded <video> or muted YT iframe.
+      // Avoiding 4K ctx.drawImage(video) 60x/s eliminates frame drops and CPU spikes!
       ctx.clearRect(0, 0, targetW, targetH);
     } else {
       drawProceduralStage(ctx, targetW, targetH, playheadSec, project, activeCue, activeChar);
@@ -850,7 +840,6 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
         onDragLeave={() => setDragOver(false)}
         onDrop={handleDrop}
       >
-        {videoUrl && <video ref={videoRef} src={videoUrl} className="hidden" playsInline preload="auto" />}
         {mismatchReport.hasMismatch && (
           <div className="pointer-events-auto absolute top-11 left-3 right-3 z-40 rounded-lg border border-amber-400/55 bg-amber-950/90 px-3 py-1.5 text-[11px] font-medium text-amber-100 shadow-lg backdrop-blur-sm">
             <strong className="mr-1.5 text-amber-300">Uwaga (rozjazd MP4):</strong>
@@ -891,6 +880,25 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
                 Wyciszony pod dubbing · kliknij Play lub Nagraj
               </div>
             )}
+          </div>
+        ) : videoUrl ? (
+          <div
+            onClick={onTogglePlay}
+            className={`relative max-h-full max-w-full cursor-pointer overflow-hidden rounded-2xl bg-[#070405] shadow-[0_24px_70px_-16px_rgba(0,0,0,0.85)] ring-1 ring-white/[0.08] ${
+              project.aspectRatio === '9:16' ? 'aspect-[9/16] h-full' : 'aspect-video w-full max-w-[960px]'
+            }`}
+          >
+            <video
+              ref={videoRef}
+              src={videoUrl}
+              playsInline
+              preload="auto"
+              className={`block h-full w-full ${(project.video.fitMode ?? 'contain') === 'cover' ? 'object-cover' : 'object-contain'}`}
+            />
+            <canvas
+              ref={canvasRef}
+              className="pointer-events-none absolute inset-0 h-full w-full"
+            />
           </div>
         ) : (
           <canvas
@@ -1416,3 +1424,6 @@ export const StageMonitor: React.FC<StageMonitorProps> = ({
     </div>
   );
 };
+
+export const StageMonitor = React.memo(StageMonitorInner);
+

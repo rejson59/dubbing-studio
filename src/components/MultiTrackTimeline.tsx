@@ -37,6 +37,7 @@ import {
   computeZoomBounds,
   findCueToSplit,
   findOverlappingCueIds,
+  isRangeVisibleInWindow,
   selectCuesInBox,
 } from '../lib/timelineActions';
 import { VOICE_PRESETS } from '../lib/voicePresets';
@@ -123,7 +124,7 @@ const REVIEW_OPTIONS: Array<{ id: CueReviewStatus; label: string; dot: string }>
   { id: 'approved', label: 'OK', dot: '#34d399' },
 ];
 
-export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
+const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
   project,
   totalDurationSec,
   playheadSec,
@@ -274,14 +275,14 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
   const trackWidth = Math.max(820, Math.ceil((totalDurationSec + 3) * pxPerSec));
 
   const snapTargets = useMemo(() => {
-    const t: number[] = [0, playheadSec];
+    const t: number[] = [0];
     for (const m of project.markers) t.push(m.timeSec);
     for (const c of project.cues) {
       t.push(c.startSec);
       t.push(c.startSec + getCueEffectiveDuration(c));
     }
     return t;
-  }, [project.cues, project.markers, playheadSec]);
+  }, [project.cues, project.markers]);
 
   const duckCurve = useMemo(() => {
     if (!project.music.duckingEnabled || project.music.id === 'none') return null;
@@ -322,9 +323,11 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
 
   const rulerTicks = useMemo(() => {
     const ticks: number[] = [];
-    for (let s = 0; s <= totalDurationSec + 2; s += rulerStep) ticks.push(s);
+    const visStartSec = Math.max(0, Math.floor(((scrollWindow.left - 240) / Math.max(0.1, pxPerSec)) / rulerStep) * rulerStep);
+    const visEndSec = Math.min(totalDurationSec + 2, ((scrollWindow.left + scrollWindow.width + 240) / Math.max(0.1, pxPerSec)) + rulerStep);
+    for (let s = visStartSec; s <= visEndSec; s += rulerStep) ticks.push(s);
     return ticks;
-  }, [totalDurationSec, rulerStep]);
+  }, [totalDurationSec, rulerStep, scrollWindow.left, scrollWindow.width, pxPerSec]);
 
   const timeFromClientX = (clientX: number) => {
     const el = scrollRef.current;
@@ -1326,7 +1329,20 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
               onPointerDown={handleEmptyLanePointerDown}
               className="relative h-9 border-b border-[#200e14] bg-[#0d1016]"
             >
-              {project.cues.map((cue) => {
+              {project.cues
+                .filter(
+                  (cue) =>
+                    cue.id === selectedCueId ||
+                    isRangeVisibleInWindow(
+                      cue.startSec,
+                      cue.startSec + getCueEffectiveDuration(cue),
+                      pxPerSec,
+                      scrollWindow.left,
+                      scrollWindow.width,
+                      360
+                    )
+                )
+                .map((cue) => {
                 const dur = getCueEffectiveDuration(cue);
                 return (
                   <button
@@ -1383,7 +1399,20 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                     backgroundColor: hoverLaneCharId === ch.id ? '#1f0d14' : '#0f0609',
                   }}
                 >
-                  {cues.map((cue) => {
+                  {cues
+                    .filter(
+                      (cue) =>
+                        activeSelectionSet.has(cue.id) ||
+                        isRangeVisibleInWindow(
+                          cue.startSec,
+                          cue.startSec + getCueEffectiveDuration(cue),
+                          pxPerSec,
+                          scrollWindow.left,
+                          scrollWindow.width,
+                          360
+                        )
+                    )
+                    .map((cue) => {
                     const dur = getCueEffectiveDuration(cue);
                     const isSelected = activeSelectionSet.has(cue.id);
                     const isOverlapping = overlappingIds.has(cue.id);
@@ -2193,3 +2222,6 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
     </div>
   );
 };
+
+export const MultiTrackTimeline = React.memo(MultiTrackTimelineInner);
+
