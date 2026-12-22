@@ -494,3 +494,82 @@ export function computeVisibleVideoTiles(
   }
   return tiles;
 }
+
+/**
+ * Checks whether the project actually requires Web Audio offline mixing.
+ * On a 25-min MP4 with zero recordings/music/SFX, bypassing mixProjectAudio
+ * avoids allocating ~1.2 GB of PCM buffers and makes Play instantaneous (0 ms).
+ */
+export function hasWebAudioContent(project: DubbingProject): boolean {
+  if (project.demoAudioEnabled) return true;
+  if (project.originalAudio.audioId) return true;
+  if (project.music.id !== 'none') return true;
+  if (project.sfxClips.length > 0) return true;
+  for (const cue of project.cues) {
+    if (cue.takes.length > 0 && cue.activeTakeId) return true;
+  }
+  return false;
+}
+
+/**
+ * Stable signature for caching the offline master mix.
+ * Intentionally ignores text edits, markers, colors, and UI selection so
+ * editing subtitles or names never forces a costly re-mix of a 25-min episode.
+ */
+export function computeAudioMixSignature(project: DubbingProject): string {
+  const cuesSig = project.cues
+    .filter((c) => c.takes.length > 0 || project.demoAudioEnabled)
+    .map(
+      (c) =>
+        `${c.id}:${c.characterId}:${c.activeTakeId ?? ''}:${c.startSec}:${c.durationSec}:${c.trimStart}:${c.trimEnd}:${c.clipGain}:${c.fadeInSec}:${c.fadeOutSec}:${c.voiceEffects.presetId}:${c.voiceEffects.speed}:${c.voiceEffects.pitchSemitones}:${c.voiceEffects.gain}`
+    )
+    .join(';');
+  const charsSig = project.characters
+    .map((ch) => `${ch.id}:${ch.muted ? 1 : 0}:${ch.solo ? 1 : 0}:${ch.volume}:${ch.pan}`)
+    .join(',');
+  const sfxSig = project.sfxClips
+    .map((s) => `${s.id}:${s.startSec}:${s.durationSec}:${s.volume}:${s.builtinId ?? s.audioId ?? ''}`)
+    .join(';');
+  return [
+    project.id,
+    project.demoAudioEnabled ? 1 : 0,
+    project.targetLufs ?? 'none',
+    project.masterGain,
+    project.originalAudio.audioId ?? '',
+    project.originalAudio.muted ? 1 : 0,
+    project.originalAudio.solo ? 1 : 0,
+    project.originalAudio.volume,
+    project.originalAudio.vocalCut ? 1 : 0,
+    project.originalAudio.duckUnderDub ? 1 : 0,
+    project.originalAudio.duckAmountDb,
+    project.music.id,
+    project.music.customAudioId ?? '',
+    project.music.muted ? 1 : 0,
+    project.music.solo ? 1 : 0,
+    project.music.volume,
+    project.music.duckingEnabled ? 1 : 0,
+    project.music.duckAmountDb,
+    project.music.offsetSec,
+    charsSig,
+    sfxSig,
+    cuesSig,
+  ].join('|');
+}
+
+/**
+ * Viewport culling helper for timeline clips and ruler ticks.
+ */
+export function isRangeVisibleInWindow(
+  startSec: number,
+  endSec: number,
+  pxPerSec: number,
+  scrollLeftPx: number,
+  viewportWidthPx: number,
+  overscanPx = 320,
+): boolean {
+  const left = startSec * pxPerSec;
+  const right = Math.max(left + 24, endSec * pxPerSec);
+  const winL = scrollLeftPx - overscanPx;
+  const winR = scrollLeftPx + Math.max(320, viewportWidthPx) + overscanPx;
+  return right >= winL && left <= winR;
+}

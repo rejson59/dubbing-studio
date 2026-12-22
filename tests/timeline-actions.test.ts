@@ -4,13 +4,16 @@ import {
   clampMenuPosition,
   cloneCueForClipboard,
   compactTrackCues,
+  computeAudioMixSignature,
   computeFitPxPerSec,
   computeZoomBounds,
   detectVideoMismatch,
   findCueToSplit,
   findOverlappingCueIds,
   getActiveMediaSourceKind,
+  hasWebAudioContent,
   instantiatePastedCue,
+  isRangeVisibleInWindow,
   isSupportedMediaFile,
   moveCuesByDelta,
   moveCuesToCharacter,
@@ -184,5 +187,32 @@ describe('timelineActions (CapCut-style editing helpers)', () => {
     const bad = detectVideoMismatch({ fileName: 'ep01-v2.mp4', durationSec: 120 }, 'ep01-v1.mp4', 124.2);
     assert.equal(bad.hasMismatch, true);
     assert.equal(bad.reasons.length, 2);
+  });
+
+  it('bypasses heavy offline mixing when no recordings exist, stabilizes mix cache signature, and culls off-screen clips', () => {
+    const emptyProj = {
+      id: 'p1',
+      demoAudioEnabled: false,
+      targetLufs: -14,
+      masterGain: 1,
+      originalAudio: { volume: 1, muted: false, solo: false, vocalCut: false, duckUnderDub: true, duckAmountDb: 12 },
+      music: { id: 'none', volume: 0.4, muted: false, solo: false, duckingEnabled: true, duckAmountDb: 12, duckAttackSec: 0.1, duckReleaseSec: 0.3, loop: true, offsetSec: 0 },
+      characters: [{ id: 'pop-ivy', muted: false, solo: false, volume: 1, pan: 0 }],
+      sfxClips: [],
+      cues: [makeCue('c1', 'pop-ivy', 10, 3, 'Pierwszy tekst')],
+    } as unknown as Parameters<typeof hasWebAudioContent>[0];
+
+    assert.equal(hasWebAudioContent(emptyProj), false);
+    const sig1 = computeAudioMixSignature(emptyProj);
+    const sig2 = computeAudioMixSignature({
+      ...emptyProj,
+      cues: [makeCue('c1', 'pop-ivy', 10, 3, 'Zmieniony tekst napisu')],
+    });
+    assert.equal(sig1, sig2, 'text-only edit must not invalidate audio mix cache');
+
+    assert.equal(hasWebAudioContent({ ...emptyProj, demoAudioEnabled: true }), true);
+
+    assert.equal(isRangeVisibleInWindow(10, 12, 48, 400, 1200, 200), true);
+    assert.equal(isRangeVisibleInWindow(200, 204, 48, 0, 1200, 200), false);
   });
 });

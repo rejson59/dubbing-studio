@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   BuiltinSfxId,
   CollabPeer,
@@ -25,6 +25,8 @@ import { buildProjectDiscordSummary } from './lib/discordSummary';
 import {
   cloneCueForClipboard,
   compactTrackCues,
+  computeAudioMixSignature,
+  hasWebAudioContent,
   findCueToSplit,
   instantiatePastedCue,
   moveCuesByDelta,
@@ -1088,9 +1090,10 @@ export default function App() {
     [project.cues, selectedCueId]
   );
 
-  const qaIssues = useMemo(() => runProjectQa(project), [project]);
-  const qaErrorCount = qaIssues.filter((i) => i.severity === 'error').length;
-  const qaWarnCount = qaIssues.filter((i) => i.severity === 'warn').length;
+  const deferredProject = useDeferredValue(project);
+  const qaIssues = useMemo(() => runProjectQa(deferredProject), [deferredProject]);
+  const qaErrorCount = useMemo(() => qaIssues.filter((i) => i.severity === 'error').length, [qaIssues]);
+  const qaWarnCount = useMemo(() => qaIssues.filter((i) => i.severity === 'warn').length, [qaIssues]);
 
   // Real-time synchronized audio playback with mix caching & race-condition guard
   const startPlaybackFrom = useCallback(
@@ -1128,6 +1131,44 @@ export default function App() {
       setPlayheadSec(startAt);
       setIsPlaying(true);
 
+      // FAST PATH (0 ms, 0 MB RAM): when there are no takes, music, SFX or demo audio,
+      // skip allocating a ~1.2 GB offline mix buffer on 25-min videos and clock directly off performance.now()
+      // while the browser plays the MP4 natively on GPU!
+      if (!hasWebAudioContent(proj)) {
+        setIsBuffering(false);
+        let wallStart = performance.now();
+        let posBase = startAt;
+        let lastUiCommit = 0;
+        const fastTick = (nowMs: number) => {
+          if (token !== playTokenRef.current) return;
+          const r = playbackRateRef.current;
+          const pos = posBase + ((nowMs - wallStart) / 1000) * r;
+          if (loopActive && pos >= cueEnd) {
+            posBase = cueStart;
+            wallStart = nowMs;
+            playheadRef.current = cueStart;
+            setPlayheadSec(cueStart);
+            lastUiCommit = nowMs;
+            rafRef.current = requestAnimationFrame(fastTick);
+            return;
+          }
+          if (pos >= total) {
+            playheadRef.current = 0;
+            setPlayheadSec(0);
+            stopPlayback();
+            return;
+          }
+          playheadRef.current = pos;
+          if (nowMs - lastUiCommit >= 50) {
+            lastUiCommit = nowMs;
+            setPlayheadSec(pos);
+          }
+          rafRef.current = requestAnimationFrame(fastTick);
+        };
+        rafRef.current = requestAnimationFrame(fastTick);
+        return;
+      }
+
       try {
         const ctx = getAudioContext();
         if (ctx.state === 'suspended') {
@@ -1135,7 +1176,7 @@ export default function App() {
           if (token !== playTokenRef.current) return;
         }
 
-        const cacheKey = `${proj.id}|${proj.updatedAt}|${ctx.sampleRate}`;
+        const cacheKey = `${computeAudioMixSignature(proj)}|${ctx.sampleRate}`;
         let buffer: AudioBuffer;
         let durationSec: number;
 
@@ -1159,6 +1200,7 @@ export default function App() {
         if (token !== playTokenRef.current) return;
 
         const safeOffset = clamp(startAt, 0, Math.max(0, buffer.duration - 0.02));
+        let lastUiCommit = 0;
 
         const launchBuffer = (offsetSec: number) => {
           if (token !== playTokenRef.current) return;
@@ -1184,6 +1226,7 @@ export default function App() {
           playStartCtxTimeRef.current = ctx.currentTime;
           playStartPosRef.current = offsetSec;
           playSourceRef.current = src;
+          playheadRef.current = offsetSec;
           setPlayheadSec(offsetSec);
 
           src.onended = () => {
@@ -1192,6 +1235,7 @@ export default function App() {
               launchBuffer(clamp(cueStart, 0, Math.max(0, buffer.duration - 0.02)));
               return;
             }
+            playheadRef.current = 0;
             setPlayheadSec(0);
             stopPlayback();
           };
@@ -1199,23 +1243,29 @@ export default function App() {
           src.start(0, offsetSec);
         };
 
-        // W trybie ADR Loop przekazujemy dokładny koniec pętli
-        const tick = () => {
+        // Throttle React playhead state to ~20 Hz while Web Audio & GPU video run at full 60 fps / 48 kHz
+        const tick = (nowMs: number) => {
           if (token !== playTokenRef.current) return;
           const r = playbackRateRef.current;
           const elapsed = (ctx.currentTime - playStartCtxTimeRef.current) * r;
           const pos = playStartPosRef.current + elapsed;
           if (loopActive && pos >= cueEnd) {
             launchBuffer(clamp(cueStart, 0, Math.max(0, buffer.duration - 0.02)));
+            lastUiCommit = nowMs;
             rafRef.current = requestAnimationFrame(tick);
             return;
           }
           if (pos >= Math.min(durationSec, total)) {
+            playheadRef.current = 0;
             setPlayheadSec(0);
             stopPlayback();
             return;
           }
-          setPlayheadSec(pos);
+          playheadRef.current = pos;
+          if (nowMs - lastUiCommit >= 50) {
+            lastUiCommit = nowMs;
+            setPlayheadSec(pos);
+          }
           rafRef.current = requestAnimationFrame(tick);
         };
 
