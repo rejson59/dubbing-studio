@@ -454,3 +454,43 @@ export function selectCuesInBox(
   }
   return ids;
 }
+
+export interface VideoStripTile {
+  index: number;
+  leftPx: number;
+  widthPx: number;
+  thumbIndex: number;
+}
+
+/**
+ * Computes windowed, aspect-safe filmstrip tiles so even 10 thumbnails across
+ * a 25-minute timeline stay razor-sharp without stretching into blurry bars
+ * and without mounting hundreds of off-screen DOM nodes.
+ */
+export function computeVisibleVideoTiles(
+  stripWidthPx: number,
+  thumbCount: number,
+  scrollLeftPx: number,
+  viewportWidthPx: number,
+  tileWidthPx = 86,
+): VideoStripTile[] {
+  if (thumbCount <= 0 || stripWidthPx <= 0 || tileWidthPx <= 0) return [];
+  const safeViewport = Math.max(320, viewportWidthPx);
+  const overscan = tileWidthPx * 2;
+  const startPx = Math.max(0, scrollLeftPx - overscan);
+  const endPx = Math.min(stripWidthPx, scrollLeftPx + safeViewport + overscan);
+  const firstIdx = Math.floor(startPx / tileWidthPx);
+  const lastIdx = Math.ceil(endPx / tileWidthPx);
+  const totalTiles = Math.max(1, Math.ceil(stripWidthPx / tileWidthPx));
+
+  const tiles: VideoStripTile[] = [];
+  for (let i = firstIdx; i <= lastIdx; i += 1) {
+    const leftPx = i * tileWidthPx;
+    if (leftPx >= stripWidthPx) break;
+    const widthPx = Math.min(tileWidthPx, stripWidthPx - leftPx);
+    const ratio = totalTiles > 1 ? i / (totalTiles - 1) : 0;
+    const thumbIndex = Math.min(thumbCount - 1, Math.max(0, Math.round(ratio * (thumbCount - 1))));
+    tiles.push({ index: i, leftPx, widthPx, thumbIndex });
+  }
+  return tiles;
+}

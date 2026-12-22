@@ -1,0 +1,50 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  PAWS_PILOT_CAST,
+  PAWS_PILOT_CHAPTERS,
+  buildPawsOfPurityPilotData,
+} from '../src/lib/pawsOfPurityPilotScript.ts';
+import { computeVisibleVideoTiles, findOverlappingCueIds } from '../src/lib/timelineActions.ts';
+
+describe('Paws of Purity Pilot Polish script', () => {
+  it('contains all 8 chapters, full cast, valid chronological timings inside 25:38, and zero same-speaker overlaps', () => {
+    const data = buildPawsOfPurityPilotData();
+    assert.equal(PAWS_PILOT_CHAPTERS.length, 8);
+    assert.equal(PAWS_PILOT_CAST.length, 8);
+    assert.equal(data.durationSec, 1538);
+    assert.ok(data.cues.length >= 220, `expected >= 220 individual cues, got ${data.cues.length}`);
+
+    const castIds = new Set(data.characters.map((c) => c.id));
+    for (const cue of data.cues) {
+      assert.ok(castIds.has(cue.characterId), `unknown characterId: ${cue.characterId}`);
+      assert.ok(cue.text.trim().length > 0, `empty text in ${cue.id}`);
+      assert.ok(cue.startSec >= 15.9, `cue starts before 0:16: ${cue.id} @ ${cue.startSec}`);
+      assert.ok(cue.startSec + cue.durationSec <= 1538, `cue exceeds 25:38: ${cue.id}`);
+    }
+
+    const overlaps = findOverlappingCueIds(data.cues);
+    assert.equal(overlaps.size, 0, `found overlapping cues on same track: ${[...overlaps].join(', ')}`);
+
+    // Verify all 8 chapters are strictly increasing
+    for (let i = 1; i < data.markers.length; i += 1) {
+      assert.ok(data.markers[i].timeSec > data.markers[i - 1].timeSec);
+    }
+
+    // Spot check iconic lines across start, middle, and ending
+    assert.ok(data.cues.some((c) => c.text.includes('Chodź, pogadajmy o tym.')));
+    assert.ok(data.cues.some((c) => c.voiceNote === 'Śpiew'));
+    assert.ok(data.cues.some((c) => c.text.includes('Brownsdale')));
+    assert.ok(data.cues.some((c) => c.text.includes('działają.')));
+  });
+
+  it('computes razor-sharp windowed filmstrip tiles without DOM explosion on 25-min timelines', () => {
+    const tiles = computeVisibleVideoTiles(73824, 10, 480, 1280, 86);
+    assert.ok(tiles.length > 10 && tiles.length < 25, `expected compact viewport window, got ${tiles.length}`);
+    for (const t of tiles) {
+      assert.ok(t.widthPx > 0 && t.widthPx <= 86);
+      assert.ok(t.thumbIndex >= 0 && t.thumbIndex < 10);
+    }
+  });
+});
