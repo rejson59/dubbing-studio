@@ -141,8 +141,8 @@ export const CastView: React.FC<CastViewProps> = ({
                         color={ch.color}
                         avatarUrl={ch.avatarUrl}
                         customAvatars={customAvatars}
-                        size="lg"
-                        rounded="xl"
+                        size="xl"
+                        rounded="2xl"
                       />
                       <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-black/55 opacity-0 transition group-hover:opacity-100">
                         <ImagePlus className="h-4 w-4 text-white" />

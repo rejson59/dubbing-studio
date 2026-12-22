@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Award,
@@ -7,6 +7,7 @@ import {
   Copy,
   Download,
   ImagePlus,
+  Maximize2,
   Mic,
   Play,
   Plus,
@@ -17,6 +18,7 @@ import {
   Users,
   Volume2,
   Wand2,
+  X,
 } from 'lucide-react';
 import type {
   CollabSession,
@@ -38,7 +40,7 @@ import {
   removeCustomAvatar,
   saveCustomAvatar,
 } from '../lib/avatarStore';
-import { CharacterAvatar } from './CharacterAvatar';
+import { CharacterAvatar, CharacterPortraitBanner } from './CharacterAvatar';
 import {
   compareAgainstProfile,
   compareVoiceFeatures,
@@ -129,6 +131,16 @@ export const CastingView: React.FC<CastingViewProps> = ({
   const [newCollabName, setNewCollabName] = useState(defaultNickname || collabSession?.nickname || '');
   const [selectedLineIdx, setSelectedLineIdx] = useState(0);
   const [selectedPair, setSelectedPair] = useState<{ collabId: string; charKey: string } | null>(null);
+  const [inspectedCharKey, setInspectedCharKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!inspectedCharKey) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setInspectedCharKey(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [inspectedCharKey]);
 
   // Recording state (shared mic recorder for either collaborator or character reference)
   const [recordingTarget, setRecordingTarget] = useState<{
@@ -239,6 +251,9 @@ export const CastingView: React.FC<CastingViewProps> = ({
   const activeScore =
     activeCollab && activeChar ? scoreMatrix[activeCollab.id]?.[activeChar.key] ?? null : null;
   const activeRef = activeChar ? refByCharKey.get(activeChar.key) ?? null : null;
+  const inspectedChar = inspectedCharKey
+    ? allCharacters.find((c) => c.key === inspectedCharKey) ?? null
+    : null;
 
   const stopPlay = () => {
     try {
@@ -828,7 +843,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
 
         {/* TAB: MATRIX */}
         {tab === 'matrix' && (
-          <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_390px]">
             <div className="overflow-hidden rounded-2xl border border-white/[0.065] bg-[#11080b]">
               {collaboratorSamples.length === 0 ? (
                 <div className="flex flex-col items-center justify-center gap-3 p-12 text-center">
@@ -845,7 +860,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
                   <table className="w-full min-w-[680px] border-collapse text-left text-xs">
                     <thead>
                       <tr className="border-b border-white/[0.06] bg-[#0f0609]">
-                        <th className="sticky left-0 z-10 bg-[#0f0609] px-3 py-2.5 font-bold text-[#d8c0c3]">
+                        <th className="sticky left-0 z-10 min-w-[235px] bg-[#0f0609] px-3.5 py-2.5 font-bold text-[#d8c0c3]">
                           Postać \ Współpracownik
                         </th>
                         {collaboratorSamples.map((col) => (
@@ -863,32 +878,42 @@ export const CastingView: React.FC<CastingViewProps> = ({
                         const ref = refByCharKey.get(ch.key);
                         return (
                           <tr key={ch.key} className="hover:bg-[#1d0d12]">
-                            <td className="sticky left-0 z-10 bg-[#11080b] px-3 py-2">
-                              <div className="flex items-center gap-2">
-                                <CharacterAvatar
-                                  name={ch.name}
-                                  characterKey={ch.key}
-                                  color={ch.color}
-                                  avatarUrl={ch.avatarUrl}
-                                  customAvatars={customAvatars}
-                                  size="sm"
-                                  rounded="lg"
-                                />
-                                <div className="min-w-0">
-                                  <div className="truncate font-bold text-white">{ch.name}</div>
-                                  <div className="flex items-center gap-1.5 text-[10px]">
+                            <td className="sticky left-0 z-10 min-w-[235px] bg-[#11080b] px-3 py-2.5">
+                              <button
+                                type="button"
+                                onClick={() => setInspectedCharKey(ch.key)}
+                                title={`Otwórz kartę postaci: ${ch.name}`}
+                                className="group flex w-full items-center gap-3 rounded-xl text-left transition hover:bg-white/[0.04] focus:outline-none focus:ring-1 focus:ring-[#e35b64]"
+                              >
+                                <div className="relative shrink-0">
+                                  <CharacterAvatar
+                                    name={ch.name}
+                                    characterKey={ch.key}
+                                    color={ch.color}
+                                    avatarUrl={ch.avatarUrl}
+                                    customAvatars={customAvatars}
+                                    size="lg"
+                                    rounded="xl"
+                                    className="transition-transform duration-200 group-hover:scale-105"
+                                  />
+                                </div>
+                                <div className="min-w-0 flex-1 pr-1">
+                                  <div className="truncate text-[13px] font-bold text-white group-hover:text-[#ffd6d9]">
+                                    {ch.name}
+                                  </div>
+                                  <div className="mt-0.5 flex items-center gap-1.5 text-[10px]">
                                     {ref ? (
                                       <span className="text-emerald-300">
                                         ● Oryginał {Math.round(ref.features.f0MedianHz)} Hz
                                       </span>
                                     ) : (
-                                      <span className="text-[#96777c]">
-                                        ○ Profil {ch.expectedF0Hz[0]}–{ch.expectedF0Hz[1]} Hz
+                                      <span className="text-[#a88a8f]">
+                                        ○ {ch.expectedF0Hz[0]}–{ch.expectedF0Hz[1]} Hz
                                       </span>
                                     )}
                                   </div>
                                 </div>
-                              </div>
+                              </button>
                             </td>
                             {collaboratorSamples.map((col) => {
                               const sc = scoreMatrix[col.id]?.[ch.key];
@@ -922,41 +947,63 @@ export const CastingView: React.FC<CastingViewProps> = ({
             </div>
 
             {/* Detail comparison sidebar */}
-            <aside className="rounded-2xl border border-white/[0.065] bg-[#11080b] p-4">
+            <aside className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#11080b] shadow-2xl xl:sticky xl:top-4 xl:self-start">
               {activeCollab && activeChar && activeScore ? (
-                <div className="space-y-4">
-                  <div className="flex items-start justify-between gap-2.5">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <CharacterAvatar
-                        name={activeChar.name}
-                        characterKey={activeChar.key}
-                        color={activeChar.color}
-                        avatarUrl={activeChar.avatarUrl}
-                        customAvatars={customAvatars}
-                        size="lg"
-                        rounded="xl"
-                      />
-                      <div className="min-w-0">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-[#b39498]">
-                          Szczegóły dopasowania
+                <div>
+                  <CharacterPortraitBanner
+                    name={activeChar.name}
+                    characterKey={activeChar.key}
+                    color={activeChar.color}
+                    avatarUrl={activeChar.avatarUrl}
+                    customAvatars={customAvatars}
+                    className="h-56 w-full"
+                    onClick={() => setInspectedCharKey(activeChar.key)}
+                    title={`Kliknij, aby otworzyć pełną kartę postaci: ${activeChar.name}`}
+                    topLeft={
+                      <span className="rounded-full border border-white/15 bg-black/55 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#f3e1e3] backdrop-blur-md">
+                        Karta postaci
+                      </span>
+                    }
+                    topRight={
+                      <>
+                        <div
+                          className="flex h-12 min-w-12 items-center justify-center rounded-xl border-2 px-2 font-mono-tabular text-base font-bold shadow-lg backdrop-blur-md"
+                          style={{
+                            borderColor: scoreBarColor(activeScore.overall),
+                            color: scoreBarColor(activeScore.overall),
+                            backgroundColor: 'rgba(11, 5, 8, 0.78)',
+                          }}
+                        >
+                          {activeScore.overall}%
                         </div>
-                        <h3 className="truncate font-display text-base font-bold text-white">
-                          {activeCollab.subjectName} → {activeChar.name}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setInspectedCharKey(activeChar.key);
+                          }}
+                          title="Powiększ kartę postaci"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-black/55 text-white/90 backdrop-blur-md transition hover:bg-black/80"
+                        >
+                          <Maximize2 className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    }
+                    bottomContent={
+                      <div>
+                        <div className="text-[11px] font-semibold text-[#ffd6d9]">
+                          {activeCollab.subjectName} → {activeScore.verdict}
+                        </div>
+                        <h3 className="font-display text-2xl font-bold leading-tight text-white drop-shadow">
+                          {activeChar.name}
                         </h3>
-                        <p className="text-[11px] text-[#b39498]">{activeScore.verdict}</p>
+                        <p className="mt-0.5 line-clamp-1 text-[11px] text-[#e0c8cb]">
+                          {activeChar.role}
+                        </p>
                       </div>
-                    </div>
-                    <div
-                      className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 font-mono-tabular text-lg font-bold"
-                      style={{
-                        borderColor: scoreBarColor(activeScore.overall),
-                        color: scoreBarColor(activeScore.overall),
-                        backgroundColor: `${scoreBarColor(activeScore.overall)}1a`,
-                      }}
-                    >
-                      {activeScore.overall}%
-                    </div>
-                  </div>
+                    }
+                  />
+                  <div className="space-y-4 p-4">
 
                   {activeScore.mode === 'profile' && (
                     <div className="rounded-xl border border-[#e35b64]/35 bg-[#c93b44]/12 p-2.5 text-[11px] text-[#f3d4d7]">
@@ -1123,9 +1170,10 @@ export const CastingView: React.FC<CastingViewProps> = ({
                       </button>
                     )}
                   </div>
+                  </div>
                 </div>
               ) : (
-                <div className="py-10 text-center text-xs text-[#96777c]">
+                <div className="p-10 text-center text-xs text-[#96777c]">
                   Kliknij dowolny wynik <strong>%</strong> w tabeli, aby zobaczyć rozkład barwy, wysokości i sugerowany preset FX.
                 </div>
               )}
@@ -1162,62 +1210,74 @@ export const CastingView: React.FC<CastingViewProps> = ({
                 return (
                   <div
                     key={ch.key}
-                    className="flex flex-col gap-3 rounded-2xl border border-white/[0.065] bg-[#16090e] p-4 shadow"
-                    style={{ borderTop: `3px solid ${ch.color}` }}
+                    className="flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#16090e] shadow-xl transition hover:border-white/[0.18]"
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
+                    <CharacterPortraitBanner
+                      name={ch.name}
+                      characterKey={ch.key}
+                      color={ch.color}
+                      avatarUrl={ch.avatarUrl}
+                      customAvatars={customAvatars}
+                      className="h-56 w-full"
+                      onClick={() => setInspectedCharKey(ch.key)}
+                      title={`Otwórz pełną kartę postaci: ${ch.name}`}
+                      topLeft={
+                        <>
+                          <span className="rounded-full border border-white/15 bg-black/60 px-2 py-0.5 font-mono-tabular text-[10px] font-bold text-[#f3e1e3] backdrop-blur-md">
+                            {ch.expectedF0Hz[0]}–{ch.expectedF0Hz[1]} Hz
+                          </span>
+                          {existingCharNames.has(ch.name.toLowerCase()) && (
+                            <span
+                              title="Postać jest już w projekcie"
+                              className="inline-flex items-center gap-1 rounded-full border border-emerald-400/40 bg-emerald-950/75 px-2 py-0.5 text-[10px] font-bold text-emerald-200 backdrop-blur-md"
+                            >
+                              <CheckCircle2 className="h-3 w-3" /> W obsadzie
+                            </span>
+                          )}
+                        </>
+                      }
+                      topRight={
+                        <>
                           <button
                             type="button"
-                            onClick={() => triggerAvatarUpload(ch.key)}
-                            title="Kliknij, aby wgrać własny obrazek postaci (z dysku)"
-                            className="group relative shrink-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#e35b64]"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              triggerAvatarUpload(ch.key);
+                            }}
+                            title="Podmień zdjęcie postaci (z dysku)"
+                            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-black/60 text-white/90 backdrop-blur-md transition hover:bg-black/85"
                           >
-                            <CharacterAvatar
-                              name={ch.name}
-                              characterKey={ch.key}
-                              color={ch.color}
-                              avatarUrl={ch.avatarUrl}
-                              customAvatars={customAvatars}
-                              size="lg"
-                              rounded="xl"
-                            />
-                            <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-black/55 opacity-0 transition group-hover:opacity-100">
-                              <ImagePlus className="h-4 w-4 text-white" />
-                            </span>
+                            <ImagePlus className="h-3.5 w-3.5" />
                           </button>
                           {customAvatars[ch.key] && (
                             <button
                               type="button"
-                              onClick={() => {
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 setLocalAvatars(removeCustomAvatar(ch.key));
                                 onSyncCharacterAvatar?.(selectedSeriesId, ch.key, undefined);
-                                onNotify('Usunięto własny portret — przywrócono monogram.', 'info');
+                                onNotify('Usunięto własny portret — przywrócono domyślny obrazek.', 'info');
                               }}
                               title="Usuń własny portret"
-                              className="rounded-md bg-black/40 px-1 py-0.5 text-[10px] text-[#cbb0b5] hover:bg-rose-500/25 hover:text-rose-200"
+                              className="flex h-8 w-8 items-center justify-center rounded-lg border border-rose-400/35 bg-black/60 text-rose-200 backdrop-blur-md transition hover:bg-rose-500/35"
                             >
-                              ×
+                              <X className="h-3.5 w-3.5" />
                             </button>
                           )}
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <h4 className="truncate font-display text-sm font-bold text-white">{ch.name}</h4>
-                            {existingCharNames.has(ch.name.toLowerCase()) && (
-                              <span title="Postać jest już w projekcie">
-                                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                              </span>
-                            )}
-                          </div>
-                          <p className="truncate text-[11px] text-[#b39498]">{ch.role}</p>
+                        </>
+                      }
+                      bottomContent={
+                        <div>
+                          <h4 className="font-display text-xl font-bold leading-tight text-white drop-shadow">
+                            {ch.name}
+                          </h4>
+                          <p className="mt-0.5 line-clamp-1 text-[11px] text-[#e0c8cb]">{ch.role}</p>
                         </div>
-                      </div>
-                      <span className="rounded bg-black/35 px-1.5 py-0.5 text-[10px] text-[#b39498]">
-                        {ch.expectedF0Hz[0]}–{ch.expectedF0Hz[1]} Hz
-                      </span>
-                    </div>
+                      }
+                    />
 
-                    <p className="text-[11px] leading-relaxed text-[#d8c0c3]">{ch.voiceArchetype}</p>
+                    <div className="flex flex-1 flex-col gap-3 p-4">
+                      <p className="text-[11px] leading-relaxed text-[#d8c0c3]">{ch.voiceArchetype}</p>
 
                     {/* Reference sample status */}
                     {ref ? (
@@ -1324,6 +1384,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
                         <Mic className="h-3.5 w-3.5" /> Nagraj referencję
                       </button>
                     </div>
+                    </div>
                   </div>
                 );
               })}
@@ -1426,8 +1487,8 @@ export const CastingView: React.FC<CastingViewProps> = ({
                               color={ch.color}
                               avatarUrl={ch.avatarUrl}
                               customAvatars={customAvatars}
-                              size="xs"
-                              rounded="md"
+                              size="sm"
+                              rounded="lg"
                             />
                             <span className="truncate">{ch.name}</span>
                           </span>
@@ -1497,15 +1558,22 @@ export const CastingView: React.FC<CastingViewProps> = ({
                       style={{ borderLeft: `4px solid ${tpl?.color ?? '#f6eeee'}` }}
                     >
                       <div className="flex min-w-0 items-center gap-3">
-                        <CharacterAvatar
-                          name={a.characterName}
-                          characterKey={a.characterKey}
-                          color={tpl?.color ?? '#f6eeee'}
-                          avatarUrl={tpl?.avatarUrl}
-                          customAvatars={customAvatars}
-                          size="lg"
-                          rounded="xl"
-                        />
+                        <button
+                          type="button"
+                          onClick={() => setInspectedCharKey(a.characterKey)}
+                          title={`Otwórz kartę postaci: ${a.characterName}`}
+                          className="shrink-0 transition hover:scale-105 focus:outline-none"
+                        >
+                          <CharacterAvatar
+                            name={a.characterName}
+                            characterKey={a.characterKey}
+                            color={tpl?.color ?? '#f6eeee'}
+                            avatarUrl={tpl?.avatarUrl}
+                            customAvatars={customAvatars}
+                            size="xl"
+                            rounded="2xl"
+                          />
+                        </button>
                         <div className="min-w-0">
                           <div className="text-[10px] font-bold uppercase text-[#96777c]">Przypisanie #{idx + 1}</div>
                           <div className="truncate text-sm font-bold text-white">
@@ -1535,6 +1603,190 @@ export const CastingView: React.FC<CastingViewProps> = ({
           </div>
         )}
       </div>
+
+      {/* Character Card Spotlight Modal */}
+      {inspectedChar && (() => {
+        const ref = refByCharKey.get(inspectedChar.key);
+        const ranking = collaboratorSamples
+          .map((col) => ({ col, score: scoreMatrix[col.id]?.[inspectedChar.key] }))
+          .filter((x): x is { col: VoiceSampleRecord; score: VoiceMatchScore } => Boolean(x.score))
+          .sort((a, b) => b.score.overall - a.score.overall);
+
+        const traits = [
+          { label: 'Jasność barwy', val: Math.round((inspectedChar.expectedBrightness ?? 0.5) * 100) },
+          { label: 'Ekspresja (zakres)', val: Math.min(100, Math.round(((inspectedChar.expectedRangeSemitones ?? 8) / 14) * 100)) },
+          { label: 'Energia głosu', val: Math.round((inspectedChar.expectedEnergy ?? 0.6) * 100) },
+          { label: 'Faktura / chrypa', val: Math.round((inspectedChar.expectedGravel ?? 0.25) * 100) },
+          { label: 'Tempo mowy', val: Math.round((inspectedChar.expectedSpeechRate ?? 0.55) * 100) },
+        ];
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-4 backdrop-blur-sm"
+            onClick={() => setInspectedCharKey(null)}
+          >
+            <div
+              className="relative flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-white/[0.12] bg-[#14080c] shadow-[0_24px_80px_rgba(0,0,0,0.85)] md:flex-row"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={() => setInspectedCharKey(null)}
+                title="Zamknij kartę (Esc)"
+                className="absolute right-3.5 top-3.5 z-30 flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/65 text-white/90 backdrop-blur-md transition hover:bg-black/90"
+              >
+                <X className="h-4 w-4" />
+              </button>
+
+              {/* Left Portrait */}
+              <CharacterPortraitBanner
+                name={inspectedChar.name}
+                characterKey={inspectedChar.key}
+                color={inspectedChar.color}
+                avatarUrl={inspectedChar.avatarUrl}
+                customAvatars={customAvatars}
+                className="h-72 w-full shrink-0 md:h-auto md:min-h-[440px] md:w-[340px]"
+                topLeft={
+                  <span className="rounded-full border border-white/15 bg-black/60 px-2.5 py-0.5 font-mono-tabular text-[11px] font-bold text-white backdrop-blur-md">
+                    {inspectedChar.expectedF0Hz[0]}–{inspectedChar.expectedF0Hz[1]} Hz
+                  </span>
+                }
+                bottomContent={
+                  <div>
+                    <div className="mb-1 inline-flex rounded-full border border-white/15 bg-black/50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#f3d4d7]">
+                      {inspectedChar.expectedRegister ? `Rejestr: ${inspectedChar.expectedRegister}` : 'Karta postaci'}
+                    </div>
+                    <h3 className="font-display text-3xl font-bold leading-tight text-white drop-shadow">
+                      {inspectedChar.name}
+                    </h3>
+                    <p className="mt-1 text-xs text-[#e3cbce]">{inspectedChar.role}</p>
+                  </div>
+                }
+              />
+
+              {/* Right Details */}
+              <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-5 sm:p-6">
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#b39498]">
+                    Profil głosu i charakter
+                  </div>
+                  <p className="mt-1 text-sm leading-relaxed text-[#f0dede]">
+                    {inspectedChar.voiceArchetype}
+                  </p>
+                  <div className="mt-2.5 rounded-xl border border-white/[0.08] bg-[#0e0609] px-3.5 py-2.5 text-xs italic text-[#f3e1e3]">
+                    „{inspectedChar.auditionLinePl}”
+                  </div>
+                </div>
+
+                {/* Trait bars */}
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {traits.map((t) => (
+                    <div key={t.label} className="rounded-xl bg-[#0e0609] px-3 py-2">
+                      <div className="mb-1 flex justify-between text-[11px]">
+                        <span className="text-[#c9adb1]">{t.label}</span>
+                        <span className="font-mono-tabular font-bold text-white">{t.val}%</span>
+                      </div>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-[#261219]">
+                        <div
+                          className="h-full rounded-full"
+                          style={{ width: `${t.val}%`, backgroundColor: inspectedChar.color }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                  <div className="flex items-center justify-between rounded-xl bg-[#0e0609] px-3 py-2 text-[11px]">
+                    <span className="text-[#c9adb1]">Domyślny preset FX</span>
+                    <span className="font-mono-tabular font-bold text-[#ffd6d9]">
+                      {inspectedChar.defaultVoicePreset}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Top matching collaborators */}
+                {ranking.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#b39498]">
+                      Najlepsze dopasowania z ekipy
+                    </div>
+                    <div className="grid gap-1.5 sm:grid-cols-2">
+                      {ranking.slice(0, 6).map(({ col, score }, idx) => (
+                        <button
+                          key={col.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedPair({ collabId: col.id, charKey: inspectedChar.key });
+                            setTab('matrix');
+                            setInspectedCharKey(null);
+                          }}
+                          className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-[#0e0609] px-3 py-2 text-xs transition hover:border-[#e35b64]/50 hover:bg-[#1f0d13]"
+                        >
+                          <span className="truncate text-[#efe3e3]">
+                            <strong className="mr-1.5 text-[#96777c]">#{idx + 1}</strong>
+                            {col.subjectName}
+                          </span>
+                          <span
+                            className="ml-2 font-mono-tabular font-bold"
+                            style={{ color: scoreBarColor(score.overall) }}
+                          >
+                            {score.overall}%
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Actions */}
+                <div className="mt-auto flex flex-wrap gap-2 border-t border-white/[0.08] pt-3">
+                  <button
+                    type="button"
+                    onClick={() => triggerAvatarUpload(inspectedChar.key)}
+                    className="flex items-center gap-1.5 rounded-xl border border-white/[0.12] bg-white/[0.05] px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/[0.1]"
+                  >
+                    <ImagePlus className="h-3.5 w-3.5 text-[#e35b64]" /> Podmień zdjęcie
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerFileUpload({
+                        kind: 'character_ref',
+                        subjectName: inspectedChar.name,
+                        characterKey: inspectedChar.key,
+                      });
+                    }}
+                    className="flex items-center gap-1.5 rounded-xl border border-[#44222c] bg-[#231017] px-3.5 py-2 text-xs font-semibold text-white hover:border-[#e35b64]"
+                  >
+                    <Upload className="h-3.5 w-3.5 text-[#f6eeee]" /> {ref ? 'Podmień oryginał' : 'Wgraj oryginał'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      toggleRecording({
+                        kind: 'character_ref',
+                        subjectName: inspectedChar.name,
+                        characterKey: inspectedChar.key,
+                      });
+                      setInspectedCharKey(null);
+                    }}
+                    className="flex items-center gap-1.5 rounded-xl border border-[#ff5b7f]/45 bg-[#ff5b7f]/15 px-3.5 py-2 text-xs font-semibold text-[#ffb3c5] hover:bg-[#ff5b7f]/25"
+                  >
+                    <Mic className="h-3.5 w-3.5" /> Nagraj referencję
+                  </button>
+                  {ref && (
+                    <button
+                      type="button"
+                      onClick={() => playSample(ref)}
+                      className="flex items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"
+                    >
+                      <Play className="h-3.5 w-3.5" /> Odsłuchaj oryginał
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };
