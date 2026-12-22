@@ -2341,14 +2341,14 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                           })
                         );
                         onNotify(
-                          `Dopasowano ${mapped.size} mówców po wysokości głosu (F0) do obsady (${targetSeries === 'paws-of-purity' ? 'Paws of Purity' : targetSeries === 'helluva-boss' ? 'Helluva Boss' : 'Hazbin Hotel'}).`,
+                          `Dopasowano ${mapped.size} mówców po wysokości głosu (F0) do obsady (${targetSeries === 'paws-of-purity' ? 'Łapy Oczyszczenia' : targetSeries === 'helluva-boss' ? 'Piekielny Szef' : 'Hotel Hazbin'}).`,
                           'ok'
                         );
                       }}
                       className="inline-flex items-center gap-1 rounded-full border border-[#e35b64]/45 bg-[#c93b44]/18 px-2.5 py-0.5 text-[10px] font-bold text-[#ffd9dc] transition hover:bg-[#c93b44]/30"
                       title="Automatycznie dopasuj wykryte głosy (Mówca 1/2/…) po wysokości F0 do postaci z obsady serialu"
                     >
-                      <Users className="h-3 w-3" /> Dopasuj do obsady ({(project.seriesId || 'paws-of-purity') === 'paws-of-purity' ? 'Paws of Purity' : project.seriesId === 'helluva-boss' ? 'Helluva Boss' : 'Hazbin Hotel'})
+                      <Users className="h-3 w-3" /> Dopasuj do obsady ({(project.seriesId || 'paws-of-purity') === 'paws-of-purity' ? 'Łapy Oczyszczenia' : project.seriesId === 'helluva-boss' ? 'Piekielny Szef' : 'Hotel Hazbin'})
                     </button>
                   </div>
                 </div>

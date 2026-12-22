@@ -50,7 +50,7 @@ describe('Studio upgrades: YT infoDelivery, Live Cue Tapper, Cloud Avatars, Disc
       castBindings: { mylo: { actorName: 'Kacper' } },
     });
     const projText = buildProjectDiscordSummary(proj);
-    assert.ok(projText.includes('Paws of Purity'));
+    assert.ok(projText.includes('Łapy Oczyszczenia'));
     assert.ok(projText.includes('Kacper'));
     assert.ok(projText.includes('utFLIzgzaZo'));
 

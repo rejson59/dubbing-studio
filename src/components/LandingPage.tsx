@@ -29,24 +29,24 @@ const DiscordIcon: React.FC<{ className?: string }> = ({ className = 'h-4 w-4' }
 const PROJECTS = [
   {
     id: 'paws-of-purity',
-    title: 'Paws of Purity — Pilot',
+    title: 'Łapy Oczyszczenia — Zwiastun i Pilot',
     status: 'W produkcji · Priorytet #1',
     accent: '#63e6be',
-    note: 'Pełny polski skrypt gotowy i zsynchronizowany z oryginałem. Trwa kompletowanie obsady i pierwsze nagrania.',
+    note: 'Startujemy od polskiego dubbingu zwiastuna, a równolegle szlifujemy pełny skrypt pilota (Paws of Purity) i kompletujemy obsadę.',
   },
   {
     id: 'hazbin-hotel',
-    title: 'Hazbin Hotel',
+    title: 'Hotel Hazbin',
     status: 'Casting i testy głosów',
     accent: '#e35b64',
-    note: 'Zbieramy głosy do postaci i sprawdzamy dopasowania. Jeszcze bez gotowych odcinków — wszystko dopiero powstaje.',
+    note: 'Zbieramy głosy do postaci z Hazbin Hotel i sprawdzamy dopasowania. Jeszcze bez gotowych odcinków — wszystko dopiero powstaje.',
   },
   {
     id: 'helluva-boss',
-    title: 'Helluva Boss',
+    title: 'Piekielny Szef',
     status: 'W planach',
     accent: '#d0bfff',
-    note: 'Kolejna seria na naszej liście po dopięciu pierwszych pilotażowych produkcji i ustabilizowaniu zespołu.',
+    note: 'Kolejna seria na naszej liście (Helluva Boss) po dopięciu pierwszych pilotażowych produkcji i ustabilizowaniu zespołu.',
   },
 ] as const;
 

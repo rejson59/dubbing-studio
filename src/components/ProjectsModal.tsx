@@ -34,6 +34,10 @@ import {
   SERIES_CATALOG,
 } from '../lib/seriesCatalog';
 import {
+  createPawsTrailerProject,
+  PAWS_TRAILER_PROJECT_ID,
+} from '../lib/pawsOfPurityTrailerProject';
+import {
   cleanupOrphanedMedia,
   deleteSnapshotById,
   formatBytes,
@@ -281,6 +285,44 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                   {archiveNotice}
                 </div>
               )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#63e6be]/30 bg-[#63e6be]/8 px-3.5 py-2.5">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-[#e6fff6]">
+                    Łapy Oczyszczenia — Zwiastun (PL)
+                  </p>
+                  <p className="text-[11px] text-[#a7d9c8]">
+                    Osobny lekki projekt z wyciszonym podglądem YouTube (zero zacinania 4K MP4) i obsadą 8 postaci.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const existing = projects.find(
+                      (p) => p.id === PAWS_TRAILER_PROJECT_ID || (p.seriesId === 'paws-of-purity' && p.episodeCode === 'TRAILER')
+                    );
+                    if (existing) {
+                      onSelectProject(existing.id);
+                      onClose();
+                      return;
+                    }
+                    const trailerProject = createPawsTrailerProject();
+                    if (onCreateFromTemplate) {
+                      onCreateFromTemplate(trailerProject);
+                    } else {
+                      onImportProjectJson(trailerProject);
+                    }
+                    onClose();
+                  }}
+                  className="shrink-0 rounded-lg bg-[#63e6be] px-3 py-1.5 text-[11px] font-bold text-[#071f17] transition hover:brightness-105"
+                >
+                  {projects.some(
+                    (p) => p.id === PAWS_TRAILER_PROJECT_ID || (p.seriesId === 'paws-of-purity' && p.episodeCode === 'TRAILER')
+                  )
+                    ? 'Otwórz projekt zwiastuna'
+                    : 'Utwórz projekt zwiastuna'}
+                </button>
+              </div>
 
               <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-3">
                 <div className="mb-1.5 text-[10px] font-semibold tracking-wider uppercase text-[#c7a9ae]">

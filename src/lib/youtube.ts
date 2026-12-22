@@ -11,19 +11,19 @@ export interface YouTubePreset {
 export const PAWS_OF_PURITY_YOUTUBE_PRESETS: YouTubePreset[] = [
   {
     id: 'utFLIzgzaZo',
-    label: 'Paws of Purity — Final Trailer (Zwiastun)',
+    label: 'Łapy Oczyszczenia — Finałowy zwiastun',
     shortLabel: 'Zwiastun YT',
     episodeCode: 'TRAILER',
   },
   {
     id: 'Wc7kwrCIfRs',
-    label: 'Paws of Purity — Official Intro',
-    shortLabel: 'Intro YT',
+    label: 'Łapy Oczyszczenia — Oficjalna czołówka (Intro)',
+    shortLabel: 'Czołówka YT',
     episodeCode: 'INTRO',
   },
   {
     id: 'isk2kWKeQBA',
-    label: 'Paws of Purity — Chapter 1: Pilot (25:38)',
+    label: 'Łapy Oczyszczenia — Rozdział 1: Pilot (25:38)',
     shortLabel: 'Pilot YT',
     episodeCode: 'S01E01',
   },
