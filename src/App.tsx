@@ -24,7 +24,8 @@ import { buildCloudAvatarMap, inferCharacterKey } from './lib/avatarStore';
 import { buildProjectDiscordSummary } from './lib/discordSummary';
 import { createPawsTrailerProject, PAWS_TRAILER_PROJECT_ID } from './lib/pawsOfPurityTrailerProject';
 import { normalizePolishDialogueTypography } from './lib/scriptStats';
-import { GUIDE_SEEN_KEY, type GuideActionTarget } from './lib/studioGuide';
+import type { GuideActionTarget } from './lib/studioGuide';
+import { useStudioGuide } from './hooks/useStudioGuide';
 import {
   cloneCueForClipboard,
   compactTrackCues,
@@ -124,17 +125,17 @@ import { StudioHeader } from './components/StudioHeader';
 import { StageMonitor } from './components/StageMonitor';
 import { MultiTrackTimeline } from './components/MultiTrackTimeline';
 import { InspectorPanel } from './components/InspectorPanel';
-import { ScriptView } from './components/ScriptView';
-import { CastView } from './components/CastView';
-import { ProjectsModal } from './components/ProjectsModal';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
-import { HelpQaModal } from './components/HelpQaModal';
 import type { AutoDubApplyPayload } from './components/AutoDubModal';
 import { RoomAccessGate } from './components/RoomAccessGate';
 import { ToastBar } from './components/ToastBar';
 import { detectEmbeddedSubtitles, type EmbeddedSubtitleResult } from './lib/embeddedSubtitles';
 
 // Code-split heavier studio views & modals for faster initial load
+const ScriptView = lazy(() => import('./components/ScriptView').then((m) => ({ default: m.ScriptView })));
+const CastView = lazy(() => import('./components/CastView').then((m) => ({ default: m.CastView })));
+const ProjectsModal = lazy(() => import('./components/ProjectsModal').then((m) => ({ default: m.ProjectsModal })));
+const HelpQaModal = lazy(() => import('./components/HelpQaModal').then((m) => ({ default: m.HelpQaModal })));
 const BoothView = lazy(() => import('./components/BoothView').then((m) => ({ default: m.BoothView })));
 const CastingView = lazy(() => import('./components/CastingView').then((m) => ({ default: m.CastingView })));
 const SeriesCatalogView = lazy(() => import('./components/SeriesCatalogView').then((m) => ({ default: m.SeriesCatalogView })));
@@ -239,8 +240,6 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpTab, setHelpTab] = useState<'shortcuts' | 'qa'>('shortcuts');
-  const [guideOpen, setGuideOpen] = useState(false);
-  const [guideInitialTab, setGuideInitialTab] = useState<'tour' | 'changelog' | 'cheatsheet'>('tour');
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
   const {
     adrCountInEnabled,
@@ -300,6 +299,7 @@ export default function App() {
     };
   }, [collabSession?.roomId, collabSession?.token]);
   const [gateState, setGateState] = useState<'checking' | 'verified' | 'error'>('checking');
+  const { guideOpen, guideInitialTab, openGuide, closeGuide } = useStudioGuide(gateState);
   const [gateNotice, setGateNotice] = useState<string | null>(null);
   const [gateRetryNonce, setGateRetryNonce] = useState(0);
   const [collabStatus, setCollabStatus] = useState<'offline' | 'connecting' | 'connected' | 'error'>('offline');
@@ -2621,8 +2621,7 @@ export default function App() {
           setHelpOpen(true);
           break;
         case 'help.guide':
-          setGuideInitialTab('tour');
-          setGuideOpen(true);
+          openGuide('tour');
           break;
         default:
           break;
@@ -2647,20 +2646,6 @@ export default function App() {
       notify,
     ]
   );
-
-  useEffect(() => {
-    if (gateState !== 'verified') return;
-    try {
-      if (localStorage.getItem(GUIDE_SEEN_KEY) === '1') return;
-      const t = window.setTimeout(() => {
-        setGuideInitialTab('changelog');
-        setGuideOpen(true);
-      }, 650);
-      return () => window.clearTimeout(t);
-    } catch {
-      /* ignore storage errors */
-    }
-  }, [gateState]);
 
   const handleGuideAction = useCallback(
     (target: GuideActionTarget) => {
@@ -2971,10 +2956,7 @@ export default function App() {
           setHelpTab('qa');
           setHelpOpen(true);
         }}
-        onOpenGuide={() => {
-          setGuideInitialTab('tour');
-          setGuideOpen(true);
-        }}
+        onOpenGuide={() => openGuide('tour')}
         onOpenExport={() => setExportOpen(true)}
         onRenameProject={(title) => commitProject((p) => ({ ...p, title }))}
       />
@@ -3405,7 +3387,8 @@ export default function App() {
 
       {view === 'script' && (
         <div className="min-h-0 flex-1 overflow-hidden">
-          <ScriptView
+          <Suspense fallback={null}>
+            <ScriptView
             project={project}
             selectedCueId={selectedCueId}
             onSelectAndJump={(cueId) => {
@@ -3430,12 +3413,14 @@ export default function App() {
             }}
             onUpdateProject={(patch) => commitProject((p) => ({ ...p, ...patch }))}
           />
+          </Suspense>
         </div>
       )}
 
       {view === 'cast' && (
         <div className="min-h-0 flex-1 overflow-hidden">
-          <CastView
+          <Suspense fallback={null}>
+            <CastView
             project={project}
             syncedAvatars={syncedCharacterAvatars}
             onSyncCharacterAvatar={(seriesId, charNameOrKey, avatarUrl) => {
@@ -3493,6 +3478,7 @@ export default function App() {
             onJumpToNextUnrecorded={(charId) => jumpNextUnrecorded(charId)}
             onOpenCasting={() => setView('casting')}
           />
+          </Suspense>
         </div>
       )}
 
@@ -3785,7 +3771,9 @@ export default function App() {
         </Suspense>
       )}
 
-      <ProjectsModal
+      {projectsOpen && (
+        <Suspense fallback={null}>
+          <ProjectsModal
         open={projectsOpen}
         projects={projects}
         currentProject={project}
@@ -3890,6 +3878,8 @@ export default function App() {
           notify(`Utworzono pusty szablon „${clean.title}”. Wgraj klip i uruchom Auto-napisy!`, 'ok');
         }}
       />
+        </Suspense>
+      )}
 
       {teleprompterOpen && (
         <Suspense fallback={null}>
@@ -3982,82 +3972,92 @@ export default function App() {
           <StudioGuideModal
             open={guideOpen}
             initialTab={guideInitialTab}
-            onClose={(dontShowAgain) => {
-              if (dontShowAgain) {
-                try {
-                  localStorage.setItem(GUIDE_SEEN_KEY, '1');
-                } catch {
-                  /* ignore */
-                }
-              }
-              setGuideOpen(false);
-            }}
+            onClose={closeGuide}
             onAction={handleGuideAction}
           />
         </Suspense>
       )}
 
-      <HelpQaModal
-        open={helpOpen}
-        initialTab={helpTab}
-        project={project}
-        onClose={() => setHelpOpen(false)}
-        onJumpToCue={(cueId) => {
-          const c = project.cues.find((x) => x.id === cueId);
-          setView('studio');
-          setSelectedCueId(cueId);
-          if (c) handleScrub(c.startSec);
-        }}
-        onFixIssue={(issue: QaIssue) => {
-          const cueId = issue.cueId;
-          if (!cueId) return;
-          if (issue.code === 'LIPSYNC_DRIFT') {
-            handleAutoFitCueSpeed(cueId);
-          } else if (issue.code === 'CLIPPING') {
-            updateCueFx(cueId, { normalize: true, compressor: true });
-            notify('Włączono normalizację i kompresor dla kwestii.', 'ok');
-          } else if (issue.code === 'OVERLAP_SPEAKER') {
-            commitProject((prev) => {
-              const target = prev.cues.find((c) => c.id === cueId);
-              if (!target) return prev;
-              const earlier = prev.cues
-                .filter((c) => c.id !== cueId && c.characterId === target.characterId && c.startSec <= target.startSec)
-                .sort((a, b) => a.startSec - b.startSec);
-              const blocker = earlier[earlier.length - 1];
-              if (!blocker) return prev;
-              const blockerEnd = blocker.startSec + Math.max(0.3, blocker.durationSec);
-              const nextStart = Number(Math.max(target.startSec, blockerEnd + 0.1).toFixed(2));
-              return {
-                ...prev,
-                cues: prev.cues.map((c) => (c.id === cueId ? { ...c, startSec: nextStart, updatedAt: Date.now() } : c)),
-              };
-            });
-            notify('Rozsunięto nakładającą się kwestię.', 'ok');
-          } else if (issue.code === 'RETAKE_NEEDED') {
-            setSelectedCueId(cueId);
-            setView('booth');
-          } else if (issue.code === 'OPEN_COMMENTS') {
-            setSelectedCueId(cueId);
-            setInspectorTab('cue');
-            setInspectorOpen(true);
-            setView('studio');
-          }
-        }}
-        onFixAllSafe={(safeIssues: QaIssue[]) => {
-          let applied = 0;
-          commitProject((prev) => {
-            const res = applySafeQaFixes(prev, safeIssues);
-            applied = res.fixedCount;
-            return res.project;
-          });
-          clearVoiceCache();
-          if (applied > 0) {
-            notify(`Naprawiono automatycznie ${applied} problemów QA (możesz cofnąć jednym Ctrl+Z).`, 'ok');
-          } else {
-            notify('Wszystkie wybrane problemy były już naprawione.', 'info');
-          }
-        }}
-      />
+      {helpOpen && (
+        <Suspense fallback={null}>
+          <HelpQaModal
+            open={helpOpen}
+            initialTab={helpTab}
+            project={project}
+            onClose={() => setHelpOpen(false)}
+            onJumpToCue={(cueId) => {
+              const c = project.cues.find((x) => x.id === cueId);
+              setView('studio');
+              setSelectedCueId(cueId);
+              if (c) handleScrub(c.startSec);
+            }}
+            onFixIssue={(issue: QaIssue) => {
+              const cueId = issue.cueId;
+              if (!cueId) return;
+              if (issue.code === 'LIPSYNC_DRIFT') {
+                handleAutoFitCueSpeed(cueId);
+              } else if (issue.code === 'CLIPPING') {
+                updateCueFx(cueId, { normalize: true, compressor: true });
+                notify('Włączono normalizację i kompresor dla kwestii.', 'ok');
+              } else if (issue.code === 'TOO_LONG_LINE' || issue.code === 'WHITESPACE_ISSUE') {
+                let applied = 0;
+                commitProject((prev) => {
+                  const res = applySafeQaFixes(prev, [issue]);
+                  applied = res.fixedCount;
+                  return res.project;
+                });
+                if (applied > 0) {
+                  notify(
+                    issue.code === 'TOO_LONG_LINE'
+                      ? 'Podzielono długą kwestię na dwie linie napisów.'
+                      : 'Wyczyszczono spacje i interpunkcję w kwestii.',
+                    'ok'
+                  );
+                }
+              } else if (issue.code === 'OVERLAP_SPEAKER') {
+                commitProject((prev) => {
+                  const target = prev.cues.find((c) => c.id === cueId);
+                  if (!target) return prev;
+                  const earlier = prev.cues
+                    .filter((c) => c.id !== cueId && c.characterId === target.characterId && c.startSec <= target.startSec)
+                    .sort((a, b) => a.startSec - b.startSec);
+                  const blocker = earlier[earlier.length - 1];
+                  if (!blocker) return prev;
+                  const blockerEnd = blocker.startSec + Math.max(0.3, blocker.durationSec);
+                  const nextStart = Number(Math.max(target.startSec, blockerEnd + 0.1).toFixed(2));
+                  return {
+                    ...prev,
+                    cues: prev.cues.map((c) => (c.id === cueId ? { ...c, startSec: nextStart, updatedAt: Date.now() } : c)),
+                  };
+                });
+                notify('Rozsunięto nakładającą się kwestię.', 'ok');
+              } else if (issue.code === 'RETAKE_NEEDED') {
+                setSelectedCueId(cueId);
+                setView('booth');
+              } else if (issue.code === 'OPEN_COMMENTS') {
+                setSelectedCueId(cueId);
+                setInspectorTab('cue');
+                setInspectorOpen(true);
+                setView('studio');
+              }
+            }}
+            onFixAllSafe={(safeIssues: QaIssue[]) => {
+              let applied = 0;
+              commitProject((prev) => {
+                const res = applySafeQaFixes(prev, safeIssues);
+                applied = res.fixedCount;
+                return res.project;
+              });
+              clearVoiceCache();
+              if (applied > 0) {
+                notify(`Naprawiono automatycznie ${applied} problemów QA (możesz cofnąć jednym Ctrl+Z).`, 'ok');
+              } else {
+                notify('Wszystkie wybrane problemy były już naprawione.', 'info');
+              }
+            }}
+          />
+        </Suspense>
+      )}
 
       {updateAvailable && (
         <div className="fixed bottom-4 left-4 z-50 flex items-center gap-3 rounded-2xl border border-[#63e6be]/45 bg-[#0e1f1a]/95 px-4 py-2.5 text-xs text-[#d6fff0] shadow-2xl backdrop-blur">

@@ -6,11 +6,13 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  GitCompareArrows,
   ImagePlus,
   Maximize2,
   Mic,
   Play,
   Plus,
+  Search,
   Sparkles,
   Square,
   Trash2,
@@ -20,6 +22,12 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
+import {
+  compareCastingCandidates,
+  exportCastingToCsv,
+  filterCastingCharacters,
+  type CastingFilterMode,
+} from '../lib/castingTools';
 import type {
   CollabSession,
   DubCharacter,
@@ -128,6 +136,9 @@ export const CastingView: React.FC<CastingViewProps> = ({
   const pendingAvatarCharRef = useRef<string | null>(null);
   const [customChars, setCustomChars] = useState<HazbinCharacterTemplate[]>([]);
   const [newCharName, setNewCharName] = useState('');
+  const [charQuery, setCharQuery] = useState('');
+  const [charFilterMode, setCharFilterMode] = useState<CastingFilterMode>('all');
+  const [abCharKey, setAbCharKey] = useState<string>('');
   const [newCollabName, setNewCollabName] = useState(defaultNickname || collabSession?.nickname || '');
   const [selectedLineIdx, setSelectedLineIdx] = useState(0);
   const [selectedPair, setSelectedPair] = useState<{ collabId: string; charKey: string } | null>(null);
@@ -536,6 +547,16 @@ export const CastingView: React.FC<CastingViewProps> = ({
     onNotify('Pobrano raport obsady (.md).', 'ok');
   };
 
+  const handleDownloadCastingCsv = () => {
+    if (bestAssignments.length === 0) {
+      onNotify('Brak dopasowań do eksportu CSV — dodaj próbki ekipy.', 'warn');
+      return;
+    }
+    const csv = exportCastingToCsv(project.title, bestAssignments, allCharacters);
+    triggerBlobDownload(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'karta-obsady-haraka.csv');
+    onNotify('Pobrano kartę obsady (.csv, Excel UTF-8).', 'ok');
+  };
+
   const handleAvatarFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -675,6 +696,14 @@ export const CastingView: React.FC<CastingViewProps> = ({
                 title="Pobierz raport obsady (.md)"
               >
                 <Download className="h-3.5 w-3.5 text-[#e35b64]" /> .MD
+              </button>
+              <button
+                onClick={handleDownloadCastingCsv}
+                disabled={bestAssignments.length === 0}
+                className="flex items-center gap-1 rounded-xl border border-white/[0.1] bg-white/[0.05] px-2.5 py-2.5 text-xs font-semibold text-[#f0dede] hover:bg-white/[0.1] disabled:opacity-35"
+                title="Pobierz kartę obsady jako CSV (Excel UTF-8)"
+              >
+                <Download className="h-3.5 w-3.5 text-[#e35b64]" /> CSV
               </button>
             </div>
           </div>
@@ -1182,25 +1211,69 @@ export const CastingView: React.FC<CastingViewProps> = ({
         )}
 
         {/* TAB: CHARACTERS & REFERENCES */}
-        {tab === 'characters' && (
+        {tab === 'characters' && (() => {
+          const matchedCharKeys = new Set(bestAssignments.map((a) => a.characterKey));
+          const filteredChars = filterCastingCharacters(allCharacters, {
+            query: charQuery,
+            mode: charFilterMode,
+            assignedNamesLower: existingCharNames,
+            matchedCharKeys,
+          });
+          return (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                value={newCharName}
-                onChange={(e) => setNewCharName(e.target.value)}
-                placeholder="Dodaj własną postać spoza listy…"
-                className="w-64 rounded-lg border border-white/[0.08] bg-[#11080b] px-3 py-1.5 text-xs text-white placeholder:text-[#84666b] focus:border-[#e35b64] focus:outline-none"
-              />
-              <button
-                onClick={handleAddCustomChar}
-                className="flex items-center gap-1 rounded-lg border border-[#e35b64]/45 bg-[#e35b64]/12 px-3 py-1.5 text-xs font-bold text-[#f6c9ce] hover:bg-[#e35b64]/22"
-              >
-                <Plus className="h-3.5 w-3.5" /> Dodaj postać
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#96777c]" />
+                  <input
+                    value={charQuery}
+                    onChange={(e) => setCharQuery(e.target.value)}
+                    placeholder="Szukaj postaci lub zakresu F0…"
+                    className="w-56 rounded-lg border border-white/[0.08] bg-[#11080b] py-1.5 pr-3 pl-8 text-xs text-white placeholder:text-[#84666b] focus:border-[#e35b64] focus:outline-none"
+                  />
+                </div>
+                {([
+                  { id: 'all', label: `Wszystkie (${allCharacters.length})` },
+                  { id: 'assigned', label: 'Obsadzone' },
+                  { id: 'unassigned', label: 'Wolne' },
+                ] as const).map((pill) => (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => setCharFilterMode(pill.id)}
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                      charFilterMode === pill.id
+                        ? 'bg-[#c93b44] text-[#fff7f7]'
+                        : 'border border-white/[0.08] bg-white/[0.03] text-[#c7a7ac] hover:bg-white/[0.07]'
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  value={newCharName}
+                  onChange={(e) => setNewCharName(e.target.value)}
+                  placeholder="Dodaj własną postać spoza listy…"
+                  className="w-56 rounded-lg border border-white/[0.08] bg-[#11080b] px-3 py-1.5 text-xs text-white placeholder:text-[#84666b] focus:border-[#e35b64] focus:outline-none"
+                />
+                <button
+                  onClick={handleAddCustomChar}
+                  className="flex items-center gap-1 rounded-lg border border-[#e35b64]/45 bg-[#e35b64]/12 px-3 py-1.5 text-xs font-bold text-[#f6c9ce] hover:bg-[#e35b64]/22"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Dodaj postać
+                </button>
+              </div>
             </div>
 
+            {filteredChars.length === 0 ? (
+              <div className="rounded-2xl border border-white/[0.06] bg-[#11080b] p-8 text-center text-xs text-[#b39498]">
+                Brak postaci pasujących do wybranych filtrów.
+              </div>
+            ) : (
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {allCharacters.map((ch) => {
+              {filteredChars.map((ch) => {
                 const ref = refByCharKey.get(ch.key);
                 const ranking = collaboratorSamples
                   .map((col) => ({ col, score: scoreMatrix[col.id]?.[ch.key] }))
@@ -1389,8 +1462,10 @@ export const CastingView: React.FC<CastingViewProps> = ({
                 );
               })}
             </div>
+            )}
           </div>
-        )}
+          );
+        })()}
 
         {/* TAB: TEAM VOICES */}
         {tab === 'team' && (
@@ -1600,6 +1675,70 @@ export const CastingView: React.FC<CastingViewProps> = ({
                 })}
               </div>
             )}
+
+            {collaboratorSamples.length >= 2 && allCharacters.length > 0 && (() => {
+              const targetChar = allCharacters.find((c) => c.key === abCharKey) ?? allCharacters[0];
+              const rankedForChar = collaboratorSamples
+                .map((col) => ({ col, score: scoreMatrix[col.id]?.[targetChar.key] }))
+                .filter((x): x is { col: VoiceSampleRecord; score: VoiceMatchScore } => Boolean(x.score))
+                .sort((a, b) => b.score.overall - a.score.overall);
+              if (rankedForChar.length < 2) return null;
+              const topA = rankedForChar[0];
+              const topB = rankedForChar[1];
+              const cmp = compareCastingCandidates(topA.col.subjectName, topA.score, topB.col.subjectName, topB.score);
+              return (
+                <div className="mt-6 rounded-2xl border border-[#e35b64]/28 bg-[#0f0609] p-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-bold text-[#f6eeee]">
+                      <GitCompareArrows className="h-4 w-4 text-[#e35b64]" /> Porównanie A/B kandydatów
+                    </div>
+                    <select
+                      value={targetChar.key}
+                      onChange={(e) => setAbCharKey(e.target.value)}
+                      className="rounded-lg border border-white/[0.1] bg-[#160a0e] px-2.5 py-1 text-xs text-white focus:border-[#e35b64] focus:outline-none"
+                    >
+                      {allCharacters.map((c) => (
+                        <option key={c.key} value={c.key}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {[
+                      { label: 'Kandydat A', item: topA, isWin: cmp.winner === 'a' },
+                      { label: 'Kandydat B', item: topB, isWin: cmp.winner === 'b' },
+                    ].map(({ label, item, isWin }) => (
+                      <div
+                        key={item.col.id}
+                        className={`rounded-xl border p-3 ${
+                          isWin ? 'border-emerald-400/45 bg-emerald-950/15' : 'border-white/[0.08] bg-white/[0.02]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-[#9f8286]">{label}</div>
+                            <div className="text-sm font-bold text-white">{item.col.subjectName}</div>
+                          </div>
+                          <div
+                            className="font-mono-tabular text-xl font-bold"
+                            style={{ color: scoreBarColor(item.score.overall) }}
+                          >
+                            {item.score.overall}%
+                          </div>
+                        </div>
+                        <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-[#c7a7ac]">
+                          <span>F0: <strong className="text-white">{item.score.pitchScore ?? '—'}%</strong></span>
+                          <span>Barwa: <strong className="text-white">{item.score.timbreScore ?? '—'}%</strong></span>
+                          <span>FX: <code className="text-[#f6c9ce]">{item.score.suggestedFx.presetId}</code></span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="mt-2.5 text-[11px] text-[#d6bcc0]">{cmp.summary}</p>
+                </div>
+              );
+            })()}
           </div>
         )}
       </div>
