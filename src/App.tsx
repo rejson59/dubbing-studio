@@ -102,7 +102,10 @@ import {
 } from './lib/audioEngine';
 import { startMicSession, type ActiveMicSession } from './lib/micRecorder';
 import { extractVideoMetadataAndThumbnails } from './lib/videoThumbnails';
-import { applyPawsOfPurityPilotScript } from './lib/pawsOfPurityPilotScript';
+import {
+  applyPawsOfPurityPilotScript,
+  shouldAutoLoadPawsPilot,
+} from './lib/pawsOfPurityPilotScript';
 import { applySafeQaFixes, runProjectQa } from './lib/qa';
 import { cloneVoicePreset } from './lib/voicePresets';
 import { calcAutoFitSpeed, calcProjectTotalDuration, clamp, estimatePolishDuration, getCueEffectiveDuration, uid } from './lib/timecode';
@@ -184,6 +187,7 @@ export default function App() {
   const [isBuffering, setIsBuffering] = useState(false);
   const [loopCue, setLoopCue] = useState(false);
   const [loopRange, setLoopRange] = useState(false);
+  const autoLoadedPilotIdsRef = useRef<Set<string>>(new Set());
   const [playbackRate, setPlaybackRate] = useState(1);
 
   // Recording
@@ -1861,6 +1865,21 @@ export default function App() {
   );
 
   // Import Video or Audio file
+  // Auto-load named Paws of Purity Pilot cast + Polish script once when user has the Pilot MP4 with bare "Postać 1"
+  useEffect(() => {
+    if (!shouldAutoLoadPawsPilot(project)) return;
+    if (autoLoadedPilotIdsRef.current.has(project.id)) return;
+    autoLoadedPilotIdsRef.current.add(project.id);
+    const nextProj = applyPawsOfPurityPilotScript(project);
+    commitProject(() => nextProj);
+    setSelectedCueId(nextProj.cues[0]?.id ?? null);
+    setSelectedCueIds(nextProj.cues[0] ? [nextProj.cues[0].id] : []);
+    notify(
+      `Automatycznie rozpoznano „Paws of Purity — Pilot” — załadowano ${nextProj.characters.length} nazwanych ról i ${nextProj.cues.length} przypisanych kwestii PL!`,
+      'ok'
+    );
+  }, [project, commitProject, notify]);
+
   const handleImportVideo = useCallback(
     async (file: File) => {
       try {

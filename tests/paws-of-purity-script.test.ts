@@ -5,7 +5,9 @@ import {
   PAWS_PILOT_CAST,
   PAWS_PILOT_CHAPTERS,
   buildPawsOfPurityPilotData,
+  shouldAutoLoadPawsPilot,
 } from '../src/lib/pawsOfPurityPilotScript.ts';
+import type { DubbingProject } from '../src/types/dubbing.ts';
 import { computeVisibleVideoTiles, findOverlappingCueIds } from '../src/lib/timelineActions.ts';
 
 describe('Paws of Purity Pilot Polish script', () => {
@@ -37,6 +39,26 @@ describe('Paws of Purity Pilot Polish script', () => {
     assert.ok(data.cues.some((c) => c.voiceNote === 'Śpiew'));
     assert.ok(data.cues.some((c) => c.text.includes('Brownsdale')));
     assert.ok(data.cues.some((c) => c.text.includes('działają.')));
+
+    // Verify speaker & grammar fixes from full script audit
+    const teaseLine = data.cues.find((c) => c.text.includes('totalnie w twoim typie'));
+    assert.equal(teaseLine?.characterId, 'pop-sox');
+    const ivyReact = data.cues.find((c) => c.text === 'Wolałabym umrzeć!');
+    assert.equal(ivyReact?.characterId, 'pop-ivy');
+    assert.ok(data.cues.some((c) => c.characterId === 'pop-ivy' && c.text.includes('Myślałam')));
+    assert.ok(data.cues.some((c) => c.characterId === 'pop-ivy' && c.text.includes('nie winiłabym')));
+
+    // Verify auto-load detection for untouched "Postać 1" + Pilot MP4
+    const baseProj = {
+      video: { fileName: 'Paws of Purity - Pilot_2160p.mp4' },
+      cues: [],
+      characters: [{ name: 'Postać 1' }],
+    } as unknown as DubbingProject;
+    assert.equal(shouldAutoLoadPawsPilot(baseProj), true);
+    assert.equal(
+      shouldAutoLoadPawsPilot({ ...baseProj, cues: [data.cues[0]] } as unknown as DubbingProject),
+      false
+    );
   });
 
   it('computes razor-sharp windowed filmstrip tiles without DOM explosion on 25-min timelines', () => {
