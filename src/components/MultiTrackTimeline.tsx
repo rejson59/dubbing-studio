@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlignLeft,
   CheckCircle2,
   ClipboardPaste,
   Copy,
@@ -41,7 +42,21 @@ interface MultiTrackTimelineProps {
   totalDurationSec: number;
   playheadSec: number;
   selectedCueId: string | null;
+  selectedCueIds?: string[];
   selectedSfxId: string | null;
+  razorMode?: boolean;
+  onToggleRazorMode?: () => void;
+  onToggleSelectCue?: (cueId: string, additive: boolean) => void;
+  onClearSelection?: () => void;
+  onBatchDeleteCues?: (cueIds: string[]) => void;
+  onBatchSetStatus?: (cueIds: string[], status: CueReviewStatus) => void;
+  onMoveCueToCharacter?: (cueId: string, characterId: string, newStartSec: number) => void;
+  onMoveCuesBatch?: (cueIds: string[], deltaSec: number) => void;
+  onSplitCueAtTime?: (cueId: string, timeSec: number) => void;
+  onCompactTrack?: (characterId: string) => void;
+  onSetRangeIn?: (timeSec: number) => void;
+  onSetRangeOut?: (timeSec: number) => void;
+  onClearRange?: () => void;
   canUndo?: boolean;
   canRedo?: boolean;
   hasClipboardCue?: boolean;
@@ -102,7 +117,21 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
   totalDurationSec,
   playheadSec,
   selectedCueId,
+  selectedCueIds = [],
   selectedSfxId,
+  razorMode = false,
+  onToggleRazorMode,
+  onToggleSelectCue,
+  onClearSelection,
+  onBatchDeleteCues,
+  onBatchSetStatus,
+  onMoveCueToCharacter,
+  onMoveCuesBatch,
+  onSplitCueAtTime,
+  onCompactTrack,
+  onSetRangeIn,
+  onSetRangeOut,
+  onClearRange,
   canUndo = false,
   canRedo = false,
   hasClipboardCue = false,
@@ -142,7 +171,17 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
   const [pxPerSec, setPxPerSec] = useState(48);
   const [snapEnabled, setSnapEnabled] = useState(true);
   const [autoFollow, setAutoFollow] = useState(true);
+  const [hoverLaneCharId, setHoverLaneCharId] = useState<string | null>(null);
   const [ctxMenu, setCtxMenu] = useState<ContextMenuState | null>(null);
+  const activeSelectionSet = useMemo(() => {
+    const s = new Set(selectedCueIds);
+    if (selectedCueId) s.add(selectedCueId);
+    return s;
+  }, [selectedCueId, selectedCueIds]);
+  const hasRange =
+    typeof project.rangeInSec === 'number' &&
+    typeof project.rangeOutSec === 'number' &&
+    project.rangeOutSec > project.rangeInSec + 0.2;
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const scrubActiveRef = useRef(false);
 
@@ -255,18 +294,70 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
   };
 
   const startDragCue = (e: React.PointerEvent, cue: DubCue) => {
-    if (cue.locked || e.button !== 0) return;
+    if (e.button !== 0) return;
     e.stopPropagation();
-    onSelectCue(cue.id);
+
+    // CapCut Razor mode: clicking directly on a cue splits it right at the clicked timestamp!
+    if (razorMode && onSplitCueAtTime && !cue.locked) {
+      const cutSec = Number(timeFromClientX(e.clientX).toFixed(2));
+      onSplitCueAtTime(cue.id, cutSec);
+      return;
+    }
+
+    if (e.shiftKey && onToggleSelectCue) {
+      onToggleSelectCue(cue.id, true);
+      return;
+    }
+
+    const isPartOfMulti = activeSelectionSet.size > 1 && activeSelectionSet.has(cue.id);
+    if (!isPartOfMulti) {
+      onSelectCue(cue.id);
+    }
+    if (cue.locked) return;
+
     const startX = e.clientX;
+    let lastDelta = 0;
     const origStart = cue.startSec;
+    let hoveredCharId: string | null = cue.characterId;
+
+    const findLaneAtPoint = (clientX: number, clientY: number): string | null => {
+      const els = document.elementsFromPoint(clientX, clientY);
+      for (const el of els) {
+        const attr = (el as HTMLElement).getAttribute?.('data-char-lane-id');
+        if (attr) return attr;
+      }
+      return null;
+    };
+
     const onMove = (ev: PointerEvent) => {
       const dx = ev.clientX - startX;
       const raw = Math.max(0, origStart + dx / pxPerSec);
       const snapped = snapTime(raw, snapEnabled, 0.1, snapTargets.filter((t) => t !== origStart));
-      onMoveCueCommit(cue.id, snapped);
+      const totalDelta = snapped - origStart;
+
+      if (isPartOfMulti && onMoveCuesBatch) {
+        const inc = totalDelta - lastDelta;
+        if (Math.abs(inc) >= 0.01) {
+          onMoveCuesBatch(Array.from(activeSelectionSet), inc);
+          lastDelta = totalDelta;
+        }
+        return;
+      }
+
+      const targetLane = findLaneAtPoint(ev.clientX, ev.clientY);
+      if (targetLane && targetLane !== hoveredCharId) {
+        hoveredCharId = targetLane;
+        setHoverLaneCharId(targetLane);
+      }
+
+      if (targetLane && targetLane !== cue.characterId && onMoveCueToCharacter) {
+        onMoveCueToCharacter(cue.id, targetLane, snapped);
+      } else {
+        onMoveCueCommit(cue.id, snapped);
+      }
     };
     const onUp = () => {
+      setHoverLaneCharId(null);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
     };
@@ -397,6 +488,21 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
             <span className="hidden sm:inline">Podziel</span>
           </button>
 
+          {onToggleRazorMode && (
+            <button
+              onClick={onToggleRazorMode}
+              className={`flex items-center gap-1 rounded-lg border px-2 py-1 font-semibold transition ${
+                razorMode
+                  ? 'border-amber-300 bg-amber-400 text-[#14070a]'
+                  : 'border-white/[0.08] bg-[#190d11] text-[#d8c0c3] hover:border-amber-300/60 hover:text-white'
+              }`}
+              title="Tryb Żyletki (C): kliknij bezpośrednio w dowolne miejsce kwestii, aby ją przeciąć"
+            >
+              <span className="text-[11px] leading-none">✂</span>
+              <span className="hidden xl:inline">{razorMode ? 'Żyletka WŁ.' : 'Żyletka'}</span>
+            </button>
+          )}
+
           {onCopyCue && (
             <button
               onClick={() => selectedCueId && onCopyCue(selectedCueId)}
@@ -487,6 +593,45 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
             <Crosshair className="h-3.5 w-3.5" />
             <span className="hidden lg:inline">Śledź</span>
           </button>
+
+          {onSetRangeIn && onSetRangeOut && (
+            <>
+              <div className="mx-0.5 h-4 w-px bg-[#341923]" />
+              <div className="flex items-center gap-0.5">
+                <button
+                  onClick={() => onSetRangeIn(playheadSec)}
+                  className={`rounded-l-md border px-1.5 py-1 font-mono-tabular text-[10px] font-bold transition ${
+                    typeof project.rangeInSec === 'number'
+                      ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                      : 'border-white/[0.08] bg-[#190d11] text-[#d8c0c3] hover:text-white'
+                  }`}
+                  title="Ustaw początek zakresu sceny In ([)"
+                >
+                  [ In
+                </button>
+                <button
+                  onClick={() => onSetRangeOut(playheadSec)}
+                  className={`rounded-r-md border px-1.5 py-1 font-mono-tabular text-[10px] font-bold transition ${
+                    typeof project.rangeOutSec === 'number'
+                      ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                      : 'border-white/[0.08] bg-[#190d11] text-[#d8c0c3] hover:text-white'
+                  }`}
+                  title="Ustaw koniec zakresu sceny Out (])"
+                >
+                  Out ]
+                </button>
+                {(typeof project.rangeInSec === 'number' || typeof project.rangeOutSec === 'number') && onClearRange && (
+                  <button
+                    onClick={onClearRange}
+                    className="ml-0.5 rounded px-1 py-0.5 text-[10px] text-[#cbb0b5] hover:bg-rose-500/20 hover:text-rose-200"
+                    title="Wyczyść zakres In–Out"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+            </>
+          )}
         </div>
 
         {/* Zoom Controls */}
@@ -539,6 +684,49 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
           </span>
         </div>
       </div>
+
+      {/* Multi-select batch toolbar when 2+ cues selected via Shift+Click */}
+      {activeSelectionSet.size > 1 && (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#e35b64]/40 bg-[#c93b44]/16 px-3 py-1 text-[11px] text-[#ffe2e5]">
+          <span className="font-bold">
+            Zaznaczono {activeSelectionSet.size} kwestii (Shift+klik dodaje/odejmuje · przeciągnij, aby przesunąć razem)
+          </span>
+          <div className="flex items-center gap-1.5">
+            {onBatchSetStatus && (
+              <>
+                <button
+                  onClick={() => onBatchSetStatus(Array.from(activeSelectionSet), 'approved')}
+                  className="rounded-md bg-emerald-500/25 px-2 py-0.5 text-[10px] font-bold text-emerald-200 hover:bg-emerald-500/35"
+                >
+                  Oznacz OK
+                </button>
+                <button
+                  onClick={() => onBatchSetStatus(Array.from(activeSelectionSet), 'retake')}
+                  className="rounded-md bg-amber-500/25 px-2 py-0.5 text-[10px] font-bold text-amber-200 hover:bg-amber-500/35"
+                >
+                  Do powtórki
+                </button>
+              </>
+            )}
+            {onBatchDeleteCues && (
+              <button
+                onClick={() => onBatchDeleteCues(Array.from(activeSelectionSet))}
+                className="rounded-md bg-red-500/30 px-2 py-0.5 text-[10px] font-bold text-red-100 hover:bg-red-500/45"
+              >
+                Usuń zaznaczone
+              </button>
+            )}
+            {onClearSelection && (
+              <button
+                onClick={onClearSelection}
+                className="rounded-md bg-black/35 px-2 py-0.5 text-[10px] font-semibold text-[#e8d2d5] hover:bg-black/55"
+              >
+                Odznacz
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Main Split: Fixed Track Headers + Scrollable Lanes */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -860,6 +1048,7 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
               return (
                 <div
                   key={ch.id}
+                  data-char-lane-id={ch.id}
                   onPointerDown={handleEmptyLanePointerDown}
                   onContextMenu={(e) => {
                     if (e.target !== e.currentTarget) return;
@@ -872,12 +1061,18 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                       timeSec: Number(timeFromClientX(e.clientX).toFixed(2)),
                     });
                   }}
-                  className={`relative h-14 border-b border-[#200e14] ${ch.muted ? 'opacity-40' : ''}`}
-                  style={{ backgroundColor: '#0f0609' }}
+                  className={`relative h-14 border-b border-[#200e14] transition-colors ${ch.muted ? 'opacity-40' : ''} ${
+                    hoverLaneCharId === ch.id && ch.id !== (project.cues.find((x) => x.id === selectedCueId)?.characterId)
+                      ? 'ring-2 ring-inset ring-[#e35b64]/70'
+                      : ''
+                  } ${razorMode ? 'cursor-crosshair' : ''}`}
+                  style={{
+                    backgroundColor: hoverLaneCharId === ch.id ? '#1f0d14' : '#0f0609',
+                  }}
                 >
                   {cues.map((cue) => {
                     const dur = getCueEffectiveDuration(cue);
-                    const isSelected = cue.id === selectedCueId;
+                    const isSelected = activeSelectionSet.has(cue.id);
                     const take = cue.takes.find((t) => t.id === cue.activeTakeId);
                     const w = Math.max(28, dur * pxPerSec);
                     const fxActive = cue.voiceEffects.presetId !== 'original' && !cue.voiceEffects.bypass;
@@ -1120,6 +1315,21 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
                 </div>
               )}
             </div>
+
+            {/* Range In–Out highlight band (CapCut scene export selection) */}
+            {hasRange && (
+              <div
+                className="pointer-events-none absolute top-0 bottom-0 z-[15] border-x-2 border-emerald-400/75 bg-emerald-400/[0.08]"
+                style={{
+                  left: project.rangeInSec! * pxPerSec,
+                  width: Math.max(4, (project.rangeOutSec! - project.rangeInSec!) * pxPerSec),
+                }}
+              >
+                <span className="sticky top-0 inline-block rounded-br bg-emerald-400 px-1.5 py-0.5 text-[8px] font-bold uppercase text-[#071610]">
+                  In–Out · {(project.rangeOutSec! - project.rangeInSec!).toFixed(1)}s
+                </span>
+              </div>
+            )}
 
             {/* Playhead Vertical Line */}
             <div
@@ -1364,6 +1574,17 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
               >
                 <Crosshair className="h-3.5 w-3.5" /> {ch.solo ? 'Wyłącz Solo' : 'Solo ścieżka'}
               </button>
+              {onCompactTrack && (
+                <button
+                  onClick={() => {
+                    onCompactTrack(ch.id);
+                    setCtxMenu(null);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-amber-200 hover:bg-amber-500/15"
+                >
+                  <AlignLeft className="h-3.5 w-3.5" /> Zamknij luki na ścieżce
+                </button>
+              )}
             </div>
           );
         }
@@ -1419,6 +1640,17 @@ export const MultiTrackTimeline: React.FC<MultiTrackTimelineProps> = ({
               >
                 <Mic className="h-3.5 w-3.5" /> {ch.armed ? 'Rozbrój nagrywanie' : 'Uzbrój do nagrywania'}
               </button>
+              {onCompactTrack && (
+                <button
+                  onClick={() => {
+                    onCompactTrack(ch.id);
+                    setCtxMenu(null);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-amber-200 hover:bg-amber-500/15"
+                >
+                  <AlignLeft className="h-3.5 w-3.5" /> Zamknij luki na ścieżce
+                </button>
+              )}
             </div>
           );
         }

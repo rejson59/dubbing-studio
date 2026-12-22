@@ -3,13 +3,17 @@ import { describe, it } from 'node:test';
 import {
   clampMenuPosition,
   cloneCueForClipboard,
+  compactTrackCues,
   computeFitPxPerSec,
   computeZoomBounds,
   findCueToSplit,
   getActiveMediaSourceKind,
   instantiatePastedCue,
   isSupportedMediaFile,
+  moveCuesByDelta,
+  normalizeSharedSourceUrl,
   rippleDeleteCue,
+  suggestRosterMappingForSpeakers,
 } from '../src/lib/timelineActions.ts';
 import { cloneVoicePreset } from '../src/lib/voicePresets.ts';
 import type { DubCue } from '../src/types/dubbing.ts';
@@ -103,5 +107,44 @@ describe('timelineActions (CapCut-style editing helpers)', () => {
     assert.equal(getActiveMediaSourceKind({ video: { youtubeId: 'abc12345678' } }, true), 'local');
     assert.equal(getActiveMediaSourceKind({ video: { youtubeId: 'abc12345678' } }, false), 'youtube');
     assert.equal(getActiveMediaSourceKind({ video: {} }, false), 'none');
+  });
+
+  it('closes track gaps while preserving locked cues and moves multi-selected cues safely', () => {
+    const cues = [
+      makeCue('c1', 'mylo', 1, 2),
+      makeCue('c2', 'mylo', 8, 2),
+      makeCue('c3', 'mylo', 14, 2, 'locked', true),
+      makeCue('c4', 'sox', 10, 2),
+    ];
+    const compacted = compactTrackCues(cues, 'mylo', 0.2);
+    assert.equal(compacted.movedCount, 1);
+    assert.equal(compacted.cues.find((x) => x.id === 'c1')?.startSec, 1);
+    assert.equal(compacted.cues.find((x) => x.id === 'c2')?.startSec, 3.2);
+    assert.equal(compacted.cues.find((x) => x.id === 'c3')?.startSec, 14);
+    assert.equal(compacted.cues.find((x) => x.id === 'c4')?.startSec, 10);
+
+    const moved = moveCuesByDelta(cues, ['c1', 'c2'], -5);
+    assert.equal(moved.find((x) => x.id === 'c1')?.startSec, 0);
+    assert.equal(moved.find((x) => x.id === 'c2')?.startSec, 7);
+  });
+
+  it('validates shared MP4 cloud URLs and maps detected speakers to unique roster characters', () => {
+    assert.equal(normalizeSharedSourceUrl('https://drive.google.com/file/d/123'), 'https://drive.google.com/file/d/123');
+    assert.equal(normalizeSharedSourceUrl('javascript:alert(1)'), undefined);
+    assert.equal(normalizeSharedSourceUrl('   '), undefined);
+
+    const mapping = suggestRosterMappingForSpeakers(
+      [
+        { speakerIndex: 0, label: 'Mówca 1', avgPitchHz: 110, cueCount: 12 },
+        { speakerIndex: 1, label: 'Mówca 2', avgPitchHz: 260, cueCount: 8 },
+      ],
+      [
+        { key: 'mr-howl', name: 'Mr. Howl', color: '#888', avatarEmoji: '🐺', expectedF0Hz: [82, 136], defaultVoicePreset: 'boss' },
+        { key: 'ivy', name: 'Ivy Evergreen', color: '#4c4', avatarEmoji: '🌿', expectedF0Hz: [210, 305], defaultVoicePreset: 'clean' },
+        { key: 'mylo', name: 'Mylo Weathers', color: '#e84', avatarEmoji: '🐾', expectedF0Hz: [160, 245], defaultVoicePreset: 'buddy' },
+      ],
+    );
+    assert.equal(mapping.get(0)?.key, 'mr-howl');
+    assert.equal(mapping.get(1)?.key, 'ivy');
   });
 });

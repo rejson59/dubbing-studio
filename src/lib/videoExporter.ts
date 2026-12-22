@@ -9,6 +9,7 @@ export interface VideoExportOptions {
   resolution: '720p' | '1080p';
   fps: 24 | 30 | 60;
   aspectRatio: AspectRatio;
+  fitMode?: 'contain' | 'cover';
   burnSubtitles: boolean;
   subtitleStyle: SubtitleStyle;
   preferMp4: boolean;
@@ -32,10 +33,18 @@ function getDimensions(ratio: AspectRatio, resolution: '720p' | '1080p'): { widt
   return ratio === '9:16' ? { width: short, height: long } : { width: long, height: short };
 }
 
-function drawVideoCover(ctx: CanvasRenderingContext2D, video: HTMLVideoElement, w: number, h: number) {
+function drawVideoFitted(
+  ctx: CanvasRenderingContext2D,
+  video: HTMLVideoElement,
+  w: number,
+  h: number,
+  fitMode: 'contain' | 'cover'
+) {
+  ctx.fillStyle = '#070405';
+  ctx.fillRect(0, 0, w, h);
   const vw = video.videoWidth || w;
   const vh = video.videoHeight || h;
-  const scale = Math.max(w / vw, h / vh);
+  const scale = fitMode === 'cover' ? Math.max(w / vw, h / vh) : Math.min(w / vw, h / vh);
   const dw = vw * scale;
   const dh = vh * scale;
   ctx.drawImage(video, (w - dw) / 2, (h - dh) / 2, dw, dh);
@@ -115,12 +124,14 @@ export async function exportDubbedVideo(
   canvas.height = height;
   const ctx = canvas.getContext('2d')!;
 
+  const fitMode = opts.fitMode ?? project.video.fitMode ?? 'contain';
+
   const renderAt = async (globalTime: number) => {
     const activeCue = findActiveCue(project.cues, globalTime);
     const activeChar = activeCue ? charMap.get(activeCue.characterId) : undefined;
     if (videoEl && videoEl.readyState >= 2) {
       await seekVideo(videoEl, globalTime);
-      drawVideoCover(ctx, videoEl, width, height);
+      drawVideoFitted(ctx, videoEl, width, height, fitMode);
     } else {
       drawProceduralStage(ctx, width, height, globalTime, project, activeCue, activeChar);
     }
