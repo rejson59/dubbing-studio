@@ -4,7 +4,7 @@
  */
 export async function extractVideoMetadataAndThumbnails(
   blob: Blob,
-  thumbCount = 12
+  thumbCount?: number
 ): Promise<{ durationSec: number; width: number; height: number; thumbnails: string[] }> {
   const url = URL.createObjectURL(blob);
   const video = document.createElement('video');
@@ -25,20 +25,21 @@ export async function extractVideoMetadataAndThumbnails(
     const thumbnails: string[] = [];
 
     if (durationSec > 0.2) {
-      const tw = 120;
-      const th = Math.max(40, Math.round((tw * height) / Math.max(1, width)));
+      const tw = 192;
+      const th = Math.max(54, Math.min(120, Math.round((tw * height) / Math.max(1, width))));
       const canvas = document.createElement('canvas');
       canvas.width = tw;
       canvas.height = th;
       const ctx = canvas.getContext('2d');
 
       if (ctx) {
-        const count = Math.min(thumbCount, Math.max(3, Math.ceil(durationSec / 2)));
+        const autoCount = Math.min(48, Math.max(12, Math.ceil(durationSec / 30)));
+        const count = thumbCount ? Math.min(thumbCount, Math.max(3, Math.ceil(durationSec / 2))) : autoCount;
         for (let i = 0; i < count; i += 1) {
           const target = Math.min(durationSec - 0.05, (durationSec * (i + 0.35)) / count);
           try {
             await new Promise<void>((res) => {
-              const timer = window.setTimeout(() => res(), 1500);
+              const timer = window.setTimeout(() => res(), 1800);
               video.onseeked = () => {
                 window.clearTimeout(timer);
                 res();
@@ -46,7 +47,7 @@ export async function extractVideoMetadataAndThumbnails(
               video.currentTime = Math.max(0, target);
             });
             ctx.drawImage(video, 0, 0, tw, th);
-            thumbnails.push(canvas.toDataURL('image/jpeg', 0.62));
+            thumbnails.push(canvas.toDataURL('image/jpeg', 0.78));
           } catch {
             break;
           }

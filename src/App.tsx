@@ -102,6 +102,7 @@ import {
 } from './lib/audioEngine';
 import { startMicSession, type ActiveMicSession } from './lib/micRecorder';
 import { extractVideoMetadataAndThumbnails } from './lib/videoThumbnails';
+import { applyPawsOfPurityPilotScript } from './lib/pawsOfPurityPilotScript';
 import { applySafeQaFixes, runProjectQa } from './lib/qa';
 import { cloneVoicePreset } from './lib/voicePresets';
 import { calcAutoFitSpeed, calcProjectTotalDuration, clamp, estimatePolishDuration, getCueEffectiveDuration, uid } from './lib/timecode';
@@ -1906,7 +1907,7 @@ export default function App() {
         notify('Wczytuję plik wideo, generuję miniatury i sprawdzam napisy…', 'info');
         const id = uid('vid');
         await saveMediaBlob(id, file);
-        const meta = await extractVideoMetadataAndThumbnails(file, 10);
+        const meta = await extractVideoMetadataAndThumbnails(file);
 
         const hadYoutube = Boolean(projectRef.current.video.youtubeId);
         let origWaveform: number[] | undefined;
@@ -3048,6 +3049,26 @@ export default function App() {
               onTriggerImportVideo={() => quickVideoInputRef.current?.click()}
               onRemoveVideo={handleRemoveVideo}
               onOpenAutoDub={() => setAutoDubOpen(true)}
+              onLoadPilotScript={() => {
+                const hasExisting = projectRef.current.cues.length > 0;
+                if (
+                  hasExisting &&
+                  !window.confirm(
+                    'Zastąpić obecne kwestie pełną polską transkrypcją pilota „Paws of Purity” (Rozdziały 1–8)? Wgrane wideo MP4 zostanie zachowane.'
+                  )
+                ) {
+                  return;
+                }
+                const nextProj = applyPawsOfPurityPilotScript(projectRef.current);
+                commitProject(() => nextProj);
+                setSelectedCueId(nextProj.cues[0]?.id ?? null);
+                setSelectedCueIds(nextProj.cues[0] ? [nextProj.cues[0].id] : []);
+                handleScrub(16);
+                notify(
+                  `Wczytano skrypt PL „Paws of Purity — Pilot” (${nextProj.cues.length} kwestii, 8 rozdziałów, ${nextProj.characters.length} ról). Wideo MP4 zachowane!`,
+                  'ok'
+                );
+              }}
               onRecordCue={(cueId) => toggleRecordForCue(cueId)}
             recordingCueByPeer={Object.fromEntries(
               collabPeers
