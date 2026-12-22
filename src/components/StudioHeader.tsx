@@ -45,6 +45,7 @@ interface StudioHeaderProps {
   onRedo: () => void;
   onOpenCollab: () => void;
   onOpenProjects: () => void;
+  onCopyProjectDiscord?: () => void;
   onOpenTeleprompter: () => void;
   onOpenScratchpad: () => void;
   onOpenPalette: () => void;
@@ -74,6 +75,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   onRedo,
   onOpenCollab,
   onOpenProjects,
+  onCopyProjectDiscord,
   onOpenTeleprompter,
   onOpenScratchpad,
   onOpenPalette,
@@ -165,6 +167,16 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                 <FolderOpen className="h-3.5 w-3.5 text-[#e35b64]" />
                 <span>Projekty</span>
               </button>
+              {onCopyProjectDiscord && (
+                <button
+                  type="button"
+                  onClick={onCopyProjectDiscord}
+                  className="hidden shrink-0 items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.04] px-2 py-1 text-[11px] font-semibold text-[#cbb0b5] transition hover:border-[#e35b64]/60 hover:text-white xl:inline-flex"
+                  title="Kopiuj status projektu, % nagrań i obsady na Discorda"
+                >
+                  <span>Discord</span>
+                </button>
+              )}
             </div>
           )}
           <div className="font-mono-tabular hidden items-center gap-1.5 px-1.5 text-[10px] text-[#9c7e83] sm:flex">

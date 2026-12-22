@@ -19,6 +19,9 @@ import { useAdrCountIn } from './hooks/useAdrCountIn';
 import { useProjectHistory } from './hooks/useProjectHistory';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { useToasts } from './hooks/useToasts';
+import { useAppUpdatePrompt } from './hooks/useAppUpdatePrompt';
+import { buildCloudAvatarMap, inferCharacterKey } from './lib/avatarStore';
+import { buildProjectDiscordSummary } from './lib/discordSummary';
 import { useUiLayout } from './hooks/useUiLayout';
 import { createBlankProject } from './lib/demoProject';
 import {
@@ -143,6 +146,16 @@ export default function App() {
   const projectRef = useRef(project);
   projectRef.current = project;
   const { toasts, notify, dismissToast } = useToasts();
+  const { updateAvailable, applyUpdate, dismiss: dismissUpdate } = useAppUpdatePrompt();
+  const [abOriginalMode, setAbOriginalMode] = useState(false);
+  const abOriginalModeRef = useRef(false);
+  const abGainNodeRef = useRef<GainNode | null>(null);
+  useEffect(() => {
+    abOriginalModeRef.current = abOriginalMode;
+    if (abGainNodeRef.current) {
+      abGainNodeRef.current.gain.value = abOriginalMode ? 0 : 1;
+    }
+  }, [abOriginalMode]);
   const {
     canUndo,
     canRedo,
@@ -610,6 +623,11 @@ export default function App() {
       setCloudCatalogSyncing(false);
     }
   }, []);
+
+  const syncedCharacterAvatars = useMemo(
+    () => buildCloudAvatarMap(catalogState.castBindings),
+    [catalogState.castBindings],
+  );
 
   const updateCatalogState = useCallback((updater: (prev: CatalogTeamState) => CatalogTeamState) => {
     setCatalogState((prev) => {
@@ -1125,7 +1143,11 @@ export default function App() {
           const src = ctx.createBufferSource();
           src.buffer = buffer;
           src.playbackRate.value = playbackRateRef.current;
-          src.connect(ctx.destination);
+          const gain = ctx.createGain();
+          gain.gain.value = abOriginalModeRef.current ? 0 : 1;
+          abGainNodeRef.current = gain;
+          src.connect(gain);
+          gain.connect(ctx.destination);
 
           playStartCtxTimeRef.current = ctx.currentTime;
           playStartPosRef.current = offsetSec;
@@ -2392,6 +2414,15 @@ export default function App() {
         onRedo={handleRedo}
         onOpenCollab={() => setCollabOpen(true)}
         onOpenProjects={() => setProjectsOpen(true)}
+        onCopyProjectDiscord={async () => {
+          const text = buildProjectDiscordSummary(project);
+          try {
+            await navigator.clipboard.writeText(text);
+            notify('Skopiowano status projektu dla Discorda!', 'ok');
+          } catch {
+            notify('Nie udało się skopiować do schowka.', 'warn');
+          }
+        }}
         onOpenTeleprompter={() => setTeleprompterOpen(true)}
         onOpenScratchpad={() => setScratchpadOpen(true)}
         onOpenPalette={() => setPaletteOpen(true)}
@@ -2444,6 +2475,24 @@ export default function App() {
                 setAutoDubOpen(true);
               }}
               onUpdateProject={(patch) => commitProject((p) => ({ ...p, ...patch }))}
+              abOriginalMode={abOriginalMode}
+              onToggleAbOriginal={() => {
+                setAbOriginalMode((prev) => {
+                  const next = !prev;
+                  notify(next ? 'A/B: Oryginał YT (dubbing wyciszony)' : 'A/B: Nasz dubbing (YT wyciszony)', 'info');
+                  return next;
+                });
+              }}
+              syncedAvatars={syncedCharacterAvatars}
+              onAddTappedCue={(cue) => {
+                commitProject((p) => ({
+                  ...p,
+                  cues: [...p.cues, cue].sort((a, b) => a.startSec - b.startSec),
+                  durationSec: Math.max(p.durationSec, Math.ceil(cue.startSec + cue.durationSec + 2)),
+                }));
+                setSelectedCueId(cue.id);
+                notify(`Dodano kwestię od ${cue.startSec.toFixed(1)} s — wpisz tekst w Scenariuszu lub Inspektorze.`, 'ok');
+              }}
               onToggleOrigMute={() =>
                 commitProject((p) => ({
                   ...p,
@@ -2660,6 +2709,17 @@ export default function App() {
         <div className="min-h-0 flex-1 overflow-hidden">
           <CastView
             project={project}
+            syncedAvatars={syncedCharacterAvatars}
+            onSyncCharacterAvatar={(seriesId, charNameOrKey, avatarUrl) => {
+              const key = inferCharacterKey(charNameOrKey);
+              if (!key) return;
+              updateCatalogState((prev) => {
+                const sMap = { ...(prev.castBindings[seriesId] ?? {}) };
+                const prevBinding = sMap[key] ?? { actorName: '' };
+                sMap[key] = { ...prevBinding, avatarUrl };
+                return { ...prev, castBindings: { ...prev.castBindings, [seriesId]: sMap } };
+              });
+            }}
             onAddCharacter={() => {
               const idx = project.characters.length;
               const newChar: DubCharacter = {
@@ -2781,17 +2841,31 @@ export default function App() {
               onSaveSample={handleSaveVoiceSample}
               onDeleteSample={handleDeleteVoiceSample}
               onApplyCastingToProject={handleApplyCastingToProject}
+              syncedAvatars={syncedCharacterAvatars}
+              onSyncCharacterAvatar={(seriesId, charKey, avatarUrl) => {
+                const key = inferCharacterKey(charKey);
+                if (!key) return;
+                updateCatalogState((prev) => {
+                  const sMap = { ...(prev.castBindings[seriesId] ?? {}) };
+                  const prevBinding = sMap[key] ?? { actorName: '' };
+                  sMap[key] = { ...prevBinding, avatarUrl };
+                  return { ...prev, castBindings: { ...prev.castBindings, [seriesId]: sMap } };
+                });
+              }}
               onSaveCastBindingsToSeries={(seriesId, bindings) => {
-                updateCatalogState((prev) => ({
-                  ...prev,
-                  castBindings: {
-                    ...prev.castBindings,
-                    [seriesId]: {
-                      ...(prev.castBindings[seriesId] ?? {}),
-                      ...bindings,
+                updateCatalogState((prev) => {
+                  const nextSeriesMap = { ...(prev.castBindings[seriesId] ?? {}) };
+                  for (const [k, v] of Object.entries(bindings)) {
+                    nextSeriesMap[k] = { ...nextSeriesMap[k], ...v };
+                  }
+                  return {
+                    ...prev,
+                    castBindings: {
+                      ...prev.castBindings,
+                      [seriesId]: nextSeriesMap,
                     },
-                  },
-                }));
+                  };
+                });
                 notify(`Zapisano ${Object.keys(bindings).length} ról w Stałej obsadzie serialu.`, 'ok');
               }}
               onApplySuggestedFx={handleApplySuggestedFx}
@@ -2869,6 +2943,7 @@ export default function App() {
                 notify(`Utworzono pusty szablon „${clean.title}”.`, 'ok');
               }}
               onOpenProjectsModal={() => setProjectsOpen(true)}
+              onNotify={notify}
             />
           </Suspense>
         </div>
@@ -3216,6 +3291,27 @@ export default function App() {
           }
         }}
       />
+
+      {updateAvailable && (
+        <div className="fixed bottom-4 left-4 z-50 flex items-center gap-3 rounded-2xl border border-[#63e6be]/45 bg-[#0e1f1a]/95 px-4 py-2.5 text-xs text-[#d6fff0] shadow-2xl backdrop-blur">
+          <span>Dostępna nowa wersja <strong>Haraka Studio</strong></span>
+          <button
+            type="button"
+            onClick={applyUpdate}
+            className="rounded-lg bg-[#63e6be] px-2.5 py-1 font-bold text-[#081611] hover:brightness-105"
+          >
+            Odśwież
+          </button>
+          <button
+            type="button"
+            onClick={dismissUpdate}
+            className="text-[#8abfa9] hover:text-white"
+            aria-label="Zamknij"
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       <ToastBar toasts={toasts} onDismiss={dismissToast} />
     </div>

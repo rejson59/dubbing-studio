@@ -15,6 +15,8 @@ interface CastViewProps {
   onApplyPresetToCharCues: (charId: string, presetId: VoicePresetId) => void;
   onJumpToNextUnrecorded: (charId: string) => void;
   onOpenCasting?: () => void;
+  syncedAvatars?: Record<string, string>;
+  onSyncCharacterAvatar?: (seriesId: string, characterNameOrKey: string, avatarUrl: string | undefined) => void;
 }
 
 const EMOJI_CHOICES = ['🎙️', '😅', '😤', '😎', '📻', '🎭', '🧠', '👮', '🤖', '👻', '🐱', '🦊', '🔥', '👩‍💼', '👨‍🔧', '🧙'];
@@ -27,8 +29,11 @@ export const CastView: React.FC<CastViewProps> = ({
   onApplyPresetToCharCues,
   onJumpToNextUnrecorded,
   onOpenCasting,
+  syncedAvatars,
+  onSyncCharacterAvatar,
 }) => {
-  const [customAvatars, setCustomAvatars] = useState<Record<string, string>>(() => loadCustomAvatarMap());
+  const [localAvatars, setLocalAvatars] = useState<Record<string, string>>(() => loadCustomAvatarMap());
+  const customAvatars = { ...localAvatars, ...(syncedAvatars ?? {}) };
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const avatarTargetRef = useRef<{ charId: string; charName: string } | null>(null);
 
@@ -41,8 +46,11 @@ export const CastView: React.FC<CastViewProps> = ({
     try {
       const dataUrl = await compressAvatarFileToDataUrl(file, 192);
       const nextMap = saveCustomAvatar(target.charName, dataUrl);
-      setCustomAvatars(nextMap);
+      setLocalAvatars(nextMap);
       onUpdateCharacter(target.charId, { avatarUrl: dataUrl });
+      if (project.seriesId && onSyncCharacterAvatar) {
+        onSyncCharacterAvatar(project.seriesId, target.charName, dataUrl);
+      }
     } catch {
       /* ignore invalid image */
     }
