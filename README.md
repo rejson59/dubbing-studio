@@ -2,7 +2,7 @@
 
 Wspólne, przeglądarkowe studio dubbingowe z pokojami na żywo (link + PIN), wielościeżkową osią czasu, DSP, Auto-Dub AI oraz matcherem głosów do castingu **Hazbin Hotel**.
 
-**Live (GitHub Pages):** https://rejson59.github.io/dubbing-studio/
+**Live (GitHub Pages):** https://rejson59.github.io/haraka-studio/
 
 ## Funkcje
 
@@ -51,4 +51,4 @@ Aplikacja korzysta z odizolowanych zasobów z prefiksem **`haraka_`** w projekci
 
 ## Wdrożenie (GitHub Pages)
 
-Workflow `.github/workflows/pages.yml` po merge do gałęzi `main` uruchamia typecheck, testy, build i publikuje `dist/` pod adresem `https://rejson59.github.io/dubbing-studio/`.
+Workflow `.github/workflows/pages.yml` po merge do gałęzi `main` uruchamia typecheck, testy, build i publikuje `dist/` pod adresem `https://rejson59.github.io/haraka-studio/`.

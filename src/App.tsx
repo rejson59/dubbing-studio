@@ -107,6 +107,7 @@ import { extractVideoMetadataAndThumbnails } from './lib/videoThumbnails';
 import {
   applyPawsOfPurityPilotScript,
   shouldAutoLoadPawsPilot,
+  shouldAutoUpgradePawsPilotTiming,
 } from './lib/pawsOfPurityPilotScript';
 import { applySafeQaFixes, runProjectQa } from './lib/qa';
 import { cloneVoicePreset } from './lib/voicePresets';
@@ -1915,17 +1916,23 @@ export default function App() {
   );
 
   // Import Video or Audio file
-  // Auto-load named Paws of Purity Pilot cast + Polish script once when user has the Pilot MP4 with bare "Postać 1"
+  // Auto-load named Paws of Purity Pilot cast + SRT-synced Polish script once when user has the Pilot MP4 with bare "Postać 1",
+  // OR safely upgrade an older approximate pre-SRT Pilot project (only when it has zero recorded takes).
   useEffect(() => {
-    if (!shouldAutoLoadPawsPilot(project)) return;
-    if (autoLoadedPilotIdsRef.current.has(project.id)) return;
-    autoLoadedPilotIdsRef.current.add(project.id);
+    const shouldLoad = shouldAutoLoadPawsPilot(project);
+    const shouldUpgrade = !shouldLoad && shouldAutoUpgradePawsPilotTiming(project);
+    if (!shouldLoad && !shouldUpgrade) return;
+    const key = shouldUpgrade ? `${project.id}:srt-593-v2` : project.id;
+    if (autoLoadedPilotIdsRef.current.has(key)) return;
+    autoLoadedPilotIdsRef.current.add(key);
     const nextProj = applyPawsOfPurityPilotScript(project);
     commitProject(() => nextProj);
     setSelectedCueId(nextProj.cues[0]?.id ?? null);
     setSelectedCueIds(nextProj.cues[0] ? [nextProj.cues[0].id] : []);
     notify(
-      `Automatycznie rozpoznano „Paws of Purity — Pilot” — załadowano ${nextProj.characters.length} nazwanych ról i ${nextProj.cues.length} przypisanych kwestii PL!`,
+      shouldUpgrade
+        ? `Zsynchronizowano „Paws of Purity — Pilot” z oryginalnym SRT YouTube (${nextProj.cues.length} kwestii PL + oryginał EN, 8 rozdziałów)!`
+        : `Automatycznie rozpoznano „Paws of Purity — Pilot” — załadowano ${nextProj.characters.length} nazwanych ról i ${nextProj.cues.length} kwestii PL (sync SRT + oryginał EN)!`,
       'ok'
     );
   }, [project, commitProject, notify]);
@@ -3132,9 +3139,9 @@ export default function App() {
                 commitProject(() => nextProj);
                 setSelectedCueId(nextProj.cues[0]?.id ?? null);
                 setSelectedCueIds(nextProj.cues[0] ? [nextProj.cues[0].id] : []);
-                handleScrub(16);
+                handleScrub(16.97);
                 notify(
-                  `Wczytano skrypt PL „Paws of Purity — Pilot” (${nextProj.cues.length} kwestii, 8 rozdziałów, ${nextProj.characters.length} ról). Wideo MP4 zachowane!`,
+                  `Wczytano zsynchronizowany z SRT skrypt PL „Paws of Purity — Pilot” (${nextProj.cues.length} kwestii + oryginał EN, 8 rozdziałów, ${nextProj.characters.length} ról). Wideo MP4 zachowane!`,
                   'ok'
                 );
               }}
