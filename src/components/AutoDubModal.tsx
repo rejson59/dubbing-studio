@@ -469,7 +469,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
       const res = await saveRoomGlossary(collabSession, glossaryKey, entries);
       if (res.ok) {
         setGlossarySyncLabel(`Zapisano dla ekipy (${entries.length} haseł)`);
-        onNotify(`Zsynchronizowano glosariusz (${entries.length} haseł) z pokojem Haruka studio!`, 'ok');
+        onNotify(`Zsynchronizowano glosariusz (${entries.length} haseł) z pokojem Haraka Studio!`, 'ok');
       } else {
         onNotify(res.error ?? 'Nie udało się wysłać glosariusza do pokoju.', 'warn');
       }

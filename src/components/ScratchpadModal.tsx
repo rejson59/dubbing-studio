@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Circle, Download, Play, Plus, Square, Trash2, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Circle, Download, Play, Plus, Search, Square, Trash2, Upload, X } from 'lucide-react';
 import type { ScratchpadRecording } from '../types/dubbing';
 import {
   deleteMediaBlob,
@@ -9,9 +9,9 @@ import {
   saveMediaBlob,
   saveScratchpadItem,
 } from '../lib/audioStore';
-import { triggerBlobDownload } from '../lib/audioEngine';
+import { decodeBlobToAudioBuffer, triggerBlobDownload } from '../lib/audioEngine';
 import { startMicSession, type ActiveMicSession } from '../lib/micRecorder';
-import { formatClock } from '../lib/timecode';
+import { formatClock, slugifyPl } from '../lib/timecode';
 
 interface ScratchpadModalProps {
   open: boolean;
@@ -26,10 +26,12 @@ export const ScratchpadModal: React.FC<ScratchpadModalProps> = ({
 }) => {
   const [items, setItems] = useState<ScratchpadRecording[]>([]);
   const [label, setLabel] = useState('');
+  const [query, setQuery] = useState('');
   const [recording, setRecording] = useState(false);
   const [activeRec, setActiveRec] = useState<ActiveMicSession | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [err, setErr] = useState<string | null>(null);
+  const uploadRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -97,8 +99,43 @@ export const ScratchpadModal: React.FC<ScratchpadModalProps> = ({
   const downloadItem = async (item: ScratchpadRecording) => {
     const blob = await loadMediaBlob(item.audioId);
     if (!blob) return;
-    triggerBlobDownload(blob, `${item.label.replace(/[^a-z0-9]+/gi, '_')}.webm`);
+    triggerBlobDownload(blob, `${slugifyPl(item.label, 'notatka')}.webm`);
   };
+
+  const handleUploadFile = async (file: File) => {
+    setErr(null);
+    try {
+      const buf = await decodeBlobToAudioBuffer(file);
+      const id = `scr-${Date.now()}`;
+      const audioId = `scr-audio-${Date.now()}`;
+      const item: ScratchpadRecording = {
+        id,
+        label: label.trim() || file.name.replace(/\.[^.]+$/, ''),
+        audioId,
+        durationSec: Math.max(0.2, Number(buf.duration.toFixed(2))),
+        waveform: [],
+        createdAt: Date.now(),
+        source: 'upload',
+      };
+      await saveMediaBlob(audioId, file);
+      await saveScratchpadItem(item);
+      setLabel('');
+      setItems((prev) => [item, ...prev]);
+    } catch {
+      setErr('Nie udało się odczytać pliku audio. Użyj WAV, MP3, OGG, M4A lub WebM.');
+    }
+  };
+
+  const handleRenameItem = async (item: ScratchpadRecording, nextLabel: string) => {
+    const updated: ScratchpadRecording = { ...item, label: nextLabel };
+    setItems((prev) => prev.map((x) => (x.id === item.id ? updated : x)));
+    await saveScratchpadItem(updated);
+  };
+
+  const visibleItems = items.filter((it) => {
+    const q = query.trim().toLocaleLowerCase('pl-PL');
+    return !q || it.label.toLocaleLowerCase('pl-PL').includes(q);
+  });
 
   const assignItem = async (item: ScratchpadRecording) => {
     const blob = await loadMediaBlob(item.audioId);
@@ -155,22 +192,58 @@ export const ScratchpadModal: React.FC<ScratchpadModalProps> = ({
                 <Square className="h-3.5 w-3.5 fill-current" /> Stop ({formatClock(elapsed)})
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => uploadRef.current?.click()}
+              className="flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-[#160a0e] px-3 py-2 font-semibold text-[#e8d4d7] hover:border-[#e35b64]"
+              title="Dodaj własny plik audio do brudnopisu"
+            >
+              <Upload className="h-3.5 w-3.5 text-[#63e6be]" /> Plik
+            </button>
+            <input
+              ref={uploadRef}
+              type="file"
+              accept="audio/*"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void handleUploadFile(f);
+                e.target.value = '';
+              }}
+            />
           </div>
+          {items.length > 2 && (
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#96777c]" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Szukaj w brudnopisie…"
+                className="w-full rounded-xl border border-white/[0.08] bg-[#160a0e] py-1.5 pr-3 pl-8 text-xs text-white focus:border-[#e35b64] focus:outline-none"
+              />
+            </div>
+          )}
           {err && <div className="text-red-300">{err}</div>}
         </div>
 
         <div className="flex-1 space-y-2 overflow-y-auto p-4 text-xs">
-          {items.length === 0 ? (
+          {visibleItems.length === 0 ? (
             <div className="rounded-xl border border-dashed border-[#3c1d26] p-8 text-center text-[#b39498]">
-              Brak nagrań w brudnopisie.
+              {items.length === 0 ? 'Brak nagrań w brudnopisie.' : 'Brak dopasowań dla wyszukiwania.'}
             </div>
           ) : (
-            items.map((it) => (
+            visibleItems.map((it) => (
               <div key={it.id} className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.065] bg-[#1b0c11] p-3">
                 <div className="min-w-0 flex-1">
-                  <div className="truncate font-bold text-white">{it.label}</div>
+                  <input
+                    value={it.label}
+                    onChange={(e) => void handleRenameItem(it, e.target.value)}
+                    className="w-full truncate rounded bg-transparent font-bold text-white hover:bg-white/[0.05] focus:bg-[#0c0508] focus:px-1.5 focus:outline-none"
+                    title="Kliknij, aby zmienić nazwę"
+                  />
                   <div className="font-mono-tabular text-[10px] text-[#b39498]">
-                    {formatClock(it.durationSec)} · {new Date(it.createdAt).toLocaleString('pl-PL')}
+                    {formatClock(it.durationSec)} · {it.source === 'upload' ? 'Plik' : 'Mikrofon'} ·{' '}
+                    {new Date(it.createdAt).toLocaleString('pl-PL')}
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">

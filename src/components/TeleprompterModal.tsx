@@ -2,9 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Circle,
+  FlipHorizontal2,
   Play,
   Scissors,
   Square,
+  Timer,
   X,
 } from 'lucide-react';
 import type { DubCue, DubbingProject } from '../types/dubbing';
@@ -17,6 +19,7 @@ import {
   splitContinuousNarration,
 } from '../lib/audioEngine';
 import { startMicSession, type ActiveMicSession } from '../lib/micRecorder';
+import { EMOTION_LABELS_PL } from '../lib/rolePack';
 import { formatClock } from '../lib/timecode';
 
 interface TeleprompterModalProps {
@@ -39,6 +42,10 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
   const [charFilter, setCharFilter] = useState<string>(initialCharFilter);
   const [fontSize, setFontSize] = useState(28);
   const [onlyUnrecorded, setOnlyUnrecorded] = useState(false);
+  const [showAltText, setShowAltText] = useState(false);
+  const [mirrorMode, setMirrorMode] = useState(false);
+  const [countdownEnabled, setCountdownEnabled] = useState(false);
+  const [countdown, setCountdown] = useState<number | null>(null);
 
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -92,11 +99,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
     previewSrcRef.current = null;
   };
 
-  const handleStart = async () => {
-    setError(null);
-    setRawBlob(null);
-    setDecoded(null);
-    setCuts([]);
+  const beginRecordingNow = async () => {
     try {
       const rec = await startMicSession((lv) => setLevel(lv));
       setActiveRec(rec);
@@ -108,6 +111,23 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Brak dostępu do mikrofonu.');
     }
+  };
+
+  const handleStart = async () => {
+    setError(null);
+    setRawBlob(null);
+    setDecoded(null);
+    setCuts([]);
+    if (!countdownEnabled) {
+      await beginRecordingNow();
+      return;
+    }
+    for (const step of [3, 2, 1]) {
+      setCountdown(step);
+      await new Promise((r) => window.setTimeout(r, 850));
+    }
+    setCountdown(null);
+    await beginRecordingNow();
   };
 
   const handleStop = async () => {
@@ -251,9 +271,48 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                 className="studio-range w-20"
               />
             </label>
+            <label className="flex cursor-pointer items-center gap-1.5 text-[#d8c0c3]">
+              <input
+                type="checkbox"
+                checked={showAltText}
+                onChange={(e) => setShowAltText(e.target.checked)}
+                className="accent-[#63e6be]"
+              />
+              Tekst {project.altLanguageCode.toUpperCase()}
+            </label>
+            <button
+              type="button"
+              onClick={() => setCountdownEnabled((v) => !v)}
+              disabled={recording}
+              className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
+                countdownEnabled
+                  ? 'border-[#e35b64]/60 bg-[#c93b44]/20 text-white'
+                  : 'border-white/[0.08] bg-[#0c0508] text-[#b39498] hover:text-white'
+              }`}
+              title="Odliczanie 3–2–1 przed startem nagrania"
+            >
+              <Timer className="h-3 w-3" /> 3-2-1
+            </button>
+            <button
+              type="button"
+              onClick={() => setMirrorMode((v) => !v)}
+              className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
+                mirrorMode
+                  ? 'border-[#63e6be]/60 bg-[#63e6be]/15 text-[#c8fff0]'
+                  : 'border-white/[0.08] bg-[#0c0508] text-[#b39498] hover:text-white'
+              }`}
+              title="Odbicie lustrzane pod szkło telepromptera"
+            >
+              <FlipHorizontal2 className="h-3 w-3" /> Lustro
+            </button>
           </div>
 
           <div className="flex items-center gap-2">
+            {countdown !== null && (
+              <div className="font-mono-tabular flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-500/20 px-3 py-1 text-sm font-bold text-amber-200">
+                Start za {countdown}…
+              </div>
+            )}
             {recording && (
               <div className="font-mono-tabular flex items-center gap-2 rounded-full border border-[#c93b44]/50 bg-[#c93b44]/15 px-3 py-1 text-[#ff9f8f]">
                 <span className="h-2 w-2 rounded-full bg-[#c93b44] animate-rec" />
@@ -288,7 +347,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
 
         <div className="flex-1 overflow-y-auto p-5">
           {!decoded ? (
-            <div className="mx-auto max-w-3xl space-y-5">
+            <div className={`mx-auto max-w-3xl space-y-5 ${mirrorMode ? '-scale-x-100' : ''}`}>
               {targetCues.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-[#3c1d26] p-12 text-center text-sm text-[#b39498]">
                   Brak odblokowanych kwestii do nagrania dla wybranego filtra.
@@ -296,20 +355,32 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
               ) : (
                 targetCues.map((cue, idx) => {
                   const ch = charMap.get(cue.characterId);
+                  const emo = EMOTION_LABELS_PL[cue.emotion];
                   return (
                     <div
                       key={cue.id}
                       className="rounded-2xl border border-white/[0.06] bg-[#180a0f] p-4"
                       style={{ borderLeft: `5px solid ${ch?.color ?? '#f6eeee'}` }}
                     >
-                      <div className="mb-1 flex items-center gap-2 text-xs font-bold" style={{ color: ch?.color ?? '#f6eeee' }}>
+                      <div className="mb-1 flex flex-wrap items-center gap-2 text-xs font-bold" style={{ color: ch?.color ?? '#f6eeee' }}>
                         <span>#{idx + 1}</span>
                         <span>{ch?.avatarEmoji} {ch?.name}</span>
-                        {cue.voiceNote && <span className="font-normal italic text-[#b39498]">({cue.voiceNote})</span>}
+                        <span className="font-mono-tabular text-[10px] font-normal text-[#96777c]">{formatClock(cue.startSec)}</span>
+                        {emo && (
+                          <span className="rounded-md border border-[#e35b64]/40 bg-[#c93b44]/18 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#ffd6da]">
+                            {emo}
+                          </span>
+                        )}
+                        {cue.voiceNote && <span className="font-normal italic text-[#d8c0c3]">({cue.voiceNote})</span>}
                       </div>
                       <p className="font-semibold leading-snug text-white" style={{ fontSize }}>
                         {cue.text}
                       </p>
+                      {showAltText && cue.textAlt?.trim() && (
+                        <p className="mt-1.5 border-t border-white/[0.05] pt-1.5 text-sm italic text-[#a8898e]">
+                          {project.altLanguageCode.toUpperCase()}: {cue.textAlt}
+                        </p>
+                      )}
                     </div>
                   );
                 })

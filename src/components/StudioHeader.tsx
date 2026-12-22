@@ -53,6 +53,7 @@ interface StudioHeaderProps {
   inboxNewCount?: number;
   onOpenPalette: () => void;
   onOpenHelp: () => void;
+  onOpenQa?: () => void;
   onOpenExport: () => void;
   onRenameProject: (title: string) => void;
 }
@@ -85,6 +86,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   inboxNewCount = 0,
   onOpenPalette,
   onOpenHelp,
+  onOpenQa,
   onOpenExport,
   onRenameProject,
 }) => {
@@ -193,13 +195,33 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                   ? 'bg-amber-400 animate-pulse'
                   : 'bg-rose-400'
               }`}
-              title={saveStatus === 'saved' ? (collabSession ? 'Zapisano w chmurze' : 'Zapisano lokalnie') : saveStatus === 'saving' ? 'Zapisuję…' : 'Błąd zapisu'}
+              title={
+                saveStatus === 'saved'
+                  ? `${collabSession ? 'Zapisano w chmurze' : 'Zapisano lokalnie'} (${new Date(project.updatedAt).toLocaleTimeString('pl-PL')})`
+                  : saveStatus === 'saving'
+                  ? 'Zapisuję…'
+                  : 'Błąd zapisu'
+              }
             />
             <span>
               {recorded}/{project.cues.length}
               {approved > 0 ? ` · ${approved} OK` : ''}
             </span>
           </div>
+          {qaTotal > 0 && onOpenQa && (
+            <button
+              type="button"
+              onClick={onOpenQa}
+              className={`hidden items-center gap-1 rounded-full px-2 py-0.5 font-mono-tabular text-[10px] font-bold transition hover:brightness-110 md:flex ${
+                qaErrorCount > 0
+                  ? 'border border-rose-500/45 bg-rose-500/18 text-rose-200'
+                  : 'border border-amber-400/35 bg-amber-500/15 text-amber-200'
+              }`}
+              title="Otwórz bezpośrednio listę zgłoszeń kontroli jakości (QA)"
+            >
+              QA: {qaTotal}
+            </button>
+          )}
         </div>
 
         {/* Minimal Room Status Pill */}

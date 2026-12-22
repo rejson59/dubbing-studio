@@ -14,6 +14,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Search,
   Trash2,
   Upload,
   Users,
@@ -93,6 +94,8 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
   const [selectedSeasonNum, setSelectedSeasonNum] = useState<number>(SERIES_CATALOG[0].seasons[0].seasonNumber);
   const [includeCast, setIncludeCast] = useState(true);
   const [newTitle, setNewTitle] = useState('');
+  const [projectQuery, setProjectQuery] = useState('');
+  const [projectSort, setProjectSort] = useState<'recent' | 'title' | 'progress'>('recent');
   const [snapLabel, setSnapLabel] = useState('');
   const [snapshots, setSnapshots] = useState<ProjectSnapshot[]>([]);
   const [storageInfo, setStorageInfo] = useState<{
@@ -325,14 +328,66 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
               </div>
 
               <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-3">
-                <div className="mb-1.5 text-[10px] font-semibold tracking-wider uppercase text-[#c7a9ae]">
-                  Postęp bieżącego projektu
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold tracking-wider uppercase text-[#c7a9ae]">
+                  <span>Postęp bieżącego projektu</span>
+                  <span className="font-mono-tabular normal-case text-[#9f8287]">
+                    Projekty: {projects.length} · Łącznie kwestii:{' '}
+                    {projects.reduce((sum, p) => sum + p.cues.length, 0)} · Nagranych:{' '}
+                    {projects.reduce(
+                      (sum, p) => sum + p.cues.filter((c) => c.takes.length > 0).length,
+                      0
+                    )}
+                  </span>
                 </div>
                 <ProjectProgressBar project={currentProject} />
               </div>
 
+              {projects.length > 1 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative min-w-0 flex-1">
+                    <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#96777c]" />
+                    <input
+                      value={projectQuery}
+                      onChange={(e) => setProjectQuery(e.target.value)}
+                      placeholder="Szukaj projektu…"
+                      className="w-full rounded-xl border border-white/[0.08] bg-[#0c0508] py-1.5 pr-3 pl-8 text-xs text-white focus:border-[#e35b64] focus:outline-none"
+                    />
+                  </div>
+                  <select
+                    value={projectSort}
+                    onChange={(e) => setProjectSort(e.target.value as typeof projectSort)}
+                    className="rounded-xl border border-white/[0.08] bg-[#0c0508] px-2.5 py-1.5 text-xs text-white"
+                  >
+                    <option value="recent">Sortuj: Ostatnio edytowane</option>
+                    <option value="title">Sortuj: Nazwa (A–Z)</option>
+                    <option value="progress">Sortuj: Postęp nagrań ↓</option>
+                  </select>
+                </div>
+              )}
+
               <div className="space-y-2">
-                {projects.map((p) => {
+                {projects
+                  .filter((p) => {
+                    const q = projectQuery.trim().toLocaleLowerCase('pl-PL');
+                    if (!q) return true;
+                    return `${p.title} ${p.seriesTitle ?? ''} ${p.episodeCode ?? ''}`
+                      .toLocaleLowerCase('pl-PL')
+                      .includes(q);
+                  })
+                  .sort((a, b) => {
+                    if (projectSort === 'title') return a.title.localeCompare(b.title, 'pl');
+                    if (projectSort === 'progress') {
+                      const pctA = a.cues.length
+                        ? a.cues.filter((c) => c.takes.length > 0).length / a.cues.length
+                        : 0;
+                      const pctB = b.cues.length
+                        ? b.cues.filter((c) => c.takes.length > 0).length / b.cues.length
+                        : 0;
+                      return pctB - pctA || b.updatedAt - a.updatedAt;
+                    }
+                    return b.updatedAt - a.updatedAt;
+                  })
+                  .map((p) => {
                   const active = p.id === currentProject.id;
                   return (
                     <div
@@ -439,7 +494,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
             <div className="space-y-3">
               {!collabSession ? (
                 <div className="rounded-xl border border-dashed border-[#3c1d26] p-8 text-center text-[#b39498]">
-                  Połącz się z pokojem <strong>Haruka studio</strong>, aby współdzielić wiele odcinków w chmurze.
+                  Połącz się z pokojem <strong>Haraka Studio</strong>, aby współdzielić wiele odcinków w chmurze.
                 </div>
               ) : (
                 <>

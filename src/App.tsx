@@ -22,6 +22,8 @@ import { useToasts } from './hooks/useToasts';
 import { useAppUpdatePrompt } from './hooks/useAppUpdatePrompt';
 import { buildCloudAvatarMap, inferCharacterKey } from './lib/avatarStore';
 import { buildProjectDiscordSummary } from './lib/discordSummary';
+import { createPawsTrailerProject, PAWS_TRAILER_PROJECT_ID } from './lib/pawsOfPurityTrailerProject';
+import { normalizePolishDialogueTypography } from './lib/scriptStats';
 import {
   cloneCueForClipboard,
   compactTrackCues,
@@ -635,7 +637,7 @@ export default function App() {
           if (snap.error === 'unauthorized') {
             saveCollabSession(null);
             setCollabSession(null);
-            setGateNotice('Kod pokoju został zmieniony lub sesja wygasła — wpisz aktualny kod Haruka studio.');
+            setGateNotice('Kod pokoju został zmieniony lub sesja wygasła — wpisz aktualny kod Haraka Studio.');
             setGateState('checking');
           } else {
             setGateState('error');
@@ -839,7 +841,7 @@ export default function App() {
     saveCollabSession(null);
     setCollabSession(null);
     setGateState('checking');
-    setGateNotice('Wylogowano z pokoju Haruka studio — wpisz kod, aby wejść ponownie.');
+    setGateNotice('Wylogowano z pokoju Haraka Studio — wpisz kod, aby wejść ponownie.');
     setCollabStatus('offline');
     setCollabPeers([]);
     setRoomCodeInUrl(null);
@@ -2488,11 +2490,105 @@ export default function App() {
         case 'view.casting':
           setView('casting');
           break;
+        case 'view.series':
+          setView('series');
+          break;
         case 'audio.autoMaster':
           handleAutoMasterScene();
           break;
+        case 'audio.lufs14':
+          commitProject((p) => ({ ...p, targetLufs: -14 }));
+          notify('Docelowa głośność ustawiona na -14 LUFS (YouTube).', 'ok');
+          break;
+        case 'audio.lufs16':
+          commitProject((p) => ({ ...p, targetLufs: -16 }));
+          notify('Docelowa głośność ustawiona na -16 LUFS (Shorts / TikTok).', 'ok');
+          break;
+        case 'stage.aspectToggle':
+          commitProject((p) => ({ ...p, aspectRatio: p.aspectRatio === '16:9' ? '9:16' : '16:9' }));
+          notify('Przełączono proporcje obrazu (16:9 ↔ 9:16).', 'info');
+          break;
+        case 'stage.safeZones':
+          commitProject((p) => ({ ...p, showSafeZones: !p.showSafeZones }));
+          break;
+        case 'stage.adrStreamer':
+          commitProject((p) => ({ ...p, showAdrStreamer: !p.showAdrStreamer }));
+          break;
+        case 'script.cleanTypography': {
+          let cleanedCount = 0;
+          commitProject((p) => ({
+            ...p,
+            cues: p.cues.map((c) => {
+              if (c.locked) return c;
+              const cleaned = normalizePolishDialogueTypography(c.text);
+              if (cleaned && cleaned !== c.text) {
+                cleanedCount += 1;
+                return { ...c, text: cleaned, updatedAt: Date.now() };
+              }
+              return c;
+            }),
+          }));
+          notify(
+            cleanedCount > 0
+              ? `Wyczyszczono spacje/interpunkcję w ${cleanedCount} kwestiach.`
+              : 'Scenariusz ma już czystą typografię PL.',
+            cleanedCount > 0 ? 'ok' : 'info'
+          );
+          break;
+        }
+        case 'script.copyDiscord': {
+          const summary = buildProjectDiscordSummary(projectRef.current);
+          void navigator.clipboard
+            .writeText(summary)
+            .then(() => notify('Skopiowano podsumowanie projektu na Discorda!', 'ok'))
+            .catch(() => notify('Nie udało się skopiować do schowka.', 'warn'));
+          break;
+        }
+        case 'project.openTrailer': {
+          const existing = projects.find(
+            (p) => p.id === PAWS_TRAILER_PROJECT_ID || (p.seriesId === 'paws-of-purity' && p.episodeCode === 'TRAILER')
+          );
+          if (existing) {
+            setProject(existing);
+            setSelectedCueId(existing.cues[0]?.id ?? null);
+            setPlayheadSec(0);
+            setView('studio');
+            notify(`Otwarto „${existing.title}”.`, 'ok');
+          } else {
+            const trailerProj: DubbingProject = {
+              ...createPawsTrailerProject(),
+              id: PAWS_TRAILER_PROJECT_ID,
+              updatedAt: Date.now(),
+            };
+            void saveProject(trailerProj).then(() => {
+              setProjects((prev) => [trailerProj, ...prev]);
+              setProject(trailerProj);
+              setSelectedCueId(null);
+              setPlayheadSec(0);
+              setView('studio');
+              notify(`Utworzono „${trailerProj.title}”.`, 'ok');
+            });
+          }
+          break;
+        }
+        case 'project.snapshot': {
+          const label = `Migawka ${new Date().toLocaleTimeString('pl-PL')}`;
+          const snap: ProjectSnapshot = {
+            id: uid('snap'),
+            projectId: projectRef.current.id,
+            label,
+            createdAt: Date.now(),
+            project: JSON.parse(JSON.stringify(projectRef.current)),
+          };
+          void saveSnapshot(snap).then(() => notify(`Zapisano migawkę „${label}”.`, 'ok'));
+          break;
+        }
         case 'collab.open':
           setCollabOpen(true);
+          break;
+        case 'collab.inbox':
+          if (collabSession?.roomId === PRIMARY_ROOM_ID) setInboxOpen(true);
+          else notify('Skrzynka zgłoszeń jest dostępna w głównym pokoju Haraka Studio.', 'info');
           break;
         case 'inspector.cue':
           setView('studio');
@@ -2538,6 +2634,9 @@ export default function App() {
       playheadSec,
       handleUndo,
       handleRedo,
+      projects,
+      collabSession,
+      notify,
     ]
   );
 
@@ -2555,6 +2654,19 @@ export default function App() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'e') {
         e.preventDefault();
         setExportOpen(true);
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        const label = `Migawka ${new Date().toLocaleTimeString('pl-PL')}`;
+        const snap: ProjectSnapshot = {
+          id: uid('snap'),
+          projectId: projectRef.current.id,
+          label,
+          createdAt: Date.now(),
+          project: JSON.parse(JSON.stringify(projectRef.current)),
+        };
+        void saveSnapshot(snap).then(() => notify(`Zapisano migawkę „${label}”.`, 'ok'));
         return;
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !inInput) {
@@ -2704,10 +2816,10 @@ export default function App() {
       <div className="flex h-screen flex-col items-center justify-center gap-3 bg-[#070405] px-4 text-center text-[#f6eeee]">
         <img
           src="./haraka-logo.jpg"
-          alt="Haruka studio"
+          alt="Haraka Studio"
           className="h-14 w-14 rounded-full border border-[#f6eeee]/25 object-cover shadow-[0_0_24px_rgba(201,59,68,0.35)]"
         />
-        <p className="text-sm font-medium text-[#d8c0c3]">Weryfikuję dostęp do Haruka studio…</p>
+        <p className="text-sm font-medium text-[#d8c0c3]">Weryfikuję dostęp do Haraka Studio…</p>
       </div>
     );
   }
@@ -2717,13 +2829,13 @@ export default function App() {
       <div className="flex h-screen flex-col items-center justify-center gap-4 bg-[#070405] px-4 text-center text-[#f6eeee]">
         <img
           src="./haraka-logo.jpg"
-          alt="Haruka studio"
+          alt="Haraka Studio"
           className="h-14 w-14 rounded-full border border-[#f6eeee]/25 object-cover"
         />
         <div className="max-w-sm space-y-1">
           <h1 className="font-display text-lg font-bold text-white">Nie udało się zweryfikować dostępu</h1>
           <p className="text-xs text-[#b39498]">
-            Sprawdź połączenie z internetem i spróbuj ponownie połączyć się z pokojem Haruka studio.
+            Sprawdź połączenie z internetem i spróbuj ponownie połączyć się z pokojem Haraka Studio.
           </p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
@@ -2787,7 +2899,11 @@ export default function App() {
         inboxNewCount={inboxNewCount}
         onOpenPalette={() => setPaletteOpen(true)}
         onOpenHelp={() => {
-          setHelpTab(qaErrorCount > 0 ? 'qa' : 'shortcuts');
+          setHelpTab('shortcuts');
+          setHelpOpen(true);
+        }}
+        onOpenQa={() => {
+          setHelpTab('qa');
           setHelpOpen(true);
         }}
         onOpenExport={() => setExportOpen(true)}

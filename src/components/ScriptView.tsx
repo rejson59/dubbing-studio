@@ -1,7 +1,10 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  Check,
   CheckCircle2,
+  Copy,
   Download,
+  FileSpreadsheet,
   FileUp,
   Lock,
   Mic,
@@ -14,11 +17,20 @@ import {
   Trash2,
   Unlock,
   Upload,
+  Wand2,
+  X,
 } from 'lucide-react';
 import type { DubCue, DubbingProject } from '../types/dubbing';
 import { parseTranscriptAuto, rescaleCues, type TranscriptCue } from '../lib/transcript';
 import { downloadRolePack } from '../lib/rolePack';
-import { computeCps, formatClock, getCueEffectiveDuration, HIGH_CPS_THRESHOLD } from '../lib/timecode';
+import {
+  computeScriptStats,
+  exportToCsv,
+  formatScriptForDiscord,
+  normalizePolishDialogueTypography,
+} from '../lib/scriptStats';
+import { triggerBlobDownload } from '../lib/audioEngine';
+import { computeCps, formatClock, getCueEffectiveDuration, HIGH_CPS_THRESHOLD, slugifyPl } from '../lib/timecode';
 import { PLURAL, withCountPl } from '../lib/pluralizePl';
 
 interface ScriptViewProps {
@@ -51,7 +63,9 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
     'all' | 'unrecorded' | 'recorded' | 'starred' | 'review' | 'retake' | 'approved' | 'comments' | 'locked'
   >('all');
   const [charFilter, setCharFilter] = useState<string>('all');
+  const [sortBy, setSortBy] = useState<'time' | 'character' | 'cps-desc'>('time');
   const [showAlt, setShowAlt] = useState(false);
+  const [copiedDiscord, setCopiedDiscord] = useState(false);
 
   const [importOpen, setImportOpen] = useState(false);
   const [replaceOpen, setReplaceOpen] = useState(false);
@@ -64,38 +78,55 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const charMap = useMemo(() => new Map(project.characters.map((c) => [c.id, c])), [project.characters]);
+  const scriptStats = useMemo(() => computeScriptStats(project), [project]);
 
   const parsedPreview = useMemo(() => {
     if (!rawImport.trim()) return { format: 'txt' as const, cues: [] };
     return parseTranscriptAuto(rawImport);
   }, [rawImport]);
 
+  const hasActiveFilter = Boolean(query.trim() || statusFilter !== 'all' || charFilter !== 'all');
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return [...project.cues]
-      .sort((a, b) => a.startSec - b.startSec)
-      .filter((c) => {
-        if (charFilter !== 'all' && c.characterId !== charFilter) return false;
-        if (statusFilter === 'recorded' && c.takes.length === 0) return false;
-        if (statusFilter === 'unrecorded' && c.takes.length > 0) return false;
-        if (statusFilter === 'starred' && !c.takes.some((t) => t.starred)) return false;
-        if (statusFilter === 'review' && (c.reviewStatus ?? (c.takes.length > 0 ? 'review' : 'todo')) !== 'review') return false;
-        if (statusFilter === 'retake' && c.reviewStatus !== 'retake') return false;
-        if (statusFilter === 'approved' && c.reviewStatus !== 'approved') return false;
-        if (statusFilter === 'comments' && !(c.comments?.some((cm) => !cm.resolved) ?? false)) return false;
-        if (statusFilter === 'locked' && !c.locked) return false;
-        if (q) {
-          const chName = charMap.get(c.characterId)?.name.toLowerCase() ?? '';
-          return (
-            c.text.toLowerCase().includes(q) ||
-            (c.textAlt ?? '').toLowerCase().includes(q) ||
-            (c.voiceNote ?? '').toLowerCase().includes(q) ||
-            chName.includes(q)
-          );
-        }
-        return true;
+    const list = [...project.cues].filter((c) => {
+      if (charFilter !== 'all' && c.characterId !== charFilter) return false;
+      if (statusFilter === 'recorded' && c.takes.length === 0) return false;
+      if (statusFilter === 'unrecorded' && c.takes.length > 0) return false;
+      if (statusFilter === 'starred' && !c.takes.some((t) => t.starred)) return false;
+      if (statusFilter === 'review' && (c.reviewStatus ?? (c.takes.length > 0 ? 'review' : 'todo')) !== 'review') return false;
+      if (statusFilter === 'retake' && c.reviewStatus !== 'retake') return false;
+      if (statusFilter === 'approved' && c.reviewStatus !== 'approved') return false;
+      if (statusFilter === 'comments' && !(c.comments?.some((cm) => !cm.resolved) ?? false)) return false;
+      if (statusFilter === 'locked' && !c.locked) return false;
+      if (q) {
+        const chName = charMap.get(c.characterId)?.name.toLowerCase() ?? '';
+        return (
+          c.text.toLowerCase().includes(q) ||
+          (c.textAlt ?? '').toLowerCase().includes(q) ||
+          (c.voiceNote ?? '').toLowerCase().includes(q) ||
+          chName.includes(q)
+        );
+      }
+      return true;
+    });
+    if (sortBy === 'character') {
+      list.sort((a, b) => {
+        const na = charMap.get(a.characterId)?.name ?? '';
+        const nb = charMap.get(b.characterId)?.name ?? '';
+        return na.localeCompare(nb, 'pl') || a.startSec - b.startSec;
       });
-  }, [project.cues, query, statusFilter, charFilter, charMap]);
+    } else if (sortBy === 'cps-desc') {
+      list.sort((a, b) => {
+        const ca = computeCps(a.text, getCueEffectiveDuration(a));
+        const cb = computeCps(b.text, getCueEffectiveDuration(b));
+        return cb - ca || a.startSec - b.startSec;
+      });
+    } else {
+      list.sort((a, b) => a.startSec - b.startSec);
+    }
+    return list;
+  }, [project.cues, query, statusFilter, charFilter, charMap, sortBy]);
 
   const handleFileLoad = async (file: File) => {
     const text = await file.text();
@@ -158,6 +189,31 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
             <option value="locked">Zablokowane</option>
           </select>
 
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+            className="rounded-lg border border-white/[0.07] bg-[#12080b] px-2.5 py-1.5 text-xs text-white"
+            title="Sortowanie listy kwestii"
+          >
+            <option value="time">Sortuj: Czas</option>
+            <option value="character">Sortuj: Postać</option>
+            <option value="cps-desc">Sortuj: CPS ↓ (najszybsze)</option>
+          </select>
+
+          {hasActiveFilter && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                setCharFilter('all');
+                setStatusFilter('all');
+              }}
+              className="flex items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2 py-1.5 text-[11px] font-semibold text-[#e8d4d7] hover:bg-white/[0.09]"
+            >
+              <X className="h-3 w-3" /> Wyczyść filtry
+            </button>
+          )}
+
           <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#0f0609] px-2.5 py-1.5 text-xs text-[#d8c0c3]">
             <input
               type="checkbox"
@@ -195,6 +251,38 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
           )}
           <button
             type="button"
+            onClick={async () => {
+              const md = formatScriptForDiscord(project, {
+                characterId: charFilter !== 'all' ? charFilter : undefined,
+              });
+              try {
+                await navigator.clipboard.writeText(md);
+                setCopiedDiscord(true);
+                window.setTimeout(() => setCopiedDiscord(false), 1800);
+              } catch {
+                /* ignore */
+              }
+            }}
+            className="flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1.5 text-xs font-semibold text-[#d8c0c3] hover:border-[#e35b64]/50 hover:text-white"
+            title="Skopiuj wycinek scenariusza jako Markdown na Discorda"
+          >
+            {copiedDiscord ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5 text-[#a7b2ff]" />}
+            {copiedDiscord ? 'Skopiowano!' : 'Discord'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const csv = exportToCsv(project);
+              const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+              triggerBlobDownload(blob, `${slugifyPl(project.title)}-scenariusz.csv`);
+            }}
+            className="flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1.5 text-xs font-semibold text-[#d8c0c3] hover:border-[#e35b64]/50 hover:text-white"
+            title="Pobierz scenariusz jako CSV (Excel / Google Sheets)"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5 text-[#63e6be]" /> CSV
+          </button>
+          <button
+            type="button"
             onClick={() => {
               setReplaceOpen((v) => !v);
               setReplaceNotice(null);
@@ -228,6 +316,79 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Live script stats bar */}
+      {project.cues.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.05] bg-[#0c0608] px-4 py-1.5 text-[11px] text-[#c7a7ac]">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span>
+              Widoczne: <strong className="text-white">{filtered.length}/{scriptStats.totalCues}</strong>
+            </span>
+            <span>
+              Słowa: <strong className="font-mono-tabular text-white">{scriptStats.totalWords}</strong>
+            </span>
+            <span>
+              Czas dialogu: <strong className="font-mono-tabular text-white">{formatClock(scriptStats.totalDialogueSec)}</strong>
+            </span>
+            <span>
+              Śr. CPS:{' '}
+              <strong className={`font-mono-tabular ${scriptStats.avgCps > HIGH_CPS_THRESHOLD ? 'text-amber-300' : 'text-emerald-300'}`}>
+                {scriptStats.avgCps}
+              </strong>
+            </span>
+            {scriptStats.topCharacter && (
+              <span>
+                Najwięcej linii:{' '}
+                <strong className="text-[#f6eeee]">{scriptStats.topCharacter.name}</strong> ({scriptStats.topCharacter.cues})
+              </span>
+            )}
+            {scriptStats.longLineCount > 0 && (
+              <span className="text-amber-300/90">
+                Długie kwestie: <strong>{scriptStats.longLineCount}</strong>
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {scriptStats.whitespaceIssueCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  let fixed = 0;
+                  for (const c of project.cues) {
+                    if (c.locked) continue;
+                    const cleaned = normalizePolishDialogueTypography(c.text);
+                    if (cleaned && cleaned !== c.text) {
+                      onUpdateCue(c.id, { text: cleaned });
+                      fixed += 1;
+                    }
+                  }
+                  setReplaceNotice(fixed > 0 ? `Wyczyszczono interpunkcję w ${fixed} kwestiach.` : null);
+                }}
+                className="flex items-center gap-1 rounded-md border border-[#e35b64]/35 bg-[#c93b44]/15 px-2 py-0.5 text-[10px] font-bold text-[#ffd6da] hover:bg-[#c93b44]/25"
+                title="Usuń podwójne spacje, spacje przed przecinkami i popraw myślniki dialogowe"
+              >
+                <Wand2 className="h-3 w-3" /> Wyczyść spacje ({scriptStats.whitespaceIssueCount})
+              </button>
+            )}
+            {filtered.some((c) => !c.locked && c.takes.length > 0 && c.reviewStatus !== 'approved') && (
+              <button
+                type="button"
+                onClick={() => {
+                  for (const c of filtered) {
+                    if (!c.locked && c.takes.length > 0 && c.reviewStatus !== 'approved') {
+                      onUpdateCue(c.id, { reviewStatus: 'approved' });
+                    }
+                  }
+                }}
+                className="flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-950/35 px-2 py-0.5 text-[10px] font-bold text-emerald-200 hover:bg-emerald-900/45"
+                title="Zatwierdź wszystkie widoczne nagrane i odblokowane kwestie"
+              >
+                <CheckCircle2 className="h-3 w-3" /> Zatwierdź nagrane
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Collapsible Import Drawer */}
       {/* Bulk Find & Replace Drawer */}

@@ -1,5 +1,5 @@
 import type { CueEmotion, DubCharacter, DubbingProject } from '../types/dubbing';
-import { formatClock } from './timecode.ts';
+import { formatClock, slugifyPl } from './timecode.ts';
 
 export const EMOTION_LABELS_PL: Record<CueEmotion, string> = {
   neutral: '',
@@ -66,17 +66,8 @@ export function buildRolePackText(project: DubbingProject, character: DubCharact
 }
 
 export function buildRolePackFilename(projectTitle: string, characterName: string): string {
-  const slug = (s: string) =>
-    s
-      .toLowerCase()
-      .replace(/ł/g, 'l')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 36);
-  const p = slug(projectTitle) || 'projekt';
-  const c = slug(characterName) || 'rola';
+  const p = slugifyPl(projectTitle, 'projekt', 36);
+  const c = slugifyPl(characterName, 'rola', 36);
   return `role-pack-${p}-${c}.txt`;
 }
 
