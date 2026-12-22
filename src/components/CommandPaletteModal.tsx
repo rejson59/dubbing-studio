@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CornerDownLeft, Search } from 'lucide-react';
+import { Clock, CornerDownLeft, Search } from 'lucide-react';
 import { searchCommands, type CommandDef } from '../lib/commandPalette';
+import { RECENT_COMMANDS_KEY, recordRecentCommand } from '../lib/studioGuide';
 
 interface CommandPaletteModalProps {
   open: boolean;
@@ -8,6 +9,14 @@ interface CommandPaletteModalProps {
   onExecute: (commandId: string) => void;
   onClose: () => void;
 }
+
+const QUICK_CHIPS = [
+  { id: 'help.guide', label: 'Przewodnik' },
+  { id: 'project.openTrailer', label: 'Zwiastun' },
+  { id: 'project.qa', label: 'QA' },
+  { id: 'project.export', label: 'Eksport' },
+  { id: 'script.cleanTypography', label: 'Wyczyść spacje' },
+] as const;
 
 export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   open,
@@ -17,6 +26,14 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
+  const [recentIds, setRecentIds] = useState<string[]>(() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(RECENT_COMMANDS_KEY) ?? '[]');
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -27,7 +44,15 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     }
   }, [open]);
 
-  const filtered = useMemo(() => searchCommands(commands, query), [commands, query]);
+  const filtered = useMemo(() => {
+    const res = searchCommands(commands, query);
+    if (query.trim()) return res;
+    const recentSet = new Set(recentIds);
+    const recents = recentIds
+      .map((id) => commands.find((c) => c.id === id))
+      .filter((c): c is CommandDef => Boolean(c));
+    return [...recents, ...res.filter((c) => !recentSet.has(c.id))];
+  }, [commands, query, recentIds]);
 
   useEffect(() => {
     if (activeIdx >= filtered.length) setActiveIdx(0);
@@ -37,6 +62,13 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
 
   const runItem = (it: CommandDef | undefined) => {
     if (!it) return;
+    const nextRecent = recordRecentCommand(recentIds, it.id, 5);
+    setRecentIds(nextRecent);
+    try {
+      localStorage.setItem(RECENT_COMMANDS_KEY, JSON.stringify(nextRecent));
+    } catch {
+      /* ignore */
+    }
     onClose();
     onExecute(it.id);
   };
@@ -74,7 +106,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                 runItem(filtered[activeIdx]);
               }
             }}
-            placeholder="Wpisz polecenie (np. nagraj, eksport, srt, dsp, marker)…"
+            placeholder="Wpisz polecenie (np. przewodnik, zwiastun, eksport, srt, dsp)…"
             className="w-full bg-transparent text-sm text-[#f6eeee] placeholder:text-[#8f7278] focus:outline-none"
           />
           <kbd className="rounded border border-white/[0.1] bg-white/[0.05] px-1.5 py-0.5 text-[10px] text-[#bfa4a9]">
@@ -82,35 +114,64 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
           </kbd>
         </div>
 
+        {/* Quick-access chips */}
+        {!query.trim() && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.05] bg-black/20 px-4 py-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {QUICK_CHIPS.map((chip) => {
+                const cmd = commands.find((c) => c.id === chip.id);
+                if (!cmd) return null;
+                return (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    onClick={() => runItem(cmd)}
+                    className="rounded-full border border-white/[0.09] bg-white/[0.04] px-2.5 py-0.5 text-[10px] font-semibold text-[#e6d0d3] transition hover:border-[#e35b64]/50 hover:text-white"
+                  >
+                    {chip.label}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="font-mono-tabular text-[10px] text-[#9b7e83]">
+              {filtered.length} akcji
+            </span>
+          </div>
+        )}
+
         <div className="max-h-80 overflow-y-auto p-2">
           {filtered.length === 0 ? (
             <div className="p-6 text-center text-xs text-[#9e7f85]">Brak pasujących poleceń.</div>
           ) : (
-            filtered.map((it, idx) => (
-              <button
-                key={it.id}
-                onMouseEnter={() => setActiveIdx(idx)}
-                onClick={() => runItem(it)}
-                className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition ${
-                  idx === activeIdx ? 'bg-[#c93b44]/24 text-[#fff7f7]' : 'text-[#dcc6c9] hover:bg-white/[0.05]'
-                }`}
-              >
-                <div className="flex min-w-0 flex-1 items-center gap-2">
-                  <span className="rounded bg-white/[0.06] px-1.5 py-0.5 text-[9px] font-semibold uppercase text-[#b89a9e]">
-                    {it.group}
-                  </span>
-                  <span className="truncate font-semibold">{it.label}</span>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  {it.shortcut && (
-                    <kbd className="font-mono-tabular rounded border border-white/[0.1] bg-[#0c0508] px-1.5 py-0.5 text-[10px] text-[#f6eeee]">
-                      {it.shortcut}
-                    </kbd>
-                  )}
-                  {idx === activeIdx && <CornerDownLeft className="h-3.5 w-3.5 text-[#f6eeee]" />}
-                </div>
-              </button>
-            ))
+            filtered.map((it, idx) => {
+              const isRecent = !query.trim() && recentIds.includes(it.id);
+              return (
+                <button
+                  key={it.id}
+                  onMouseEnter={() => setActiveIdx(idx)}
+                  onClick={() => runItem(it)}
+                  className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition ${
+                    idx === activeIdx ? 'bg-[#c93b44]/24 text-[#fff7f7]' : 'text-[#dcc6c9] hover:bg-white/[0.05]'
+                  }`}
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <span className="inline-flex items-center gap-1 rounded bg-white/[0.06] px-1.5 py-0.5 text-[9px] font-semibold uppercase text-[#b89a9e]">
+                      {isRecent && <Clock className="h-2.5 w-2.5 text-[#63e6be]" />}
+                      {it.group}
+                    </span>
+                    <span className="truncate font-semibold">{it.label}</span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {it.shortcut && (
+                      <kbd className="font-mono-tabular rounded border border-white/[0.1] bg-[#0c0508] px-1.5 py-0.5 text-[10px] text-[#f6eeee]">
+                        {it.shortcut}
+                      </kbd>
+                    )}
+                    {idx === activeIdx && <CornerDownLeft className="h-3.5 w-3.5 text-[#f6eeee]" />}
+                  </div>
+                </button>
+              );
+            })
           )}
         </div>
       </div>

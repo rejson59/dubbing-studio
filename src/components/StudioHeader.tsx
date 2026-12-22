@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  BookOpen,
   ChevronDown,
   Clapperboard,
   Cloud,
@@ -54,6 +55,7 @@ interface StudioHeaderProps {
   onOpenPalette: () => void;
   onOpenHelp: () => void;
   onOpenQa?: () => void;
+  onOpenGuide?: () => void;
   onOpenExport: () => void;
   onRenameProject: (title: string) => void;
 }
@@ -87,6 +89,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   onOpenPalette,
   onOpenHelp,
   onOpenQa,
+  onOpenGuide,
   onOpenExport,
   onRenameProject,
 }) => {
@@ -220,6 +223,17 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               title="Otwórz bezpośrednio listę zgłoszeń kontroli jakości (QA)"
             >
               QA: {qaTotal}
+            </button>
+          )}
+          {onOpenGuide && (
+            <button
+              type="button"
+              onClick={onOpenGuide}
+              className="hidden items-center gap-1 rounded-full border border-[#63e6be]/35 bg-[#63e6be]/10 px-2.5 py-1 text-[11px] font-semibold text-[#b8f7e3] transition hover:bg-[#63e6be]/20 lg:flex"
+              title="Otwórz interaktywny przewodnik i listę nowości (Co nowego?)"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              <span>Przewodnik</span>
             </button>
           )}
         </div>
@@ -470,6 +484,21 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               )}
 
               <div className="my-1 border-t border-white/[0.06]" />
+
+              {onOpenGuide && (
+                <button
+                  onClick={() => {
+                    onOpenGuide();
+                    setMenuOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg bg-[#63e6be]/10 px-2.5 py-2 text-left font-medium text-[#c9ffec] hover:bg-[#63e6be]/18"
+                >
+                  <span className="flex items-center gap-2">
+                    <BookOpen className="h-3.5 w-3.5 text-[#63e6be]" /> Przewodnik & Co nowego?
+                  </span>
+                  <span className="text-[9px] font-bold uppercase text-[#63e6be]">Tour</span>
+                </button>
+              )}
 
               <button
                 onClick={() => {
