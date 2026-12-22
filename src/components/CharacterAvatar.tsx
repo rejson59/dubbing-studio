@@ -68,6 +68,7 @@ export const CharacterAvatar: React.FC<CharacterAvatarProps> = ({
           alt={name}
           loading="lazy"
           decoding="async"
+          referrerPolicy="no-referrer"
           onError={() => setFailedSrc(resolvedSrc ?? null)}
           className="h-full w-full object-cover object-top"
         />

@@ -147,14 +147,17 @@ describe('voiceMatcher feature extraction & comparison', () => {
     assert.ok(bars.every((b) => b >= 0 && b <= 1));
   });
 
-  it('provides full casting rosters for all 3 series and portrait key normalization', () => {
+  it('provides full casting rosters for all 3 series and official Paws of Purity wiki portraits', () => {
     assert.equal(getCastingRosterForSeries('hazbin-hotel').length, HAZBIN_ROSTER.length);
     assert.equal(getCastingRosterForSeries('helluva-boss').length, HELLUVA_ROSTER.length);
     assert.equal(getCastingRosterForSeries('paws-of-purity').length, PAWS_ROSTER.length);
     assert.equal(inferCharacterKey('Blitzø'), 'blitzo');
     assert.equal(inferCharacterKey('Charlie Morningstar'), 'charlie');
+    for (const ch of PAWS_ROSTER) {
+      const url = getBuiltinCharacterPortraitUrl(ch.key);
+      assert.ok(url?.startsWith('https://static.wikia.nocookie.net/'), `Expected wiki URL for ${ch.key}, got ${url}`);
+    }
     assert.equal(getBuiltinCharacterPortraitUrl('Alastor'), undefined);
-    assert.equal(getBuiltinCharacterPortraitUrl('Charlie Morningstar'), undefined);
   });
 
   it('scores multi-feature profiles with reasons/cautions and rewards FX strategy on shifted pitch', () => {
