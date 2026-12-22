@@ -1,15 +1,20 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Copy,
   Download,
   Film,
   Gauge,
+  Maximize2,
   Mic,
+  Minimize2,
   Play,
   RotateCcw,
+  Search,
   Square,
   Star,
   Trash2,
@@ -23,6 +28,7 @@ import type {
 } from '../types/dubbing';
 import { calcAutoFitSpeed, formatClock, getCueEffectiveDuration } from '../lib/timecode';
 import { downloadRolePack, EMOTION_LABELS_PL } from '../lib/rolePack';
+import { calcRemainingBoothTime } from '../lib/studioGuide';
 import { CueCommentsSection } from './CueCommentsSection';
 import { buildYouTubeEmbedUrl, sendYouTubeCommand } from '../lib/youtube';
 
@@ -80,6 +86,10 @@ export const BoothView: React.FC<BoothViewProps> = ({
 }) => {
   const [roleFilter, setRoleFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'todo' | 'retake' | 'review' | 'approved' | 'comments'>('all');
+  const [queueQuery, setQueueQuery] = useState('');
+  const [focusMode, setFocusMode] = useState(false);
+  const [promptSizePx, setPromptSizePx] = useState<number>(24);
+  const [copiedLine, setCopiedLine] = useState(false);
   const [autoAdvance, setAutoAdvance] = useState<boolean>(() => {
     try {
       return localStorage.getItem('haraka_booth_auto_advance_v1') !== '0';
@@ -109,6 +119,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
   const charMap = useMemo(() => new Map(project.characters.map((c) => [c.id, c])), [project.characters]);
 
   const filteredCues = useMemo(() => {
+    const q = queueQuery.trim().toLocaleLowerCase('pl-PL');
     return [...project.cues]
       .sort((a, b) => a.startSec - b.startSec)
       .filter((c) => (roleFilter === 'all' ? true : c.characterId === roleFilter))
@@ -117,8 +128,15 @@ export const BoothView: React.FC<BoothViewProps> = ({
         if (statusFilter === 'comments') return c.comments?.some((cm) => !cm.resolved) ?? false;
         const st: CueReviewStatus = c.reviewStatus ?? (c.takes.length > 0 ? 'review' : 'todo');
         return st === statusFilter;
+      })
+      .filter((c) => {
+        if (!q) return true;
+        const chName = charMap.get(c.characterId)?.name ?? '';
+        return `${c.text} ${c.textAlt ?? ''} ${c.voiceNote ?? ''} ${chName}`.toLocaleLowerCase('pl-PL').includes(q);
       });
-  }, [project.cues, roleFilter, statusFilter]);
+  }, [project.cues, roleFilter, statusFilter, queueQuery, charMap]);
+
+  const timeEstimate = useMemo(() => calcRemainingBoothTime(filteredCues), [filteredCues]);
 
   const activeCue =
     filteredCues.find((c) => c.id === selectedCueId) ??
@@ -366,7 +384,8 @@ export const BoothView: React.FC<BoothViewProps> = ({
             )}
 
             <div className="rounded-xl border border-white/[0.065] bg-[#0e0608] px-3 py-1.5 font-mono-tabular text-[11px] text-[#d9a0a4]">
-              <strong className="text-[#f6eeee]">{doneCount}</strong>/{filteredCues.length} nagr. ·{' '}
+              <strong className="text-[#f6eeee]">{doneCount}</strong>/{filteredCues.length} nagr.
+              {timeEstimate.estimatedSessionMin > 0 ? ` · ~${timeEstimate.estimatedSessionMin} min` : ' · gotowe!'} ·{' '}
               <span className="text-emerald-300">{approvedCount} zatw.</span>
             </div>
           </div>
@@ -382,7 +401,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
             </p>
           </div>
         ) : (
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className={`grid gap-4 ${focusMode ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_320px]'}`}>
             {/* Main booth stage */}
             <div className="flex flex-col gap-4">
               {/* Video preview or atmospheric Haraka rose card */}
@@ -515,6 +534,55 @@ export const BoothView: React.FC<BoothViewProps> = ({
                         <Download className="h-3 w-3 text-[#63e6be]" /> Role Pack
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const text = `[${formatClock(activeCue.startSec)}] ${activeChar?.name ?? 'Postać'}: „${activeCue.text}”`;
+                        try {
+                          await navigator.clipboard.writeText(text);
+                          setCopiedLine(true);
+                          window.setTimeout(() => setCopiedLine(false), 1600);
+                        } catch {
+                          /* ignore */
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2 py-1 text-[10px] font-semibold text-[#d8c0c3] transition hover:border-[#e35b64]/50 hover:text-white"
+                      title="Skopiuj tę kwestię do schowka (np. dla reżysera na Discordzie)"
+                    >
+                      {copiedLine ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3 text-[#a7b2ff]" />}
+                      {copiedLine ? 'Skopiowano' : 'Kopiuj'}
+                    </button>
+                    <div className="flex items-center overflow-hidden rounded-lg border border-white/[0.1] bg-white/[0.03] text-[10px] font-bold">
+                      <button
+                        type="button"
+                        onClick={() => setPromptSizePx((v) => Math.max(16, v - 3))}
+                        className="px-2 py-1 text-[#d8c0c3] hover:bg-white/[0.08] hover:text-white"
+                        title="Zmniejsz czcionkę"
+                      >
+                        A−
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPromptSizePx((v) => Math.min(44, v + 3))}
+                        className="border-l border-white/[0.08] px-2 py-1 text-[#d8c0c3] hover:bg-white/[0.08] hover:text-white"
+                        title="Powiększ czcionkę"
+                      >
+                        A+
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setFocusMode((v) => !v)}
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-semibold transition ${
+                        focusMode
+                          ? 'border-[#e35b64]/55 bg-[#c93b44]/20 text-white'
+                          : 'border-white/[0.1] bg-white/[0.04] text-[#d8c0c3] hover:text-white'
+                      }`}
+                      title="Tryb Fokus (ukryj/pokaż kolejkę kwestii obok)"
+                    >
+                      {focusMode ? <Minimize2 className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
+                      {focusMode ? 'Pokaż kolejkę' : 'Fokus'}
+                    </button>
                   </div>
 
                   {/* Review Status Pills */}
@@ -552,7 +620,10 @@ export const BoothView: React.FC<BoothViewProps> = ({
                 )}
 
                 {/* Main Polish Line */}
-                <p className="text-xl leading-snug font-semibold text-[#fff7f7] sm:text-2xl">
+                <p
+                  className="leading-snug font-semibold text-[#fff7f7] transition-all"
+                  style={{ fontSize: `${promptSizePx}px` }}
+                >
                   „{activeCue.text}”
                 </p>
 
@@ -700,7 +771,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
             </div>
 
             {/* Right sidebar: Takes & Line Queue */}
-            <aside className="flex flex-col gap-3">
+            {!focusMode && <aside className="flex flex-col gap-3">
               {/* Takes for active cue */}
               <div className="rounded-2xl border border-white/[0.065] bg-[#10080b] p-3.5">
                 <div className="mb-2 flex items-center justify-between text-xs font-bold text-[#f6eeee]">
@@ -818,8 +889,19 @@ export const BoothView: React.FC<BoothViewProps> = ({
 
               {/* Compact Cue Queue */}
               <div className="max-h-80 overflow-y-auto rounded-2xl border border-white/[0.06] bg-[#12080b] p-2.5 lg:max-h-[380px]">
-                <div className="mb-2 px-1 text-[10px] font-bold uppercase tracking-wider text-[#b8979c]">
-                  Kolejka kwestii
+                <div className="mb-2 flex items-center justify-between gap-2 px-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#b8979c]">
+                    Kolejka kwestii ({filteredCues.length})
+                  </span>
+                </div>
+                <div className="relative mb-2">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3 w-3 -translate-y-1/2 text-[#8d6f74]" />
+                  <input
+                    value={queueQuery}
+                    onChange={(e) => setQueueQuery(e.target.value)}
+                    placeholder="Szukaj kwestii w kolejce…"
+                    className="w-full rounded-lg border border-white/[0.08] bg-[#0c0508] py-1 pr-2.5 pl-7 text-[11px] text-white placeholder:text-[#74575c] focus:border-[#e35b64] focus:outline-none"
+                  />
                 </div>
                 <div className="space-y-1">
                   {filteredCues.map((c, idx) => {
@@ -871,7 +953,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                   })}
                 </div>
               </div>
-            </aside>
+            </aside>}
           </div>
         )}
       </div>

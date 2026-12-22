@@ -4,14 +4,18 @@ import {
   Check,
   Copy,
   ExternalLink,
+  FileSpreadsheet,
   Inbox,
   Loader2,
   RefreshCw,
+  Search,
   UserCheck,
   X,
 } from 'lucide-react';
 import type { CollabSession } from '../types/dubbing';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../lib/supabaseConfig';
+import { exportInboxToCsv, filterInboxMessages } from '../lib/studioGuide';
+import { triggerBlobDownload } from '../lib/audioEngine';
 
 export interface ContactMessage {
   id: string;
@@ -63,8 +67,11 @@ export const InboxModal: React.FC<InboxModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | ContactMessage['status']>('all');
+  const [roleFilter, setRoleFilter] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copiedDmId, setCopiedDmId] = useState<string | null>(null);
+  const [copiedAllNew, setCopiedAllNew] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   const loadMessages = useCallback(async () => {
@@ -136,7 +143,14 @@ export const InboxModal: React.FC<InboxModalProps> = ({
 
   if (!open) return null;
 
-  const visible = filter === 'all' ? items : items.filter((it) => it.status === filter);
+  const uniqueRoles = Array.from(new Set(items.map((it) => it.role).filter(Boolean))).sort((a, b) =>
+    a.localeCompare(b, 'pl')
+  );
+  const visible = filterInboxMessages(items, {
+    status: filter,
+    role: roleFilter,
+    query: searchQuery,
+  });
   const counts = {
     all: items.length,
     new: items.filter((i) => i.status === 'new').length,
@@ -192,28 +206,98 @@ export const InboxModal: React.FC<InboxModalProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-white/[0.06] bg-[#0c0508] px-5 py-2.5">
-          {(
-            [
-              ['all', 'Wszystkie'],
-              ['new', 'Nowe'],
-              ['invited', 'Zaproszeni'],
-              ['archived', 'Archiwum'],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setFilter(key)}
-              className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
-                filter === key
-                  ? 'bg-[#f6eeee] text-[#14070a]'
-                  : 'bg-white/[0.04] text-[#c3a8ad] hover:bg-white/[0.09] hover:text-white'
-              }`}
-            >
-              {label} <span className="font-mono-tabular opacity-70">{counts[key]}</span>
-            </button>
-          ))}
+        <div className="space-y-2 border-b border-white/[0.06] bg-[#0c0508] px-5 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  ['all', 'Wszystkie'],
+                  ['new', 'Nowe'],
+                  ['invited', 'Zaproszeni'],
+                  ['archived', 'Archiwum'],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setFilter(key)}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                    filter === key
+                      ? 'bg-[#f6eeee] text-[#14070a]'
+                      : 'bg-white/[0.04] text-[#c3a8ad] hover:bg-white/[0.09] hover:text-white'
+                  }`}
+                >
+                  {label} <span className="font-mono-tabular opacity-70">{counts[key]}</span>
+                </button>
+              ))}
+            </div>
+            {items.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {counts.new > 0 && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const contacts = items
+                        .filter((i) => i.status === 'new')
+                        .map((i) => `${i.nickname} (${i.role}): ${i.contact}`)
+                        .join('\n');
+                      try {
+                        await navigator.clipboard.writeText(contacts);
+                        setCopiedAllNew(true);
+                        window.setTimeout(() => setCopiedAllNew(false), 1800);
+                      } catch {
+                        /* ignore */
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2 py-1 text-[10px] font-semibold text-[#d9c0c4] hover:text-white"
+                  >
+                    {copiedAllNew ? <Check className="h-3 w-3 text-[#63e6be]" /> : <Copy className="h-3 w-3" />}
+                    {copiedAllNew ? 'Skopiowano!' : 'Kopiuj nowe'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const csv = exportInboxToCsv(visible);
+                    triggerBlobDownload(
+                      new Blob([csv], { type: 'text/csv;charset=utf-8' }),
+                      'haraka-zgloszenia.csv'
+                    );
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2 py-1 text-[10px] font-semibold text-[#d9c0c4] hover:border-[#63e6be]/45 hover:text-white"
+                >
+                  <FileSpreadsheet className="h-3 w-3 text-[#63e6be]" /> CSV
+                </button>
+              </div>
+            )}
+          </div>
+          {items.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#8d6f74]" />
+                <input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Szukaj po nicku, kontakcie lub treści…"
+                  className="w-full rounded-lg border border-white/[0.08] bg-[#140a0e] py-1 pr-2.5 pl-8 text-xs text-white placeholder:text-[#74575c] focus:border-[#e35b64] focus:outline-none"
+                />
+              </div>
+              {uniqueRoles.length > 1 && (
+                <select
+                  value={roleFilter}
+                  onChange={(e) => setRoleFilter(e.target.value)}
+                  className="rounded-lg border border-white/[0.08] bg-[#140a0e] px-2.5 py-1 text-xs text-white"
+                >
+                  <option value="all">Wszystkie role</option>
+                  {uniqueRoles.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">

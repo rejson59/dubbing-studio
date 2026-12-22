@@ -24,6 +24,7 @@ import { buildCloudAvatarMap, inferCharacterKey } from './lib/avatarStore';
 import { buildProjectDiscordSummary } from './lib/discordSummary';
 import { createPawsTrailerProject, PAWS_TRAILER_PROJECT_ID } from './lib/pawsOfPurityTrailerProject';
 import { normalizePolishDialogueTypography } from './lib/scriptStats';
+import { GUIDE_SEEN_KEY, type GuideActionTarget } from './lib/studioGuide';
 import {
   cloneCueForClipboard,
   compactTrackCues,
@@ -144,6 +145,7 @@ const ScratchpadModal = lazy(() => import('./components/ScratchpadModal').then((
 const InboxModal = lazy(() => import('./components/InboxModal').then((m) => ({ default: m.InboxModal })));
 const ExportModal = lazy(() => import('./components/ExportModal').then((m) => ({ default: m.ExportModal })));
 const AutoDubModal = lazy(() => import('./components/AutoDubModal').then((m) => ({ default: m.AutoDubModal })));
+const StudioGuideModal = lazy(() => import('./components/StudioGuideModal').then((m) => ({ default: m.StudioGuideModal })));
 
 const ACTIVE_PROJECT_KEY = 'dubbing_studio_active_project_v1';
 
@@ -237,6 +239,8 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpTab, setHelpTab] = useState<'shortcuts' | 'qa'>('shortcuts');
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [guideInitialTab, setGuideInitialTab] = useState<'tour' | 'changelog' | 'cheatsheet'>('tour');
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
   const {
     adrCountInEnabled,
@@ -2616,6 +2620,10 @@ export default function App() {
           setHelpTab('qa');
           setHelpOpen(true);
           break;
+        case 'help.guide':
+          setGuideInitialTab('tour');
+          setGuideOpen(true);
+          break;
         default:
           break;
       }
@@ -2638,6 +2646,63 @@ export default function App() {
       collabSession,
       notify,
     ]
+  );
+
+  useEffect(() => {
+    if (gateState !== 'verified') return;
+    try {
+      if (localStorage.getItem(GUIDE_SEEN_KEY) === '1') return;
+      const t = window.setTimeout(() => {
+        setGuideInitialTab('changelog');
+        setGuideOpen(true);
+      }, 650);
+      return () => window.clearTimeout(t);
+    } catch {
+      /* ignore storage errors */
+    }
+  }, [gateState]);
+
+  const handleGuideAction = useCallback(
+    (target: GuideActionTarget) => {
+      if (target.kind === 'view') {
+        setView(target.view);
+        return;
+      }
+      if (target.modal === 'projects') setProjectsOpen(true);
+      else if (target.modal === 'export') setExportOpen(true);
+      else if (target.modal === 'qa') {
+        setHelpTab('qa');
+        setHelpOpen(true);
+      } else if (target.modal === 'teleprompter') setTeleprompterOpen(true);
+      else if (target.modal === 'palette') setPaletteOpen(true);
+      else if (target.modal === 'trailer') {
+        const existing = projects.find(
+          (p) => p.id === PAWS_TRAILER_PROJECT_ID || (p.seriesId === 'paws-of-purity' && p.episodeCode === 'TRAILER')
+        );
+        if (existing) {
+          setProject(existing);
+          setSelectedCueId(existing.cues[0]?.id ?? null);
+          setPlayheadSec(0);
+          setView('studio');
+          notify(`Otwarto „${existing.title}”.`, 'ok');
+        } else {
+          const trailerProj: DubbingProject = {
+            ...createPawsTrailerProject(),
+            id: PAWS_TRAILER_PROJECT_ID,
+            updatedAt: Date.now(),
+          };
+          void saveProject(trailerProj).then(() => {
+            setProjects((prev) => [trailerProj, ...prev]);
+            setProject(trailerProj);
+            setSelectedCueId(null);
+            setPlayheadSec(0);
+            setView('studio');
+            notify(`Utworzono „${trailerProj.title}”.`, 'ok');
+          });
+        }
+      }
+    },
+    [projects, notify]
   );
 
   // Global Keyboard Shortcuts
@@ -2905,6 +2970,10 @@ export default function App() {
         onOpenQa={() => {
           setHelpTab('qa');
           setHelpOpen(true);
+        }}
+        onOpenGuide={() => {
+          setGuideInitialTab('tour');
+          setGuideOpen(true);
         }}
         onOpenExport={() => setExportOpen(true)}
         onRenameProject={(title) => commitProject((p) => ({ ...p, title }))}
@@ -3907,6 +3976,26 @@ export default function App() {
         onExecute={handlePaletteCommand}
         onClose={() => setPaletteOpen(false)}
       />
+
+      {guideOpen && (
+        <Suspense fallback={null}>
+          <StudioGuideModal
+            open={guideOpen}
+            initialTab={guideInitialTab}
+            onClose={(dontShowAgain) => {
+              if (dontShowAgain) {
+                try {
+                  localStorage.setItem(GUIDE_SEEN_KEY, '1');
+                } catch {
+                  /* ignore */
+                }
+              }
+              setGuideOpen(false);
+            }}
+            onAction={handleGuideAction}
+          />
+        </Suspense>
+      )}
 
       <HelpQaModal
         open={helpOpen}

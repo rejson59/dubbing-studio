@@ -94,6 +94,7 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
   const [newEpRuntime, setNewEpRuntime] = useState('24 min');
 
   const [newCharName, setNewCharName] = useState('');
+  const [castSearchQuery, setCastSearchQuery] = useState('');
   const [newCharEmoji, setNewCharEmoji] = useState('🎭');
   const [newCharRole, setNewCharRole] = useState('');
 
@@ -869,9 +870,29 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                     </button>
                   </div>
 
+                  {/* Cast Search */}
+                  {activeSeries.characters.length > 4 && (
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#96777c]" />
+                      <input
+                        value={castSearchQuery}
+                        onChange={(e) => setCastSearchQuery(e.target.value)}
+                        placeholder="Szukaj postaci lub aktora w obsadzie serii…"
+                        className="w-full rounded-xl border border-white/[0.08] bg-[#0c0508] py-1.5 pr-3 pl-9 text-xs text-white focus:border-[#e35b64] focus:outline-none"
+                      />
+                    </div>
+                  )}
+
                   {/* Cast Grid */}
                   <div className="grid gap-2 sm:grid-cols-2">
-                    {activeSeries.characters.map((ch) => {
+                    {activeSeries.characters
+                      .filter((ch) => {
+                        const q = castSearchQuery.trim().toLocaleLowerCase('pl-PL');
+                        if (!q) return true;
+                        const actor = seriesBindings[ch.key]?.actorName ?? '';
+                        return `${ch.name} ${ch.role} ${actor}`.toLocaleLowerCase('pl-PL').includes(q);
+                      })
+                      .map((ch) => {
                       const binding = seriesBindings[ch.key] ?? { actorName: '', defaultVoicePreset: ch.defaultVoicePreset };
                       return (
                         <div

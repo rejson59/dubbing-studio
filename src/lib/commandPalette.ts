@@ -79,5 +79,6 @@ export const STUDIO_COMMANDS: CommandDef[] = [
   { id: 'inspector.sfx', label: 'Inspektor: Pad efektów SFX', group: 'Widok', keywords: ['sfx', 'dzwieki', 'boom', 'whoosh'] },
   { id: 'project.projects', label: 'Menedżer projektów i historia wersji', group: 'Projekt', keywords: ['projekty', 'migawki', 'backup', 'json'] },
   { id: 'project.export', label: 'Eksportuj (WAV / Stems / MP4 / WebM / SRT)', group: 'Projekt', keywords: ['export', 'render', 'mp4', 'wav', 'srt'], shortcut: 'Ctrl+E' },
+  { id: 'help.guide', label: 'Przewodnik i „Co nowego?” (Tutorial krok po kroku)', group: 'Pomoc', keywords: ['tutorial', 'przewodnik', 'pomoc', 'nowosci', 'jak', 'start', 'guide', 'help', 'co nowego'] },
   { id: 'project.qa', label: 'Kontrola jakości projektu (QA)', group: 'Projekt', keywords: ['qa', 'audyt', 'bledy', 'sprawdz'], shortcut: '?' },
 ];
