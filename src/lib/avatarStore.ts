@@ -72,14 +72,14 @@ export function inferCharacterKey(nameOrKey: string | null | undefined): string 
  * and graceful fallback to Haraka Noir monograms if offline/blocked.
  */
 const PAWS_WIKI_PORTRAITS: Record<string, string> = {
-  mylo: 'https://static.wikia.nocookie.net/paws-of-purity/images/d/da/Mylo_cropped.png/revision/latest/scale-to-width-down/256?cb=20261018183249',
-  sox: 'https://static.wikia.nocookie.net/international-entertainment-project/images/3/3a/Sox_%28Paws_of_Purity%29.jpg/revision/latest/scale-to-width-down/256?cb=20261109214640',
-  ivy: 'https://static.wikia.nocookie.net/paws-of-purity/images/4/4d/Ivy_trailer-cropped.png/revision/latest/scale-to-width-down/256?cb=20260903002328',
-  malachi: 'https://static.wikia.nocookie.net/international-entertainment-project/images/d/db/Malachi_%28Paws_of_Purity%29.jpg/revision/latest/scale-to-width-down/256?cb=20261109214733',
-  shiloh: 'https://static.wikia.nocookie.net/paws-of-purity/images/5/5d/Shiloh_Pilot.png/revision/latest/scale-to-width-down/256?cb=20261126012035',
-  sonya: 'https://static.wikia.nocookie.net/paws-of-purity/images/b/b3/Sonya_trailer.png/revision/latest/scale-to-width-down/256?cb=20261102202959',
-  rico: 'https://static.wikia.nocookie.net/paws-of-purity/images/6/61/Meet-rico-cropped.png/revision/latest/scale-to-width-down/256?cb=20261117063112',
-  'mr-howl': 'https://static.wikia.nocookie.net/paws-of-purity/images/2/20/Meet_mal_headphone_announcement.png/revision/latest/scale-to-width-down/256?cb=20261111114721',
+  mylo: 'https://static.wikia.nocookie.net/paws-of-purity/images/d/da/Mylo_cropped.png/revision/latest/scale-to-width-down/512?cb=20261018183249',
+  sox: 'https://static.wikia.nocookie.net/international-entertainment-project/images/3/3a/Sox_%28Paws_of_Purity%29.jpg/revision/latest/scale-to-width-down/512?cb=20261109214640',
+  ivy: 'https://static.wikia.nocookie.net/paws-of-purity/images/4/4d/Ivy_trailer-cropped.png/revision/latest/scale-to-width-down/512?cb=20260903002328',
+  malachi: 'https://static.wikia.nocookie.net/international-entertainment-project/images/d/db/Malachi_%28Paws_of_Purity%29.jpg/revision/latest/scale-to-width-down/512?cb=20261109214733',
+  shiloh: 'https://static.wikia.nocookie.net/paws-of-purity/images/5/5d/Shiloh_Pilot.png/revision/latest/scale-to-width-down/512?cb=20261126012035',
+  sonya: 'https://static.wikia.nocookie.net/paws-of-purity/images/b/b3/Sonya_trailer.png/revision/latest/scale-to-width-down/512?cb=20261102202959',
+  rico: 'https://static.wikia.nocookie.net/paws-of-purity/images/6/61/Meet-rico-cropped.png/revision/latest/scale-to-width-down/512?cb=20261117063112',
+  'mr-howl': 'https://static.wikia.nocookie.net/paws-of-purity/images/2/20/Meet_mal_headphone_announcement.png/revision/latest/scale-to-width-down/512?cb=20261111114721',
 };
 
 export function getBuiltinCharacterPortraitUrl(keyOrName: string | null | undefined): string | undefined {
