@@ -1,0 +1,484 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { MutableRefObject } from 'react';
+import type { DubbingProject } from '../types/dubbing';
+import {
+  decodeBlobToAudioBuffer,
+  getAudioContext,
+  mixProjectAudio,
+  resolveCueAudio,
+} from '../lib/audioEngine';
+import { loadMediaBlob } from '../lib/audioStore';
+import { PREVIEW_QUALITY_CONFIGS, type ResolvedPreviewQuality } from '../lib/previewQuality';
+import { calcProjectTotalDuration, clamp, getCueEffectiveDuration } from '../lib/timecode';
+import { computeAudioMixSignature, hasWebAudioContent } from '../lib/timelineActions';
+
+type Notify = (text: string, tone?: 'ok' | 'warn' | 'info') => void;
+
+interface Options {
+  project: DubbingProject;
+  projectRef: MutableRefObject<DubbingProject>;
+  selectedCueId: string | null;
+  notify: Notify;
+}
+
+/** Playhead, mix playback, scrubbing and single-cue preview. */
+export function usePlayback({ project, projectRef, selectedCueId, notify }: Options) {
+  // Transport & Playback
+  const [playheadSec, setPlayheadSec] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isBuffering, setIsBuffering] = useState(false);
+  const [loopCue, setLoopCue] = useState(false);
+  const [loopRange, setLoopRange] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState(1);
+
+  const [abOriginalMode, setAbOriginalMode] = useState(false);
+  const abOriginalModeRef = useRef(false);
+  const abGainNodeRef = useRef<GainNode | null>(null);
+  useEffect(() => {
+    abOriginalModeRef.current = abOriginalMode;
+    if (abGainNodeRef.current) {
+      abGainNodeRef.current.gain.value = abOriginalMode ? 0 : 1;
+    }
+  }, [abOriginalMode]);
+  // Audio playback nodes & race-condition / caching refs
+  const playSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const previewSourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const playTokenRef = useRef(0);
+  const mixCacheRef = useRef<{ key: string; buffer: AudioBuffer; durationSec: number } | null>(null);
+  const scrubTimerRef = useRef<number | null>(null);
+  const playStartCtxTimeRef = useRef(0);
+  const playStartPosRef = useRef(0);
+  const playheadRef = useRef(playheadSec);
+  const uiCommitIntervalMsRef = useRef<number>(PREVIEW_QUALITY_CONFIGS.full.uiCommitIntervalMs);
+  const nativeVideoClockRef = useRef<{ timeSec: number; wallMs: number } | null>(null);
+  const handlePreviewQualityChange = useCallback((tier: ResolvedPreviewQuality) => {
+    uiCommitIntervalMsRef.current = PREVIEW_QUALITY_CONFIGS[tier].uiCommitIntervalMs;
+  }, []);
+  const handleNativeVideoTime = useCallback((timeSec: number) => {
+    nativeVideoClockRef.current = { timeSec, wallMs: performance.now() };
+  }, []);
+  playheadRef.current = playheadSec;
+  const playbackRateRef = useRef(playbackRate);
+  const rafRef = useRef(0);
+
+  // Stop playback helper (always invalidates any in-flight async mix!)
+  const stopPlayback = useCallback((keepPlayingFlag = false) => {
+    playTokenRef.current += 1;
+    if (scrubTimerRef.current) {
+      window.clearTimeout(scrubTimerRef.current);
+      scrubTimerRef.current = null;
+    }
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+    }
+    const oldSrc = playSourceRef.current;
+    playSourceRef.current = null;
+    if (oldSrc) {
+      oldSrc.onended = null;
+      try {
+        oldSrc.stop();
+      } catch {
+        /* ignore */
+      }
+      try {
+        oldSrc.disconnect();
+      } catch {
+        /* ignore */
+      }
+    }
+    if (!keepPlayingFlag) {
+      setIsPlaying(false);
+      setIsBuffering(false);
+    }
+  }, []);
+
+  const stopPreview = useCallback(() => {
+    try {
+      previewSourceRef.current?.stop();
+    } catch {
+      /* ignore */
+    }
+    previewSourceRef.current = null;
+  }, []);
+
+  const handlePlayOriginalWindow = useCallback(
+    async (startSec: number, endSec: number) => {
+      const origId = projectRef.current.originalAudio.audioId;
+      if (!origId) {
+        notify('Brak wgranej ścieżki oryginału — wskaż plik wideo lub audio, aby go odsłuchać.', 'info');
+        return;
+      }
+      stopPreview();
+      try {
+        const blob = await loadMediaBlob(origId);
+        if (!blob) return;
+        const ctx = getAudioContext();
+        if (ctx.state === 'suspended') await ctx.resume();
+        const buf = await decodeBlobToAudioBuffer(blob);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ctx.destination);
+        previewSourceRef.current = src;
+        const dur = Math.max(0.4, endSec - startSec);
+        src.start(0, clamp(startSec, 0, Math.max(0, buf.duration - 0.1)), dur);
+      } catch (e) {
+        notify(e instanceof Error ? e.message : 'Nie udało się odtworzyć oryginału.', 'warn');
+      }
+    },
+    [stopPreview, notify, projectRef]
+  );
+
+  const totalDurationSec = useMemo(() => calcProjectTotalDuration(project), [project]);
+
+  // Real-time synchronized audio playback with mix caching & race-condition guard
+  const startPlaybackFrom = useCallback(
+    async (fromSec: number) => {
+      stopPreview();
+      stopPlayback(true);
+      const token = playTokenRef.current;
+
+      const proj = projectRef.current;
+      const total = calcProjectTotalDuration(proj);
+      const activeCue = loopCue ? proj.cues.find((c) => c.id === selectedCueId) : null;
+      const hasSceneRange =
+        loopRange &&
+        typeof proj.rangeInSec === 'number' &&
+        typeof proj.rangeOutSec === 'number' &&
+        proj.rangeOutSec > proj.rangeInSec + 0.2;
+      const loopActive = Boolean(activeCue && loopCue) || hasSceneRange;
+      const cueStart = activeCue && loopCue ? activeCue.startSec : hasSceneRange ? proj.rangeInSec! : 0;
+      const cueEnd =
+        activeCue && loopCue
+          ? activeCue.startSec + getCueEffectiveDuration(activeCue)
+          : hasSceneRange
+          ? proj.rangeOutSec!
+          : total;
+
+      // Jeśli kursor jest na samym końcu nagrania — wystartuj od początku.
+      // W trybie ADR Loop lub pętli In–Out skocz na początek zakresu.
+      let startAt = fromSec;
+      if (loopActive && (fromSec < cueStart - 0.05 || fromSec >= cueEnd - 0.08)) {
+        startAt = cueStart;
+      } else if (fromSec >= total - 0.12) {
+        startAt = 0;
+      }
+      startAt = clamp(startAt, 0, Math.max(0, total - 0.05));
+      setPlayheadSec(startAt);
+      setIsPlaying(true);
+
+      // FAST PATH (0 ms, 0 MB RAM): when there are no takes, music, SFX or demo audio,
+      // skip allocating a ~1.2 GB offline mix buffer on 25-min videos and clock directly off performance.now()
+      // while the browser plays the MP4 natively on GPU!
+      if (!hasWebAudioContent(proj)) {
+        setIsBuffering(false);
+        let wallStart = performance.now();
+        let posBase = startAt;
+        let lastUiCommit = 0;
+        nativeVideoClockRef.current = null;
+        const fastTick = (nowMs: number) => {
+          if (token !== playTokenRef.current) return;
+          const r = playbackRateRef.current;
+          const nativeClock = nativeVideoClockRef.current;
+          // Follow the GPU <video> decoder clock when active so slow 4K frames never cause seek-thrashing
+          const pos =
+            nativeClock && nowMs - nativeClock.wallMs < 1500
+              ? nativeClock.timeSec + ((nowMs - nativeClock.wallMs) / 1000) * r
+              : posBase + ((nowMs - wallStart) / 1000) * r;
+          if (loopActive && pos >= cueEnd) {
+            posBase = cueStart;
+            wallStart = nowMs;
+            nativeVideoClockRef.current = null;
+            playheadRef.current = cueStart;
+            setPlayheadSec(cueStart);
+            lastUiCommit = nowMs;
+            rafRef.current = requestAnimationFrame(fastTick);
+            return;
+          }
+          if (pos >= total) {
+            playheadRef.current = 0;
+            nativeVideoClockRef.current = null;
+            setPlayheadSec(0);
+            stopPlayback();
+            return;
+          }
+          playheadRef.current = pos;
+          if (nowMs - lastUiCommit >= uiCommitIntervalMsRef.current) {
+            lastUiCommit = nowMs;
+            setPlayheadSec(pos);
+          }
+          rafRef.current = requestAnimationFrame(fastTick);
+        };
+        rafRef.current = requestAnimationFrame(fastTick);
+        return;
+      }
+
+      try {
+        const ctx = getAudioContext();
+        if (ctx.state === 'suspended') {
+          await ctx.resume();
+          if (token !== playTokenRef.current) return;
+        }
+
+        const cacheKey = `${computeAudioMixSignature(proj)}|${ctx.sampleRate}`;
+        let buffer: AudioBuffer;
+        let durationSec: number;
+
+        if (mixCacheRef.current && mixCacheRef.current.key === cacheKey) {
+          buffer = mixCacheRef.current.buffer;
+          durationSec = mixCacheRef.current.durationSec;
+          setIsBuffering(false);
+        } else {
+          setIsBuffering(true);
+          const mix = await mixProjectAudio(proj, { kind: 'master' }, ctx.sampleRate);
+          if (token !== playTokenRef.current) return;
+          mixCacheRef.current = { key: cacheKey, buffer: mix.buffer, durationSec: mix.durationSec };
+          buffer = mix.buffer;
+          durationSec = mix.durationSec;
+          setIsBuffering(false);
+          if (mix.warnings && mix.warnings.length > 0) {
+            notify(mix.warnings[0], 'warn');
+          }
+        }
+
+        if (token !== playTokenRef.current) return;
+
+        const safeOffset = clamp(startAt, 0, Math.max(0, buffer.duration - 0.02));
+        let lastUiCommit = 0;
+
+        const launchBuffer = (offsetSec: number) => {
+          if (token !== playTokenRef.current) return;
+          const prev = playSourceRef.current;
+          if (prev) {
+            prev.onended = null;
+            try {
+              prev.stop();
+            } catch {
+              /* ignore */
+            }
+          }
+
+          const src = ctx.createBufferSource();
+          src.buffer = buffer;
+          src.playbackRate.value = playbackRateRef.current;
+          const gain = ctx.createGain();
+          gain.gain.value = abOriginalModeRef.current ? 0 : 1;
+          abGainNodeRef.current = gain;
+          src.connect(gain);
+          gain.connect(ctx.destination);
+
+          playStartCtxTimeRef.current = ctx.currentTime;
+          playStartPosRef.current = offsetSec;
+          playSourceRef.current = src;
+          playheadRef.current = offsetSec;
+          setPlayheadSec(offsetSec);
+
+          src.onended = () => {
+            if (token !== playTokenRef.current || playSourceRef.current !== src) return;
+            if (loopActive) {
+              launchBuffer(clamp(cueStart, 0, Math.max(0, buffer.duration - 0.02)));
+              return;
+            }
+            playheadRef.current = 0;
+            setPlayheadSec(0);
+            stopPlayback();
+          };
+
+          src.start(0, offsetSec);
+        };
+
+        // Throttle React playhead state to ~20 Hz while Web Audio & GPU video run at full 60 fps / 48 kHz
+        const tick = (nowMs: number) => {
+          if (token !== playTokenRef.current) return;
+          const r = playbackRateRef.current;
+          const elapsed = (ctx.currentTime - playStartCtxTimeRef.current) * r;
+          const pos = playStartPosRef.current + elapsed;
+          if (loopActive && pos >= cueEnd) {
+            launchBuffer(clamp(cueStart, 0, Math.max(0, buffer.duration - 0.02)));
+            lastUiCommit = nowMs;
+            rafRef.current = requestAnimationFrame(tick);
+            return;
+          }
+          if (pos >= Math.min(durationSec, total)) {
+            playheadRef.current = 0;
+            setPlayheadSec(0);
+            stopPlayback();
+            return;
+          }
+          playheadRef.current = pos;
+          if (nowMs - lastUiCommit >= uiCommitIntervalMsRef.current) {
+            lastUiCommit = nowMs;
+            setPlayheadSec(pos);
+          }
+          rafRef.current = requestAnimationFrame(tick);
+        };
+
+        launchBuffer(safeOffset);
+        rafRef.current = requestAnimationFrame(tick);
+      } catch (e) {
+        if (token !== playTokenRef.current) return;
+        stopPlayback();
+        notify(e instanceof Error ? e.message : 'Nie udało się uruchomić odtwarzania.', 'warn');
+      }
+    },
+    [loopCue, loopRange, selectedCueId, stopPlayback, stopPreview, notify, projectRef]
+  );
+
+  // Zmiana prędkości odtwarzania w locie — bez skoku czasu!
+  useEffect(() => {
+    const oldRate = playbackRateRef.current;
+    playbackRateRef.current = playbackRate;
+    const src = playSourceRef.current;
+    if (!src) return;
+    try {
+      const ctx = getAudioContext();
+      const now = ctx.currentTime;
+      const curPos = playStartPosRef.current + (now - playStartCtxTimeRef.current) * oldRate;
+      playStartPosRef.current = curPos;
+      playStartCtxTimeRef.current = now;
+      src.playbackRate.setValueAtTime(playbackRate, now);
+    } catch {
+      /* ignore */
+    }
+  }, [playbackRate]);
+
+  // Zmiana wyciszenia/solo/głośności w trakcie odtwarzania natychmiast odświeża miks (z cache'u zdekodowanych plików!)
+  const mixerSig = useMemo(
+    () =>
+      [
+        project.originalAudio.muted ? 1 : 0,
+        project.originalAudio.solo ? 1 : 0,
+        project.originalAudio.volume,
+        project.originalAudio.vocalCut ? 1 : 0,
+        project.music.id,
+        project.music.muted ? 1 : 0,
+        project.music.solo ? 1 : 0,
+        project.music.volume,
+        project.masterGain,
+        project.characters.map((c) => `${c.id}:${c.muted ? 1 : 0}:${c.solo ? 1 : 0}:${c.volume}`).join(','),
+      ].join('|'),
+    [
+      project.originalAudio.muted,
+      project.originalAudio.solo,
+      project.originalAudio.volume,
+      project.originalAudio.vocalCut,
+      project.music.id,
+      project.music.muted,
+      project.music.solo,
+      project.music.volume,
+      project.masterGain,
+      project.characters,
+    ]
+  );
+  const prevMixerSigRef = useRef(mixerSig);
+  useEffect(() => {
+    if (prevMixerSigRef.current === mixerSig) return;
+    prevMixerSigRef.current = mixerSig;
+    if (isPlaying) {
+      if (scrubTimerRef.current) window.clearTimeout(scrubTimerRef.current);
+      scrubTimerRef.current = window.setTimeout(() => {
+        scrubTimerRef.current = null;
+        startPlaybackFrom(playheadRef.current);
+      }, 90);
+    }
+  }, [mixerSig, isPlaying, startPlaybackFrom]);
+
+  // Czyszczenie timerów / źródeł audio przy odmontowaniu komponentu
+  useEffect(() => {
+    return () => {
+      stopPlayback();
+      stopPreview();
+    };
+  }, [stopPlayback, stopPreview]);
+
+  const togglePlay = useCallback(() => {
+    if (isPlaying || isBuffering) {
+      stopPlayback();
+    } else {
+      startPlaybackFrom(playheadRef.current);
+    }
+  }, [isPlaying, isBuffering, startPlaybackFrom, stopPlayback]);
+
+  // Scrub — natychmiast przesuwa głowicę i klatkę wideo, a audio przeładowuje z lekkim debounce
+  const handleScrub = useCallback(
+    (timeSec: number) => {
+      const t = clamp(timeSec, 0, totalDurationSec);
+      setPlayheadSec(t);
+      if (isPlaying) {
+        if (scrubTimerRef.current) window.clearTimeout(scrubTimerRef.current);
+        const prev = playSourceRef.current;
+        if (prev) {
+          prev.onended = null;
+          try {
+            prev.stop();
+          } catch {
+            /* ignore */
+          }
+          playSourceRef.current = null;
+        }
+        scrubTimerRef.current = window.setTimeout(() => {
+          scrubTimerRef.current = null;
+          startPlaybackFrom(t);
+        }, 45);
+      }
+    },
+    [isPlaying, startPlaybackFrom, totalDurationSec]
+  );
+
+  // Preview single cue with DSP
+  const previewCue = useCallback(
+    async (cueId: string, takeId?: string) => {
+      const proj = projectRef.current;
+      const found = proj.cues.find((c) => c.id === cueId);
+      if (!found) return;
+      // Listening to another take must not change which take is active in the mix.
+      const cue =
+        takeId && takeId !== found.activeTakeId ? { ...found, activeTakeId: takeId, trimStart: 0, trimEnd: 0 } : found;
+      const ch = proj.characters.find((x) => x.id === cue.characterId);
+      stopPreview();
+      try {
+        const ctx = getAudioContext();
+        if (ctx.state === 'suspended') await ctx.resume();
+        const buf = await resolveCueAudio(cue, ch, proj.demoAudioEnabled, ctx.sampleRate);
+        if (!buf) {
+          notify('Ta kwestia nie ma jeszcze nagrania (włącz podgląd demo lub nagraj mikrofonem).', 'info');
+          return;
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ctx.destination);
+        previewSourceRef.current = src;
+        src.start();
+      } catch (e) {
+        notify(e instanceof Error ? e.message : 'Błąd odsłuchu kwestii.', 'warn');
+      }
+    },
+    [stopPreview, notify, projectRef]
+  );
+
+
+  return {
+    playheadSec,
+    setPlayheadSec,
+    isPlaying,
+    isBuffering,
+    loopCue,
+    setLoopCue,
+    loopRange,
+    setLoopRange,
+    playbackRate,
+    setPlaybackRate,
+    abOriginalMode,
+    setAbOriginalMode,
+    totalDurationSec,
+    playheadRef,
+    mixCacheRef,
+    handlePreviewQualityChange,
+    handleNativeVideoTime,
+    stopPlayback,
+    togglePlay,
+    handleScrub,
+    previewCue,
+    handlePlayOriginalWindow,
+  };
+}

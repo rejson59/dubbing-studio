@@ -16,8 +16,12 @@ import type {
   VoiceSampleRecord,
 } from './types/dubbing';
 import { useAdrCountIn } from './hooks/useAdrCountIn';
+import { isUntouchedProject, stampProjectChanges } from './lib/projectChanges';
+import { useRoomProjectSync } from './hooks/useRoomProjectSync';
 import { useProjectHistory } from './hooks/useProjectHistory';
 import { usePwaInstall } from './hooks/usePwaInstall';
+import { usePlayback } from './hooks/usePlayback';
+import { useRecording } from './hooks/useRecording';
 import { useToasts } from './hooks/useToasts';
 import { useAppUpdatePrompt } from './hooks/useAppUpdatePrompt';
 import { buildCloudAvatarMap, inferCharacterKey } from './lib/avatarStore';
@@ -29,7 +33,6 @@ import { useStudioGuide } from './hooks/useStudioGuide';
 import {
   cloneCueForClipboard,
   compactTrackCues,
-  computeAudioMixSignature,
   hasWebAudioContent,
   findCueToSplit,
   instantiatePastedCue,
@@ -57,6 +60,7 @@ import {
   collectProjectAudioIds,
   connectRoomChannel,
   deleteRoomAudio,
+  deleteRoomProject,
   deleteRoomVoiceSample,
   downloadRoomAudio,
   fetchCollabRoom,
@@ -70,9 +74,7 @@ import {
   loadSavedNickname,
   mergeIncomingCloudProject,
   readRoomCodeFromUrl,
-  saveCollabRoomProject,
   saveRoomCatalogState,
-  saveRoomProjectToLibrary,
   saveCollabSession,
   setRoomCodeInUrl,
   uploadRoomAudio,
@@ -82,34 +84,31 @@ import {
   type RoomProjectSummary,
   PRIMARY_ROOM_ID,
 } from './lib/collabClient';
-import { PREVIEW_QUALITY_CONFIGS, type ResolvedPreviewQuality } from './lib/previewQuality';
 import {
-  SERIES_CATALOG,
-  createBlankSeriesTemplateProject,
-  createEpisodeTemplateProject,
   loadLocalCatalogState,
-  makeEpisodeMetaKey,
-  mergeSeriesCatalogs,
   saveLocalCatalogState,
   type CatalogTeamState,
   type SeriesCatalogEntry,
-  type SeriesEpisodeEntry,
-  type SeriesSeasonEntry,
 } from './lib/seriesCatalog';
 import {
-  AUTO_TRIM_KEY,
   clearVoiceCache,
   computeWaveformBars,
   decodeBlobToAudioBuffer,
   detectSpeechBounds,
+  triggerBlobDownload,
   evictDecodedMedia,
   getAudioContext,
   mixProjectAudio,
-  resolveCueAudio,
   synthesizeSfx,
 } from './lib/audioEngine';
-import { startMicSession, type ActiveMicSession } from './lib/micRecorder';
-import { extractVideoMetadataAndThumbnails } from './lib/videoThumbnails';
+import type { ActiveMicSession } from './lib/micRecorder';
+import { buildRestoredProject } from './lib/projectDiff';
+import type { ProjectAction } from './components/ProjectsView';
+import { createMeetProject, isVideoFile, matchMeetClip, type MeetClip, titleFromFileName } from './lib/meetClips';
+import { PAWS_ROSTER } from './lib/castRoster';
+import { exportProjectArchive, importProjectArchive } from './lib/projectArchive';
+import type { ProjectRow } from './lib/projectList';
+import { importVideoFile, MAX_ROOM_FILE_BYTES, withVideo } from './lib/videoImport';
 import {
   applyPawsOfPurityPilotScript,
   shouldAutoLoadPawsPilot,
@@ -117,7 +116,7 @@ import {
 } from './lib/pawsOfPurityPilotScript';
 import { applySafeQaFixes, runProjectQa } from './lib/qa';
 import { cloneVoicePreset } from './lib/voicePresets';
-import { calcAutoFitSpeed, calcProjectTotalDuration, clamp, estimatePolishDuration, getCueEffectiveDuration, uid } from './lib/timecode';
+import { calcAutoFitSpeed, clamp, estimatePolishDuration, getCueEffectiveDuration, uid } from './lib/timecode';
 import type { TranscriptCue } from './lib/transcript';
 import { STUDIO_COMMANDS } from './lib/commandPalette';
 
@@ -134,12 +133,13 @@ import { detectEmbeddedSubtitles, type EmbeddedSubtitleResult } from './lib/embe
 // Code-split heavier studio views & modals for faster initial load
 const ScriptView = lazy(() => import('./components/ScriptView').then((m) => ({ default: m.ScriptView })));
 const CastView = lazy(() => import('./components/CastView').then((m) => ({ default: m.CastView })));
-const ProjectsModal = lazy(() => import('./components/ProjectsModal').then((m) => ({ default: m.ProjectsModal })));
+const ProjectsView = lazy(() => import('./components/ProjectsView').then((m) => ({ default: m.ProjectsView })));
 const HelpQaModal = lazy(() => import('./components/HelpQaModal').then((m) => ({ default: m.HelpQaModal })));
 const BoothView = lazy(() => import('./components/BoothView').then((m) => ({ default: m.BoothView })));
+const TasksView = lazy(() => import('./components/TasksView').then((m) => ({ default: m.TasksView })));
+const HistoryModal = lazy(() => import('./components/HistoryModal').then((m) => ({ default: m.HistoryModal })));
 const CastingView = lazy(() => import('./components/CastingView').then((m) => ({ default: m.CastingView })));
-const SeriesCatalogView = lazy(() => import('./components/SeriesCatalogView').then((m) => ({ default: m.SeriesCatalogView })));
-const StartEpisodeModal = lazy(() => import('./components/StartEpisodeModal').then((m) => ({ default: m.StartEpisodeModal })));
+const DiscordBotModal = lazy(() => import('./components/DiscordBotModal').then((m) => ({ default: m.DiscordBotModal })));
 const CollabModal = lazy(() => import('./components/CollabModal').then((m) => ({ default: m.CollabModal })));
 const TeleprompterModal = lazy(() => import('./components/TeleprompterModal').then((m) => ({ default: m.TeleprompterModal })));
 const ScratchpadModal = lazy(() => import('./components/ScratchpadModal').then((m) => ({ default: m.ScratchpadModal })));
@@ -153,13 +153,11 @@ const ACTIVE_PROJECT_KEY = 'dubbing_studio_active_project_v1';
 // Distinct role colors harmonized with Haraka Studio's crimson rose & starlight palette
 const CHAR_PALETTE = ['#f43f5e', '#f4f4f5', '#a1a1aa', '#b197fc', '#ffa94d', '#38d9a9', '#f06595', '#74c0fc'];
 
-function calcTotalDuration(p: DubbingProject): number {
-  return calcProjectTotalDuration(p);
-}
+const LOCAL_MODE_KEY = 'haraka_local_mode_v1';
 
 export default function App() {
   const [projects, setProjects] = useState<DubbingProject[]>([]);
-  const [project, setProject] = useState<DubbingProject>(() => createBlankProject('Nowy projekt'));
+  const [project, setProjectState] = useState<DubbingProject>(() => createBlankProject('Nowy projekt'));
   const [hydrated, setHydrated] = useState(false);
 
   const [view, setView] = useState<StudioView>('studio');
@@ -169,19 +167,18 @@ export default function App() {
   const [selectedCueId, setSelectedCueId] = useState<string | null>(null);
   const [selectedSfxId, setSelectedSfxId] = useState<string | null>(null);
 
+  // The open microphone session and the cue it records.
+  const activeMicRef = useRef<ActiveMicSession | null>(null);
+  const recCueIdRef = useRef<string | null>(null);
+
+  // `projectRef` always holds the newest project, also before React re-renders.
   const projectRef = useRef(project);
-  projectRef.current = project;
+  const setProject = useCallback((next: DubbingProject) => {
+    projectRef.current = next;
+    setProjectState(next);
+  }, []);
   const { toasts, notify, dismissToast } = useToasts();
   const { updateAvailable, applyUpdate, dismiss: dismissUpdate } = useAppUpdatePrompt();
-  const [abOriginalMode, setAbOriginalMode] = useState(false);
-  const abOriginalModeRef = useRef(false);
-  const abGainNodeRef = useRef<GainNode | null>(null);
-  useEffect(() => {
-    abOriginalModeRef.current = abOriginalMode;
-    if (abGainNodeRef.current) {
-      abGainNodeRef.current.gain.value = abOriginalMode ? 0 : 1;
-    }
-  }, [abOriginalMode]);
   const {
     canUndo,
     canRedo,
@@ -189,25 +186,34 @@ export default function App() {
     handleUndo,
     handleRedo,
     clearHistory,
-    pushSnapshotBeforeReplace,
   } = useProjectHistory(setProject, projectRef, notify, 45);
 
-  // Transport & Playback
-  const [playheadSec, setPlayheadSec] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [isBuffering, setIsBuffering] = useState(false);
-  const [loopCue, setLoopCue] = useState(false);
-  const [loopRange, setLoopRange] = useState(false);
   const autoLoadedPilotIdsRef = useRef<Set<string>>(new Set());
-  const [playbackRate, setPlaybackRate] = useState(1);
 
-  // Recording
-  const [isRecording, setIsRecording] = useState(false);
-  const [recSec, setRecSec] = useState(0);
-  const [micLevel, setMicLevel] = useState(0);
-  const activeMicRef = useRef<ActiveMicSession | null>(null);
-  const recCueIdRef = useRef<string | null>(null);
-  const recTimerRef = useRef<number | null>(null);
+  const {
+    playheadSec,
+    setPlayheadSec,
+    isPlaying,
+    isBuffering,
+    loopCue,
+    setLoopCue,
+    loopRange,
+    setLoopRange,
+    playbackRate,
+    setPlaybackRate,
+    abOriginalMode,
+    setAbOriginalMode,
+    totalDurationSec,
+    playheadRef,
+    mixCacheRef,
+    handlePreviewQualityChange,
+    handleNativeVideoTime,
+    stopPlayback,
+    togglePlay,
+    handleScrub,
+    previewCue,
+    handlePlayOriginalWindow,
+  } = usePlayback({ project, projectRef, selectedCueId, notify });
 
   // Video object URL
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
@@ -218,24 +224,19 @@ export default function App() {
   const [measuringLoudness, setMeasuringLoudness] = useState(false);
 
   // Modals
-  const [projectsOpen, setProjectsOpen] = useState(false);
+  const [discordBotOpen, setDiscordBotOpen] = useState(false);
+  const [videoUpload, setVideoUpload] = useState<{ done: number; total: number; name: string } | null>(null);
+  /** Grows when files arrive from the room, so the player looks for the video again. */
+  const [mediaRevision, setMediaRevision] = useState(0);
   const [catalogState, setCatalogState] = useState<CatalogTeamState>(() => loadLocalCatalogState());
-  const [cloudProjects, setCloudProjects] = useState<RoomProjectSummary[]>([]);
-  const [cloudCatalogSyncing, setCloudCatalogSyncing] = useState(false);
-  const [startEpTarget, setStartEpTarget] = useState<{
-    series: SeriesCatalogEntry;
-    season: SeriesSeasonEntry;
-    episode: SeriesEpisodeEntry;
-  } | null>(null);
+  const [roomProjects, setRoomProjects] = useState<RoomProjectSummary[]>([]);
+  const [roomListLoading, setRoomListLoading] = useState(false);
   const saveCatalogTimerRef = useRef<number | null>(null);
-  const mergedCatalog = useMemo(
-    () => mergeSeriesCatalogs(SERIES_CATALOG, catalogState.customSeries),
-    [catalogState.customSeries]
-  );
   const [teleprompterOpen, setTeleprompterOpen] = useState(false);
   const [scratchpadOpen, setScratchpadOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [inboxNewCount, setInboxNewCount] = useState(0);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -273,9 +274,10 @@ export default function App() {
   const [clipboardCue, setClipboardCue] = useState<CueClipboardPayload | null>(null);
   const [selectedCueIds, setSelectedCueIds] = useState<string[]>([]);
   const [razorMode, setRazorMode] = useState(false);
+  const videoUploadBusyRef = useRef(false);
   const quickVideoInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Collaboration (Haraka Studio live rooms + PIN) & Hazbin Hotel Casting samples
+  // Collaboration (Haraka Studio live rooms + PIN) & casting samples
   const [collabOpen, setCollabOpen] = useState(false);
   const [collabSession, setCollabSession] = useState<CollabSession | null>(() => loadSavedCollabSession());
 
@@ -315,7 +317,23 @@ export default function App() {
     };
   }, [collabSession?.roomId, collabSession?.token]);
   const [gateState, setGateState] = useState<'checking' | 'verified' | 'error'>('checking');
-  const { guideOpen, guideInitialTab, openGuide, closeGuide } = useStudioGuide(gateState);
+  const [localMode, setLocalModeState] = useState(() => {
+    try {
+      return localStorage.getItem(LOCAL_MODE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const setLocalMode = useCallback((on: boolean) => {
+    setLocalModeState(on);
+    try {
+      if (on) localStorage.setItem(LOCAL_MODE_KEY, '1');
+      else localStorage.removeItem(LOCAL_MODE_KEY);
+    } catch {
+      /* storage blocked: the choice lasts until the tab is closed */
+    }
+  }, []);
+  const { guideOpen, guideInitialTab, openGuide, closeGuide } = useStudioGuide(!collabSession && localMode ? 'verified' : gateState);
   const [gateNotice, setGateNotice] = useState<string | null>(null);
   const [gateRetryNonce, setGateRetryNonce] = useState(0);
   const [collabStatus, setCollabStatus] = useState<'offline' | 'connecting' | 'connected' | 'error'>('offline');
@@ -324,6 +342,10 @@ export default function App() {
   const [syncingMedia, setSyncingMedia] = useState(false);
   const [pendingRoomCode, setPendingRoomCode] = useState<string | null>(() => readRoomCodeFromUrl());
   const [voiceSamples, setVoiceSamples] = useState<VoiceSampleRecord[]>([]);
+  const voiceSamplesRef = useRef(voiceSamples);
+  useEffect(() => {
+    voiceSamplesRef.current = voiceSamples;
+  }, [voiceSamples]);
 
   const collabSessionRef = useRef<CollabSession | null>(collabSession);
   collabSessionRef.current = collabSession;
@@ -331,32 +353,68 @@ export default function App() {
   const clientIdRef = useRef<string>(getOrCreateClientId());
   const followDirectorRef = useRef(followDirector);
   followDirectorRef.current = followDirector;
-  const lastRemoteProjectAtRef = useRef(0);
-  const saveRoomTimerRef = useRef<number | null>(null);
-  const broadcastTimerRef = useRef<number | null>(null);
   const directorTimerRef = useRef<number | null>(null);
   const uploadedMediaIdsRef = useRef<Set<string>>(new Set());
 
-  // Audio playback nodes & race-condition / caching refs
-  const playSourceRef = useRef<AudioBufferSourceNode | null>(null);
-  const previewSourceRef = useRef<AudioBufferSourceNode | null>(null);
-  const playTokenRef = useRef(0);
-  const mixCacheRef = useRef<{ key: string; buffer: AudioBuffer; durationSec: number } | null>(null);
-  const scrubTimerRef = useRef<number | null>(null);
-  const playStartCtxTimeRef = useRef(0);
-  const playStartPosRef = useRef(0);
-  const playheadRef = useRef(playheadSec);
-  const uiCommitIntervalMsRef = useRef<number>(PREVIEW_QUALITY_CONFIGS.full.uiCommitIntervalMs);
-  const nativeVideoClockRef = useRef<{ timeSec: number; wallMs: number } | null>(null);
-  const handlePreviewQualityChange = useCallback((tier: ResolvedPreviewQuality) => {
-    uiCommitIntervalMsRef.current = PREVIEW_QUALITY_CONFIGS[tier].uiCommitIntervalMs;
-  }, []);
-  const handleNativeVideoTime = useCallback((timeSec: number) => {
-    nativeVideoClockRef.current = { timeSec, wallMs: performance.now() };
-  }, []);
-  playheadRef.current = playheadSec;
-  const playbackRateRef = useRef(playbackRate);
-  const rafRef = useRef(0);
+  const { syncStatus, syncError, receiveRemote, setRoomHead, syncNow, forgetProject } = useRoomProjectSync({
+    session: collabSession,
+    ready: hydrated && gateState === 'verified',
+    project,
+    projectRef,
+    sessionRef: collabSessionRef,
+    channelRef: collabChannelRef,
+    setProject,
+    onRemoteMerged: clearVoiceCache,
+  });
+
+  /**
+   * The only way to switch projects: stops playback, saves the project being left
+   * (the autosave may still be waiting) and drops an undo history that does not fit the new one.
+   */
+  const openProject = useCallback(
+    (next: DubbingProject, options: { view?: StudioView; discardCurrent?: boolean } = {}): boolean => {
+      if (activeMicRef.current) {
+        notify('Najpierw zakończ nagrywanie — potem zmienisz projekt.', 'warn');
+        return false;
+      }
+      stopPlayback();
+      const leaving = projectRef.current;
+      const keepLeaving = !options.discardCurrent && leaving.id !== next.id;
+      if (keepLeaving) {
+        void saveProject(leaving).catch(() => notify(`Nie udało się zapisać „${leaving.title}”.`, 'warn'));
+      }
+      setProjects((prev) => {
+        const list = keepLeaving ? prev.map((p) => (p.id === leaving.id ? leaving : p)) : prev;
+        return list.some((p) => p.id === next.id) ? list.map((p) => (p.id === next.id ? next : p)) : [next, ...list];
+      });
+      setProject(next);
+      setSelectedCueId(next.cues[0]?.id ?? null);
+      setSelectedCueIds([]);
+      setSelectedSfxId(null);
+      clearHistory();
+      setPlayheadSec(0);
+      if (options.view) setView(options.view);
+      return true;
+    },
+    [notify, setProject, clearHistory, setPlayheadSec, stopPlayback]
+  );
+
+  /** The open project is newer in memory than in the `projects` list. */
+  const findLocalProject = useCallback(
+    (id: string): DubbingProject | undefined =>
+      projectRef.current.id === id ? projectRef.current : projects.find((p) => p.id === id),
+    [projects]
+  );
+
+  const openTrailerProject = useCallback(() => {
+    const existing = projects.find(
+      (p) => p.id === PAWS_TRAILER_PROJECT_ID || (p.seriesId === 'paws-of-purity' && p.episodeCode === 'TRAILER')
+    );
+    const target = (existing && findLocalProject(existing.id)) ?? { ...createPawsTrailerProject(), id: PAWS_TRAILER_PROJECT_ID, updatedAt: Date.now() };
+    if (openProject(target, { view: 'studio' })) {
+      notify(existing ? `Otwarto „${target.title}”.` : `Utworzono „${target.title}”.`, 'ok');
+    }
+  }, [projects, findLocalProject, openProject, notify]);
 
   // Load projects from IndexedDB on boot
   useEffect(() => {
@@ -412,7 +470,7 @@ export default function App() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [setProject]);
 
   // Sync video blob URL from IndexedDB when videoId changes
   useEffect(() => {
@@ -444,7 +502,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [project.video.videoId]);
+  }, [project.video.videoId, mediaRevision]);
 
   // Debounced autosave to IndexedDB
   useEffect(() => {
@@ -469,6 +527,26 @@ export default function App() {
     }, 380);
     return () => window.clearTimeout(timer);
   }, [project, hydrated]);
+
+  // Closing or hiding the tab must not lose the edits waiting for the autosave above.
+  useEffect(() => {
+    if (!hydrated) return;
+    const saveNow = () => {
+      if (document.visibilityState === 'hidden') void saveProject(projectRef.current).catch(() => setSaveStatus('error'));
+    };
+    const savePagehide = () => void saveProject(projectRef.current).catch(() => {});
+    const warnUnsaved = (e: BeforeUnloadEvent) => {
+      if (activeMicRef.current) e.preventDefault();
+    };
+    document.addEventListener('visibilitychange', saveNow);
+    window.addEventListener('pagehide', savePagehide);
+    window.addEventListener('beforeunload', warnUnsaved);
+    return () => {
+      document.removeEventListener('visibilitychange', saveNow);
+      window.removeEventListener('pagehide', savePagehide);
+      window.removeEventListener('beforeunload', warnUnsaved);
+    };
+  }, [hydrated]);
 
   // --- Collaboration & Cloud Sync (Haraka Studio live rooms) ---
   const syncVoiceSamplesFromRoom = useCallback(async (session: CollabSession) => {
@@ -497,8 +575,11 @@ export default function App() {
         }
         const blob = await downloadRoomAudio(session, audioId);
         if (!blob) return false;
-        await saveMediaBlob(audioId, blob);
+        // The room stores videos without their type, and some browsers refuse to play such a file.
+        const isVideo = audioId.startsWith('vid-') && !blob.type.startsWith('video/');
+        await saveMediaBlob(audioId, isVideo ? new Blob([blob], { type: 'video/mp4' }) : blob);
         uploadedMediaIdsRef.current.add(audioId);
+        setMediaRevision((n) => n + 1);
         evictDecodedMedia(audioId);
         clearVoiceCache();
         mixCacheRef.current = null;
@@ -507,7 +588,7 @@ export default function App() {
         return false;
       }
     },
-    []
+    [mixCacheRef]
   );
 
   const syncRoomMediaNow = useCallback(
@@ -522,7 +603,10 @@ export default function App() {
         let downloaded = 0;
         let uploaded = 0;
 
+        // Only files this project and the casting tab need, not every episode of the room
+        const needed = new Set(collectProjectAudioIds(proj).map((item) => item.id));
         for (const meta of remoteMeta) {
+          if (!needed.has(meta.id) && meta.kind !== 'voice_sample' && meta.kind !== 'ref_sample') continue;
           const got = await downloadSingleRoomAudio(sess, meta.id);
           if (got) downloaded += 1;
         }
@@ -542,16 +626,15 @@ export default function App() {
         }
 
         if (downloaded > 0 || uploaded > 0) {
-          notify(`Zsynchronizowano nagrania (pobrano: ${downloaded}, wysłano: ${uploaded}).`, 'ok');
-          // Nudge playback cache refresh without triggering an outbound room save
-          lastRemoteProjectAtRef.current = Date.now();
-          setProject((p) => ({ ...p }));
+          notify(`Zsynchronizowano pliki (pobrano: ${downloaded}, wysłano: ${uploaded}).`, 'ok');
+          // Refresh the players; this is not an edit, so nothing is sent to the room
+          setProject({ ...projectRef.current });
         }
       } finally {
         setSyncingMedia(false);
       }
     },
-    [downloadSingleRoomAudio, notify]
+    [downloadSingleRoomAudio, notify, setProject]
   );
 
   const uploadAndBroadcastAudio = useCallback(
@@ -568,6 +651,22 @@ export default function App() {
     },
     [notify]
   );
+
+  const { isRecording, recSec, micLevel, attachTakeToCue, toggleRecordForCue } = useRecording({
+    activeMicRef,
+    recCueIdRef,
+    projectRef,
+    commitProject,
+    setProjects,
+    selectedCueId,
+    setSelectedCueId,
+    setPlayheadSec,
+    stopPlayback,
+    playOriginalWindow: handlePlayOriginalWindow,
+    onTakeSaved: uploadAndBroadcastAudio,
+    countIn: { adrCountInEnabled, isCountingDown, cancelCountIn, startCountIn },
+    notify,
+  });
 
   // Load local voice casting samples on boot
   useEffect(() => {
@@ -596,6 +695,7 @@ export default function App() {
         view,
         selectedCueId,
         isDirector: collabSession.isDirector,
+        projectId: projectRef.current.id,
       },
       {
         onStatusChange: (st) => {
@@ -604,31 +704,17 @@ export default function App() {
         onPeersChange: (peers) => {
           if (alive) setCollabPeers(peers);
         },
-        onProjectBroadcast: ({ project: remoteProj, version, by }) => {
+        onProjectBroadcast: ({ project: remoteProj }) => {
           if (!alive) return;
-          lastRemoteProjectAtRef.current = Date.now();
-          setProject((local) => {
-            const merged = mergeIncomingCloudProject(local, remoteProj);
-            return merged;
-          });
-          setCollabSession((prev) => {
-            if (!prev) return prev;
-            const next = { ...prev, version: Math.max(prev.version, version || prev.version) };
-            saveCollabSession(next);
-            return next;
-          });
-          clearVoiceCache();
-          mixCacheRef.current = null;
-          if (by && by !== collabSession.nickname) {
-            setSaveStatus('saved');
-          }
+          receiveRemote(remoteProj);
         },
         onMediaUploaded: async ({ audioId, label, by }) => {
           if (!alive) return;
+          // Videos are big: fetch only the one that belongs to the open project.
+          if (audioId.startsWith('vid-') && projectRef.current.video.videoId !== audioId) return;
           const got = await downloadSingleRoomAudio(collabSession, audioId);
           if (got && alive) {
-            lastRemoteProjectAtRef.current = Date.now();
-            setProject((p) => ({ ...p }));
+            setProject({ ...projectRef.current });
             notify(`${by} dodał(a) nagranie „${label || 'audio'}” — gotowe do odsłuchu!`, 'info');
           }
         },
@@ -638,7 +724,10 @@ export default function App() {
         },
         onDirectorState: (state) => {
           if (!alive || collabSessionRef.current?.isDirector || !followDirectorRef.current) return;
-          if (state.view) setView(state.view);
+          // Tasks are personal, and so is browsing projects: it does not pull everyone there.
+          if (state.view && !['tasks', 'projects', 'series'].includes(state.view)) setView(state.view);
+          // The director may have another episode open: follow the view, but not the cue or cursor.
+          if (state.projectId && state.projectId !== projectRef.current.id) return;
           if (state.selectedCueId !== undefined) setSelectedCueId(state.selectedCueId);
           if (typeof state.playheadSec === 'number' && Math.abs(state.playheadSec - playheadRef.current) > 0.35) {
             setPlayheadSec(Math.max(0, state.playheadSec));
@@ -666,19 +755,22 @@ export default function App() {
         }
         setGateState('verified');
         setGateNotice(null);
-        if (snap.project_json && typeof snap.project_json === 'object' && Array.isArray(snap.project_json.cues)) {
-          lastRemoteProjectAtRef.current = Date.now();
-          setProject((local) => mergeIncomingCloudProject(local, snap.project_json!));
-          setCollabSession((prev) => {
-            if (!prev) return prev;
-            const next = { ...prev, version: Number(snap.version) || prev.version, roomName: snap.name || prev.roomName };
-            saveCollabSession(next);
-            return next;
-          });
+        const head = snap.project_json && Array.isArray(snap.project_json.cues) ? snap.project_json : null;
+        setRoomHead(head);
+        setCollabSession((prev) => {
+          if (!prev) return prev;
+          const next = { ...prev, version: Number(snap.version) || prev.version, roomName: snap.name || prev.roomName };
+          saveCollabSession(next);
+          return next;
+        });
+        if (head && !receiveRemote(head) && head.cues.length > 0) {
+          // Another episode is open here. Never mix the two: open the room's one only on an empty start.
+          if (isUntouchedProject(projectRef.current)) openProject(head);
+          else notify(`Ekipa pracuje nad „${head.title}”. Znajdziesz ten odcinek w Projektach.`, 'info');
         }
         await syncVoiceSamplesFromRoom(collabSession);
-        await syncRoomMediaNow(collabSession, snap.project_json ?? projectRef.current);
-        void refreshCloudCatalogAndProjects(collabSession);
+        await syncRoomMediaNow(collabSession);
+        void refreshRoomLists(collabSession);
       } catch {
         if (alive) setGateState('error');
       }
@@ -693,10 +785,10 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, collabSession?.roomId, collabSession?.token, gateRetryNonce]);
 
-  const refreshCloudCatalogAndProjects = useCallback(async (sessionOverride?: CollabSession | null) => {
+  const refreshRoomLists = useCallback(async (sessionOverride?: CollabSession | null) => {
     const sess = sessionOverride ?? collabSessionRef.current;
     if (!sess) return;
-    setCloudCatalogSyncing(true);
+    setRoomListLoading(true);
     try {
       const [catRes, projRes] = await Promise.all([
         fetchRoomCatalogState(sess),
@@ -712,10 +804,10 @@ export default function App() {
         saveLocalCatalogState(next);
       }
       if (projRes.ok) {
-        setCloudProjects(projRes.projects);
+        setRoomProjects(projRes.projects);
       }
     } finally {
-      setCloudCatalogSyncing(false);
+      setRoomListLoading(false);
     }
   }, []);
 
@@ -732,12 +824,16 @@ export default function App() {
       if (sess) {
         if (saveCatalogTimerRef.current) window.clearTimeout(saveCatalogTimerRef.current);
         saveCatalogTimerRef.current = window.setTimeout(() => {
-          void saveRoomCatalogState(sess, next);
+          void saveRoomCatalogState(sess, next)
+            .then((res) => {
+              if (!res.ok) notify('Nie zapisano stałej obsady w pokoju. Spróbuj ponownie.', 'warn');
+            })
+            .catch(() => notify('Brak połączenia: zmiany stałej obsady nie trafiły do pokoju.', 'warn'));
         }, 550);
       }
       return next;
     });
-  }, []);
+  }, [notify]);
 
   // Update presence only when view, selected cue, recording state, or director role changes (never on playhead ticks!)
   useEffect(() => {
@@ -747,16 +843,18 @@ export default function App() {
       selectedCueId,
       recordingCueId: isRecording ? recCueIdRef.current : null,
       isDirector: collabSession.isDirector,
+      projectId: project.id,
     });
     if (!collabSession.isDirector) return;
     collabChannelRef.current.broadcastDirectorState({
+      projectId: projectRef.current.id,
       view,
       selectedCueId,
       playheadSec: playheadRef.current,
       updatedBy: collabSession.nickname,
       updatedAt: Date.now(),
     });
-  }, [collabSession?.roomId, collabSession?.nickname, collabSession?.isDirector, view, selectedCueId, isRecording]);
+  }, [collabSession?.roomId, collabSession?.nickname, collabSession?.isDirector, view, selectedCueId, isRecording, project.id]);
 
   // Throttle playhead broadcasts from director to ~2 Hz
   useEffect(() => {
@@ -767,6 +865,7 @@ export default function App() {
       const sess = collabSessionRef.current;
       if (!sess?.isDirector) return;
       collabChannelRef.current?.broadcastDirectorState({
+      projectId: projectRef.current.id,
         view,
         selectedCueId,
         playheadSec: playheadRef.current,
@@ -774,53 +873,7 @@ export default function App() {
         updatedAt: Date.now(),
       });
     }, 500);
-  }, [collabSession?.isDirector, playheadSec, view, selectedCueId]);
-
-  // Broadcast & persist project edits live to the active collaborative room
-  useEffect(() => {
-    if (!hydrated || !collabSession) return;
-    if (Date.now() - lastRemoteProjectAtRef.current < 260) return;
-
-    if (broadcastTimerRef.current) window.clearTimeout(broadcastTimerRef.current);
-    broadcastTimerRef.current = window.setTimeout(() => {
-      const sess = collabSessionRef.current;
-      if (!sess) return;
-      collabChannelRef.current?.broadcastProject(project, sess.version, sess.nickname);
-    }, 140);
-
-    if (saveRoomTimerRef.current) window.clearTimeout(saveRoomTimerRef.current);
-    saveRoomTimerRef.current = window.setTimeout(async () => {
-      const sess = collabSessionRef.current;
-      if (!sess) return;
-      const res = await saveCollabRoomProject(sess.roomId, sess.token, project, sess.version, sess.nickname);
-      if (res.ok && res.version) {
-        void saveRoomProjectToLibrary(sess, project, null).catch(() => {});
-        setCollabSession((prev) => {
-          if (!prev || prev.roomId !== sess.roomId) return prev;
-          const next = { ...prev, version: Number(res.version) };
-          saveCollabSession(next);
-          return next;
-        });
-        setSaveStatus('saved');
-      } else if (res.conflict && res.project_json) {
-        // Optimistic conflict: accept newer version from room & bump local version
-        lastRemoteProjectAtRef.current = Date.now();
-        setCollabSession((prev) => {
-          if (!prev) return prev;
-          const next = { ...prev, version: Number(res.version) || prev.version + 1 };
-          saveCollabSession(next);
-          return next;
-        });
-        setProject((local) => mergeIncomingCloudProject(local, res.project_json!));
-        notify(`Zsynchronizowano nowszą wersję projektu od ${res.updated_by || 'ekipy'}.`, 'info');
-      }
-    }, 620);
-
-    return () => {
-      if (broadcastTimerRef.current) window.clearTimeout(broadcastTimerRef.current);
-      if (saveRoomTimerRef.current) window.clearTimeout(saveRoomTimerRef.current);
-    };
-  }, [project, hydrated, collabSession?.roomId, collabSession?.token, notify]);
+  }, [collabSession?.isDirector, playheadSec, view, selectedCueId, playheadRef]);
 
   const handleCollabConnected = useCallback(
     async (session: CollabSession, remoteProject: DubbingProject | null, isCreator: boolean, persistLocal?: boolean) => {
@@ -843,16 +896,16 @@ export default function App() {
       setCollabOpen(false);
       setFollowDirector(!isCreator);
       if (!isCreator && remoteProject && Array.isArray(remoteProject.cues)) {
-        lastRemoteProjectAtRef.current = Date.now();
-        setProject((local) => mergeIncomingCloudProject(local, remoteProject));
-        setSelectedCueId(remoteProject.cues[0]?.id ?? null);
+        setRoomHead(remoteProject);
+        // Joining opens the room's episode. The project open so far stays in "Projekty".
+        if (!receiveRemote(remoteProject) && remoteProject.cues.length > 0) openProject(remoteProject);
       }
       if (isCreator) {
         // Upload existing local project takes/media right away so joiners can hear them
         void syncRoomMediaNow(session, projectRef.current);
       }
     },
-    [syncRoomMediaNow]
+    [syncRoomMediaNow, openProject, receiveRemote, setRoomHead]
   );
 
   const handleLeaveCollab = useCallback(() => {
@@ -861,17 +914,18 @@ export default function App() {
     saveCollabSession(null);
     setCollabSession(null);
     setGateState('checking');
+    setLocalMode(false);
     setGateNotice('Wylogowano z pokoju Haraka Studio — wpisz kod, aby wejść ponownie.');
     setCollabStatus('offline');
     setCollabPeers([]);
     setRoomCodeInUrl(null);
     setPendingRoomCode(null);
     setCollabOpen(false);
-  }, []);
+  }, [setLocalMode]);
 
   const handleSaveVoiceSample = useCallback(
-    async (sample: VoiceSampleRecord, blob: Blob) => {
-      if (sample.audioId) {
+    async (sample: VoiceSampleRecord, blob?: Blob) => {
+      if (sample.audioId && blob) {
         await saveMediaBlob(sample.audioId, blob);
       }
       await saveVoiceSample(sample);
@@ -881,7 +935,7 @@ export default function App() {
       });
       const sess = collabSessionRef.current;
       if (sess) {
-        if (sample.audioId) {
+        if (sample.audioId && blob) {
           await uploadAndBroadcastAudio(
             sample.audioId,
             blob,
@@ -897,6 +951,50 @@ export default function App() {
       }
     },
     [uploadAndBroadcastAudio]
+  );
+
+  /** Clips "Meet ..." hold the original voice of a character; Casting compares the crew with it. */
+  const captureOriginalVoices = useCallback(
+    async (clips: Array<{ clip: MeetClip; file: File }>) => {
+      const { cutLeadVoice } = await import('./lib/voiceMeasure');
+      const ready: string[] = [];
+      const failed: string[] = [];
+      for (const { clip, file } of clips) {
+        const name = PAWS_ROSTER.find((c) => c.key === clip.characterKey)?.name ?? clip.characterKey;
+        const current = voiceSamplesRef.current.find((s) => s.kind === 'character_ref' && s.characterKey === clip.characterKey);
+        // A sample someone chose by hand is better than an automatic cut.
+        if (current && !current.notes?.startsWith('Auto')) continue;
+        try {
+          const voice = await cutLeadVoice(file);
+          if (!voice) throw new Error('brak wyraźnego głosu');
+          const { wav, ...measured } = voice;
+          const session = collabSessionRef.current;
+          await handleSaveVoiceSample(
+            {
+              id: current?.id ?? uid('cref'),
+              roomId: session?.roomId,
+              kind: 'character_ref',
+              subjectName: name,
+              characterKey: clip.characterKey,
+              audioId: `ref_${uid('a')}`,
+              mimeType: 'audio/wav',
+              ...measured,
+              uploadedBy: session?.nickname ?? 'Ja',
+              notes: `Auto z filmu ${file.name}`,
+              createdAt: Date.now(),
+            },
+            wav
+          );
+          ready.push(name);
+        } catch (e) {
+          console.warn('Original voice', file.name, e);
+          failed.push(name);
+        }
+      }
+      if (ready.length > 0) notify(`Oryginalne głosy w Castingu: ${ready.join(', ')}. Odsłuchaj je, zanim obsadzicie role.`, 'ok');
+      if (failed.length > 0) notify(`Nie udało się wyciąć głosu: ${failed.join(', ')}. Wgraj czysty fragment w Castingu.`, 'warn');
+    },
+    [handleSaveVoiceSample, notify]
   );
 
   const handleDeleteVoiceSample = useCallback(
@@ -968,7 +1066,7 @@ export default function App() {
         return { ...prev, characters: nextChars };
       });
       setView('cast');
-      notify(`Zaktualizowano obsadę (${assignments.length} ról z castingu Hazbin Hotel)!`, 'ok');
+      notify(`Zaktualizowano obsadę (${assignments.length} ról z castingu).`, 'ok');
     },
     [commitProject, notify]
   );
@@ -1085,77 +1183,7 @@ export default function App() {
     clearVoiceCache();
     mixCacheRef.current = null;
     notify('Auto-Mastering gotowy: wyrównano poziomy aktorów, włączono bramkę/kompresor/de-esser i cel −14 LUFS!', 'ok');
-  }, [commitProject, notify]);
-
-  // Stop playback helper (always invalidates any in-flight async mix!)
-  const stopPlayback = useCallback((keepPlayingFlag = false) => {
-    playTokenRef.current += 1;
-    if (scrubTimerRef.current) {
-      window.clearTimeout(scrubTimerRef.current);
-      scrubTimerRef.current = null;
-    }
-    if (rafRef.current) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = 0;
-    }
-    const oldSrc = playSourceRef.current;
-    playSourceRef.current = null;
-    if (oldSrc) {
-      oldSrc.onended = null;
-      try {
-        oldSrc.stop();
-      } catch {
-        /* ignore */
-      }
-      try {
-        oldSrc.disconnect();
-      } catch {
-        /* ignore */
-      }
-    }
-    if (!keepPlayingFlag) {
-      setIsPlaying(false);
-      setIsBuffering(false);
-    }
-  }, []);
-
-  const stopPreview = useCallback(() => {
-    try {
-      previewSourceRef.current?.stop();
-    } catch {
-      /* ignore */
-    }
-    previewSourceRef.current = null;
-  }, []);
-
-  const handlePlayOriginalWindow = useCallback(
-    async (startSec: number, endSec: number) => {
-      const origId = projectRef.current.originalAudio.audioId;
-      if (!origId) {
-        notify('Brak wgranej ścieżki oryginału — wskaż plik wideo lub audio, aby go odsłuchać.', 'info');
-        return;
-      }
-      stopPreview();
-      try {
-        const blob = await loadMediaBlob(origId);
-        if (!blob) return;
-        const ctx = getAudioContext();
-        if (ctx.state === 'suspended') await ctx.resume();
-        const buf = await decodeBlobToAudioBuffer(blob);
-        const src = ctx.createBufferSource();
-        src.buffer = buf;
-        src.connect(ctx.destination);
-        previewSourceRef.current = src;
-        const dur = Math.max(0.4, endSec - startSec);
-        src.start(0, clamp(startSec, 0, Math.max(0, buf.duration - 0.1)), dur);
-      } catch (e) {
-        notify(e instanceof Error ? e.message : 'Nie udało się odtworzyć oryginału.', 'warn');
-      }
-    },
-    [stopPreview, notify]
-  );
-
-  const totalDurationSec = useMemo(() => calcTotalDuration(project), [project]);
+  }, [commitProject, notify, mixCacheRef]);
 
   const selectedCue = useMemo(
     () => project.cues.find((c) => c.id === selectedCueId) ?? null,
@@ -1166,300 +1194,6 @@ export default function App() {
   const qaIssues = useMemo(() => runProjectQa(deferredProject), [deferredProject]);
   const qaErrorCount = useMemo(() => qaIssues.filter((i) => i.severity === 'error').length, [qaIssues]);
   const qaWarnCount = useMemo(() => qaIssues.filter((i) => i.severity === 'warn').length, [qaIssues]);
-
-  // Real-time synchronized audio playback with mix caching & race-condition guard
-  const startPlaybackFrom = useCallback(
-    async (fromSec: number) => {
-      stopPreview();
-      stopPlayback(true);
-      const token = playTokenRef.current;
-
-      const proj = projectRef.current;
-      const total = calcTotalDuration(proj);
-      const activeCue = loopCue ? proj.cues.find((c) => c.id === selectedCueId) : null;
-      const hasSceneRange =
-        loopRange &&
-        typeof proj.rangeInSec === 'number' &&
-        typeof proj.rangeOutSec === 'number' &&
-        proj.rangeOutSec > proj.rangeInSec + 0.2;
-      const loopActive = Boolean(activeCue && loopCue) || hasSceneRange;
-      const cueStart = activeCue && loopCue ? activeCue.startSec : hasSceneRange ? proj.rangeInSec! : 0;
-      const cueEnd =
-        activeCue && loopCue
-          ? activeCue.startSec + getCueEffectiveDuration(activeCue)
-          : hasSceneRange
-          ? proj.rangeOutSec!
-          : total;
-
-      // Jeśli kursor jest na samym końcu nagrania — wystartuj od początku.
-      // W trybie ADR Loop lub pętli In–Out skocz na początek zakresu.
-      let startAt = fromSec;
-      if (loopActive && (fromSec < cueStart - 0.05 || fromSec >= cueEnd - 0.08)) {
-        startAt = cueStart;
-      } else if (fromSec >= total - 0.12) {
-        startAt = 0;
-      }
-      startAt = clamp(startAt, 0, Math.max(0, total - 0.05));
-      setPlayheadSec(startAt);
-      setIsPlaying(true);
-
-      // FAST PATH (0 ms, 0 MB RAM): when there are no takes, music, SFX or demo audio,
-      // skip allocating a ~1.2 GB offline mix buffer on 25-min videos and clock directly off performance.now()
-      // while the browser plays the MP4 natively on GPU!
-      if (!hasWebAudioContent(proj)) {
-        setIsBuffering(false);
-        let wallStart = performance.now();
-        let posBase = startAt;
-        let lastUiCommit = 0;
-        nativeVideoClockRef.current = null;
-        const fastTick = (nowMs: number) => {
-          if (token !== playTokenRef.current) return;
-          const r = playbackRateRef.current;
-          const nativeClock = nativeVideoClockRef.current;
-          // Follow the GPU <video> decoder clock when active so slow 4K frames never cause seek-thrashing
-          const pos =
-            nativeClock && nowMs - nativeClock.wallMs < 1500
-              ? nativeClock.timeSec + ((nowMs - nativeClock.wallMs) / 1000) * r
-              : posBase + ((nowMs - wallStart) / 1000) * r;
-          if (loopActive && pos >= cueEnd) {
-            posBase = cueStart;
-            wallStart = nowMs;
-            nativeVideoClockRef.current = null;
-            playheadRef.current = cueStart;
-            setPlayheadSec(cueStart);
-            lastUiCommit = nowMs;
-            rafRef.current = requestAnimationFrame(fastTick);
-            return;
-          }
-          if (pos >= total) {
-            playheadRef.current = 0;
-            nativeVideoClockRef.current = null;
-            setPlayheadSec(0);
-            stopPlayback();
-            return;
-          }
-          playheadRef.current = pos;
-          if (nowMs - lastUiCommit >= uiCommitIntervalMsRef.current) {
-            lastUiCommit = nowMs;
-            setPlayheadSec(pos);
-          }
-          rafRef.current = requestAnimationFrame(fastTick);
-        };
-        rafRef.current = requestAnimationFrame(fastTick);
-        return;
-      }
-
-      try {
-        const ctx = getAudioContext();
-        if (ctx.state === 'suspended') {
-          await ctx.resume();
-          if (token !== playTokenRef.current) return;
-        }
-
-        const cacheKey = `${computeAudioMixSignature(proj)}|${ctx.sampleRate}`;
-        let buffer: AudioBuffer;
-        let durationSec: number;
-
-        if (mixCacheRef.current && mixCacheRef.current.key === cacheKey) {
-          buffer = mixCacheRef.current.buffer;
-          durationSec = mixCacheRef.current.durationSec;
-          setIsBuffering(false);
-        } else {
-          setIsBuffering(true);
-          const mix = await mixProjectAudio(proj, { kind: 'master' }, ctx.sampleRate);
-          if (token !== playTokenRef.current) return;
-          mixCacheRef.current = { key: cacheKey, buffer: mix.buffer, durationSec: mix.durationSec };
-          buffer = mix.buffer;
-          durationSec = mix.durationSec;
-          setIsBuffering(false);
-          if (mix.warnings && mix.warnings.length > 0) {
-            notify(mix.warnings[0], 'warn');
-          }
-        }
-
-        if (token !== playTokenRef.current) return;
-
-        const safeOffset = clamp(startAt, 0, Math.max(0, buffer.duration - 0.02));
-        let lastUiCommit = 0;
-
-        const launchBuffer = (offsetSec: number) => {
-          if (token !== playTokenRef.current) return;
-          const prev = playSourceRef.current;
-          if (prev) {
-            prev.onended = null;
-            try {
-              prev.stop();
-            } catch {
-              /* ignore */
-            }
-          }
-
-          const src = ctx.createBufferSource();
-          src.buffer = buffer;
-          src.playbackRate.value = playbackRateRef.current;
-          const gain = ctx.createGain();
-          gain.gain.value = abOriginalModeRef.current ? 0 : 1;
-          abGainNodeRef.current = gain;
-          src.connect(gain);
-          gain.connect(ctx.destination);
-
-          playStartCtxTimeRef.current = ctx.currentTime;
-          playStartPosRef.current = offsetSec;
-          playSourceRef.current = src;
-          playheadRef.current = offsetSec;
-          setPlayheadSec(offsetSec);
-
-          src.onended = () => {
-            if (token !== playTokenRef.current || playSourceRef.current !== src) return;
-            if (loopActive) {
-              launchBuffer(clamp(cueStart, 0, Math.max(0, buffer.duration - 0.02)));
-              return;
-            }
-            playheadRef.current = 0;
-            setPlayheadSec(0);
-            stopPlayback();
-          };
-
-          src.start(0, offsetSec);
-        };
-
-        // Throttle React playhead state to ~20 Hz while Web Audio & GPU video run at full 60 fps / 48 kHz
-        const tick = (nowMs: number) => {
-          if (token !== playTokenRef.current) return;
-          const r = playbackRateRef.current;
-          const elapsed = (ctx.currentTime - playStartCtxTimeRef.current) * r;
-          const pos = playStartPosRef.current + elapsed;
-          if (loopActive && pos >= cueEnd) {
-            launchBuffer(clamp(cueStart, 0, Math.max(0, buffer.duration - 0.02)));
-            lastUiCommit = nowMs;
-            rafRef.current = requestAnimationFrame(tick);
-            return;
-          }
-          if (pos >= Math.min(durationSec, total)) {
-            playheadRef.current = 0;
-            setPlayheadSec(0);
-            stopPlayback();
-            return;
-          }
-          playheadRef.current = pos;
-          if (nowMs - lastUiCommit >= uiCommitIntervalMsRef.current) {
-            lastUiCommit = nowMs;
-            setPlayheadSec(pos);
-          }
-          rafRef.current = requestAnimationFrame(tick);
-        };
-
-        launchBuffer(safeOffset);
-        rafRef.current = requestAnimationFrame(tick);
-      } catch (e) {
-        if (token !== playTokenRef.current) return;
-        stopPlayback();
-        notify(e instanceof Error ? e.message : 'Nie udało się uruchomić odtwarzania.', 'warn');
-      }
-    },
-    [loopCue, loopRange, selectedCueId, stopPlayback, stopPreview, notify]
-  );
-
-  // Zmiana prędkości odtwarzania w locie — bez skoku czasu!
-  useEffect(() => {
-    const oldRate = playbackRateRef.current;
-    playbackRateRef.current = playbackRate;
-    const src = playSourceRef.current;
-    if (!src) return;
-    try {
-      const ctx = getAudioContext();
-      const now = ctx.currentTime;
-      const curPos = playStartPosRef.current + (now - playStartCtxTimeRef.current) * oldRate;
-      playStartPosRef.current = curPos;
-      playStartCtxTimeRef.current = now;
-      src.playbackRate.setValueAtTime(playbackRate, now);
-    } catch {
-      /* ignore */
-    }
-  }, [playbackRate]);
-
-  // Zmiana wyciszenia/solo/głośności w trakcie odtwarzania natychmiast odświeża miks (z cache'u zdekodowanych plików!)
-  const mixerSig = useMemo(
-    () =>
-      [
-        project.originalAudio.muted ? 1 : 0,
-        project.originalAudio.solo ? 1 : 0,
-        project.originalAudio.volume,
-        project.originalAudio.vocalCut ? 1 : 0,
-        project.music.id,
-        project.music.muted ? 1 : 0,
-        project.music.solo ? 1 : 0,
-        project.music.volume,
-        project.masterGain,
-        project.characters.map((c) => `${c.id}:${c.muted ? 1 : 0}:${c.solo ? 1 : 0}:${c.volume}`).join(','),
-      ].join('|'),
-    [
-      project.originalAudio.muted,
-      project.originalAudio.solo,
-      project.originalAudio.volume,
-      project.originalAudio.vocalCut,
-      project.music.id,
-      project.music.muted,
-      project.music.solo,
-      project.music.volume,
-      project.masterGain,
-      project.characters,
-    ]
-  );
-  const prevMixerSigRef = useRef(mixerSig);
-  useEffect(() => {
-    if (prevMixerSigRef.current === mixerSig) return;
-    prevMixerSigRef.current = mixerSig;
-    if (isPlaying) {
-      if (scrubTimerRef.current) window.clearTimeout(scrubTimerRef.current);
-      scrubTimerRef.current = window.setTimeout(() => {
-        scrubTimerRef.current = null;
-        startPlaybackFrom(playheadRef.current);
-      }, 90);
-    }
-  }, [mixerSig, isPlaying, startPlaybackFrom]);
-
-  // Czyszczenie timerów / źródeł audio przy odmontowaniu komponentu
-  useEffect(() => {
-    return () => {
-      stopPlayback();
-      stopPreview();
-    };
-  }, [stopPlayback, stopPreview]);
-
-  const togglePlay = useCallback(() => {
-    if (isPlaying || isBuffering) {
-      stopPlayback();
-    } else {
-      startPlaybackFrom(playheadRef.current);
-    }
-  }, [isPlaying, isBuffering, startPlaybackFrom, stopPlayback]);
-
-  // Scrub — natychmiast przesuwa głowicę i klatkę wideo, a audio przeładowuje z lekkim debounce
-  const handleScrub = useCallback(
-    (timeSec: number) => {
-      const t = clamp(timeSec, 0, totalDurationSec);
-      setPlayheadSec(t);
-      if (isPlaying) {
-        if (scrubTimerRef.current) window.clearTimeout(scrubTimerRef.current);
-        const prev = playSourceRef.current;
-        if (prev) {
-          prev.onended = null;
-          try {
-            prev.stop();
-          } catch {
-            /* ignore */
-          }
-          playSourceRef.current = null;
-        }
-        scrubTimerRef.current = window.setTimeout(() => {
-          scrubTimerRef.current = null;
-          startPlaybackFrom(t);
-        }, 45);
-      }
-    },
-    [isPlaying, startPlaybackFrom, totalDurationSec]
-  );
 
   // Cue Navigation
   const sortedCues = useMemo(() => [...project.cues].sort((a, b) => a.startSec - b.startSec), [project.cues]);
@@ -1491,162 +1225,6 @@ export default function App() {
       notify(`Skoczono do nienagranej kwestii: „${pool[0].text.slice(0, 42)}…”`, 'info');
     },
     [sortedCues, handleScrub, notify]
-  );
-
-  // Append Take helper
-  const attachTakeToCue = useCallback(
-    async (
-      cueId: string,
-      blob: Blob,
-      source: 'mic' | 'upload' | 'continuous' | 'scratchpad',
-      customLabel?: string,
-      autoTrim = false
-    ) => {
-      const decoded = await decodeBlobToAudioBuffer(blob);
-      const audioId = uid('take-aud');
-      await saveMediaBlob(audioId, blob);
-
-      let trimStart = 0;
-      let trimEnd = 0;
-      if (autoTrim) {
-        const b = detectSpeechBounds(decoded);
-        trimStart = b.trimStart;
-        trimEnd = b.trimEnd;
-      }
-
-      const waveform = computeWaveformBars(decoded, 64);
-      let peak = 0;
-      const ch = decoded.getChannelData(0);
-      for (let i = 0; i < ch.length; i += 4) {
-        const a = Math.abs(ch[i]);
-        if (a > peak) peak = a;
-      }
-      const peakDb = peak > 1e-5 ? 20 * Math.log10(peak) : -60;
-      const resolvedLabel = customLabel || undefined;
-
-      commitProject((prev) => ({
-        ...prev,
-        cues: prev.cues.map((c) => {
-          if (c.id !== cueId) return c;
-          const takeId = uid('take');
-          const take = {
-            id: takeId,
-            label: resolvedLabel || `Dubel ${c.takes.length + 1}`,
-            audioId,
-            durationSec: Number(decoded.duration.toFixed(3)),
-            waveform,
-            createdAt: Date.now(),
-            source,
-            peakDb: Number(peakDb.toFixed(1)),
-          };
-          return {
-            ...c,
-            takes: [...c.takes, take],
-            activeTakeId: takeId,
-            trimStart,
-            trimEnd,
-          };
-        }),
-      }));
-      clearVoiceCache();
-      void uploadAndBroadcastAudio(audioId, blob, 'take', resolvedLabel || 'Nowy dubel', decoded.duration);
-    },
-    [commitProject, uploadAndBroadcastAudio]
-  );
-
-  // Record Toggle (with optional ADR 3-2-1 count-in beeps & pre-roll)
-  const toggleRecordForCue = useCallback(
-    async (cueId?: string) => {
-      // Cancel pending count-in if user presses Record again while counting down
-      if (isCountingDown()) {
-        cancelCountIn();
-        notify('Anulowano odliczanie ADR.', 'info');
-        return;
-      }
-
-      if (isRecording) {
-        const session = activeMicRef.current;
-        const targetId = recCueIdRef.current;
-        if (recTimerRef.current) window.clearInterval(recTimerRef.current);
-        setIsRecording(false);
-        setMicLevel(0);
-        activeMicRef.current = null;
-        recCueIdRef.current = null;
-        if (!session || !targetId) return;
-        try {
-          const blob = await session.stop();
-          const autoTrim = (() => {
-            try {
-              return localStorage.getItem(AUTO_TRIM_KEY) !== '0';
-            } catch {
-              return true;
-            }
-          })();
-          await attachTakeToCue(targetId, blob, 'mic', undefined, autoTrim);
-          notify('Zapisano nowy dubel i dopasowano ciszę!', 'ok');
-        } catch (e) {
-          notify(e instanceof Error ? e.message : 'Błąd zapisu nagrania.', 'warn');
-        }
-        return;
-      }
-
-      const id = cueId ?? selectedCueId ?? projectRef.current.cues[0]?.id;
-      if (!id) {
-        notify('Najpierw dodaj kwestię na oś czasu.', 'warn');
-        return;
-      }
-      const cue = projectRef.current.cues.find((c) => c.id === id);
-      if (!cue || cue.locked) {
-        notify('Ta kwestia jest zablokowana.', 'warn');
-        return;
-      }
-
-      stopPlayback();
-      setSelectedCueId(id);
-      setPlayheadSec(cue.startSec);
-
-      const beginCapture = async () => {
-        try {
-          const session = await startMicSession((lv) => setMicLevel(lv));
-          activeMicRef.current = session;
-          recCueIdRef.current = id;
-          setIsRecording(true);
-          setRecSec(0);
-          const t0 = performance.now();
-          recTimerRef.current = window.setInterval(() => {
-            setRecSec((performance.now() - t0) / 1000);
-          }, 80);
-        } catch (e) {
-          notify(e instanceof Error ? e.message : 'Brak dostępu do mikrofonu.', 'warn');
-        }
-      };
-
-      if (adrCountInEnabled) {
-        // Optional subtle pre-roll of original audio before cue entry
-        if (projectRef.current.originalAudio.audioId && cue.startSec > 0.3) {
-          const preStart = Math.max(0, cue.startSec - 1.6);
-          void handlePlayOriginalWindow(preStart, cue.startSec);
-        }
-        startCountIn(() => {
-          void beginCapture();
-        });
-        return;
-      }
-
-      await beginCapture();
-    },
-    [
-      isRecording,
-      selectedCueId,
-      adrCountInEnabled,
-      isCountingDown,
-      cancelCountIn,
-      startCountIn,
-      stopPlayback,
-      attachTakeToCue,
-      handlePlayOriginalWindow,
-      notify,
-    ]
   );
 
   // Cue CRUD (stamps updatedAt on modified entities for conflict-free collaborative merge)
@@ -1942,34 +1520,6 @@ export default function App() {
     [commitProject]
   );
 
-  // Preview single cue with DSP
-  const previewCue = useCallback(
-    async (cueId: string) => {
-      const proj = projectRef.current;
-      const cue = proj.cues.find((c) => c.id === cueId);
-      if (!cue) return;
-      const ch = proj.characters.find((x) => x.id === cue.characterId);
-      stopPreview();
-      try {
-        const ctx = getAudioContext();
-        if (ctx.state === 'suspended') await ctx.resume();
-        const buf = await resolveCueAudio(cue, ch, proj.demoAudioEnabled, ctx.sampleRate);
-        if (!buf) {
-          notify('Ta kwestia nie ma jeszcze nagrania (włącz podgląd demo lub nagraj mikrofonem).', 'info');
-          return;
-        }
-        const src = ctx.createBufferSource();
-        src.buffer = buf;
-        src.connect(ctx.destination);
-        previewSourceRef.current = src;
-        src.start();
-      } catch (e) {
-        notify(e instanceof Error ? e.message : 'Błąd odsłuchu kwestii.', 'warn');
-      }
-    },
-    [stopPreview, notify]
-  );
-
   // Auto-trim active take on cue
   const autoTrimCue = useCallback(
     async (cueId: string) => {
@@ -2060,64 +1610,22 @@ export default function App() {
         }
 
         notify('Wczytuję plik wideo, generuję miniatury i sprawdzam napisy…', 'info');
-        const id = uid('vid');
-        await saveMediaBlob(id, file);
-        const meta = await extractVideoMetadataAndThumbnails(file);
-
-        const hadYoutube = Boolean(projectRef.current.video.youtubeId);
-        let origWaveform: number[] | undefined;
-        let hasAudio = false;
-        let audioFallback = false;
+        const video = await importVideoFile(file);
         const isLargeVideo = file.size > 120 * 1024 * 1024;
-        if (isLargeVideo) {
-          // Duże pliki MP4 (np. 25-min odcinek) odtwarzamy płynnie z natywnym dźwiękiem <video> bez blokowania RAM.
-          audioFallback = true;
-        } else {
-          try {
-            const decoded = await decodeBlobToAudioBuffer(file);
-            origWaveform = computeWaveformBars(decoded, 160);
-            hasAudio = decoded.numberOfChannels > 0 && decoded.duration > 0.1;
-          } catch {
-            // Nietypowy kodek audio / duży plik: użyjemy natywnego dźwięku elementu <video> w StageMonitor
-            audioFallback = true;
-          }
-        }
-
         stopPlayback();
         mixCacheRef.current = null;
         if (projectRef.current.video.videoId) evictDecodedMedia(projectRef.current.video.videoId);
-
-        commitProject((prev) => ({
-          ...prev,
-          aspectRatio: meta.height > meta.width ? '9:16' : '16:9',
-          durationSec: Math.max(prev.cues.reduce((m, c) => Math.max(m, c.startSec + getCueEffectiveDuration(c)), 0), meta.durationSec),
-          video: {
-            videoId: id,
-            fileName: file.name,
-            durationSec: meta.durationSec,
-            width: meta.width,
-            height: meta.height,
-            thumbnails: meta.thumbnails,
-            hasAudioTrack: hasAudio || audioFallback,
-            fitMode: 'contain',
-          },
-          originalAudio: {
-            ...prev.originalAudio,
-            audioId: hasAudio ? id : undefined,
-            waveform: hasAudio ? origWaveform : undefined,
-            durationSec: meta.durationSec,
-          },
-        }));
+        commitProject((prev) => withVideo(prev, video));
         clearVoiceCache();
         setAutoDubFile(file);
+        const onlyHere = collabSessionRef.current && file.size > MAX_ROOM_FILE_BYTES;
         notify(
-          hadYoutube
-            ? `Podmieniono YouTube na ${file.name} (${meta.width}×${meta.height}, ${meta.durationSec.toFixed(1)}s).`
-            : audioFallback
-            ? `Załadowano ${file.name} (${meta.durationSec.toFixed(1)}s). Audio działa natywnie z MP4.`
-            : `Załadowano ${file.name} (${meta.width}×${meta.height}, ${meta.durationSec.toFixed(1)}s).`,
-          'ok'
+          onlyHere
+            ? `Wgrano ${file.name}. Plik ma ponad 24 MB, więc zostaje tylko na tym komputerze.`
+            : `Wgrano ${file.name} (${video.durationSec.toFixed(1)} s).`,
+          onlyHere ? 'warn' : 'ok'
         );
+        void uploadAndBroadcastAudio(video.videoId, file, 'original', file.name, video.durationSec);
 
         // W tle skanujemy osadzone napisy — bez zasłaniania filmu modalem! (Kliknij „Napisy (+N)” gdy chcesz tłumaczyć.)
         if (!isLargeVideo || file.size <= 350 * 1024 * 1024) {
@@ -2134,8 +1642,202 @@ export default function App() {
         notify(e instanceof Error ? e.message : 'Nie udało się wczytać pliku wideo.', 'warn');
       }
     },
-    [commitProject, notify, stopPlayback]
+    [commitProject, notify, stopPlayback, mixCacheRef, uploadAndBroadcastAudio]
   );
+  /** The newest copy of a project: local edits merged with what the crew has. */
+  const loadLatestProject = useCallback(
+    async (id: string): Promise<DubbingProject> => {
+      const session = collabSessionRef.current;
+      const got = session ? await fetchRoomProject(session, id).catch(() => null) : null;
+      const local = findLocalProject(id);
+      if (got?.project) return local ? mergeIncomingCloudProject(local, got.project) : got.project;
+      if (local) return local;
+      throw new Error(got?.error ?? 'Nie udało się pobrać projektu. Sprawdź połączenie.');
+    },
+    [findLocalProject]
+  );
+
+  /** Edit any project, open or not, and send it to the room. */
+  const changeProject = useCallback(
+    async (base: DubbingProject, change: (p: DubbingProject) => DubbingProject): Promise<DubbingProject> => {
+      let next: DubbingProject;
+      if (projectRef.current.id === base.id) {
+        commitProject(change);
+        next = projectRef.current;
+      } else {
+        next = stampProjectChanges(base, change(base));
+        await saveProject(next);
+        setProjects((prev) => (prev.some((p) => p.id === next.id) ? prev.map((p) => (p.id === next.id ? next : p)) : [next, ...prev]));
+      }
+      if (collabSessionRef.current) await syncNow(next);
+      return next;
+    },
+    [commitProject, syncNow]
+  );
+
+  /** Each video becomes a project. "Meet ..." clips join the project of that character when it already exists. */
+  const handleUploadVideos = useCallback(
+    async (picked: File[]) => {
+      if (videoUploadBusyRef.current) return;
+      if (activeMicRef.current) {
+        notify('Najpierw zakończ nagrywanie, potem wgraj filmy.', 'warn');
+        return;
+      }
+      const files = picked.filter(isVideoFile);
+      if (files.length < picked.length) notify('Pominięto pliki, które nie są filmami.', 'warn');
+      if (files.length === 0) return;
+
+      videoUploadBusyRef.current = true;
+      setView('projects');
+      const session = collabSessionRef.current;
+      const failed: string[] = [];
+      const onlyHere: string[] = [];
+      const notSent: string[] = [];
+      const meetClips: Array<{ clip: MeetClip; file: File }> = [];
+      let last: DubbingProject | null = null;
+      let added = 0;
+      try {
+        const listed = session ? await listRoomProjects(session).catch(() => null) : null;
+        const inRoom = listed?.ok ? listed.projects : session ? roomProjects : [];
+        for (const [index, file] of files.entries()) {
+          setVideoUpload({ done: index, total: files.length, name: file.name });
+          try {
+            const clip = matchMeetClip(file.name);
+            let base: DubbingProject | null = null;
+            if (clip) {
+              const stored = await loadAllProjects();
+              const existing =
+                inRoom.find((p) => p.project_id === clip.projectId || (p.series_id === 'paws-of-purity' && p.episode_code === clip.episodeCode))?.project_id ??
+                stored.find((p) => p.id === clip.projectId || (p.seriesId === 'paws-of-purity' && p.episodeCode === clip.episodeCode))?.id;
+              const storedCopy = stored.find((p) => p.id === existing);
+              base = existing
+                ? await loadLatestProject(existing).catch((e) => {
+                    if (storedCopy) return storedCopy;
+                    throw e;
+                  })
+                : createMeetProject(clip, catalogState.castBindings['paws-of-purity']);
+            }
+            const video = await importVideoFile(file);
+            base ??= createBlankProject(titleFromFileName(file.name));
+            if (projectRef.current.id === base.id) {
+              stopPlayback();
+              mixCacheRef.current = null;
+              clearVoiceCache();
+            }
+            last = await changeProject(base, (p) => withVideo(p, video));
+            added += 1;
+            if (clip) meetClips.push({ clip, file });
+            if (!session) continue;
+            if (file.size > MAX_ROOM_FILE_BYTES) {
+              onlyHere.push(file.name);
+              continue;
+            }
+            const sent = await uploadRoomAudio(session, video.videoId, file, { kind: 'original', label: file.name, durationSec: video.durationSec });
+            if (sent.ok) {
+              uploadedMediaIdsRef.current.add(video.videoId);
+              collabChannelRef.current?.broadcastMediaUploaded(video.videoId, 'original', file.name, session.nickname);
+            } else notSent.push(file.name);
+          } catch (e) {
+            failed.push(`${file.name} (${e instanceof Error ? e.message : 'błąd pliku'})`);
+          }
+        }
+        if (session) await refreshRoomLists(session);
+      } finally {
+        videoUploadBusyRef.current = false;
+        setVideoUpload(null);
+      }
+      if (added > 0) notify(added === 1 ? 'Film jest w Projektach.' : `Filmy w Projektach: ${added}. Wybierz, od którego zaczynacie.`, 'ok');
+      if (onlyHere.length > 0) notify(`Za duże dla ekipy (ponad 24 MB), zostają tylko na tym komputerze: ${onlyHere.join(', ')}.`, 'warn');
+      if (notSent.length > 0) notify(`Nie wysłano do ekipy: ${notSent.join(', ')}. Otwórz projekt, żeby spróbować ponownie.`, 'warn');
+      if (failed.length > 0) notify(`Nie udało się wgrać: ${failed.join(', ')}.`, 'warn');
+      if (meetClips.length > 0) {
+        notify('Wycinam oryginalne głosy z filmów. Nie zamykaj karty, dam znać, gdy będą gotowe.', 'info');
+        void captureOriginalVoices(meetClips);
+      }
+      if (files.length === 1 && last) openProject(projectRef.current.id === last.id ? projectRef.current : last, { view: 'studio' });
+    },
+    [roomProjects, catalogState.castBindings, loadLatestProject, changeProject, refreshRoomLists, notify, openProject, stopPlayback, mixCacheRef, captureOriginalVoices]
+  );
+
+  const handleImportBackup = useCallback(
+    async (file: File) => {
+      try {
+        const isZip = file.name.toLowerCase().endsWith('.zip');
+        const parsed = isZip ? (await importProjectArchive(file)).project : (JSON.parse(await file.text()) as DubbingProject);
+        if (!parsed?.id || !Array.isArray(parsed.cues) || !Array.isArray(parsed.characters)) throw new Error('to nie jest kopia projektu');
+        const clean: DubbingProject = { ...parsed, id: uid('proj'), updatedAt: Date.now() };
+        await saveProject(clean);
+        if (openProject(clean, { view: 'studio' })) notify(`Wczytano „${clean.title}”.`, 'ok');
+      } catch (e) {
+        notify(`Nie udało się wczytać kopii: ${e instanceof Error ? e.message : 'nieprawidłowy plik'}.`, 'warn');
+      }
+    },
+    [notify, openProject]
+  );
+
+  const handleProjectAction = useCallback(
+    async (action: ProjectAction, row: ProjectRow) => {
+      const session = collabSessionRef.current;
+      try {
+        if (action === 'delete') {
+          if (activeMicRef.current) throw new Error('Najpierw zakończ nagrywanie.');
+          // Edits still waiting to be sent would bring the project back.
+          forgetProject(row.id);
+          if (session && row.shared) {
+            const res = await deleteRoomProject(session, row.id);
+            if (!res.ok) throw new Error(res.error ?? 'Nie udało się usunąć projektu u ekipy.');
+          }
+          if (projectRef.current.id === row.id) {
+            // Switch first, so the autosave cannot write the deleted project back.
+            const next = projects.find((p) => p.id !== row.id) ?? createBlankProject('Nowy projekt');
+            if (!openProject(next, { discardCurrent: true })) return;
+          }
+          await deleteProjectById(row.id);
+          setProjects((prev) => prev.filter((p) => p.id !== row.id));
+          setRoomProjects((prev) => prev.filter((p) => p.project_id !== row.id));
+          notify(`Usunięto „${row.title}”.`, 'info');
+          return;
+        }
+        if ((action === 'open' || action === 'history') && row.id === projectRef.current.id) {
+          if (action === 'open') setView('studio');
+          else setHistoryOpen(true);
+          return;
+        }
+        const latest = await loadLatestProject(row.id);
+        if (action === 'open' || action === 'history') {
+          await saveProject(latest);
+          if (!openProject(latest, action === 'open' ? { view: 'studio' } : {})) return;
+          if (action === 'history') setHistoryOpen(true);
+          if (session) void syncRoomMediaNow(session, latest);
+        } else if (action === 'duplicate') {
+          const now = Date.now();
+          const copy: DubbingProject = { ...structuredClone(latest), id: uid('proj'), title: `${latest.title} (kopia)`, createdAt: now, updatedAt: now };
+          await saveProject(copy);
+          setProjects((prev) => [copy, ...prev]);
+          notify('Zduplikowano projekt.', 'ok');
+        } else if (action === 'share') {
+          if (!(await syncNow(latest))) throw new Error('Nie udało się wysłać projektu. Spróbuję ponownie po połączeniu.');
+          if (session) await syncRoomMediaNow(session, latest);
+          await refreshRoomLists();
+          notify(`Ekipa ma już „${latest.title}”.`, 'ok');
+        } else {
+          if (session) for (const item of collectProjectAudioIds(latest)) await downloadSingleRoomAudio(session, item.id);
+          const { blob, skippedVideo } = await exportProjectArchive(latest);
+          const slug = latest.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'projekt';
+          triggerBlobDownload(blob, `${slug}.haraka.zip`);
+          notify(skippedVideo ? 'Pobrano kopię bez filmu, bo plik jest za duży.' : 'Pobrano kopię projektu.', 'ok');
+        }
+      } catch (e) {
+        notify(e instanceof Error ? e.message : 'Nie udało się tego zrobić.', 'warn');
+      }
+    },
+    [projects, forgetProject, openProject, loadLatestProject, syncRoomMediaNow, syncNow, refreshRoomLists, downloadSingleRoomAudio, notify]
+  );
+
+  useEffect(() => {
+    if (view === 'projects' && gateState === 'verified') void refreshRoomLists();
+  }, [view, gateState, refreshRoomLists]);
+
 
   const handleRemoveVideo = useCallback(async () => {
     stopPlayback();
@@ -2150,16 +1852,14 @@ export default function App() {
     clearVoiceCache();
     if (oldId) {
       evictDecodedMedia(oldId);
-      await deleteMediaBlob(oldId).catch(() => {});
     }
     if (oldAudId && oldAudId !== oldId) {
       evictDecodedMedia(oldAudId);
-      await deleteMediaBlob(oldAudId).catch(() => {});
     }
     setAutoDubFile(null);
     setAutoDubScan(null);
     notify('Usunięto wideo z projektu.', 'info');
-  }, [commitProject, notify, stopPlayback]);
+  }, [commitProject, notify, stopPlayback, mixCacheRef]);
 
   // Measure BS.1770 LUFS loudness
   const handleMeasureLoudness = useCallback(async () => {
@@ -2432,10 +2132,55 @@ export default function App() {
       setView('studio');
       notify(`Dodano ${newCues.length} kwestii (${nextChars.length} ${nextChars.length === 1 ? 'rola' : 'role'}) gotowych pod dubbing!`, 'ok');
     },
-    [commitProject, notify]
+    [commitProject, notify, setPlayheadSec]
   );
 
   // Command Palette Dispatcher
+  /** Restoring is an ordinary edit: it can be undone and it reaches the rest of the crew. */
+  const handleRestoreVersion = useCallback(
+    async (version: DubbingProject, label: string) => {
+      const current = projectRef.current;
+      try {
+        await saveSnapshot({
+          id: uid('snap'),
+          projectId: current.id,
+          label: `Przed przywróceniem (${label})`,
+          createdAt: Date.now(),
+          project: JSON.parse(JSON.stringify(current)) as DubbingProject,
+        });
+      } catch {
+        notify('Nie udało się zapisać bieżącej wersji, więc nic nie zmieniono.', 'warn');
+        return;
+      }
+      if (projectRef.current.id !== current.id) return;
+      commitProject((p) => buildRestoredProject(p, version));
+      clearVoiceCache();
+      setHistoryOpen(false);
+      notify(`Przywrócono wersję: ${label}.`, 'ok');
+      const session = collabSessionRef.current;
+      if (session) void syncRoomMediaNow(session, projectRef.current);
+    },
+    [commitProject, notify, syncRoomMediaNow]
+  );
+
+  // Escape closes the topmost light dialog. Export and Auto-Dub stay open: they may be working.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const dialogs: Array<[boolean, () => void]> = [
+        [historyOpen, () => setHistoryOpen(false)],
+        [helpOpen, () => setHelpOpen(false)],
+        [inboxOpen, () => setInboxOpen(false)],
+        [discordBotOpen, () => setDiscordBotOpen(false)],
+        [collabOpen, () => setCollabOpen(false)],
+        [mobileInspectorOpen, () => setMobileInspectorOpen(false)],
+      ];
+      dialogs.find(([isOpen]) => isOpen)?.[1]();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [historyOpen, helpOpen, inboxOpen, discordBotOpen, collabOpen, mobileInspectorOpen]);
+
   const handlePaletteCommand = useCallback(
     (cmdId: string) => {
       switch (cmdId) {
@@ -2501,6 +2246,12 @@ export default function App() {
         case 'view.booth':
           setView('booth');
           break;
+        case 'view.tasks':
+          setView('tasks');
+          break;
+        case 'project.history':
+          setHistoryOpen(true);
+          break;
         case 'view.script':
           setView('script');
           break;
@@ -2509,9 +2260,6 @@ export default function App() {
           break;
         case 'view.casting':
           setView('casting');
-          break;
-        case 'view.series':
-          setView('series');
           break;
         case 'audio.autoMaster':
           handleAutoMasterScene();
@@ -2564,35 +2312,11 @@ export default function App() {
             .catch(() => notify('Nie udało się skopiować do schowka.', 'warn'));
           break;
         }
-        case 'project.openTrailer': {
-          const existing = projects.find(
-            (p) => p.id === PAWS_TRAILER_PROJECT_ID || (p.seriesId === 'paws-of-purity' && p.episodeCode === 'TRAILER')
-          );
-          if (existing) {
-            setProject(existing);
-            setSelectedCueId(existing.cues[0]?.id ?? null);
-            setPlayheadSec(0);
-            setView('studio');
-            notify(`Otwarto „${existing.title}”.`, 'ok');
-          } else {
-            const trailerProj: DubbingProject = {
-              ...createPawsTrailerProject(),
-              id: PAWS_TRAILER_PROJECT_ID,
-              updatedAt: Date.now(),
-            };
-            void saveProject(trailerProj).then(() => {
-              setProjects((prev) => [trailerProj, ...prev]);
-              setProject(trailerProj);
-              setSelectedCueId(null);
-              setPlayheadSec(0);
-              setView('studio');
-              notify(`Utworzono „${trailerProj.title}”.`, 'ok');
-            });
-          }
+        case 'project.openTrailer':
+          openTrailerProject();
           break;
-        }
         case 'project.snapshot': {
-          const label = `Migawka ${new Date().toLocaleTimeString('pl-PL')}`;
+          const label = `Wersja z ${new Date().toLocaleTimeString('pl-PL')}`;
           const snap: ProjectSnapshot = {
             id: uid('snap'),
             projectId: projectRef.current.id,
@@ -2600,7 +2324,7 @@ export default function App() {
             createdAt: Date.now(),
             project: JSON.parse(JSON.stringify(projectRef.current)),
           };
-          void saveSnapshot(snap).then(() => notify(`Zapisano migawkę „${label}”.`, 'ok'));
+          void saveSnapshot(snap).then(() => notify(`Zapisano: ${label}.`, 'ok'));
           break;
         }
         case 'collab.open':
@@ -2626,8 +2350,11 @@ export default function App() {
           setView('studio');
           setInspectorTab('sfx');
           break;
+        case 'project.discordBot':
+          setDiscordBotOpen(true);
+          break;
         case 'project.projects':
-          setProjectsOpen(true);
+          setView('projects');
           break;
         case 'project.export':
           setExportOpen(true);
@@ -2657,7 +2384,7 @@ export default function App() {
       playheadSec,
       handleUndo,
       handleRedo,
-      projects,
+      openTrailerProject,
       collabSession,
       notify,
     ]
@@ -2669,41 +2396,15 @@ export default function App() {
         setView(target.view);
         return;
       }
-      if (target.modal === 'projects') setProjectsOpen(true);
-      else if (target.modal === 'export') setExportOpen(true);
+      if (target.modal === 'export') setExportOpen(true);
       else if (target.modal === 'qa') {
         setHelpTab('qa');
         setHelpOpen(true);
       } else if (target.modal === 'teleprompter') setTeleprompterOpen(true);
       else if (target.modal === 'palette') setPaletteOpen(true);
-      else if (target.modal === 'trailer') {
-        const existing = projects.find(
-          (p) => p.id === PAWS_TRAILER_PROJECT_ID || (p.seriesId === 'paws-of-purity' && p.episodeCode === 'TRAILER')
-        );
-        if (existing) {
-          setProject(existing);
-          setSelectedCueId(existing.cues[0]?.id ?? null);
-          setPlayheadSec(0);
-          setView('studio');
-          notify(`Otwarto „${existing.title}”.`, 'ok');
-        } else {
-          const trailerProj: DubbingProject = {
-            ...createPawsTrailerProject(),
-            id: PAWS_TRAILER_PROJECT_ID,
-            updatedAt: Date.now(),
-          };
-          void saveProject(trailerProj).then(() => {
-            setProjects((prev) => [trailerProj, ...prev]);
-            setProject(trailerProj);
-            setSelectedCueId(null);
-            setPlayheadSec(0);
-            setView('studio');
-            notify(`Utworzono „${trailerProj.title}”.`, 'ok');
-          });
-        }
-      }
+      else if (target.modal === 'trailer') openTrailerProject();
     },
-    [projects, notify]
+    [openTrailerProject]
   );
 
   // Global Keyboard Shortcuts
@@ -2724,7 +2425,7 @@ export default function App() {
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        const label = `Migawka ${new Date().toLocaleTimeString('pl-PL')}`;
+        const label = `Wersja z ${new Date().toLocaleTimeString('pl-PL')}`;
         const snap: ProjectSnapshot = {
           id: uid('snap'),
           projectId: projectRef.current.id,
@@ -2732,7 +2433,7 @@ export default function App() {
           createdAt: Date.now(),
           project: JSON.parse(JSON.stringify(projectRef.current)),
         };
-        void saveSnapshot(snap).then(() => notify(`Zapisano migawkę „${label}”.`, 'ok'));
+        void saveSnapshot(snap).then(() => notify(`Zapisano: ${label}.`, 'ok'));
         return;
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !inInput) {
@@ -2862,45 +2563,46 @@ export default function App() {
 
   if (!hydrated) {
     return (
-      <div className="flex h-screen items-center justify-center bg-[#090406] text-sm text-[#d4d4d8]">
+      <div className="flex h-screen items-center justify-center bg-[var(--bg-root)] text-sm text-[var(--text-secondary)]">
         Ładowanie Haraka Studio…
       </div>
     );
   }
 
-  if (!collabSession) {
+  if (!collabSession && !localMode) {
     return (
       <RoomAccessGate
         notice={gateNotice}
         onUnlock={(sess, remoteProj) => void handleCollabConnected(sess, remoteProj, false)}
+        onWorkLocally={() => setLocalMode(true)}
       />
     );
   }
 
-  if (gateState === 'checking') {
+  if (collabSession && gateState === 'checking') {
     return (
-      <div className="flex h-screen flex-col items-center justify-center gap-3 bg-[#09090b] px-4 text-center text-[#f4f4f5]">
+      <div className="flex h-screen flex-col items-center justify-center gap-3 bg-[var(--bg-root)] px-4 text-center text-[var(--text-primary)]">
         <img
           src="./haraka-logo.jpg"
           alt="Haraka Studio"
-          className="h-14 w-14 rounded-full border border-[#f4f4f5]/25 object-cover shadow-[0_0_24px_rgba(0,0,0,0.55)]"
+          className="h-14 w-14 rounded-full border border-overlay/25 object-cover shadow-[0_0_24px_rgba(0,0,0,0.55)]"
         />
-        <p className="text-sm font-medium text-[#d4d4d8]">Weryfikuję dostęp do Haraka Studio…</p>
+        <p className="text-sm font-medium text-[var(--text-secondary)]">Weryfikuję dostęp do Haraka Studio…</p>
       </div>
     );
   }
 
-  if (gateState === 'error') {
+  if (collabSession && gateState === 'error') {
     return (
-      <div className="flex h-screen flex-col items-center justify-center gap-4 bg-[#09090b] px-4 text-center text-[#f4f4f5]">
+      <div className="flex h-screen flex-col items-center justify-center gap-4 bg-[var(--bg-root)] px-4 text-center text-[var(--text-primary)]">
         <img
           src="./haraka-logo.jpg"
           alt="Haraka Studio"
-          className="h-14 w-14 rounded-full border border-[#f4f4f5]/25 object-cover"
+          className="h-14 w-14 rounded-full border border-overlay/25 object-cover"
         />
         <div className="max-w-sm space-y-1">
-          <h1 className="font-display text-lg font-bold text-white">Nie udało się zweryfikować dostępu</h1>
-          <p className="text-xs text-[#a1a1aa]">
+          <h1 className="font-display text-lg font-bold text-[var(--text-primary)]">Nie udało się zweryfikować dostępu</h1>
+          <p className="text-xs text-[var(--text-secondary)]">
             Sprawdź połączenie z internetem i spróbuj ponownie połączyć się z pokojem Haraka Studio.
           </p>
         </div>
@@ -2911,14 +2613,14 @@ export default function App() {
               setGateState('checking');
               setGateRetryNonce((n) => n + 1);
             }}
-            className="rounded-xl bg-[#f4f4f5] px-4 py-2 text-xs font-bold text-[#09090b] hover:brightness-105"
+            className="rounded-xl bg-[var(--text-primary)] px-4 py-2 text-xs font-bold text-[var(--bg-canvas)] hover:brightness-105"
           >
             Spróbuj ponownie
           </button>
           <button
             type="button"
             onClick={handleLeaveCollab}
-            className="rounded-xl border border-[#32323b] bg-[#15090d] px-4 py-2 text-xs font-semibold text-[#d4d4d8] hover:text-white"
+            className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-panel)] px-4 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
             Wpisz kod ponownie
           </button>
@@ -2934,6 +2636,8 @@ export default function App() {
     theme,
     onToggleTheme: toggleTheme,
     saveStatus,
+    syncStatus,
+    syncError,
     collabSession,
     collabStatus,
     collabPeers,
@@ -2949,7 +2653,8 @@ export default function App() {
     onUndo: handleUndo,
     onRedo: handleRedo,
     onOpenCollab: () => setCollabOpen(true),
-    onOpenProjects: () => setProjectsOpen(true),
+    onOpenProjects: () => setView('projects'),
+    onOpenDiscordBot: () => setDiscordBotOpen(true),
     onCopyProjectDiscord: async () => {
       const text = buildProjectDiscordSummary(project);
       try {
@@ -3006,7 +2711,7 @@ export default function App() {
               inspectorOpen ? 'lg:grid-cols-[minmax(0,1fr)_332px]' : 'lg:grid-cols-1'
             }`}
           >
-            <div className="studio-island flex min-h-0 flex-col overflow-hidden">
+            <div className="studio-island theme-dark flex min-h-0 flex-col overflow-hidden">
             <StageMonitor
               project={project}
               videoUrl={videoUrl}
@@ -3022,6 +2727,7 @@ export default function App() {
               selectedCue={selectedCue}
               inspectorOpen={inspectorOpen}
               onToggleInspector={() => setInspectorOpen((v) => !v)}
+              onOpenMobileInspector={() => setMobileInspectorOpen(true)}
               adrCountInEnabled={adrCountInEnabled}
               onToggleAdrCountIn={() => setAdrCountInEnabled((v) => !v)}
               adrCountdown={adrCountdown}
@@ -3032,6 +2738,7 @@ export default function App() {
               onPlaybackRateChange={setPlaybackRate}
               onToggleRecord={() => toggleRecordForCue()}
               onImportVideo={handleImportVideo}
+              onImportVideos={(files) => void handleUploadVideos(files)}
               onRemoveVideo={handleRemoveVideo}
               pendingSubtitleCount={autoDubScan?.cues.length ?? 0}
               onAddCueHere={(at) => addCueAt(at)}
@@ -3077,28 +2784,20 @@ export default function App() {
             />
             </div>
 
-            <button
-              type="button"
-              onClick={() => setMobileInspectorOpen((v) => !v)}
-              className="surface-glass absolute right-3 bottom-3 z-30 rounded-full px-3 py-1.5 text-xs font-semibold text-[#f4f4f5] shadow-lg lg:hidden"
-            >
-              {mobileInspectorOpen ? 'Ukryj panel' : 'Inspektor / DSP'}
-            </button>
-
             <div
-              className={`studio-island haraka-invert-on-light min-h-0 overflow-hidden ${
+              className={`studio-island min-h-0 overflow-hidden ${
                 inspectorOpen ? 'lg:block' : 'lg:hidden'
               } ${
                 mobileInspectorOpen ? 'fixed inset-2 z-40 flex flex-col' : 'hidden'
               }`}
             >
               {mobileInspectorOpen && (
-                <div className="flex shrink-0 items-center justify-between border-b border-white/[0.06] bg-[#0c0c0f] px-3 py-2 lg:hidden">
-                  <span className="text-xs font-bold text-[#f4f4f5]">Inspektor / DSP</span>
+                <div className="flex shrink-0 items-center justify-between border-b border-overlay/[0.06] bg-[var(--bg-panel)] px-3 py-2 lg:hidden">
+                  <span className="text-xs font-bold text-[var(--text-primary)]">Kwestia i dźwięk</span>
                   <button
                     type="button"
                     onClick={() => setMobileInspectorOpen(false)}
-                    className="rounded-lg bg-white/[0.08] px-2.5 py-1 text-xs font-semibold text-white"
+                    className="rounded-lg bg-overlay/[0.08] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)]"
                   >
                     Zamknij
                   </button>
@@ -3140,9 +2839,7 @@ export default function App() {
                   updateCue(cueId, { activeTakeId: takeId, trimStart: 0, trimEnd: 0 });
                   clearVoiceCache();
                 }}
-                onDeleteTake={async (cueId, takeId) => {
-                  const cue = projectRef.current.cues.find((c) => c.id === cueId);
-                  const take = cue?.takes.find((t) => t.id === takeId);
+                onDeleteTake={(cueId, takeId) => {
                   commitProject((prev) => ({
                     ...prev,
                     cues: prev.cues.map((c) => {
@@ -3155,7 +2852,8 @@ export default function App() {
                       };
                     }),
                   }));
-                  if (take) await deleteMediaBlob(take.audioId).catch(() => {});
+                // The audio file stays: undo, snapshots and project copies may still use it.
+                // Unused files are removed in Projects -> "Wyczyść nieużywane".
                   clearVoiceCache();
                 }}
                 onPreviewCue={previewCue}
@@ -3185,11 +2883,11 @@ export default function App() {
             onDoubleClick={() => setTimelineHeight(224)}
             className="group relative flex h-2.5 shrink-0 cursor-ns-resize items-center justify-center"
           >
-            <div className="h-1 w-12 rounded-full bg-white/[0.12] transition group-hover:w-20 group-hover:bg-[#b6434c]" />
+            <div className="h-1 w-12 rounded-full bg-overlay/[0.12] transition group-hover:w-20 group-hover:bg-[var(--accent)]" />
           </div>
 
           {/* Bottom Bento Island: Multi-Track Timeline */}
-          <div className="studio-island haraka-invert-on-light shrink-0 overflow-hidden" style={{ height: timelineHeight }}>
+          <div className="studio-island shrink-0 overflow-hidden" style={{ height: timelineHeight }}>
             <MultiTrackTimeline
               project={project}
               totalDurationSec={totalDurationSec}
@@ -3413,7 +3111,7 @@ export default function App() {
       )}
 
       {view === 'script' && (
-        <div className="studio-island haraka-invert-on-light min-h-0 flex-1 overflow-hidden">
+        <div className="studio-island min-h-0 flex-1 overflow-hidden">
           <Suspense fallback={null}>
             <ScriptView
             project={project}
@@ -3445,7 +3143,7 @@ export default function App() {
       )}
 
       {view === 'cast' && (
-        <div className="studio-island haraka-invert-on-light min-h-0 flex-1 overflow-hidden">
+        <div className="studio-island min-h-0 flex-1 overflow-hidden">
           <Suspense fallback={null}>
             <CastView
             project={project}
@@ -3510,10 +3208,10 @@ export default function App() {
       )}
 
       {view === 'booth' && (
-        <div className="studio-island haraka-invert-on-light min-h-0 flex-1 overflow-hidden">
+        <div className="studio-island min-h-0 flex-1 overflow-hidden">
           <Suspense
             fallback={
-              <div className="flex h-full items-center justify-center bg-[#090406] text-xs text-[#a1a1aa]">
+              <div className="flex h-full items-center justify-center bg-[var(--bg-root)] text-xs text-[var(--text-secondary)]">
                 Ładowanie Kabiny Aktora…
               </div>
             }
@@ -3540,9 +3238,7 @@ export default function App() {
                 updateCue(cueId, { activeTakeId: takeId, trimStart: 0, trimEnd: 0 });
                 clearVoiceCache();
               }}
-              onDeleteTake={async (cueId, takeId) => {
-                const cue = projectRef.current.cues.find((c) => c.id === cueId);
-                const take = cue?.takes.find((t) => t.id === takeId);
+              onDeleteTake={(cueId, takeId) => {
                 commitProject((prev) => ({
                   ...prev,
                   cues: prev.cues.map((c) => {
@@ -3556,20 +3252,52 @@ export default function App() {
                     };
                   }),
                 }));
-                if (take) await deleteMediaBlob(take.audioId).catch(() => {});
+                // The audio file stays: undo, snapshots and project copies may still use it.
+                // Unused files are removed in Projects -> "Wyczyść nieużywane".
                 clearVoiceCache();
               }}
               onImportVideo={handleImportVideo}
+              onExit={() => setView('studio')}
+            />
+          </Suspense>
+        </div>
+      )}
+
+      {view === 'tasks' && (
+        <div className="studio-island min-h-0 flex-1 overflow-hidden">
+          <Suspense fallback={null}>
+            <TasksView
+              project={project}
+              nickname={collabSession?.nickname || loadSavedNickname()}
+              selectedCueId={selectedCueId}
+              onSelectCue={setSelectedCueId}
+              onOpenInBooth={(cueId) => {
+                setSelectedCueId(cueId);
+                setView('booth');
+              }}
+              onPreviewTake={previewCue}
+              onPlayOriginal={handlePlayOriginalWindow}
+              onUpdateCue={(cueId, patch) => {
+                updateCue(cueId, patch);
+                if (patch.activeTakeId) clearVoiceCache();
+              }}
+              onUpdateCharacter={(charId, patch) =>
+                commitProject((p) => ({
+                  ...p,
+                  characters: p.characters.map((ch) => (ch.id === charId ? { ...ch, ...patch } : ch)),
+                }))
+              }
+              onOpenHistory={() => setHistoryOpen(true)}
             />
           </Suspense>
         </div>
       )}
 
       {view === 'casting' && (
-        <div className="studio-island haraka-invert-on-light min-h-0 flex-1 overflow-hidden">
+        <div className="studio-island min-h-0 flex-1 overflow-hidden">
           <Suspense
             fallback={
-              <div className="flex h-full items-center justify-center bg-[#090406] text-xs text-[#a1a1aa]">
+              <div className="flex h-full items-center justify-center bg-[var(--bg-root)] text-xs text-[var(--text-secondary)]">
                 Ładowanie Castingu…
               </div>
             }
@@ -3607,7 +3335,7 @@ export default function App() {
                     },
                   };
                 });
-                notify(`Zapisano ${Object.keys(bindings).length} ról w Stałej obsadzie serialu.`, 'ok');
+                notify(`Zapisano ${Object.keys(bindings).length} ról w stałej obsadzie.`, 'ok');
               }}
               onApplySuggestedFx={handleApplySuggestedFx}
               onNotify={notify}
@@ -3616,75 +3344,32 @@ export default function App() {
         </div>
       )}
 
-      {view === 'series' && (
-        <div className="studio-island haraka-invert-on-light flex min-h-0 flex-1 flex-col overflow-hidden">
-          <Suspense
-            fallback={
-              <div className="flex h-full items-center justify-center bg-[#090406] text-xs text-[#a1a1aa]">
-                Ładowanie katalogu seriali i sezonów…
-              </div>
-            }
-          >
-            <SeriesCatalogView
-              catalog={mergedCatalog}
-              catalogState={catalogState}
-              localProjects={projects}
-              cloudProjects={cloudProjects}
-              collabSession={collabSession}
-              cloudSyncing={cloudCatalogSyncing}
-              onRefreshCloud={() => void refreshCloudCatalogAndProjects()}
-              onUpdateCatalogState={updateCatalogState}
-              onOpenLocalProject={(projectId) => {
-                const found = projects.find((p) => p.id === projectId);
-                if (!found) return;
-                stopPlayback();
-                setProject(found);
-                setSelectedCueId(found.cues[0]?.id ?? null);
-                clearHistory();
-                setPlayheadSec(0);
-                setView('studio');
-                notify(`Otwarto projekt „${found.title}”.`, 'ok');
+      {view === 'projects' && (
+        <div className="studio-island min-h-0 flex-1 overflow-hidden">
+          <Suspense fallback={<p className="p-6 text-sm text-[var(--text-secondary)]">Ładowanie projektów…</p>}>
+            <ProjectsView
+              projects={projects}
+              roomProjects={roomProjects}
+              currentProject={project}
+              inRoom={Boolean(collabSession)}
+              loading={roomListLoading}
+              upload={videoUpload}
+              onUploadVideos={(files) => void handleUploadVideos(files)}
+              onCreate={() => {
+                const day = new Date().toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' });
+                openProject(createBlankProject(`Projekt z ${day}`), { view: 'studio' });
               }}
-              onOpenCloudProject={async (projectId) => {
-                if (!collabSession) return;
-                const got = await fetchRoomProject(collabSession, projectId);
-                if (!got.ok || !got.project) {
-                  notify(got.error ?? 'Nie udało się pobrać odcinka z chmury.', 'warn');
-                  return;
+              onImportBackup={(file) => void handleImportBackup(file)}
+              onAction={handleProjectAction}
+              onRename={async (row, title) => {
+                try {
+                  await changeProject(await loadLatestProject(row.id), (p) => ({ ...p, title }));
+                  await refreshRoomLists();
+                } catch (e) {
+                  notify(e instanceof Error ? e.message : 'Nie udało się zmienić nazwy.', 'warn');
                 }
-                stopPlayback();
-                const existingLocal = projects.find((p) => p.id === got.project!.id);
-                const merged = existingLocal ? mergeIncomingCloudProject(existingLocal, got.project) : got.project;
-                await saveProject(merged);
-                setProjects((prev) => [merged, ...prev.filter((p) => p.id !== merged.id)]);
-                setProject(merged);
-                setSelectedCueId(merged.cues[0]?.id ?? null);
-                clearHistory();
-                setPlayheadSec(0);
-                setView('studio');
-                void syncRoomMediaNow(collabSession, merged);
-                notify(`Pobrano i otwarto „${merged.title}” z chmury.`, 'ok');
               }}
-              onOpenStartEpisode={(series, season, episode) => {
-                setStartEpTarget({ series, season, episode });
-              }}
-              onCreateBlankSeasonTemplate={async (series, season, castBindings) => {
-                const tpl = createBlankSeriesTemplateProject(series, `${season.label} — pusty szablon`, {
-                  includeCast: true,
-                  castBindings,
-                });
-                const clean: DubbingProject = { ...tpl, id: uid('proj'), updatedAt: Date.now() };
-                await saveProject(clean);
-                setProjects((prev) => [clean, ...prev]);
-                setProject(clean);
-                setSelectedCueId(null);
-                clearHistory();
-                setPlayheadSec(0);
-                setView('studio');
-                notify(`Utworzono pusty szablon „${clean.title}”.`, 'ok');
-              }}
-              onOpenProjectsModal={() => setProjectsOpen(true)}
-              onNotify={notify}
+              onMediaCleaned={clearHistory}
             />
           </Suspense>
         </div>
@@ -3694,75 +3379,20 @@ export default function App() {
       <StudioMobileNav view={view} onViewChange={setView} />
       </div>
 
-      {startEpTarget && (
+      {historyOpen && (
         <Suspense fallback={null}>
-          <StartEpisodeModal
-            open={Boolean(startEpTarget)}
-            series={startEpTarget.series}
-            season={startEpTarget.season}
-            episode={startEpTarget.episode}
-            castBindings={catalogState.castBindings[startEpTarget.series.id] ?? {}}
-            hasCloudRoom={Boolean(collabSession)}
-            myNickname={collabSession?.nickname || loadSavedNickname()}
-            onClose={() => setStartEpTarget(null)}
-            onConfirm={async ({ customTitle, includeCast, videoFile, launchAutoDub, saveToCloud, reserveForMe }) => {
-              const target = startEpTarget;
-              setStartEpTarget(null);
-              const tpl = createEpisodeTemplateProject(target.series, target.season, target.episode, {
-                includeCast,
-                castBindings: catalogState.castBindings[target.series.id] ?? {},
-              });
-              const clean: DubbingProject = {
-                ...tpl,
-                id: uid('proj'),
-                title: customTitle,
-                updatedAt: Date.now(),
-              };
-              stopPlayback();
-              await saveProject(clean);
-              setProjects((prev) => [clean, ...prev]);
-              setProject(clean);
-              setSelectedCueId(null);
-              clearHistory();
-              setPlayheadSec(0);
-              setView('studio');
-
-              if (reserveForMe) {
-                const myNick = collabSession?.nickname || loadSavedNickname();
-                const metaKey = makeEpisodeMetaKey(target.series.id, target.episode.code);
-                updateCatalogState((prev) => ({
-                  ...prev,
-                  episodeMeta: {
-                    ...prev.episodeMeta,
-                    [metaKey]: {
-                      ...(prev.episodeMeta[metaKey] ?? { stage: 'empty' }),
-                      stage: launchAutoDub ? 'translate' : 'empty',
-                      assignee: myNick || prev.episodeMeta[metaKey]?.assignee,
-                      updatedBy: myNick,
-                      updatedAt: Date.now(),
-                    },
-                  },
-                }));
-              }
-
-              if (saveToCloud && collabSession) {
-                void saveRoomProjectToLibrary(collabSession, clean, null).then(() => {
-                  void refreshCloudCatalogAndProjects(collabSession);
-                });
-              }
-
-              if (videoFile) {
-                await handleImportVideo(videoFile);
-                if (launchAutoDub) {
-                  setAutoDubFile(videoFile);
-                  setAutoDubScan(null);
-                  setAutoDubOpen(true);
-                }
-              } else {
-                notify(`Utworzono pusty szablon „${clean.title}”.`, 'ok');
-              }
-            }}
+          <HistoryModal
+            project={project}
+            session={collabSession}
+            onClose={() => setHistoryOpen(false)}
+            onRestore={handleRestoreVersion}
           />
+        </Suspense>
+      )}
+
+      {discordBotOpen && (
+        <Suspense fallback={null}>
+          <DiscordBotModal open currentProject={project} onClose={() => setDiscordBotOpen(false)} onNotify={notify} />
         </Suspense>
       )}
 
@@ -3799,116 +3429,6 @@ export default function App() {
             onSyncMediaNow={() => void syncRoomMediaNow()}
             onNotify={notify}
           />
-        </Suspense>
-      )}
-
-      {projectsOpen && (
-        <Suspense fallback={null}>
-          <ProjectsModal
-        open={projectsOpen}
-        projects={projects}
-        currentProject={project}
-        collabSession={collabSession}
-        onClose={() => setProjectsOpen(false)}
-        onNotify={notify}
-        onOpenCloudProject={async (cloudProj) => {
-          stopPlayback();
-          const existingLocal = projects.find((p) => p.id === cloudProj.id);
-          const merged = existingLocal ? mergeIncomingCloudProject(existingLocal, cloudProj) : cloudProj;
-          await saveProject(merged);
-          setProjects((prev) => [merged, ...prev.filter((p) => p.id !== merged.id)]);
-          setProject(merged);
-          setSelectedCueId(merged.cues[0]?.id ?? null);
-          clearHistory();
-          setPlayheadSec(0);
-          setProjectsOpen(false);
-          if (collabSession) {
-            void syncRoomMediaNow(collabSession, merged);
-          }
-          notify(`Otwarto wspólny odcinek z chmury: „${merged.title}”.`, 'ok');
-        }}
-        onSelectProject={(id) => {
-          const found = projects.find((p) => p.id === id);
-          if (found) {
-            stopPlayback();
-            setProject(found);
-            setSelectedCueId(found.cues[0]?.id ?? null);
-            clearHistory();
-            setPlayheadSec(0);
-          }
-        }}
-        onCreateProject={async (title) => {
-          const p = createBlankProject(title);
-          await saveProject(p);
-          setProjects((prev) => [p, ...prev]);
-          setProject(p);
-          setSelectedCueId(p.cues[0]?.id ?? null);
-          clearHistory();
-          setPlayheadSec(0);
-          setProjectsOpen(false);
-          notify(`Utworzono nowy projekt „${title}”.`, 'ok');
-        }}
-        onDuplicateProject={async (p) => {
-          const copy: DubbingProject = {
-            ...JSON.parse(JSON.stringify(p)),
-            id: uid('proj'),
-            title: `${p.title} (kopia)`,
-            createdAt: Date.now(),
-            updatedAt: Date.now(),
-          };
-          await saveProject(copy);
-          setProjects((prev) => [copy, ...prev]);
-          notify('Zduplikowano projekt.', 'ok');
-        }}
-        onDeleteProject={async (id) => {
-          await deleteProjectById(id);
-          setProjects((prev) => {
-            const rest = prev.filter((p) => p.id !== id);
-            if (project.id === id && rest[0]) {
-              setProject(rest[0]);
-              setSelectedCueId(rest[0].cues[0]?.id ?? null);
-            }
-            return rest;
-          });
-          notify('Usunięto projekt.', 'info');
-        }}
-        onCreateSnapshot={async (label) => {
-          const snap: ProjectSnapshot = {
-            id: uid('snap'),
-            projectId: project.id,
-            label,
-            createdAt: Date.now(),
-            project: JSON.parse(JSON.stringify(project)),
-          };
-          await saveSnapshot(snap);
-          notify(`Zapisano migawkę „${label}”.`, 'ok');
-        }}
-        onRestoreSnapshot={(snap) => {
-          pushSnapshotBeforeReplace(project);
-          setProject({ ...snap.project, updatedAt: Date.now() });
-          notify(`Przywrócono migawkę „${snap.label}”.`, 'ok');
-        }}
-        onImportProjectJson={async (imported) => {
-          const clean: DubbingProject = { ...imported, id: uid('proj'), updatedAt: Date.now() };
-          await saveProject(clean);
-          setProjects((prev) => [clean, ...prev]);
-          setProject(clean);
-          setSelectedCueId(clean.cues[0]?.id ?? null);
-          setProjectsOpen(false);
-          notify(`Zaimportowano projekt „${clean.title}”.`, 'ok');
-        }}
-        onCreateFromTemplate={async (template) => {
-          const clean: DubbingProject = { ...template, id: uid('proj'), updatedAt: Date.now() };
-          await saveProject(clean);
-          setProjects((prev) => [clean, ...prev]);
-          setProject(clean);
-          setSelectedCueId(null);
-          clearHistory();
-          setPlayheadSec(0);
-          setProjectsOpen(false);
-          notify(`Utworzono pusty szablon „${clean.title}”. Wgraj klip i uruchom Auto-napisy!`, 'ok');
-        }}
-      />
         </Suspense>
       )}
 
@@ -4091,19 +3611,19 @@ export default function App() {
       )}
 
       {updateAvailable && (
-        <div className="fixed bottom-4 left-4 z-50 flex items-center gap-3 rounded-2xl border border-[#34d399]/45 bg-[#0e1f1a]/95 px-4 py-2.5 text-xs text-[#d6fff0] shadow-2xl backdrop-blur">
+        <div className="fixed bottom-4 left-4 z-50 flex items-center gap-3 rounded-2xl border border-emerald-400/45 bg-[var(--bg-elevated)]/95 px-4 py-2.5 text-xs text-[var(--text-secondary)] shadow-2xl backdrop-blur">
           <span>Dostępna nowa wersja <strong>Haraka Studio</strong></span>
           <button
             type="button"
             onClick={applyUpdate}
-            className="rounded-lg bg-[#34d399] px-2.5 py-1 font-bold text-[#081611] hover:brightness-105"
+            className="rounded-lg bg-emerald-500 px-2.5 py-1 font-bold text-[#081611] hover:brightness-105"
           >
             Odśwież
           </button>
           <button
             type="button"
             onClick={dismissUpdate}
-            className="text-[#8abfa9] hover:text-white"
+            className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             aria-label="Zamknij"
           >
             ×

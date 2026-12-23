@@ -3,6 +3,7 @@
 //
 // Required secrets (Supabase -> Edge Functions -> Secrets):
 //   DISCORD_PUBLIC_KEY  (from Discord Developer Portal -> General Information -> Public Key)
+//   DISCORD_GUILD_ID    (the team's server; without it /zgloszenia is refused)
 // Automatically injected by Supabase:
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
 
@@ -96,6 +97,31 @@ function replyEmbed(
   });
 }
 
+const ADMINISTRATOR = 1n << 3n;
+const MANAGE_GUILD = 1n << 5n;
+
+/**
+ * Applications contain personal data. Being an admin is not enough on its own: anyone can add
+ * a public bot to a server they own, so the server must be the team's one.
+ */
+function canReadApplications(interaction: Interaction): boolean {
+  const teamGuildId = Deno.env.get('DISCORD_GUILD_ID')?.trim();
+  if (!teamGuildId || interaction.guild_id !== teamGuildId) return false;
+  try {
+    const permissions = BigInt(interaction.member?.permissions ?? '0');
+    return (permissions & (ADMINISTRATOR | MANAGE_GUILD)) !== 0n;
+  } catch {
+    return false;
+  }
+}
+
+interface Interaction {
+  type?: number;
+  guild_id?: string;
+  member?: { permissions?: string };
+  data?: { name?: string; options?: CommandOption[] };
+}
+
 interface CommandOption {
   name: string;
   value?: string | number | boolean;
@@ -136,10 +162,7 @@ Deno.serve(async (req: Request) => {
     return new Response('Invalid request signature', { status: 401 });
   }
 
-  let interaction: {
-    type?: number;
-    data?: { name?: string; options?: CommandOption[] };
-  };
+  let interaction: Interaction;
   try {
     interaction = JSON.parse(rawBody);
   } catch {
@@ -172,7 +195,7 @@ Deno.serve(async (req: Request) => {
         '• `/obsada [seria]` — stała obsada i przypisani aktorzy',
         '• `/rozgrzewka` — krótkie klipy ~1 min (*Meet Ivy, Mal, Sox, Rico*)',
         '• `/casting` — statystyki próbek głosowych v2',
-        '• `/zgloszenia` — podgląd zgłoszeń z landing page (prywatnie)',
+        '• `/zgloszenia` — podgląd zgłoszeń ze strony (tylko zarządzający serwerem)',
         '• `/link` — szybkie linki do Haraka Studio i testu mikrofonu',
       ].join('\n'),
     );
@@ -275,7 +298,7 @@ Deno.serve(async (req: Request) => {
     if (entries.length === 0) {
       return replyEmbed(
         `🎭 Obsada: ${seriesId}`,
-        'Nie przypisano jeszcze stałych aktorów w zakładce **Seriale → Stała obsada**.',
+        'Nie przypisano jeszcze stałych aktorów w zakładce **Casting → Auto-obsada**.',
         { color: 0xe35b64 },
       );
     }
@@ -298,8 +321,8 @@ Deno.serve(async (req: Request) => {
     }
 
     const rows = data ?? [];
-    const refs = rows.filter((r) => r.kind === 'reference');
-    const cands = rows.filter((r) => r.kind !== 'reference');
+    const refs = rows.filter((r) => r.kind === 'character_ref');
+    const cands = rows.filter((r) => r.kind !== 'character_ref');
     const v2Count = rows.filter(
       (r) => (r.features_json as { version?: number } | null)?.version === 2,
     ).length;
@@ -318,6 +341,13 @@ Deno.serve(async (req: Request) => {
   }
 
   if (cmd === 'zgloszenia') {
+    if (!canReadApplications(interaction)) {
+      return replyEmbed(
+        '🔒 Brak dostępu',
+        'Zgłoszenia widzą tylko osoby z uprawnieniem **Zarządzanie serwerem** na serwerze ekipy.',
+        { ephemeral: true },
+      );
+    }
     // Always ephemeral so contact/recruiting info is not leaked to public channels.
     const { data, error } = await supabase
       .from('haraka_contact_messages')

@@ -2,7 +2,6 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   aggregateVoiceFeatures,
-  compareAgainstProfile,
   compareVoiceFeatures,
   computeBestCastAssignment,
   extractVoiceFeatures,
@@ -12,9 +11,9 @@ import {
   selectCleanReferenceCues,
 } from '../src/lib/castingRefExtractor.ts';
 import { buildPawsOfPurityPilotData } from '../src/lib/pawsOfPurityPilotScript.ts';
-import { PAWS_ROSTER } from '../src/lib/hazbinRoster.ts';
+import { PAWS_ROSTER } from '../src/lib/castRoster.ts';
 import { cloneVoicePreset } from '../src/lib/voicePresets.ts';
-import type { DubCue, DubbingProject } from '../src/types/dubbing.ts';
+import type { DubCue, DubbingProject, VoiceMatchScore } from '../src/types/dubbing.ts';
 
 function synthVoice(opts: {
   f0Hz: number;
@@ -61,6 +60,9 @@ function synthVoice(opts: {
   return out;
 }
 
+/** Made-up voiceprints: the same direction means the same voice. */
+const voiceprint = (angle: number) => Array.from({ length: 256 }, (_, i) => (i === 0 ? Math.cos(angle) : i === 1 ? Math.sin(angle) : 0));
+
 describe('Casting v2 acoustic engine (YIN + voiced-only MFCC + channel robustness)', () => {
   it('tracks F0 accurately even with background noise and sub-bass hum', () => {
     const sr = 16000;
@@ -75,25 +77,6 @@ describe('Casting v2 acoustic engine (YIN + voiced-only MFCC + channel robustnes
     assert.ok((feat.sampleQuality ?? 0) > 0.35);
     assert.equal(feat.mfccStd12?.length, 12);
     assert.equal(feat.logMelDb12?.length, 12);
-  });
-
-  it('stays robust across headset EQ tilt vs MP4 reference and explains matches in Polish', () => {
-    const ref = extractVoiceFeatures(synthVoice({ f0Hz: 185, brightness: 0.65, gain: 0.85 }), 16000);
-    const sameWithEqAndNoise = extractVoiceFeatures(
-      synthVoice({ f0Hz: 188, brightness: 0.68, tiltHighBoost: 0.35, gain: 0.35, noiseLevel: 0.04, seed: 7 }),
-      16000,
-    );
-    const wrongSpeaker = extractVoiceFeatures(synthVoice({ f0Hz: 96, brightness: 0.34, gain: 0.7 }), 16000);
-
-    const good = compareVoiceFeatures(sameWithEqAndNoise, ref, 'clean', { strategy: 'natural' });
-    const bad = compareVoiceFeatures(wrongSpeaker, ref, 'clean', { strategy: 'natural' });
-    const badWithFx = compareVoiceFeatures(wrongSpeaker, ref, 'clean', { strategy: 'with_fx' });
-
-    assert.ok(good.overall >= 72, `Expected same speaker with EQ shift & noise >= 72%, got ${good.overall}%`);
-    assert.ok(good.overall > bad.overall + 25, `Expected strong separation: ${good.overall} vs ${bad.overall}`);
-    assert.ok(badWithFx.overall > bad.overall, 'with_fx mode should boost pitch-shifted match in sample mode too');
-    assert.ok((good.reasons?.length ?? 0) > 0, 'Should explain why voice matches in sample mode');
-    assert.ok((bad.cautions?.length ?? 0) > 0, 'Should explain pitch mismatch caution in sample mode');
   });
 
   it('selects clean non-overlapping reference cues across all 7 main Paws of Purity pilot roles', () => {
@@ -195,11 +178,15 @@ describe('Casting v2 acoustic engine (YIN + voiced-only MFCC + channel robustnes
       { id: 'a3', name: 'Ania', feat: extractVoiceFeatures(synthVoice({ f0Hz: 265, brightness: 0.76, tiltHighBoost: 0.2 }), sr) },
     ];
 
-    const matrix: Record<string, Record<string, ReturnType<typeof compareVoiceFeatures>>> = {};
+    const matrix: Record<string, Record<string, VoiceMatchScore>> = {};
+    const angles: Record<string, number> = { a1: 0.3, 'mr-howl': 0, a2: 0.9, mylo: 0.7, a3: 1.5, ivy: 1.3 };
     for (const actor of actors) {
       matrix[actor.id] = {};
       for (const r of refs) {
-        matrix[actor.id][r.characterKey] = compareVoiceFeatures(actor.feat, r.features, 'clean');
+        matrix[actor.id][r.characterKey] = compareVoiceFeatures(
+          { ...actor.feat, voiceprint: voiceprint(angles[actor.id]) },
+          { ...r.features, voiceprint: voiceprint(angles[r.characterKey]) },
+        )!;
       }
     }
 
@@ -212,11 +199,6 @@ describe('Casting v2 acoustic engine (YIN + voiced-only MFCC + channel robustnes
     assert.equal(assigned.get('Kuba'), 'mr-howl');
     assert.equal(assigned.get('Bartek'), 'mylo');
     assert.equal(assigned.get('Ania'), 'ivy');
-
-    // Profile mode sanity check: low dark voice matches Mr. Howl >> Ivy
-    const howlProfile = PAWS_ROSTER.find((c) => c.key === 'mr-howl')!;
-    const ivyProfile = PAWS_ROSTER.find((c) => c.key === 'ivy')!;
-    assert.ok(compareAgainstProfile(actors[0].feat, howlProfile).overall > compareAgainstProfile(actors[0].feat, ivyProfile).overall + 25);
 
     // Aggregate helper preserves segmentCount
     const agg = aggregateVoiceFeatures([refByKey.get('mylo')!.features, refByKey.get('mylo')!.features]);

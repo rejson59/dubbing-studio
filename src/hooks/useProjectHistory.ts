@@ -1,71 +1,74 @@
 import { useCallback, useState } from 'react';
-import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import type { MutableRefObject } from 'react';
 import type { DubbingProject } from '../types/dubbing';
+import { applyProjectDelta, stampProjectChanges } from '../lib/projectChanges';
 
+interface HistoryStep {
+  before: DubbingProject;
+  after: DubbingProject;
+}
+
+/**
+ * Edit history. Expects `setProject` to update `projectRef` synchronously, so several
+ * edits in one tick build on each other. A step stores both sides of the change, which
+ * lets undo revert only that change and keep whatever the rest of the team did meanwhile.
+ */
 export function useProjectHistory(
-  setProject: Dispatch<SetStateAction<DubbingProject>>,
+  setProject: (next: DubbingProject) => void,
   projectRef: MutableRefObject<DubbingProject>,
   notify: (text: string, tone?: 'ok' | 'warn' | 'info') => void,
   maxHistory = 45
 ) {
-  const [past, setPast] = useState<DubbingProject[]>([]);
-  const [future, setFuture] = useState<DubbingProject[]>([]);
+  const [past, setPast] = useState<HistoryStep[]>([]);
+  const [future, setFuture] = useState<HistoryStep[]>([]);
 
   const commitProject = useCallback(
     (updater: (prev: DubbingProject) => DubbingProject, recordUndo = true) => {
-      setProject((prev) => {
-        const next = { ...updater(prev), updatedAt: Date.now() };
-        if (recordUndo) {
-          setPast((h) => [...h.slice(-(maxHistory - 1)), prev]);
-          setFuture([]);
-        }
-        return next;
-      });
+      const before = projectRef.current;
+      const after = stampProjectChanges(before, updater(before));
+      if (after === before) return;
+      setProject(after);
+      if (recordUndo) {
+        setPast((h) => [...h.slice(-(maxHistory - 1)), { before, after }]);
+        setFuture([]);
+      }
     },
-    [setProject, maxHistory]
+    [setProject, projectRef, maxHistory]
   );
 
   const handleUndo = useCallback(() => {
-    setPast((h) => {
-      if (h.length === 0) return h;
-      const previous = h[h.length - 1];
-      setFuture((f) => [projectRef.current, ...f.slice(0, maxHistory - 1)]);
-      setProject(previous);
-      notify('Cofnięto ostatnią zmianę.', 'info');
-      return h.slice(0, -1);
-    });
-  }, [setProject, projectRef, notify, maxHistory]);
+    const step = past[past.length - 1];
+    if (!step || step.before.id !== projectRef.current.id) return;
+    const current = projectRef.current;
+    setProject(stampProjectChanges(current, applyProjectDelta(current, step.after, step.before)));
+    setPast(past.slice(0, -1));
+    setFuture((f) => [step, ...f.slice(0, maxHistory - 1)]);
+    notify('Cofnięto ostatnią zmianę.', 'info');
+  }, [past, setProject, projectRef, notify, maxHistory]);
 
   const handleRedo = useCallback(() => {
-    setFuture((f) => {
-      if (f.length === 0) return f;
-      const next = f[0];
-      setPast((h) => [...h.slice(-(maxHistory - 1)), projectRef.current]);
-      setProject(next);
-      notify('Ponowiono zmianę.', 'info');
-      return f.slice(1);
-    });
-  }, [setProject, projectRef, notify, maxHistory]);
+    const step = future[0];
+    if (!step || step.before.id !== projectRef.current.id) return;
+    const current = projectRef.current;
+    setProject(stampProjectChanges(current, applyProjectDelta(current, step.before, step.after)));
+    setFuture(future.slice(1));
+    setPast((h) => [...h.slice(-(maxHistory - 1)), step]);
+    notify('Ponowiono zmianę.', 'info');
+  }, [future, setProject, projectRef, notify, maxHistory]);
 
   const clearHistory = useCallback(() => {
     setPast([]);
     setFuture([]);
   }, []);
 
-  const pushSnapshotBeforeReplace = useCallback(
-    (snapshot: DubbingProject) => {
-      setPast((h) => [...h.slice(-(maxHistory - 1)), snapshot]);
-    },
-    [maxHistory]
-  );
-
+  const lastProjectId = past[past.length - 1]?.before.id;
+  const nextProjectId = future[0]?.before.id;
   return {
-    canUndo: past.length > 0,
-    canRedo: future.length > 0,
+    canUndo: past.length > 0 && lastProjectId === projectRef.current.id,
+    canRedo: future.length > 0 && nextProjectId === projectRef.current.id,
     commitProject,
     handleUndo,
     handleRedo,
     clearHistory,
-    pushSnapshotBeforeReplace,
   };
 }

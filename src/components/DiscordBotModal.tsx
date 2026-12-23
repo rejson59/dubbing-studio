@@ -114,16 +114,16 @@ export const DiscordBotModal: React.FC<DiscordBotModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/[0.1] bg-[#141418] shadow-2xl">
+      <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-overlay/[0.1] bg-[var(--bg-card)] shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4">
+        <div className="flex items-center justify-between border-b border-overlay/[0.08] px-5 py-4">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#5865F2]/20 text-[#9aa4ff] ring-1 ring-[#5865F2]/40">
               <Bot className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-sm font-bold text-[#f4f4f5]">Bot Discord — Haraka Studio</h2>
-              <p className="text-[11px] text-[#a1a1aa]">
+              <h2 className="text-sm font-bold text-[var(--text-primary)]">Bot Discord — Haraka Studio</h2>
+              <p className="text-[12px] text-[var(--text-secondary)]">
                 Komendy slash na Supabase Edge Functions + szybka wysyłka webhookiem
               </p>
             </div>
@@ -131,7 +131,7 @@ export const DiscordBotModal: React.FC<DiscordBotModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-[#a1a1aa] hover:bg-[#29141b] hover:text-white"
+            className="rounded-lg p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
             aria-label="Zamknij"
           >
             <X className="h-5 w-5" />
@@ -139,14 +139,14 @@ export const DiscordBotModal: React.FC<DiscordBotModalProps> = ({
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-2 border-b border-white/[0.06] bg-[#10070a] px-5 py-2.5 text-xs">
+        <div className="flex gap-2 border-b border-overlay/[0.06] bg-[var(--bg-panel)] px-5 py-2.5 text-xs">
           <button
             type="button"
             onClick={() => setTab('slash')}
             className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-bold transition ${
               tab === 'slash'
-                ? 'bg-[#5865F2]/25 text-[#d7dcff] ring-1 ring-[#5865F2]/45'
-                : 'text-[#a1a1aa] hover:bg-white/[0.04] hover:text-white'
+                ? 'bg-[#5865F2]/25 text-[var(--text-secondary)] ring-1 ring-[#5865F2]/45'
+                : 'text-[var(--text-secondary)] hover:bg-overlay/[0.04] hover:text-[var(--text-primary)]'
             }`}
           >
             <Terminal className="h-3.5 w-3.5" /> Bot Slash Commands (24/7)
@@ -156,8 +156,8 @@ export const DiscordBotModal: React.FC<DiscordBotModalProps> = ({
             onClick={() => setTab('webhook')}
             className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-bold transition ${
               tab === 'webhook'
-                ? 'bg-[#f43f5e]/20 text-[#ffd3d6] ring-1 ring-[#f43f5e]/45'
-                : 'text-[#a1a1aa] hover:bg-white/[0.04] hover:text-white'
+                ? 'bg-[var(--accent-hover)]/20 text-[var(--accent-ink)] ring-1 ring-[var(--accent)]/45'
+                : 'text-[var(--text-secondary)] hover:bg-overlay/[0.04] hover:text-[var(--text-primary)]'
             }`}
           >
             <Webhook className="h-3.5 w-3.5" /> Szybki Webhook (od ręki)
@@ -167,31 +167,31 @@ export const DiscordBotModal: React.FC<DiscordBotModalProps> = ({
         <div className="flex-1 space-y-4 overflow-y-auto p-5 text-xs">
           {tab === 'slash' ? (
             <>
-              <div className="rounded-xl border border-[#5865F2]/30 bg-[#5865F2]/10 p-3.5 text-[#dce0ff]">
+              <div className="rounded-xl border border-[#5865F2]/30 bg-[#5865F2]/10 p-3.5 text-indigo-200">
                 <p className="font-bold">Zero serwera VPS — bot działa w Supabase Edge Function!</p>
-                <p className="mt-1 text-[11px] leading-relaxed text-[#bfc6ff]">
-                  Endpoint <code className="font-mono-tabular text-white">haraka-discord-bot</code> czyta na żywo
+                <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                  Endpoint <code className="font-mono-tabular text-[var(--text-primary)]">haraka-discord-bot</code> czyta na żywo
                   projekty, obsadę, próbki głosowe v2 i zgłoszenia z pokoju{' '}
-                  <code className="font-mono-tabular text-white">HARUKA-STUDIO</code> i weryfikuje podpis Ed25519
+                  <code className="font-mono-tabular text-[var(--text-primary)]">HARUKA-STUDIO</code> i weryfikuje podpis Ed25519
                   Discorda.
                 </p>
               </div>
 
               {/* Endpoint URL */}
               <div className="space-y-1.5">
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#a1a1aa]">
+                <label className="block text-[12px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
                   1. Interactions Endpoint URL (wklej w Discord Developer Portal)
                 </label>
                 <div className="flex items-center gap-2">
                   <input
                     readOnly
                     value={HARAKA_DISCORD_BOT_FUNCTION_URL}
-                    className="font-mono-tabular min-w-0 flex-1 rounded-xl border border-white/[0.1] bg-[#0c0c0f] px-3 py-2 text-[11px] text-[#f4f4f5]"
+                    className="font-mono-tabular min-w-0 flex-1 rounded-xl border border-overlay/[0.1] bg-[var(--bg-panel)] px-3 py-2 text-[12px] text-[var(--text-primary)]"
                   />
                   <button
                     type="button"
                     onClick={() => handleCopy('endpoint', HARAKA_DISCORD_BOT_FUNCTION_URL, 'Endpoint URL')}
-                    className="flex shrink-0 items-center gap-1 rounded-xl border border-white/[0.12] bg-[#1e0e13] px-3 py-2 font-semibold text-white hover:border-[#5865F2]"
+                    className="flex shrink-0 items-center gap-1 rounded-xl border border-overlay/[0.12] bg-[var(--bg-elevated)] px-3 py-2 font-semibold text-[var(--text-primary)] hover:border-[#5865F2]"
                   >
                     {copiedKey === 'endpoint' ? (
                       <Check className="h-3.5 w-3.5 text-emerald-400" />
@@ -204,18 +204,18 @@ export const DiscordBotModal: React.FC<DiscordBotModalProps> = ({
               </div>
 
               {/* Setup steps */}
-              <div className="space-y-2 rounded-xl border border-white/[0.08] bg-[#0d0609] p-3.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#c7a9ae]">
+              <div className="space-y-2 rounded-xl border border-overlay/[0.08] bg-[var(--bg-root)] p-3.5">
+                <p className="text-[12px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
                   Podpięcie w 3 minuty
                 </p>
-                <ol className="list-decimal space-y-1.5 pl-4 text-[11px] leading-relaxed text-[#d9c3c7]">
+                <ol className="list-decimal space-y-1.5 pl-4 text-[12px] leading-relaxed text-[var(--text-secondary)]">
                   <li>
                     Wejdź na{' '}
                     <a
                       href="https://discord.com/developers/applications"
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-0.5 font-semibold text-[#a5b4fc] hover:underline"
+                      className="inline-flex items-center gap-0.5 font-semibold text-indigo-300 hover:underline"
                     >
                       Discord Developer Portal <ExternalLink className="h-3 w-3" />
                     </a>{' '}
@@ -223,7 +223,7 @@ export const DiscordBotModal: React.FC<DiscordBotModalProps> = ({
                   </li>
                   <li>
                     Skopiuj <strong>Public Key</strong> i zapisz go jako sekret{' '}
-                    <code className="font-mono-tabular text-white">DISCORD_PUBLIC_KEY</code> w{' '}
+                    <code className="font-mono-tabular text-[var(--text-primary)]">DISCORD_PUBLIC_KEY</code> w{' '}
                     <em>Supabase → Edge Functions → Secrets</em>.
                   </li>
                   <li>
@@ -236,37 +236,37 @@ export const DiscordBotModal: React.FC<DiscordBotModalProps> = ({
                   </li>
                 </ol>
                 <div className="mt-2 flex items-center gap-2">
-                  <code className="font-mono-tabular min-w-0 flex-1 overflow-x-auto rounded-lg border border-white/[0.08] bg-[#070305] px-2.5 py-2 text-[10px] text-[#a7f3d0]">
+                  <code className="font-mono-tabular min-w-0 flex-1 overflow-x-auto rounded-lg border border-overlay/[0.08] bg-[var(--bg-root)] px-2.5 py-2 text-[12px] text-emerald-200">
                     {REGISTER_CMD}
                   </code>
                   <button
                     type="button"
                     onClick={() => handleCopy('register', REGISTER_CMD, 'Polecenie rejestracji')}
-                    className="shrink-0 rounded-lg border border-white/[0.1] bg-[#1b0d12] px-2.5 py-2 text-[10px] font-bold text-white hover:border-[#34d399]"
+                    className="shrink-0 rounded-lg border border-overlay/[0.1] bg-[var(--bg-card)] px-2.5 py-2 text-[12px] font-bold text-[var(--text-primary)] hover:border-emerald-400"
                   >
                     {copiedKey === 'register' ? 'OK' : 'Kopiuj'}
                   </button>
                 </div>
-                <p className="text-[10px] text-[#8b8b96]">
-                  Dodatkowo możesz podać <code className="font-mono-tabular text-[#a1a1aa]">DISCORD_GUILD_ID=ID_SERWERA</code>, żeby komendy pojawiły się w sekundę zamiast do 1 godziny.
+                <p className="text-[12px] text-[var(--text-muted)]">
+                  Dodatkowo możesz podać <code className="font-mono-tabular text-[var(--text-secondary)]">DISCORD_GUILD_ID=ID_SERWERA</code>, żeby komendy pojawiły się w sekundę zamiast do 1 godziny.
                 </p>
               </div>
 
               {/* Commands list */}
               <div className="space-y-1.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#a1a1aa]">
+                <p className="text-[12px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
                   Dostępne komendy ({DISCORD_SLASH_COMMANDS.length})
                 </p>
                 <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                   {DISCORD_SLASH_COMMANDS.map((cmd) => (
                     <div
                       key={cmd.name}
-                      className="rounded-xl border border-white/[0.07] bg-white/[0.025] px-3 py-2"
+                      className="rounded-xl border border-overlay/[0.07] bg-overlay/[0.025] px-3 py-2"
                     >
-                      <code className="font-mono-tabular text-[11px] font-bold text-[#34d399]">
+                      <code className="font-mono-tabular text-[12px] font-bold text-emerald-400">
                         {cmd.usage}
                       </code>
-                      <p className="mt-0.5 text-[10px] leading-snug text-[#a1a1aa]">
+                      <p className="mt-0.5 text-[12px] leading-snug text-[var(--text-secondary)]">
                         {cmd.description}
                       </p>
                     </div>
@@ -277,7 +277,7 @@ export const DiscordBotModal: React.FC<DiscordBotModalProps> = ({
           ) : (
             <>
               <div className="space-y-1.5">
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-[#a1a1aa]">
+                <label className="block text-[12px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
                   Adres Discord Webhook kanału
                 </label>
                 <div className="flex gap-2">
@@ -285,17 +285,17 @@ export const DiscordBotModal: React.FC<DiscordBotModalProps> = ({
                     value={webhookUrl}
                     onChange={(e) => setWebhookUrl(e.target.value)}
                     placeholder="https://discord.com/api/webhooks/..."
-                    className="font-mono-tabular min-w-0 flex-1 rounded-xl border border-white/[0.1] bg-[#0c0c0f] px-3 py-2 text-[11px] text-white placeholder:text-[#785a5f] focus:border-[#f43f5e] focus:outline-none"
+                    className="font-mono-tabular min-w-0 flex-1 rounded-xl border border-overlay/[0.1] bg-[var(--bg-panel)] px-3 py-2 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={handleSaveWebhook}
-                    className="shrink-0 rounded-xl border border-white/[0.12] bg-[#1e0e13] px-3.5 py-2 font-bold text-white hover:border-[#f43f5e]"
+                    className="shrink-0 rounded-xl border border-overlay/[0.12] bg-[var(--bg-elevated)] px-3.5 py-2 font-bold text-[var(--text-primary)] hover:border-[var(--accent)]"
                   >
                     Zapisz
                   </button>
                 </div>
-                <p className="text-[10px] text-[#8b8b96]">
+                <p className="text-[12px] text-[var(--text-muted)]">
                   W Discordzie: <em>Edytuj kanał → Integracje → Webhooki → Nowy Webhook → Kopiuj URL</em>. Adres
                   zapisuje się wyłącznie lokalnie w Twojej przeglądarce.
                 </p>
@@ -303,7 +303,7 @@ export const DiscordBotModal: React.FC<DiscordBotModalProps> = ({
 
               {feedback && (
                 <div
-                  className={`rounded-xl border px-3 py-2 text-[11px] ${
+                  className={`rounded-xl border px-3 py-2 text-[12px] ${
                     feedback.tone === 'ok'
                       ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-200'
                       : 'border-amber-500/40 bg-amber-500/12 text-amber-200'
@@ -318,16 +318,16 @@ export const DiscordBotModal: React.FC<DiscordBotModalProps> = ({
                   type="button"
                   disabled={sending !== null}
                   onClick={() => void handleSend('test')}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.1] bg-[#1a0d11] px-3 py-2.5 font-bold text-[#f4f4f5] hover:border-[#f43f5e] disabled:opacity-50"
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-overlay/[0.1] bg-[var(--bg-card)] px-3 py-2.5 font-bold text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-50"
                 >
-                  <Send className="h-3.5 w-3.5 text-[#f43f5e]" />
+                  <Send className="h-3.5 w-3.5 text-[var(--accent-text)]" />
                   {sending === 'test' ? 'Wysyłanie…' : 'Wyślij test'}
                 </button>
                 <button
                   type="button"
                   disabled={sending !== null || !currentProject}
                   onClick={() => void handleSend('project')}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-[#5865F2]/40 bg-[#5865F2]/15 px-3 py-2.5 font-bold text-[#dce0ff] hover:bg-[#5865F2]/25 disabled:opacity-50"
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-[#5865F2]/40 bg-[#5865F2]/15 px-3 py-2.5 font-bold text-indigo-200 hover:bg-[#5865F2]/25 disabled:opacity-50"
                 >
                   <Bot className="h-3.5 w-3.5" />
                   {sending === 'project' ? 'Wysyłanie…' : 'Status projektu'}
@@ -336,7 +336,7 @@ export const DiscordBotModal: React.FC<DiscordBotModalProps> = ({
                   type="button"
                   disabled={sending !== null}
                   onClick={() => void handleSend('warmup')}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-[#34d399]/40 bg-[#34d399]/15 px-3 py-2.5 font-bold text-[#d8fff2] hover:bg-[#34d399]/25 disabled:opacity-50"
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-400/15 px-3 py-2.5 font-bold text-[var(--text-primary)] hover:bg-emerald-400/25 disabled:opacity-50"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   {sending === 'warmup' ? 'Wysyłanie…' : 'Lista „Meet …”'}

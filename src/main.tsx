@@ -39,7 +39,7 @@ function getCurrentView(): TopLevelView {
 }
 
 const RouteFallback: React.FC<{ label: string }> = ({ label }) => (
-  <div className="flex min-h-screen items-center justify-center bg-[#070405] text-sm text-[#d8c0c3]">
+  <div className="flex min-h-screen items-center justify-center bg-[var(--bg-root)] text-sm text-[var(--text-secondary)]">
     {label}
   </div>
 );

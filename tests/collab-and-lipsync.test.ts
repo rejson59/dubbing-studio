@@ -8,7 +8,7 @@ import type { DubbingProject } from '../src/types/dubbing.ts';
 function makeProj(overrides: Partial<DubbingProject> = {}): DubbingProject {
   return {
     id: 'p1',
-    title: 'Hazbin Ep 1',
+    title: 'Pilot',
     description: '',
     fps: 24,
     aspectRatio: '16:9',
@@ -38,7 +38,7 @@ function makeProj(overrides: Partial<DubbingProject> = {}): DubbingProject {
     characters: [
       {
         id: 'ch1',
-        name: 'Alastor',
+        name: 'Rico',
         role: '',
         color: '#ff334b',
         avatarEmoji: '📻',

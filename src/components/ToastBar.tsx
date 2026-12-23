@@ -15,10 +15,10 @@ export const ToastBar: React.FC<{ toasts: ToastItem[]; onDismiss: (id: string) =
         const tone = t.tone ?? 'info';
         const styles =
           tone === 'ok'
-            ? 'border-emerald-500/50 bg-[#0f1f18] text-emerald-100'
+            ? 'border-emerald-500/50 bg-[var(--bg-elevated)] text-emerald-100'
             : tone === 'warn'
-            ? 'border-amber-500/50 bg-[#231b0e] text-amber-100'
-            : 'border-[#f43f5e]/40 bg-[#170a0e]/95 text-[#f4f4f5]';
+            ? 'border-amber-500/50 bg-[var(--bg-elevated)] text-amber-100'
+            : 'border-[var(--accent)]/40 bg-[var(--bg-card)]/95 text-[var(--text-primary)]';
         const Icon = tone === 'ok' ? CheckCircle2 : tone === 'warn' ? AlertTriangle : Info;
         return (
           <div

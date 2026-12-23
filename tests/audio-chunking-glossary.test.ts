@@ -82,9 +82,8 @@ describe('audioChunking (long episodes 20–60+ min)', () => {
 
 describe('seriesGlossary & cooldown formatting', () => {
   it('resolves series key and provides starter glossaries for requested series', () => {
-    assert.equal(resolveGlossaryKey({ id: 'p1', seriesId: 'hazbin-hotel' }), 'hazbin-hotel');
+    assert.equal(resolveGlossaryKey({ id: 'p1', seriesId: 'helluva-boss' }), 'helluva-boss');
     assert.equal(resolveGlossaryKey({ id: 'p1' }), 'project:p1');
-    assert.ok(getDefaultGlossary('hazbin-hotel').length >= 5);
     assert.ok(getDefaultGlossary('helluva-boss').length >= 5);
     assert.ok(getDefaultGlossary('paws-of-purity').length >= 1);
   });
@@ -92,22 +91,22 @@ describe('seriesGlossary & cooldown formatting', () => {
   it('round-trips glossary entries text and builds bounded prompt block', () => {
     const parsed = parseGlossaryText(`
       # Komentarz
-      Radio Demon = Radiowy Demon | pseudonim Alastora
-      Extermination -> Eksterminacja
-      radio demon = duplikat
+      Clean Slate = Czysta Karta | nazwa programu
+      Overseer -> Nadzorca
+      clean slate = duplikat
       niepoprawna linia
     `);
     assert.equal(parsed.length, 2);
-    assert.equal(parsed[0].source, 'Radio Demon');
-    assert.equal(parsed[0].target, 'Radiowy Demon');
-    assert.equal(parsed[0].note, 'pseudonim Alastora');
-    assert.equal(parsed[1].source, 'Extermination');
+    assert.equal(parsed[0].source, 'Clean Slate');
+    assert.equal(parsed[0].target, 'Czysta Karta');
+    assert.equal(parsed[0].note, 'nazwa programu');
+    assert.equal(parsed[1].source, 'Overseer');
 
     const text = stringifyGlossaryEntries(parsed);
-    assert.match(text, /Radio Demon = Radiowy Demon \| pseudonim Alastora/);
+    assert.match(text, /Clean Slate = Czysta Karta \| nazwa programu/);
 
     const prompt = formatGlossaryForPrompt(parsed, 120);
-    assert.match(prompt, /"Radio Demon" -> "Radiowy Demon"/);
+    assert.match(prompt, /"Clean Slate" -> "Czysta Karta"/);
     assert.ok(prompt.length <= 120);
   });
 

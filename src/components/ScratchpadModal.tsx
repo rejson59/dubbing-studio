@@ -152,35 +152,35 @@ export const ScratchpadModal: React.FC<ScratchpadModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
-      <div className="animate-fade-up flex max-h-[82vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-white/[0.085] bg-[#111114] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-3.5">
+      <div className="animate-fade-up flex max-h-[82vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-overlay/[0.085] bg-[var(--bg-panel)] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-overlay/[0.06] px-5 py-3.5">
           <div>
-            <h2 className="font-display text-base font-bold text-white">Brudnopis nagrań (IndexedDB)</h2>
-            <p className="text-[11px] text-[#a1a1aa]">Szybkie próby głosowe i notatki niezwiązane z konkretną kwestią.</p>
+            <h2 className="font-display text-base font-bold text-[var(--text-primary)]">Brudnopis nagrań (IndexedDB)</h2>
+            <p className="text-[12px] text-[var(--text-secondary)]">Szybkie próby głosowe i notatki niezwiązane z konkretną kwestią.</p>
           </div>
           <button
             onClick={() => {
               activeRec?.cancel();
               onClose();
             }}
-            className="rounded-lg p-1 text-[#a1a1aa] hover:text-white"
+            className="rounded-lg p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="space-y-3 border-b border-white/[0.06] bg-[#0f0f12] p-4 text-xs">
+        <div className="space-y-3 border-b border-overlay/[0.06] bg-[var(--bg-panel)] p-4 text-xs">
           <div className="flex gap-2">
             <input
               value={label}
               onChange={(e) => setLabel(e.target.value)}
               placeholder="Nazwa próbnego nagrania…"
-              className="flex-1 rounded-xl border border-white/[0.08] bg-[#16161b] px-3 py-2 text-white focus:border-[#f43f5e] focus:outline-none"
+              className="flex-1 rounded-xl border border-overlay/[0.08] bg-[var(--bg-card)] px-3 py-2 text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
             />
             {!recording ? (
               <button
                 onClick={startRec}
-                className="flex items-center gap-1.5 rounded-xl bg-[#e11d48] px-4 py-2 font-bold text-white"
+                className="flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 font-bold text-white"
               >
                 <Circle className="h-3.5 w-3.5 fill-current" /> Nagraj
               </button>
@@ -195,10 +195,10 @@ export const ScratchpadModal: React.FC<ScratchpadModalProps> = ({
             <button
               type="button"
               onClick={() => uploadRef.current?.click()}
-              className="flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-[#16161b] px-3 py-2 font-semibold text-[#e8d4d7] hover:border-[#f43f5e]"
+              className="flex items-center gap-1.5 rounded-xl border border-overlay/[0.1] bg-[var(--bg-card)] px-3 py-2 font-semibold text-[var(--accent-ink)] hover:border-[var(--accent)]"
               title="Dodaj własny plik audio do brudnopisu"
             >
-              <Upload className="h-3.5 w-3.5 text-[#34d399]" /> Plik
+              <Upload className="h-3.5 w-3.5 text-emerald-400" /> Plik
             </button>
             <input
               ref={uploadRef}
@@ -214,12 +214,12 @@ export const ScratchpadModal: React.FC<ScratchpadModalProps> = ({
           </div>
           {items.length > 2 && (
             <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#7a7a85]" />
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Szukaj w brudnopisie…"
-                className="w-full rounded-xl border border-white/[0.08] bg-[#16161b] py-1.5 pr-3 pl-8 text-xs text-white focus:border-[#f43f5e] focus:outline-none"
+                className="w-full rounded-xl border border-overlay/[0.08] bg-[var(--bg-card)] py-1.5 pr-3 pl-8 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
               />
             </div>
           )}
@@ -228,20 +228,20 @@ export const ScratchpadModal: React.FC<ScratchpadModalProps> = ({
 
         <div className="flex-1 space-y-2 overflow-y-auto p-4 text-xs">
           {visibleItems.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[#32323b] p-8 text-center text-[#a1a1aa]">
+            <div className="rounded-xl border border-dashed border-[var(--border-strong)] p-8 text-center text-[var(--text-secondary)]">
               {items.length === 0 ? 'Brak nagrań w brudnopisie.' : 'Brak dopasowań dla wyszukiwania.'}
             </div>
           ) : (
             visibleItems.map((it) => (
-              <div key={it.id} className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.065] bg-[#1a1a20] p-3">
+              <div key={it.id} className="flex items-center justify-between gap-2 rounded-xl border border-overlay/[0.065] bg-[var(--bg-elevated)] p-3">
                 <div className="min-w-0 flex-1">
                   <input
                     value={it.label}
                     onChange={(e) => void handleRenameItem(it, e.target.value)}
-                    className="w-full truncate rounded bg-transparent font-bold text-white hover:bg-white/[0.05] focus:bg-[#0c0c0f] focus:px-1.5 focus:outline-none"
+                    className="w-full truncate rounded bg-transparent font-bold text-[var(--text-primary)] hover:bg-overlay/[0.05] focus:bg-[var(--bg-panel)] focus:px-1.5 focus:outline-none"
                     title="Kliknij, aby zmienić nazwę"
                   />
-                  <div className="font-mono-tabular text-[10px] text-[#a1a1aa]">
+                  <div className="font-mono-tabular text-[12px] text-[var(--text-secondary)]">
                     {formatClock(it.durationSec)} · {it.source === 'upload' ? 'Plik' : 'Mikrofon'} ·{' '}
                     {new Date(it.createdAt).toLocaleString('pl-PL')}
                   </div>
@@ -249,28 +249,28 @@ export const ScratchpadModal: React.FC<ScratchpadModalProps> = ({
                 <div className="flex shrink-0 items-center gap-1">
                   <button
                     onClick={() => playItem(it.audioId)}
-                    className="rounded-lg bg-[#f43f5e]/15 p-1.5 text-[#f43f5e] hover:bg-[#f43f5e]/25"
+                    className="rounded-lg bg-[var(--accent-hover)]/15 p-1.5 text-[var(--accent-text)] hover:bg-[var(--accent-hover)]/25"
                     title="Odsłuchaj"
                   >
                     <Play className="h-3.5 w-3.5" />
                   </button>
                   <button
                     onClick={() => assignItem(it)}
-                    className="flex items-center gap-1 rounded-lg bg-[#e11d48]/18 px-2 py-1.5 text-[10px] font-bold text-[#f4f4f5] hover:bg-[#e11d48]/28"
+                    className="flex items-center gap-1 rounded-lg bg-[var(--accent)]/18 px-2 py-1.5 text-[12px] font-bold text-[var(--text-primary)] hover:bg-[var(--accent)]/28"
                     title="Wrzuć jako dubel zaznaczonej kwestii"
                   >
                     <Plus className="h-3 w-3" /> Do kwestii
                   </button>
                   <button
                     onClick={() => downloadItem(it)}
-                    className="rounded-lg p-1.5 text-[#a1a1aa] hover:text-white"
+                    className="rounded-lg p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     title="Pobierz"
                   >
                     <Download className="h-3.5 w-3.5" />
                   </button>
                   <button
                     onClick={() => removeItem(it)}
-                    className="rounded-lg p-1.5 text-[#7a7a85] hover:text-red-400"
+                    className="rounded-lg p-1.5 text-[var(--text-muted)] hover:text-red-400"
                     title="Usuń"
                   >
                     <Trash2 className="h-3.5 w-3.5" />

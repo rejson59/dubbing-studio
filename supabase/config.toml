@@ -1,0 +1,9 @@
+# These functions authorize requests themselves (room token or Discord signature).
+[functions.haraka-media]
+verify_jwt = false
+
+[functions.haraka-ai]
+verify_jwt = false
+
+[functions.haraka-discord-bot]
+verify_jwt = false

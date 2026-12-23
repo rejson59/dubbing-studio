@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": ["node"], "noUnusedLocals": false },
+  "include": ["tests", "e2e", "vite.config.ts", "playwright.config.ts", "src/vite-env.d.ts"]
+}

@@ -7,7 +7,7 @@ import {
   extractYouTubeVideoId,
 } from '../src/lib/youtube.ts';
 import { SERIES_CATALOG, createEpisodeTemplateProject } from '../src/lib/seriesCatalog.ts';
-import { CASTING_SERIES_OPTIONS } from '../src/lib/hazbinRoster.ts';
+import { CASTING_SERIES_OPTIONS } from '../src/lib/castRoster.ts';
 
 describe('YouTube muted trailer & Paws of Purity priority', () => {
   it('extracts YouTube video IDs from watch, youtu.be, shorts, embed, and bare IDs', () => {

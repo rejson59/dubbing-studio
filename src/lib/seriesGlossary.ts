@@ -15,18 +15,6 @@ export interface GlossaryEntry {
 const STORAGE_PREFIX = 'haraka_series_glossary_v1:';
 
 export const DEFAULT_SERIES_GLOSSARIES: Record<string, GlossaryEntry[]> = {
-  'hazbin-hotel': [
-    { source: 'Hazbin Hotel', target: 'Hazbin Hotel', note: 'nazwa hotelu (nie tłumacz)' },
-    { source: 'Radio Demon', target: 'Radiowy Demon', note: 'pseudonim Alastora' },
-    { source: 'Overlord', target: 'Suweren / Overlord', note: 'zachowaj spójność w odcinku' },
-    { source: 'Extermination', target: 'Eksterminacja', note: 'coroczna czystka' },
-    { source: 'Exorcist', target: 'Egzorcysta', note: 'żołnierz Nieba' },
-    { source: 'Angelic Steel', target: 'anielska stal', note: 'broń niszcząca dusze' },
-    { source: 'Angel Dust', target: 'Angel Dust', note: 'imię postaci (nie tłumacz)' },
-    { source: 'Sir Pentious', target: 'Sir Pentious', note: 'imię postaci' },
-    { source: 'Vees', target: 'Vees', note: 'Vox, Valentino, Velvette' },
-    { source: 'Sinner', target: 'Grzesznik', note: 'dusza potępiona' },
-  ],
   'helluva-boss': [
     { source: 'I.M.P.', target: 'I.M.P.', note: 'Immediate Murder Professionals' },
     { source: 'Blitzø', target: 'Blitzo', note: '„o” jest nieme w wymowie' },
@@ -67,8 +55,8 @@ export function parseGlossaryText(raw: string): GlossaryEntry[] {
     const [pairPart, ...noteParts] = trimmed.split('|');
     const eqIdx = pairPart.indexOf('=');
     const arrowIdx = eqIdx === -1 ? pairPart.indexOf('->') : -1;
-    let source = '';
-    let target = '';
+    let source: string;
+    let target: string;
     if (eqIdx !== -1) {
       source = pairPart.slice(0, eqIdx).trim();
       target = pairPart.slice(eqIdx + 1).trim();

@@ -5,7 +5,6 @@
  */
 
 import type { DubCharacter, DubbingProject, VoicePresetId } from '../types/dubbing.ts';
-import { HAZBIN_ROSTER } from './hazbinRoster.ts';
 
 export interface SeriesCharacterSeed {
   key: string;
@@ -44,16 +43,6 @@ export interface SeriesCatalogEntry {
   characters: SeriesCharacterSeed[];
   seasons: SeriesSeasonEntry[];
 }
-
-const HAZBIN_CHARACTERS: SeriesCharacterSeed[] = HAZBIN_ROSTER.map((t) => ({
-  key: t.key,
-  name: t.name,
-  role: t.role,
-  color: t.color,
-  avatarEmoji: t.avatarEmoji,
-  defaultVoicePreset: t.defaultVoicePreset,
-  demoPitchHz: Math.round((t.expectedF0Hz[0] + t.expectedF0Hz[1]) / 2),
-}));
 
 const HELLUVA_CHARACTERS: SeriesCharacterSeed[] = [
   { key: 'blitzo', name: 'Blitzø', role: 'Szef I.M.P. · Główny bohater', color: '#e35b64', avatarEmoji: '🦎', defaultVoicePreset: 'buddy', demoPitchHz: 170 },
@@ -122,40 +111,6 @@ export const SERIES_CATALOG: SeriesCatalogEntry[] = [
         episodes: [
           { code: 'S01E01', number: 1, title: 'Rozdział 1: Pilot', airDate: '2026-11-08', runtimeNote: '25:38', status: 'released', youtubeId: 'isk2kWKeQBA' },
           { code: 'S01E02', number: 2, title: 'Odcinek 2 (w produkcji — TBA)', status: 'upcoming' },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'hazbin-hotel',
-    title: 'Hotel Hazbin',
-    tagline: 'Hazbin Hotel · Sezon 1 (8 odcinków) + Pilot · gotowa obsada z bazy castingu',
-    accentColor: '#e35b64',
-    badge: 'Sezon 1 + Pilot',
-    defaultAltLang: 'en',
-    characters: HAZBIN_CHARACTERS,
-    seasons: [
-      {
-        seasonNumber: 1,
-        label: 'Sezon 1',
-        note: '8 odcinków (Amazon Prime Video, 2024)',
-        episodes: [
-          { code: 'S01E01', number: 1, title: 'Overture', airDate: '2024-01-19', runtimeNote: '25 min', status: 'released' },
-          { code: 'S01E02', number: 2, title: 'Radio Killed the Video Star', airDate: '2024-01-19', runtimeNote: '25 min', status: 'released' },
-          { code: 'S01E03', number: 3, title: 'Scrambled Eggs', airDate: '2024-01-19', runtimeNote: '24 min', status: 'released' },
-          { code: 'S01E04', number: 4, title: 'Masquerade', airDate: '2024-01-19', runtimeNote: '24 min', status: 'released' },
-          { code: 'S01E05', number: 5, title: 'Dad Beat Dad', airDate: '2024-01-26', runtimeNote: '25 min', status: 'released' },
-          { code: 'S01E06', number: 6, title: 'Welcome to Heaven', airDate: '2024-01-26', runtimeNote: '25 min', status: 'released' },
-          { code: 'S01E07', number: 7, title: 'Hello Rosie!', airDate: '2024-02-02', runtimeNote: '25 min', status: 'released' },
-          { code: 'S01E08', number: 8, title: 'The Show Must Go On', airDate: '2024-02-02', runtimeNote: '25 min', status: 'released' },
-        ],
-      },
-      {
-        seasonNumber: 0,
-        label: 'Pilot',
-        note: 'Odcinek pilotażowy YouTube (2019)',
-        episodes: [
-          { code: 'Pilot', number: 0, title: "That's Entertainment (Welcome to the Hazbin Hotel)", airDate: '2019-10-28', runtimeNote: '32 min', status: 'released' },
         ],
       },
     ],
@@ -385,21 +340,6 @@ export function createBlankSeriesTemplateProject(
   });
 }
 
-/** Finds an already created project matching a catalog episode (prevents duplicate clicks). */
-export function findExistingProjectForEpisode(
-  projects: readonly DubbingProject[],
-  seriesId: string,
-  episodeCode: string
-): DubbingProject | null {
-  const cleanSeries = seriesId.toLowerCase();
-  const cleanCode = episodeCode.toUpperCase();
-  return (
-    projects.find(
-      (p) => (p.seriesId ?? '').toLowerCase() === cleanSeries && (p.episodeCode ?? '').toUpperCase() === cleanCode
-    ) ?? null
-  );
-}
-
 // ─── Custom Series, Fixed Cast Bindings & Team Episode Reservations ──────────
 
 export type EpisodeProductionStage = 'empty' | 'translate' | 'record' | 'mix' | 'done';
@@ -425,7 +365,7 @@ export interface CatalogTeamState {
 }
 
 export const EPISODE_STAGE_META: Record<EpisodeProductionStage, { label: string; cls: string }> = {
-  empty: { label: 'Pusty', cls: 'border-white/[0.1] bg-white/[0.04] text-[#cbb0b5]' },
+  empty: { label: 'Pusty', cls: 'border-overlay/[0.12] bg-overlay/[0.04] text-[var(--text-secondary)]' },
   translate: { label: 'Tłumaczenie', cls: 'border-sky-500/45 bg-sky-500/15 text-sky-200' },
   record: { label: 'Nagrania', cls: 'border-amber-500/45 bg-amber-500/15 text-amber-200' },
   mix: { label: 'Miks', cls: 'border-violet-500/45 bg-violet-500/15 text-violet-200' },

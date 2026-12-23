@@ -200,7 +200,6 @@ export async function exportProjectArchive(
   const entries: ZipEntry[] = [];
   let includedFiles = 0;
   let skippedVideo = false;
-  let totalBytes = 0;
 
   for (const id of mediaIds) {
     const blob = await loadMediaBlob(id);
@@ -217,7 +216,6 @@ export async function exportProjectArchive(
     entries.push({ name: `media/${id}`, data: bytes });
     mimeTypes[id] = blob.type || 'application/octet-stream';
     includedFiles += 1;
-    totalBytes += bytes.length;
   }
 
   const manifest: ArchiveManifest = {

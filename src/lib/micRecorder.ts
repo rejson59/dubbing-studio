@@ -19,7 +19,14 @@ export async function startMicSession(
 
   const stream = await navigator.mediaDevices.getUserMedia(getStudioMicConstraints(rawMode, deviceId));
   const { mime, options } = getStudioRecorderConfig();
-  const recorder = new MediaRecorder(stream, options);
+  let recorder: MediaRecorder;
+  try {
+    recorder = new MediaRecorder(stream, options);
+  } catch (e) {
+    // Without this the microphone would stay on after an unsupported format.
+    stream.getTracks().forEach((t) => t.stop());
+    throw e;
+  }
   const chunks: BlobPart[] = [];
 
   recorder.ondataavailable = (ev) => {
@@ -68,7 +75,12 @@ export async function startMicSession(
     sourceNode = null;
   };
 
-  recorder.start(120);
+  try {
+    recorder.start(120);
+  } catch (e) {
+    cleanup();
+    throw e;
+  }
 
   return {
     stop: () =>

@@ -30,13 +30,12 @@ export function useStudioGuide(gateState: 'checking' | 'verified' | 'error') {
     setGuideOpen(true);
   }, []);
 
-  const closeGuide = useCallback((dontShowAgain?: boolean) => {
-    if (dontShowAgain) {
-      try {
-        localStorage.setItem(GUIDE_SEEN_KEY, '1');
-      } catch {
-        /* ignore storage access errors */
-      }
+  // Closing it once is enough: the guide stays available in the menu.
+  const closeGuide = useCallback(() => {
+    try {
+      localStorage.setItem(GUIDE_SEEN_KEY, '1');
+    } catch {
+      /* ignore storage access errors */
     }
     setGuideOpen(false);
   }, []);

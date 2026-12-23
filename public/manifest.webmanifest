@@ -1,7 +1,7 @@
 {
   "name": "Haraka Studio — Wspólne Studio Dubbingowe",
   "short_name": "Haraka Studio",
-  "description": "Minimalistyczne przeglądarkowe studio dubbingowe z pokojami na żywo, Kabiną Aktora, wielościeżkową osią czasu, Auto-Dub AI i castingiem Hazbin Hotel.",
+  "description": "Minimalistyczne przeglądarkowe studio dubbingowe z pokojami na żywo, Kabiną Aktora, wielościeżkową osią czasu, Auto-Dub AI i castingiem głosów.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

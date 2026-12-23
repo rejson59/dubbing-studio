@@ -25,7 +25,18 @@ function openDB(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(SCRATCHPAD)) db.createObjectStore(SCRATCHPAD, { keyPath: 'id' });
       if (!db.objectStoreNames.contains(VOICE_SAMPLES)) db.createObjectStore(VOICE_SAMPLES, { keyPath: 'id' });
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      // Another tab may need a newer database; a closed handle is reopened on next use.
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      db.onclose = () => {
+        dbPromise = null;
+      };
+      resolve(db);
+    };
     req.onerror = () => {
       dbPromise = null;
       reject(req.error);
@@ -41,6 +52,8 @@ export async function saveMediaBlob(id: string, blob: Blob): Promise<void> {
     tx.objectStore(BLOBS).put(blob, id);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    // A full disk aborts the transaction without an error event.
+    tx.onabort = () => reject(tx.error ?? new Error('Zapis przerwany (brak miejsca na dysku?).'));
   });
 }
 
@@ -61,6 +74,7 @@ export async function deleteMediaBlob(id: string): Promise<void> {
     tx.objectStore(BLOBS).delete(id);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error('Zapis przerwany.'));
   });
 }
 
@@ -71,6 +85,7 @@ export async function saveProject(project: DubbingProject): Promise<void> {
     tx.objectStore(PROJECTS).put(project);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error('Zapis przerwany.'));
   });
 }
 
@@ -95,6 +110,7 @@ export async function deleteProjectById(id: string): Promise<void> {
     tx.objectStore(PROJECTS).delete(id);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error('Zapis przerwany.'));
   });
 }
 
@@ -105,6 +121,7 @@ export async function saveSnapshot(snapshot: ProjectSnapshot): Promise<void> {
     tx.objectStore(SNAPSHOTS).put(snapshot);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error('Zapis przerwany.'));
   });
 }
 
@@ -130,6 +147,7 @@ export async function deleteSnapshotById(id: string): Promise<void> {
     tx.objectStore(SNAPSHOTS).delete(id);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error('Zapis przerwany.'));
   });
 }
 
@@ -140,6 +158,7 @@ export async function saveScratchpadItem(item: ScratchpadRecording): Promise<voi
     tx.objectStore(SCRATCHPAD).put(item);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error('Zapis przerwany.'));
   });
 }
 
@@ -164,6 +183,7 @@ export async function deleteScratchpadItem(id: string): Promise<void> {
     tx.objectStore(SCRATCHPAD).delete(id);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error('Zapis przerwany.'));
   });
 }
 
@@ -174,6 +194,7 @@ export async function saveVoiceSample(sample: VoiceSampleRecord): Promise<void> 
     tx.objectStore(VOICE_SAMPLES).put(sample);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error('Zapis przerwany.'));
   });
 }
 
@@ -198,6 +219,7 @@ export async function deleteVoiceSample(id: string): Promise<void> {
     tx.objectStore(VOICE_SAMPLES).delete(id);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error('Zapis przerwany.'));
   });
 }
 
@@ -236,12 +258,13 @@ export function collectProjectMediaIds(p: DubbingProject, out: Set<string> = new
 async function listReferencedIds(db: IDBDatabase): Promise<Set<string>> {
   const ids = new Set<string>();
   const readAll = <T>(store: string): Promise<T[]> =>
-    new Promise((resolve) => {
+    new Promise((resolve, reject) => {
       if (!db.objectStoreNames.contains(store)) return resolve([]);
       const tx = db.transaction(store, 'readonly');
       const req = tx.objectStore(store).getAll();
       req.onsuccess = () => resolve((req.result as T[]) ?? []);
-      req.onerror = () => resolve([]);
+      // Never guess here: an empty answer would mark every recording as unused.
+      req.onerror = () => reject(req.error);
     });
 
   const [projects, snapshots, scratchpad, samples] = await Promise.all([

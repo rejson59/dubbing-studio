@@ -40,7 +40,7 @@ export const SHORTCUTS: ShortcutEntry[] = [
   { keys: 'Ctrl + Scroll', description: 'Przybliżanie / oddalanie osi czasu', group: 'edycja' },
   { keys: 'Ctrl / Cmd + K', description: 'Paleta poleceń (szukaj bez polskich znaków)', group: 'widok' },
   { keys: 'Ctrl / Cmd + E', description: 'Otwórz okno Eksportu (WAV / MP4 / WebM / SRT)', group: 'widok' },
-  { keys: 'Ctrl / Cmd + S', description: 'Zapisz migawkę wersji projektu (Snapshot)', group: 'widok' },
+  { keys: 'Ctrl / Cmd + S', description: 'Zapisz wersję projektu', group: 'widok' },
   { keys: 'F', description: 'Pełny ekran podglądu wideo', group: 'widok' },
   { keys: '?', description: 'Skróty klawiszowe, QA i diagnostyka', group: 'widok' },
 ];

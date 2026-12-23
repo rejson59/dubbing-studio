@@ -1,59 +1,67 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+const UPDATE_CHECK_MS = 10 * 60 * 1000;
+
 export function useAppUpdatePrompt() {
   const [updateReady, setUpdateReady] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const waitingWorkerRef = useRef<ServiceWorker | null>(null);
+  const reloadRequestedRef = useRef(false);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
-    let refreshing = false;
-    let active = true;
+    if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+    const sw = navigator.serviceWorker;
+    const cleanup = new AbortController();
+    const { signal } = cleanup;
+    let interval: number | undefined;
 
-    const onControllerChange = () => {
-      if (refreshing) return;
-      refreshing = true;
-      window.location.reload();
+    // Reload only when this tab asked for it. The first install also changes the controller,
+    // and a tab that is recording must not be reloaded by a click in another tab.
+    sw.addEventListener(
+      'controllerchange',
+      () => {
+        if (reloadRequestedRef.current) window.location.reload();
+      },
+      { signal }
+    );
+
+    const announce = (worker: ServiceWorker) => {
+      waitingWorkerRef.current = worker;
+      setUpdateReady(true);
+      setDismissed(false);
     };
 
-    navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
-
-    navigator.serviceWorker
-      .getRegistration()
-      .then((reg) => {
-        if (!active || !reg) return;
-        if (reg.waiting && navigator.serviceWorker.controller) {
-          waitingWorkerRef.current = reg.waiting;
-          setUpdateReady(true);
-        }
-        reg.addEventListener('updatefound', () => {
+    // `ready` waits for the registration done in main.tsx; `getRegistration()` could run before it.
+    void sw.ready.then((reg) => {
+      if (signal.aborted) return;
+      if (reg.waiting && sw.controller) announce(reg.waiting);
+      reg.addEventListener(
+        'updatefound',
+        () => {
           const installing = reg.installing;
-          if (!installing) return;
-          installing.addEventListener('statechange', () => {
-            if (installing.state === 'installed' && navigator.serviceWorker.controller) {
-              waitingWorkerRef.current = installing;
-              setUpdateReady(true);
-              setDismissed(false);
-            }
-          });
-        });
-        // Check for a fresh deploy every 10 minutes while tab stays open
-        const interval = window.setInterval(() => {
-          reg.update().catch(() => {});
-        }, 10 * 60 * 1000);
-        return () => window.clearInterval(interval);
-      })
-      .catch(() => {});
+          installing?.addEventListener(
+            'statechange',
+            () => {
+              if (installing.state === 'installed' && sw.controller) announce(installing);
+            },
+            { signal }
+          );
+        },
+        { signal }
+      );
+      interval = window.setInterval(() => void reg.update().catch(() => {}), UPDATE_CHECK_MS);
+    });
 
     return () => {
-      active = false;
-      navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+      cleanup.abort();
+      window.clearInterval(interval);
     };
   }, []);
 
   const applyUpdate = useCallback(() => {
     const waiting = waitingWorkerRef.current;
-    if (waiting) {
+    if (waiting && waiting.state === 'installed') {
+      reloadRequestedRef.current = true;
       waiting.postMessage({ type: 'SKIP_WAITING' });
     } else {
       window.location.reload();
@@ -62,9 +70,5 @@ export function useAppUpdatePrompt() {
 
   const dismiss = useCallback(() => setDismissed(true), []);
 
-  return {
-    updateAvailable: updateReady && !dismissed,
-    applyUpdate,
-    dismiss,
-  };
+  return { updateAvailable: updateReady && !dismissed, applyUpdate, dismiss };
 }

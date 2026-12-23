@@ -1,6 +1,6 @@
 import type { CueEmotion, DubCue, DubbingProject, VoiceFeatures } from '../types/dubbing';
 import { inferCharacterKey } from './avatarStore.ts';
-import type { HazbinCharacterTemplate } from './hazbinRoster.ts';
+import type { CharacterTemplate } from './castRoster.ts';
 import { aggregateVoiceFeatures, computeBarsFromMono, downsampleMono16k, extractVoiceFeatures } from './voiceMatcher.ts';
 
 export interface CleanCueSelection {
@@ -54,7 +54,7 @@ function scoreCueCleanliness(cue: DubCue): number {
  */
 export function selectCleanReferenceCues(
   project: Pick<DubbingProject, 'characters' | 'cues'>,
-  roster: readonly HazbinCharacterTemplate[],
+  roster: readonly CharacterTemplate[],
   options?: {
     maxCuesPerChar?: number;
     minDurSec?: number;
@@ -213,7 +213,7 @@ export function extractCharacterRefsFromMono16k(
   mono16k: Float32Array,
   sampleRate: number,
   project: Pick<DubbingProject, 'characters' | 'cues'>,
-  roster: readonly HazbinCharacterTemplate[],
+  roster: readonly CharacterTemplate[],
   options?: {
     onProgress?: (characterName: string, index: number, total: number) => void;
     maxCuesPerChar?: number;

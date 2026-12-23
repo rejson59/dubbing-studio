@@ -19,7 +19,7 @@
         justify-content: center;
         padding: 24px;
         font-family: 'Inter', system-ui, -apple-system, sans-serif;
-        background: radial-gradient(circle at top, #1e1014 0%, #070405 68%);
+        background: radial-gradient(circle at top, #1a1013 0%, #080405 68%);
         color: #f6eeee;
       }
       .card {
@@ -37,9 +37,9 @@
         font-family: 'JetBrains Mono', ui-monospace, monospace;
         font-size: 12px;
         letter-spacing: 0.16em;
-        color: #e35b64;
-        background: rgba(201, 59, 68, 0.14);
-        border: 1px solid rgba(227, 91, 100, 0.35);
+        color: #dc717a;
+        background: rgba(182, 67, 76, 0.14);
+        border: 1px solid rgba(220, 113, 122, 0.35);
         border-radius: 999px;
         padding: 4px 12px;
         margin-bottom: 16px;
@@ -70,7 +70,7 @@
         transition: filter 150ms ease, background 150ms ease;
       }
       .primary {
-        background: #c93b44;
+        background: #b6434c;
         color: #fff7f7;
       }
       .primary:hover {
@@ -98,5 +98,13 @@
         <a class="secondary" href="/studio">Otwórz Studio</a>
       </div>
     </main>
+    <script>
+      // GitHub Pages serves the app from /<repo>/ and has no /studio route.
+      if (location.hostname.endsWith('.github.io')) {
+        const base = '/' + location.pathname.split('/')[1] + '/';
+        document.querySelector('.primary').href = base + '?view=home';
+        document.querySelector('.secondary').href = base + '?view=studio';
+      }
+    </script>
   </body>
 </html>

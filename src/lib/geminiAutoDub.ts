@@ -355,7 +355,7 @@ export function normalizeGeminiAutoDubPayload(
 }
 
 function buildGeminiHttpError(status: number, bodyText: string, model: string): Error {
-  let apiMessage = '';
+  let apiMessage: string;
   try {
     const json = JSON.parse(bodyText) as { error?: { message?: string } };
     apiMessage = json.error?.message ?? '';
