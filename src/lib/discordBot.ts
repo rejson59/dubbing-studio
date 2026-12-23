@@ -167,7 +167,7 @@ export function buildWarmupWebhookPayload(): DiscordWebhookPayload {
   const lines = PAWS_WARMUP_SHORTS.map(
     (s) =>
       `• **${s.shortLabel}** (${s.runtimeLabel}) — ${s.castHint}${
-        s.hasStarterScript ? ' · *szkic kwestii PL/EN*' : ''
+        s.hasStarterScript ? ' · *gotowe kwestie PL/EN*' : ''
       }\n  https://youtu.be/${s.youtubeId}`,
   );
   return {

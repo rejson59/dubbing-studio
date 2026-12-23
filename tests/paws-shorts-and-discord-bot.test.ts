@@ -64,11 +64,11 @@ describe('SleepyKats short warmup clips (Paws of Purity)', () => {
 
     const sox = createPawsShortProject('MEET-SOX');
     assert.equal(sox.video.youtubeId, 'U6z_6Totfps');
-    assert.equal(sox.cues.length, 0);
+    assert.ok(sox.cues.length >= 15);
 
     const inter = createPawsShortProject('INTERROGATION');
     assert.equal(inter.video.youtubeId, 'P3NqwaP9l-0');
-    assert.ok(inter.cues.length >= 4);
+    assert.equal(inter.cues.length, 0);
   });
 });
 
