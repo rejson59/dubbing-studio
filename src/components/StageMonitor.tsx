@@ -803,7 +803,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
             }
           >
             <Upload className={`mr-1 inline h-3 w-3 ${activeYtId ? 'text-[#c93b44]' : 'text-[#e35b64]'}`} />
-            {videoUrl ? 'Zmień MP4' : activeYtId ? 'Wgraj MP4 zamiast YT' : 'Wgraj MP4'}
+            {videoUrl ? 'Zmień MP4' : activeYtId ? 'MP4 zamiast YT' : 'Wgraj MP4'}
           </button>
           {!videoUrl && (
             <button
@@ -819,116 +819,25 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
               {activeYtId ? 'Zmień YT' : 'Link YT'}
             </button>
           )}
-          {hasAnyAltText && (
-            <button
-              type="button"
-              onClick={toggleShowEnSubtitle}
-              className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold ring-1 transition ${
-                showEnSubtitle
-                  ? 'bg-[#f6eeee] text-[#14070a] ring-white'
-                  : 'bg-white/[0.04] text-[#c7aeb2] ring-white/[0.08] hover:bg-white/[0.1] hover:text-white'
-              }`}
-              title="Pokaż / ukryj oryginalny tekst EN pod polskimi napisami na podglądzie"
-            >
-              EN
-            </button>
-          )}
-          {videoUrl && (
-            <button
-              type="button"
-              onClick={cycleQualityMode}
-              className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold ring-1 transition ${
-                resolvedQuality === 'smooth'
-                  ? 'bg-amber-400/18 text-amber-200 ring-amber-400/40'
-                  : resolvedQuality === 'balanced'
-                  ? 'bg-[#63e6be]/14 text-[#b7f5e1] ring-[#63e6be]/35'
-                  : 'bg-white/[0.04] text-[#c7aeb2] ring-white/[0.08] hover:bg-white/[0.1] hover:text-white'
-              }`}
-              title={`Jakość podglądu (kliknij, aby przełączyć: Auto → Pełna → Płynna → Turbo)${
-                liveFps !== null ? ` · aktualnie ~${liveFps} FPS` : ''
-              }. Eksport zawsze używa oryginalnego pliku wideo i pełnej jakości dźwięku. Jeśli plik to 4K HEVC/AV1 bez wsparcia GPU, wrzuć lżejszą kopię 720p do podglądu.`}
-            >
-              {qualityMode === 'auto' ? `Auto · ${qualityCfg.label}` : qualityCfg.label}
-              {liveFps !== null ? ` (${liveFps})` : ''}
-            </button>
-          )}
-          {onAddTappedCue && (
-            <button
-              onClick={() => setTapperOpen((v) => !v)}
-              className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold ring-1 transition ${
-                tapperOpen
-                  ? 'bg-[#c93b44] text-white ring-[#e35b64]'
-                  : 'bg-white/[0.05] text-[#f0dede] ring-white/[0.08] hover:bg-white/[0.1]'
-              }`}
-              title="Ręcznie stukaj kwestie (klawisz T) w trakcie oglądania zwiastuna"
-            >
-              Stukaj kwestie{tapCount > 0 ? ` (${tapCount})` : ''}
-            </button>
-          )}
           {activeYtId && (
-            <>
-              {onToggleAbOriginal && (
-                <button
-                  onClick={onToggleAbOriginal}
-                  className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold ring-1 transition ${
-                    abOriginalMode
-                      ? 'bg-amber-400 text-[#14070a] ring-amber-300'
-                      : 'bg-white/[0.05] text-[#f0dede] ring-white/[0.08] hover:bg-white/[0.1]'
-                  }`}
-                  title="Szybkie porównanie A/B (klawisz O): chwilowo odcisza oryginał YT i wycisza dubbing"
-                >
-                  {abOriginalMode ? 'A/B: Oryginał YT' : 'A/B (O)'}
-                </button>
-              )}
-              <button
-                onClick={handleToggleYtMute}
-                className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold ring-1 transition ${
-                  activeYtMuted
-                    ? 'bg-emerald-500/15 text-emerald-200 ring-emerald-400/40'
-                    : 'bg-amber-500/20 text-amber-200 ring-amber-400/45'
-                }`}
-                title="Przełącz wyciszenie oryginalnego dźwięku YouTube"
-              >
-                {activeYtMuted ? (
-                  <>
-                    <VolumeX className="mr-1 inline h-3 w-3" /> YT wyciszony
-                  </>
-                ) : (
-                  <>
-                    <Volume2 className="mr-1 inline h-3 w-3" /> YT gra
-                  </>
-                )}
-              </button>
-              <button
-                onClick={handleRemoveYouTube}
-                className="rounded p-0.5 text-[#8c6e74] hover:bg-rose-500/15 hover:text-rose-300"
-                title="Odłącz film YouTube"
-                aria-label="Odłącz film YouTube"
-              >
-                <Trash2 className="h-3 w-3" />
-              </button>
-            </>
-          )}
-          <button
-            onClick={onOpenAutoDub}
-            className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold ring-1 transition ${
-              pendingSubtitleCount > 0
-                ? 'bg-emerald-500/20 text-emerald-200 ring-emerald-400/50 hover:bg-emerald-500/30'
-                : 'bg-[#c93b44]/18 text-[#ffd9dc] ring-[#e35b64]/35 hover:bg-[#c93b44]/28'
-            }`}
-            title="Wykryj napisy lub wygeneruj je z głosów postaci i przetłumacz na polski"
-          >
-            <Sparkles className="mr-1 inline h-3 w-3" />
-            {pendingSubtitleCount > 0 ? `Napisy (+${pendingSubtitleCount})` : 'Auto-napisy PL'}
-          </button>
-          {videoUrl && (
             <button
-              onClick={onRemoveVideo}
-              className="rounded p-0.5 text-[#8c6e74] hover:bg-rose-500/15 hover:text-rose-300"
-              title="Usuń plik wideo"
-              aria-label="Usuń plik wideo"
+              onClick={handleToggleYtMute}
+              className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold ring-1 transition ${
+                activeYtMuted
+                  ? 'bg-emerald-500/15 text-emerald-200 ring-emerald-400/40'
+                  : 'bg-amber-500/20 text-amber-200 ring-amber-400/45'
+              }`}
+              title="Przełącz wyciszenie oryginalnego dźwięku YouTube"
             >
-              <Trash2 className="h-3 w-3" />
+              {activeYtMuted ? (
+                <>
+                  <VolumeX className="mr-1 inline h-3 w-3" /> YT wyc.
+                </>
+              ) : (
+                <>
+                  <Volume2 className="mr-1 inline h-3 w-3" /> YT gra
+                </>
+              )}
             </button>
           )}
           <input
@@ -945,7 +854,33 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          {/* Compact View Options Popover */}
+          {onAddTappedCue && (
+            <button
+              onClick={() => setTapperOpen((v) => !v)}
+              className={`hidden shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold ring-1 transition sm:inline-flex ${
+                tapperOpen
+                  ? 'bg-[#c93b44] text-white ring-[#e35b64]'
+                  : 'bg-white/[0.05] text-[#f0dede] ring-white/[0.08] hover:bg-white/[0.1]'
+              }`}
+              title="Ręcznie stukaj kwestie (klawisz T) w trakcie oglądania wideo"
+            >
+              Stukaj{tapCount > 0 ? ` (${tapCount})` : ''}
+            </button>
+          )}
+          <button
+            onClick={onOpenAutoDub}
+            className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold ring-1 transition ${
+              pendingSubtitleCount > 0
+                ? 'bg-emerald-500/20 text-emerald-200 ring-emerald-400/50 hover:bg-emerald-500/30'
+                : 'bg-[#c93b44]/18 text-[#ffd9dc] ring-[#e35b64]/35 hover:bg-[#c93b44]/28'
+            }`}
+            title="Wykryj napisy lub wygeneruj je z głosów postaci i przetłumacz na polski"
+          >
+            <Sparkles className="mr-1 inline h-3 w-3" />
+            {pendingSubtitleCount > 0 ? `Napisy (+${pendingSubtitleCount})` : 'Auto-napisy PL'}
+          </button>
+
+          {/* Compact View Options Popover (EN, quality, YT A/B, remove video, aspect, subtitles, ADR, safe zones) */}
           <div className="relative" ref={viewMenuRef}>
             <button
               onClick={() => setViewMenuOpen((o) => !o)}
@@ -1062,6 +997,68 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                     <span className="text-[10px] font-bold">{adrCountInEnabled ? 'WŁ.' : 'WYŁ.'}</span>
                   </button>
                 )}
+                {(hasAnyAltText || videoUrl || activeYtId) && (
+                  <div className="space-y-1.5 border-t border-white/[0.08] pt-2.5">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#a8898e]">
+                      Źródło & Jakość
+                    </div>
+                    {hasAnyAltText && (
+                      <button
+                        type="button"
+                        onClick={toggleShowEnSubtitle}
+                        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[11px] font-medium ring-1 transition ${
+                          showEnSubtitle
+                            ? 'bg-[#f6eeee] text-[#14070a] ring-white'
+                            : 'bg-white/[0.03] text-[#bfa4a9] ring-white/[0.07] hover:text-white'
+                        }`}
+                      >
+                        <span>Napisy dwujęzyczne (PL + EN)</span>
+                        <span className="text-[10px] font-bold">{showEnSubtitle ? 'WŁ.' : 'WYŁ.'}</span>
+                      </button>
+                    )}
+                    {videoUrl && (
+                      <button
+                        type="button"
+                        onClick={cycleQualityMode}
+                        className="flex w-full items-center justify-between rounded-lg bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-medium text-[#f0dede] ring-1 ring-white/[0.08] hover:bg-white/[0.09]"
+                      >
+                        <span>Jakość podglądu</span>
+                        <span className="text-[10px] font-bold text-[#63e6be]">
+                          {qualityMode === 'auto' ? `Auto · ${qualityCfg.label}` : qualityCfg.label}
+                          {liveFps !== null ? ` (${liveFps})` : ''}
+                        </span>
+                      </button>
+                    )}
+                    {activeYtId && onToggleAbOriginal && (
+                      <button
+                        type="button"
+                        onClick={onToggleAbOriginal}
+                        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[11px] font-medium ring-1 transition ${
+                          abOriginalMode
+                            ? 'bg-amber-400 text-[#14070a] ring-amber-300'
+                            : 'bg-white/[0.03] text-[#bfa4a9] ring-white/[0.07] hover:text-white'
+                        }`}
+                      >
+                        <span>Porównanie A/B (O)</span>
+                        <span className="text-[10px] font-bold">{abOriginalMode ? 'YT' : 'Dub'}</span>
+                      </button>
+                    )}
+                    {(videoUrl || activeYtId) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (videoUrl) onRemoveVideo();
+                          else handleRemoveYouTube();
+                          setViewMenuOpen(false);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-rose-300 ring-1 ring-rose-500/25 hover:bg-rose-500/15"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>{videoUrl ? 'Usuń lokalny plik MP4' : 'Odłącz film YouTube'}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
                 <div className="border-t border-white/[0.08] pt-2.5">
                   <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#a8898e]">
                     Link do MP4 dla ekipy
@@ -1130,7 +1127,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
       {/* Canvas Stage */}
       <div
         ref={stageBoxRef}
-        className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-2 sm:p-3 ${
+        className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-1.5 sm:p-2 ${
           dragOver ? 'ring-2 ring-inset ring-[#e35b64] bg-[#c93b44]/10' : 'bg-studio-dots'
         }`}
         onContextMenu={(e) => {
@@ -1605,7 +1602,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
       </div>
 
       {/* Minimal Transport Bar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] bg-[#0c0608]/95 px-3 py-2 backdrop-blur">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] bg-[#0c0608]/95 px-3 py-1.5 backdrop-blur">
         <div className="flex items-center gap-1.5">
           <button
             onClick={() => onJumpCue(-1)}

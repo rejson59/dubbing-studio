@@ -240,7 +240,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       </div>
 
       {/* Scrollable body */}
-      <div className="flex-1 space-y-3 overflow-y-auto p-3 text-xs">
+      <div className="flex-1 space-y-2.5 overflow-y-auto p-2.5 text-xs">
         {/* === TAB 1: CUE / TAKES === */}
         {tab === 'cue' &&
           (!selectedCue ? (

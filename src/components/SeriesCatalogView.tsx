@@ -736,6 +736,11 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                                     YT
                                   </span>
                                 )}
+                                {(ep.code === 'MEET-IVY' || ep.code === 'MEET-RICO' || ep.code === 'INTERROGATION') && (
+                                  <span className="rounded-full bg-amber-400/18 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                                    Szkic PL/EN
+                                  </span>
+                                )}
                                 {cloudMatch && (
                                   <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/20 px-2 py-0.5 text-[10px] font-semibold text-sky-200">
                                     <Cloud className="h-3 w-3" /> W chmurze

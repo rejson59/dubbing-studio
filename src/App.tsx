@@ -3155,7 +3155,7 @@ export default function App() {
             aria-label="Zmień wysokość osi czasu"
             title="Przeciągnij, aby zmienić wysokość osi czasu · podwójne kliknięcie = reset"
             onPointerDown={startTimelineResize}
-            onDoubleClick={() => setTimelineHeight(268)}
+            onDoubleClick={() => setTimelineHeight(224)}
             className="group relative flex h-1.5 shrink-0 cursor-ns-resize items-center justify-center border-t border-white/[0.06] bg-[#0a0507] transition hover:bg-[#c93b44]/25"
           >
             <div className="h-0.5 w-10 rounded-full bg-white/[0.14] transition group-hover:w-16 group-hover:bg-[#e35b64]" />
