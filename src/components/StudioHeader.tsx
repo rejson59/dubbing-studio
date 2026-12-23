@@ -128,9 +128,9 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   const qaTotal = qaErrorCount + qaWarnCount;
 
   return (
-    <header className="surface-chrome relative z-40 flex h-14 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-4">
-      {/* Zone 1: Brand + Project Switcher + Room pill */}
-      <div className="flex min-w-0 items-center gap-2.5">
+    <header className="surface-chrome relative z-40 flex h-[52px] shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-4">
+      {/* Zone 1: Brand + Project Switcher + Room pill (strictly single line, zero overlap) */}
+      <div className="flex min-w-0 items-center gap-2">
         <button
           onClick={() => onViewChange('studio')}
           className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full ring-1 ring-white/20 shadow-[0_0_20px_-4px_rgba(201,59,68,0.65)] transition hover:scale-105 hover:ring-[#e35b64]/70"
@@ -139,109 +139,53 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
           <img src="./haraka-logo.jpg" alt="Haraka Studio" className="h-full w-full object-cover" />
         </button>
 
-        <div className="min-w-0">
-          {editingTitle ? (
-            <input
-              autoFocus
-              value={project.title}
-              onChange={(e) => onRenameProject(e.target.value)}
-              onBlur={() => setEditingTitle(false)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === 'Escape') setEditingTitle(false);
-              }}
-              aria-label="Nazwa projektu"
-              className="w-36 rounded-md border border-[#e35b64]/60 bg-white/[0.06] px-1.5 py-0.5 text-xs font-semibold text-[#f6eeee] focus:outline-none sm:w-48"
-            />
-          ) : (
-            <div className="flex items-center gap-1.5">
-              <button
-                onClick={onOpenProjects}
-                onDoubleClick={(e) => {
-                  e.preventDefault();
-                  setEditingTitle(true);
-                }}
-                className="group flex max-w-[125px] items-center gap-1 truncate rounded-lg px-1.5 py-0.5 text-left transition hover:bg-white/[0.05] sm:max-w-[165px]"
-                title="Kliknij: Projekty · Podwójne kliknięcie: zmień nazwę"
-              >
-                <span className="font-display truncate text-[13px] font-bold text-[#f6eeee]">
-                  {project.title}
-                </span>
-                <ChevronDown className="h-3 w-3 shrink-0 text-[#9c7e83] transition group-hover:text-[#f6eeee]" />
-              </button>
-              <button
-                type="button"
-                onClick={onOpenProjects}
-                className="hidden shrink-0 items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.05] px-2 py-1 text-[11px] font-semibold text-[#f0dcdc] transition hover:border-[#e35b64]/60 hover:bg-[#c93b44]/20 hover:text-white lg:inline-flex"
-                title="Otwórz listę projektów, odcinków w chmurze i historii wersji"
-              >
-                <FolderOpen className="h-3.5 w-3.5 text-[#e35b64]" />
-                <span>Projekty</span>
-              </button>
-              {onCopyProjectDiscord && (
-                <button
-                  type="button"
-                  onClick={onCopyProjectDiscord}
-                  className="hidden shrink-0 items-center gap-1 rounded-lg bg-white/[0.04] px-2 py-1 text-[11px] font-medium text-[#cbb0b5] ring-1 ring-white/[0.07] transition hover:bg-white/[0.09] hover:text-white xl:inline-flex"
-                  title="Kopiuj status projektu, % nagrań i obsady na Discorda"
-                >
-                  <span>Status Discord</span>
-                </button>
-              )}
-            </div>
-          )}
-          <div className="font-mono-tabular hidden items-center gap-1.5 px-1.5 text-[10px] text-[#9c7e83] sm:flex">
+        {editingTitle ? (
+          <input
+            autoFocus
+            value={project.title}
+            onChange={(e) => onRenameProject(e.target.value)}
+            onBlur={() => setEditingTitle(false)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === 'Escape') setEditingTitle(false);
+            }}
+            aria-label="Nazwa projektu"
+            className="w-36 rounded-md border border-[#e35b64]/60 bg-white/[0.06] px-2 py-1 text-xs font-semibold text-[#f6eeee] focus:outline-none sm:w-48"
+          />
+        ) : (
+          <button
+            onClick={onOpenProjects}
+            onDoubleClick={(e) => {
+              e.preventDefault();
+              setEditingTitle(true);
+            }}
+            className="group flex min-w-0 max-w-[140px] items-center gap-1.5 rounded-lg border border-white/[0.07] bg-white/[0.03] px-2 py-1 text-left transition hover:border-[#e35b64]/50 hover:bg-white/[0.06] sm:max-w-[190px] xl:max-w-[230px]"
+            title={`Kliknij: Projekty · Dwuklik: zmień nazwę · ${recorded}/${project.cues.length}${approved > 0 ? ` (${approved} OK)` : ''}`}
+          >
+            <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[#e35b64]" />
+            <span className="font-display truncate text-[12px] font-bold text-[#f6eeee]">
+              {project.title}
+            </span>
             <span
-              className={`h-1.5 w-1.5 rounded-full ${
+              className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                 saveStatus === 'saved'
                   ? 'bg-emerald-400'
                   : saveStatus === 'saving'
                   ? 'bg-amber-400 animate-pulse'
                   : 'bg-rose-400'
               }`}
-              title={
-                saveStatus === 'saved'
-                  ? `${collabSession ? 'Zapisano w chmurze' : 'Zapisano lokalnie'} (${new Date(project.updatedAt).toLocaleTimeString('pl-PL')})`
-                  : saveStatus === 'saving'
-                  ? 'Zapisuję…'
-                  : 'Błąd zapisu'
-              }
             />
-            <span>
-              {recorded}/{project.cues.length}
-              {approved > 0 ? ` · ${approved} OK` : ''}
-            </span>
-          </div>
-          {qaTotal > 0 && onOpenQa && (
-            <button
-              type="button"
-              onClick={onOpenQa}
-              className={`hidden items-center gap-1 rounded-full px-2 py-0.5 font-mono-tabular text-[10px] font-bold transition hover:brightness-110 md:flex ${
-                qaErrorCount > 0
-                  ? 'border border-rose-500/45 bg-rose-500/18 text-rose-200'
-                  : 'border border-amber-400/35 bg-amber-500/15 text-amber-200'
-              }`}
-              title="Otwórz bezpośrednio listę zgłoszeń kontroli jakości (QA)"
-            >
-              QA: {qaTotal}
-            </button>
-          )}
-          {onOpenGuide && (
-            <button
-              type="button"
-              onClick={onOpenGuide}
-              className="hidden items-center gap-1 rounded-full border border-[#63e6be]/35 bg-[#63e6be]/10 px-2.5 py-1 text-[11px] font-semibold text-[#b8f7e3] transition hover:bg-[#63e6be]/20 lg:flex"
-              title="Otwórz interaktywny przewodnik i listę nowości (Co nowego?)"
-            >
-              <BookOpen className="h-3.5 w-3.5" />
-              <span>Przewodnik</span>
-            </button>
-          )}
-        </div>
+            <ChevronDown className="h-3 w-3 shrink-0 text-[#9c7e83] transition group-hover:text-[#f6eeee]" />
+          </button>
+        )}
+
+        <span className="font-mono-tabular hidden shrink-0 text-[10px] text-[#9c7e83] 2xl:inline">
+          {recorded}/{project.cues.length}
+        </span>
 
         {/* Minimal Room Status Pill */}
         <button
           onClick={onOpenCollab}
-          className={`flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+          className={`flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-medium transition ${
             collabSession
               ? collabStatus === 'connected'
                 ? 'bg-emerald-500/12 text-emerald-200 ring-1 ring-emerald-500/30 hover:bg-emerald-500/20'
@@ -268,15 +212,14 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                 }`}
               />
               <Radio className="h-3 w-3 shrink-0" />
-              <span className="font-mono-tabular hidden xl:inline">{collabSession.roomId}</span>
               <span className="font-mono-tabular font-semibold">{onlineCount}</span>
               {collabSession.isDirector && (
-                <span className="hidden rounded bg-[#f6eeee] px-1 text-[9px] font-bold text-[#14070a] lg:inline">
+                <span className="hidden rounded bg-[#f6eeee] px-1 text-[9px] font-bold text-[#14070a] xl:inline">
                   LIVE
                 </span>
               )}
               {!collabSession.isDirector && followDirector && (
-                <span className="hidden rounded bg-[#c93b44] px-1 text-[9px] font-bold text-white lg:inline">
+                <span className="hidden rounded bg-[#c93b44] px-1 text-[9px] font-bold text-white xl:inline">
                   SYNC
                 </span>
               )}
@@ -292,7 +235,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
 
       {/* Zone 2: Floating View Capsule */}
       <nav
-        className="flex items-center gap-0.5 rounded-xl bg-white/[0.04] p-0.5 ring-1 ring-white/[0.07]"
+        className="flex shrink-0 items-center gap-0.5 rounded-xl bg-white/[0.04] p-0.5 ring-1 ring-white/[0.07]"
         aria-label="Widoki studia"
       >
         {navItems.map((item) => {
@@ -302,7 +245,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
             <button
               key={item.id}
               onClick={() => onViewChange(item.id)}
-              className={`flex items-center gap-1.5 rounded-[10px] px-2.5 py-1.5 text-xs font-medium transition sm:px-3 ${
+              className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-2.5 py-1.5 text-xs font-medium transition ${
                 active
                   ? item.id === 'casting'
                     ? 'bg-gradient-to-r from-[#a8323c] to-[#d9505a] text-white shadow-[0_2px_14px_-2px_rgba(201,59,68,0.6)]'
@@ -314,7 +257,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               title={item.label}
             >
               <Icon className="h-3.5 w-3.5 shrink-0" />
-              <span className="hidden lg:inline">{item.label}</span>
+              <span className="hidden md:inline">{item.label}</span>
             </button>
           );
         })}
@@ -500,9 +443,24 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                 </button>
               )}
 
+              {onCopyProjectDiscord && (
+                <button
+                  onClick={() => {
+                    onCopyProjectDiscord();
+                    setMenuOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[#f0e0e2] hover:bg-white/[0.07]"
+                >
+                  <span className="flex items-center gap-2">
+                    <Sparkles className="h-3.5 w-3.5 text-[#9aa4ff]" /> Kopiuj status na Discorda
+                  </span>
+                </button>
+              )}
+
               <button
                 onClick={() => {
-                  onOpenHelp();
+                  if (onOpenQa) onOpenQa();
+                  else onOpenHelp();
                   setMenuOpen(false);
                 }}
                 className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[#f0e0e2] hover:bg-white/[0.07]"

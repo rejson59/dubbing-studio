@@ -573,3 +573,53 @@ export function isRangeVisibleInWindow(
   const winR = scrollLeftPx + Math.max(320, viewportWidthPx) + overscanPx;
   return right >= winL && left <= winR;
 }
+
+export type CueClipLod = 'dot' | 'compact' | 'full';
+
+/**
+ * Determines clip rendering density based on real pixel width (dur * pxPerSec)
+ * so zoomed-out full episodes stay clean instead of spamming overlapping FX badges.
+ */
+export function getCueClipLod(rawWidthPx: number): CueClipLod {
+  if (rawWidthPx < 44) return 'dot';
+  if (rawWidthPx < 108) return 'compact';
+  return 'full';
+}
+
+export interface MarkerLayoutItem<T extends { id: string; timeSec: number; label: string }> {
+  marker: T;
+  leftPx: number;
+  showLabel: boolean;
+}
+
+/**
+ * Lays out timeline chapter markers on their own lane above the time ruler,
+ * suppressing overlapping text labels (leaving compact flag dots) so text never collides.
+ */
+export function layoutTimelineMarkers<T extends { id: string; timeSec: number; label: string }>(
+  markers: T[],
+  pxPerSec: number,
+  minLabelGapPx = 6,
+  minDotGapPx = 6,
+): MarkerLayoutItem<T>[] {
+  const sorted = [...markers].sort((a, b) => a.timeSec - b.timeSec);
+  const out: MarkerLayoutItem<T>[] = [];
+  let lastLabelRight = -Infinity;
+  let lastDotRight = -Infinity;
+
+  for (const marker of sorted) {
+    const leftPx = marker.timeSec * pxPerSec;
+    const estLabelW = Math.min(116, Math.max(48, Math.round(marker.label.length * 5.6 + 22)));
+    const canShowLabel = leftPx >= lastLabelRight + minLabelGapPx;
+    if (canShowLabel) {
+      out.push({ marker, leftPx, showLabel: true });
+      lastLabelRight = leftPx + estLabelW;
+      lastDotRight = Math.max(lastDotRight, leftPx + 14);
+    } else if (leftPx >= lastDotRight + minDotGapPx) {
+      out.push({ marker, leftPx, showLabel: false });
+      lastDotRight = leftPx + 14;
+    }
+  }
+  return out;
+}
+

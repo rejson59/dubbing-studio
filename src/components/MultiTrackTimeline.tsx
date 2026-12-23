@@ -12,6 +12,7 @@ import {
   Magnet,
   Maximize,
   Mic,
+  MoreHorizontal,
   Music,
   Play,
   Plus,
@@ -50,7 +51,9 @@ import {
   computeZoomBounds,
   findCueToSplit,
   findOverlappingCueIds,
+  getCueClipLod,
   isRangeVisibleInWindow,
+  layoutTimelineMarkers,
   selectCuesInBox,
 } from '../lib/timelineActions';
 import { VOICE_PRESETS } from '../lib/voicePresets';
@@ -206,9 +209,25 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
   const [snapEnabled, setSnapEnabled] = useState(true);
   const [autoFollow, setAutoFollow] = useState(true);
   const [showExtraLanes, setShowExtraLanes] = useState(false);
+  const [moreToolsOpen, setMoreToolsOpen] = useState(false);
+  const moreToolsRef = useRef<HTMLDivElement>(null);
   const [scrollWindow, setScrollWindow] = useState({ left: 0, width: 1200 });
   const [hoverLaneCharId, setHoverLaneCharId] = useState<string | null>(null);
   const [ctxMenu, setCtxMenu] = useState<ContextMenuState | null>(null);
+  const markerLayout = useMemo(
+    () => layoutTimelineMarkers(project.markers, pxPerSec),
+    [project.markers, pxPerSec]
+  );
+  useEffect(() => {
+    if (!moreToolsOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (moreToolsRef.current && !moreToolsRef.current.contains(e.target as Node)) {
+        setMoreToolsOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onDown);
+    return () => window.removeEventListener('mousedown', onDown);
+  }, [moreToolsOpen]);
   const activeSelectionSet = useMemo(() => {
     const s = new Set(selectedCueIds);
     if (selectedCueId) s.add(selectedCueId);
@@ -666,9 +685,9 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
       className="relative flex h-full min-h-0 flex-col bg-[#0b0608]"
       onClick={() => setCtxMenu(null)}
     >
-      {/* CapCut-Style Timeline Toolbar */}
-      <div className="flex shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-white/[0.06] bg-[#0e0709] px-2.5 py-1.5 text-[11px]">
-        <div className="flex shrink-0 items-center gap-1">
+      {/* Clean Single-Line Timeline Toolbar (zero right-edge clipping) */}
+      <div className="relative z-30 flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] bg-[#0e0709] px-2.5 py-1.5 text-[11px]">
+        <div className="flex min-w-0 items-center gap-1">
           {onUndo && (
             <button
               onClick={onUndo}
@@ -692,11 +711,11 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
             </button>
           )}
 
-          {(onUndo || onRedo) && <div className="mx-1 h-4 w-px bg-[#341923]" />}
+          {(onUndo || onRedo) && <div className="mx-0.5 h-4 w-px bg-[#341923]" />}
 
           <button
             onClick={() => onAddCueAtPlayhead()}
-            className="flex items-center gap-1 rounded-lg bg-[#f6eeee] px-2.5 py-1 font-bold text-[#14070a] hover:brightness-105"
+            className="flex shrink-0 items-center gap-1 rounded-lg bg-[#f6eeee] px-2.5 py-1 font-bold text-[#14070a] hover:brightness-105"
             title="Dodaj nową kwestię na kursorze (N)"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -706,58 +725,33 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
           <button
             onClick={onSplitCueAtPlayhead}
             disabled={!canSplitNow}
-            className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#190d11] px-2 py-1 text-[#efe3e3] hover:border-[#e35b64]/60 disabled:opacity-35"
+            className="flex shrink-0 items-center gap-1 rounded-lg border border-white/[0.08] bg-[#190d11] px-2 py-1 text-[#efe3e3] hover:border-[#e35b64]/60 disabled:opacity-35"
             title="Podziel kwestię na kursorze (Ctrl+B / S)"
           >
             <Scissors className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Podziel</span>
+            <span className="hidden md:inline">Podziel</span>
           </button>
 
           {onToggleRazorMode && (
             <button
               onClick={onToggleRazorMode}
-              className={`flex items-center gap-1 rounded-lg border px-2 py-1 font-semibold transition ${
+              className={`flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 font-semibold transition ${
                 razorMode
                   ? 'border-amber-300 bg-amber-400 text-[#14070a]'
                   : 'border-white/[0.08] bg-[#190d11] text-[#d8c0c3] hover:border-amber-300/60 hover:text-white'
               }`}
               title="Tryb Żyletki (C): kliknij bezpośrednio w dowolne miejsce kwestii, aby ją przeciąć"
+              aria-label="Tryb Żyletki"
             >
               <span className="text-[11px] leading-none">✂</span>
-              <span className="hidden xl:inline">{razorMode ? 'Żyletka WŁ.' : 'Żyletka'}</span>
-            </button>
-          )}
-
-          {onCopyCue && (
-            <button
-              onClick={() => selectedCueId && onCopyCue(selectedCueId)}
-              disabled={!selectedCueId}
-              className="hidden items-center gap-1 rounded-lg border border-white/[0.08] bg-[#190d11] px-2 py-1 text-[#efe3e3] hover:border-[#e35b64]/60 disabled:opacity-35 md:flex"
-              title="Kopiuj kwestię (Ctrl+C)"
-            >
-              <Copy className="h-3.5 w-3.5" />
-            </button>
-          )}
-
-          {onPasteCueAt && (
-            <button
-              onClick={() => onPasteCueAt(playheadSec)}
-              disabled={!hasClipboardCue}
-              className={`hidden items-center gap-1 rounded-lg border px-2 py-1 md:flex ${
-                hasClipboardCue
-                  ? 'border-[#e35b64]/50 bg-[#c93b44]/18 text-[#ffd9dc] hover:bg-[#c93b44]/30'
-                  : 'border-white/[0.06] bg-[#190d11] text-[#b39498] opacity-35'
-              }`}
-              title="Wklej kwestię na kursorze (Ctrl+V)"
-            >
-              <ClipboardPaste className="h-3.5 w-3.5" />
+              <span className="hidden xl:inline">{razorMode ? 'Żyletka' : 'Żyletka'}</span>
             </button>
           )}
 
           <button
             onClick={() => selectedCueId && onDeleteCue(selectedCueId)}
             disabled={!selectedCueId}
-            className="rounded-lg border border-white/[0.08] bg-[#190d11] p-1.5 text-[#f0a8af] hover:border-red-400/60 hover:bg-red-500/15 disabled:opacity-30"
+            className="shrink-0 rounded-lg border border-white/[0.08] bg-[#190d11] p-1.5 text-[#f0a8af] hover:border-red-400/60 hover:bg-red-500/15 disabled:opacity-30"
             title="Usuń zaznaczoną kwestię (Delete · Shift+Delete = Usuń i dosuń)"
             aria-label="Usuń kwestię"
           >
@@ -766,20 +760,20 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
 
           <button
             onClick={() => onAddMarkerAtPlayhead()}
-            className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#190d11] px-2 py-1 text-[#efe3e3] hover:border-[#e35b64]/60"
+            className="hidden shrink-0 items-center gap-1 rounded-lg border border-white/[0.08] bg-[#190d11] px-2 py-1 text-[#efe3e3] hover:border-[#e35b64]/60 sm:flex"
             title="Dodaj znacznik na kursorze (M)"
+            aria-label="Dodaj znacznik"
           >
             <Flag className="h-3.5 w-3.5 text-[#f6eeee]" />
-            <span className="hidden xl:inline">Znacznik</span>
           </button>
 
-          <div className="mx-0.5 h-4 w-px bg-[#341923]" />
+          <div className="mx-0.5 hidden h-4 w-px bg-[#341923] sm:block" />
 
           <select
             aria-label="Filtruj role na osi czasu"
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
-            className={`rounded-md border px-2 py-1 text-[11px] font-medium focus:outline-none ${
+            className={`max-w-[130px] rounded-md border px-2 py-1 text-[11px] font-medium focus:outline-none ${
               roleFilter === 'all'
                 ? 'border-white/[0.08] bg-[#190d11] text-[#d6bcc0]'
                 : 'border-[#e35b64]/55 bg-[#c93b44]/22 text-[#ffd9dc]'
@@ -800,12 +794,12 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
             onChange={(e) =>
               setStatusFilter(e.target.value as 'all' | 'todo' | 'recorded' | 'retake' | 'approved')
             }
-            className={`rounded-md border px-2 py-1 text-[11px] font-medium focus:outline-none ${
+            className={`hidden max-w-[126px] rounded-md border px-2 py-1 text-[11px] font-medium focus:outline-none md:block ${
               statusFilter === 'all'
                 ? 'border-white/[0.08] bg-[#190d11] text-[#d6bcc0]'
                 : 'border-[#63e6be]/45 bg-[#63e6be]/14 text-[#b7f5e1]'
             }`}
-            title="Wyróżnij kwestie według statusu (pozostałe zostaną przyciemnione)"
+            title="Wyróżnij kwestie według statusu"
           >
             <option value="all">Status: wszystkie</option>
             <option value="todo">Tylko puste</option>
@@ -814,97 +808,12 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
             <option value="approved">Zaakceptowane</option>
           </select>
 
-          <button
-            onClick={() => setSnapEnabled((v) => !v)}
-            className={`flex items-center gap-1 rounded-lg border px-2 py-1 font-medium ${
-              snapEnabled
-                ? 'border-[#e35b64]/50 bg-[#c93b44]/16 text-[#f6eeee]'
-                : 'border-white/[0.065] text-[#b39498] hover:text-white'
-            }`}
-            title="Przyciąganie (Snap) do siatki i krawędzi"
-          >
-            <Magnet className="h-3.5 w-3.5" />
-            <span className="hidden lg:inline">Snap</span>
-          </button>
-          <button
-            onClick={() => setAutoFollow((v) => !v)}
-            className={`flex items-center gap-1 rounded-lg border px-2 py-1 font-medium ${
-              autoFollow
-                ? 'border-[#e35b64]/50 bg-[#e35b64]/12 text-[#e35b64]'
-                : 'border-white/[0.065] text-[#b39498] hover:text-white'
-            }`}
-            title="Auto-przewijanie za kursorem"
-          >
-            <Crosshair className="h-3.5 w-3.5" />
-            <span className="hidden lg:inline">Śledź</span>
-          </button>
-
-          {onSetRangeIn && onSetRangeOut && (
-            <>
-              <div className="mx-0.5 h-4 w-px bg-[#341923]" />
-              <div className="flex items-center gap-0.5">
-                <button
-                  onClick={() => onSetRangeIn(playheadSec)}
-                  className={`rounded-l-md border px-1.5 py-1 font-mono-tabular text-[10px] font-bold transition ${
-                    typeof project.rangeInSec === 'number'
-                      ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
-                      : 'border-white/[0.08] bg-[#190d11] text-[#d8c0c3] hover:text-white'
-                  }`}
-                  title="Ustaw początek zakresu sceny In ([)"
-                >
-                  [ In
-                </button>
-                <button
-                  onClick={() => onSetRangeOut(playheadSec)}
-                  className={`rounded-r-md border px-1.5 py-1 font-mono-tabular text-[10px] font-bold transition ${
-                    typeof project.rangeOutSec === 'number'
-                      ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
-                      : 'border-white/[0.08] bg-[#190d11] text-[#d8c0c3] hover:text-white'
-                  }`}
-                  title="Ustaw koniec zakresu sceny Out (])"
-                >
-                  Out ]
-                </button>
-                {hasRange && onToggleLoopRange && (
-                  <button
-                    onClick={onToggleLoopRange}
-                    className={`ml-0.5 rounded border px-1.5 py-1 text-[10px] font-bold transition ${
-                      loopRange
-                        ? 'border-emerald-300 bg-emerald-400 text-[#071610]'
-                        : 'border-white/[0.08] bg-[#190d11] text-[#d8c0c3] hover:text-white'
-                    }`}
-                    title="Zapętlaj odtwarzanie w zakresie In–Out"
-                  >
-                    ↻ Pętla
-                  </button>
-                )}
-                {(typeof project.rangeInSec === 'number' || typeof project.rangeOutSec === 'number') && onClearRange && (
-                  <button
-                    onClick={onClearRange}
-                    className="ml-0.5 rounded px-1 py-0.5 text-[10px] text-[#cbb0b5] hover:bg-rose-500/20 hover:text-rose-200"
-                    title="Wyczyść zakres In–Out"
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
-            </>
-          )}
-          {showPilotScriptBtn && onLoadPilotScript && (
-            <button
-              onClick={onLoadPilotScript}
-              className="ml-1 flex items-center gap-1 rounded-md border border-[#63e6be]/45 bg-[#63e6be]/14 px-2 py-1 text-[10px] font-semibold text-[#b8ffea] hover:bg-[#63e6be]/24"
-              title="Wczytaj pełną polską transkrypcję pilota Paws of Purity (Rozdziały 1–8) zachowując wgrane wideo MP4"
-            >
-              Skrypt PL (Pilot)
-            </button>
-          )}
           {unrecordedCount > 0 && (
-            <div className="ml-1 inline-flex items-center overflow-hidden rounded-md border border-white/[0.1] bg-white/[0.04]">
+            <div className="hidden shrink-0 items-center overflow-hidden rounded-md border border-white/[0.1] bg-white/[0.04] lg:inline-flex">
               <button
                 type="button"
                 onClick={() => handleJumpUnrecorded(-1)}
-                className="flex items-center gap-0.5 px-1.5 py-1 text-[10px] font-semibold text-[#d8c0c3] transition hover:bg-[#c93b44]/22 hover:text-white"
+                className="px-1.5 py-1 text-[10px] font-semibold text-[#d8c0c3] transition hover:bg-[#c93b44]/22 hover:text-white"
                 title="Poprzednia nienagrana kwestia"
                 aria-label="Poprzednia nienagrana kwestia"
               >
@@ -914,7 +823,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                 type="button"
                 onClick={() => handleJumpUnrecorded(1)}
                 className="flex items-center gap-1 border-l border-white/[0.08] px-2 py-1 text-[10px] font-semibold text-[#f0dede] transition hover:bg-[#c93b44]/22 hover:text-white"
-                title="Następna nienagrana kwestia (skrót: Shift+N)"
+                title="Następna nienagrana kwestia (Shift+N)"
               >
                 <span>Pusta</span>
                 <span className="font-mono-tabular text-[9px] text-[#b39498]">{unrecordedCount}</span>
@@ -922,26 +831,177 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
               </button>
             </div>
           )}
-          <button
-            onClick={() => setShowExtraLanes((v) => !v)}
-            className={`ml-1 flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-semibold transition ${
-              showSfxAndMusic
-                ? 'border-purple-400/45 bg-purple-500/18 text-purple-200'
-                : 'border-white/[0.08] bg-[#190d11] text-[#b39498] hover:text-white'
-            }`}
-            title="Pokaż / ukryj dodatkowe ścieżki SFX i Muzyka"
-          >
-            {showSfxAndMusic ? '− SFX/Muzyka' : '+ SFX/Muzyka'}
-          </button>
+
           {overlappingIds.size > 0 && onResolveOverlaps && (
             <button
               onClick={() => onResolveOverlaps()}
-              className="ml-1 flex items-center gap-1 rounded-lg border border-amber-400/55 bg-amber-500/20 px-2 py-1 text-[10px] font-bold text-amber-200 hover:bg-amber-500/30"
-              title="Wykryto nakładające się kwestie tej samej postaci — kliknij, aby je bezpiecznie rozsunąć"
+              className="flex shrink-0 items-center gap-1 rounded-lg border border-amber-400/55 bg-amber-500/20 px-2 py-1 text-[10px] font-bold text-amber-200 hover:bg-amber-500/30"
+              title="Wykryto nakładające się kwestie tej samej postaci — kliknij, aby je rozsunąć"
             >
-              ⚠ {overlappingIds.size} koliz. · Rozsuń
+              ⚠ {overlappingIds.size}
             </button>
           )}
+
+          {/* Overflow menu for secondary timeline tools */}
+          <div className="relative" ref={moreToolsRef}>
+            <button
+              type="button"
+              onClick={() => setMoreToolsOpen((o) => !o)}
+              className={`flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 font-medium transition ${
+                moreToolsOpen || showSfxAndMusic || hasRange
+                  ? 'border-[#e35b64]/50 bg-[#c93b44]/18 text-[#ffd9dc]'
+                  : 'border-white/[0.08] bg-[#190d11] text-[#d8c0c3] hover:text-white'
+              }`}
+              title="Więcej narzędzi osi czasu: Snap, Śledź, Kopiuj/Wklej, In/Out, SFX/Muzyka, Skrypt PL"
+              aria-label="Więcej narzędzi osi czasu"
+            >
+              <MoreHorizontal className="h-3.5 w-3.5" />
+              <span className="hidden xl:inline">Więcej</span>
+            </button>
+
+            {moreToolsOpen && (
+              <div className="surface-glass animate-fade-up absolute top-full left-0 z-50 mt-2 w-60 space-y-1.5 rounded-2xl border border-white/[0.1] p-2 text-xs shadow-[0_20px_50px_rgba(0,0,0,0.75)]">
+                <div className="grid grid-cols-2 gap-1">
+                  <button
+                    onClick={() => setSnapEnabled((v) => !v)}
+                    className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-medium ${
+                      snapEnabled
+                        ? 'border-[#e35b64]/50 bg-[#c93b44]/20 text-[#f6eeee]'
+                        : 'border-white/[0.08] bg-white/[0.03] text-[#b39498]'
+                    }`}
+                  >
+                    <Magnet className="h-3.5 w-3.5" /> Snap
+                  </button>
+                  <button
+                    onClick={() => setAutoFollow((v) => !v)}
+                    className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-medium ${
+                      autoFollow
+                        ? 'border-[#e35b64]/50 bg-[#c93b44]/20 text-[#f6eeee]'
+                        : 'border-white/[0.08] bg-white/[0.03] text-[#b39498]'
+                    }`}
+                  >
+                    <Crosshair className="h-3.5 w-3.5" /> Śledź
+                  </button>
+                </div>
+
+                {(onCopyCue || onPasteCueAt) && (
+                  <div className="grid grid-cols-2 gap-1">
+                    {onCopyCue && (
+                      <button
+                        onClick={() => {
+                          if (selectedCueId) onCopyCue(selectedCueId);
+                          setMoreToolsOpen(false);
+                        }}
+                        disabled={!selectedCueId}
+                        className="flex items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1.5 text-[11px] text-[#efe3e3] hover:bg-white/[0.08] disabled:opacity-35"
+                      >
+                        <Copy className="h-3.5 w-3.5" /> Kopiuj
+                      </button>
+                    )}
+                    {onPasteCueAt && (
+                      <button
+                        onClick={() => {
+                          onPasteCueAt(playheadSec);
+                          setMoreToolsOpen(false);
+                        }}
+                        disabled={!hasClipboardCue}
+                        className="flex items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1.5 text-[11px] text-[#efe3e3] hover:bg-white/[0.08] disabled:opacity-35"
+                      >
+                        <ClipboardPaste className="h-3.5 w-3.5" /> Wklej
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {onSetRangeIn && onSetRangeOut && (
+                  <div className="border-t border-white/[0.07] pt-1.5">
+                    <div className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-wider text-[#9c7e83]">
+                      Zakres sceny (In–Out)
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => onSetRangeIn(playheadSec)}
+                        className={`flex-1 rounded-lg border px-2 py-1 font-mono-tabular text-[10px] font-bold ${
+                          typeof project.rangeInSec === 'number'
+                            ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                            : 'border-white/[0.08] bg-white/[0.03] text-[#d8c0c3]'
+                        }`}
+                      >
+                        [ In
+                      </button>
+                      <button
+                        onClick={() => onSetRangeOut(playheadSec)}
+                        className={`flex-1 rounded-lg border px-2 py-1 font-mono-tabular text-[10px] font-bold ${
+                          typeof project.rangeOutSec === 'number'
+                            ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                            : 'border-white/[0.08] bg-white/[0.03] text-[#d8c0c3]'
+                        }`}
+                      >
+                        Out ]
+                      </button>
+                      {hasRange && onToggleLoopRange && (
+                        <button
+                          onClick={onToggleLoopRange}
+                          className={`rounded-lg border px-2 py-1 text-[10px] font-bold ${
+                            loopRange
+                              ? 'border-emerald-300 bg-emerald-400 text-[#071610]'
+                              : 'border-white/[0.08] bg-white/[0.03] text-[#d8c0c3]'
+                          }`}
+                        >
+                          ↻
+                        </button>
+                      )}
+                      {(typeof project.rangeInSec === 'number' || typeof project.rangeOutSec === 'number') && onClearRange && (
+                        <button
+                          onClick={onClearRange}
+                          className="rounded-lg border border-white/[0.08] px-2 py-1 text-[10px] text-rose-300 hover:bg-rose-500/15"
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-1 border-t border-white/[0.07] pt-1.5">
+                  <button
+                    onClick={() => {
+                      onAddMarkerAtPlayhead();
+                      setMoreToolsOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] text-[#efe3e3] hover:bg-white/[0.07] sm:hidden"
+                  >
+                    <Flag className="h-3.5 w-3.5 text-[#f6eeee]" /> Dodaj znacznik (M)
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShowExtraLanes((v) => !v);
+                      setMoreToolsOpen(false);
+                    }}
+                    className={`flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-[11px] font-medium ${
+                      showSfxAndMusic
+                        ? 'bg-purple-500/20 text-purple-200'
+                        : 'text-[#efe3e3] hover:bg-white/[0.07]'
+                    }`}
+                  >
+                    <span>Ścieżki SFX i Muzyka</span>
+                    <span className="text-[10px] font-bold">{showSfxAndMusic ? 'WŁ.' : 'WYŁ.'}</span>
+                  </button>
+                  {showPilotScriptBtn && onLoadPilotScript && (
+                    <button
+                      onClick={() => {
+                        onLoadPilotScript();
+                        setMoreToolsOpen(false);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg border border-[#63e6be]/35 bg-[#63e6be]/12 px-2 py-1.5 text-left text-[11px] font-semibold text-[#b8ffea] hover:bg-[#63e6be]/22"
+                    >
+                      Skrypt PL (Pilot)
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Zoom Controls */}
@@ -1090,10 +1150,13 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
           className="flex shrink-0 flex-col overflow-y-auto border-r border-[#2e151e] bg-[#10080b]"
           style={{ width: HEADER_W }}
         >
-          {/* Ruler corner */}
-          <div className="flex h-7 shrink-0 items-center justify-between border-b border-[#2c141c] px-2.5 text-[10px] font-semibold uppercase tracking-wider text-[#96777c]">
-            <span>Ścieżki</span>
-            <span className="font-mono-tabular text-[#f6eeee]">{formatClock(totalDurationSec)}</span>
+          {/* Ruler corner (matches 20px Chapters lane + 24px Time Ruler = 44px) */}
+          <div className="flex h-11 shrink-0 flex-col justify-end border-b border-[#2c141c] px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#96777c]">
+            <div className="flex items-center justify-between">
+              <span className="text-[9px] text-[#7f6268]">Rozdz.</span>
+              <span className="font-mono-tabular text-[10px] text-[#f6eeee]">{formatClock(totalDurationSec)}</span>
+            </div>
+            <div className="text-[9px] text-[#96777c]">Ścieżki</div>
           </div>
 
           {/* Video lane header */}
@@ -1313,70 +1376,77 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                 }}
               />
             )}
-            {/* Time Ruler */}
-            <div
-              className="sticky top-0 z-20 flex h-7 cursor-ew-resize select-none items-end border-b border-white/[0.065] bg-[#11080b]"
-              onPointerDown={handleRulerPointerDown}
-              onPointerMove={handleRulerPointerMove}
-              onPointerUp={handleRulerPointerUp}
-            >
-              {rulerTicks.map((s) => (
-                <div
-                  key={s}
-                  className="pointer-events-none absolute bottom-0 border-l border-[#4a2531] pl-1 text-[10px] text-[#b39498] font-mono-tabular"
-                  style={{ left: s * pxPerSec, height: s % (rulerStep * 2) === 0 ? 18 : 10 }}
-                >
-                  {formatClock(s)}
-                </div>
-              ))}
+            {/* Sticky Chapters Lane + Clean Time Ruler (separated so labels NEVER collide) */}
+            <div className="sticky top-0 z-20 select-none border-b border-white/[0.065] bg-[#11080b]">
+              {/* Row 1: Chapter / Marker Pins (20px) */}
+              <div className="relative h-5 border-b border-white/[0.04] bg-[#140a0e]">
+                {markerLayout.map(({ marker: mk, leftPx, showLabel }) => (
+                  <button
+                    key={mk.id}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onScrub(mk.timeSec);
+                    }}
+                    onDoubleClick={(e) => {
+                      e.stopPropagation();
+                      onDeleteMarker(mk.id);
+                    }}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setCtxMenu({ kind: 'marker', x: e.clientX, y: e.clientY, markerId: mk.id });
+                    }}
+                    className={`absolute top-0.5 z-30 flex items-center rounded shadow transition hover:z-40 hover:brightness-110 ${
+                      showLabel ? 'h-4 gap-1 px-1.5 text-[9px] font-bold text-[#14070a]' : 'h-3.5 w-3.5 justify-center'
+                    }`}
+                    style={{ left: leftPx, backgroundColor: mk.color }}
+                    title={`${mk.label} (${formatClock(mk.timeSec)}) — klik = skocz, PPM = opcje, dwuklik = usuń`}
+                  >
+                    <Flag className="h-2.5 w-2.5 shrink-0 text-[#14070a]" />
+                    {showLabel && <span className="max-w-[92px] truncate">{mk.label}</span>}
+                  </button>
+                ))}
+              </div>
 
-              {/* Draggable In–Out Range Handles on Ruler */}
-              {typeof project.rangeInSec === 'number' && onSetRangeIn && (
-                <div
-                  onPointerDown={(e) => startDragRangeHandle(e, 'in')}
-                  className="absolute top-0 bottom-0 z-30 flex w-3 -translate-x-1/2 cursor-ew-resize items-center justify-center rounded-l bg-emerald-400 text-[9px] font-black text-[#071610] shadow"
-                  style={{ left: project.rangeInSec * pxPerSec }}
-                  title={`Przeciągnij początek zakresu In (${formatClock(project.rangeInSec)})`}
-                >
-                  [
-                </div>
-              )}
-              {typeof project.rangeOutSec === 'number' && onSetRangeOut && (
-                <div
-                  onPointerDown={(e) => startDragRangeHandle(e, 'out')}
-                  className="absolute top-0 bottom-0 z-30 flex w-3 -translate-x-1/2 cursor-ew-resize items-center justify-center rounded-r bg-emerald-400 text-[9px] font-black text-[#071610] shadow"
-                  style={{ left: project.rangeOutSec * pxPerSec }}
-                  title={`Przeciągnij koniec zakresu Out (${formatClock(project.rangeOutSec)})`}
-                >
-                  ]
-                </div>
-              )}
+              {/* Row 2: Pure Time Ruler (24px) */}
+              <div
+                className="relative flex h-6 cursor-ew-resize items-end"
+                onPointerDown={handleRulerPointerDown}
+                onPointerMove={handleRulerPointerMove}
+                onPointerUp={handleRulerPointerUp}
+              >
+                {rulerTicks.map((s) => (
+                  <div
+                    key={s}
+                    className="pointer-events-none absolute bottom-0 border-l border-[#4a2531] pl-1 text-[10px] leading-none text-[#b39498] font-mono-tabular"
+                    style={{ left: s * pxPerSec, height: s % (rulerStep * 2) === 0 ? 17 : 9 }}
+                  >
+                    {formatClock(s)}
+                  </div>
+                ))}
 
-              {/* Marker Pins */}
-              {project.markers.map((mk) => (
-                <button
-                  key={mk.id}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onScrub(mk.timeSec);
-                  }}
-                  onDoubleClick={(e) => {
-                    e.stopPropagation();
-                    onDeleteMarker(mk.id);
-                  }}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setCtxMenu({ kind: 'marker', x: e.clientX, y: e.clientY, markerId: mk.id });
-                  }}
-                  className="absolute top-0 z-30 flex items-center gap-1 rounded-b px-1.5 py-0.5 text-[9px] font-bold text-[#14070a] shadow"
-                  style={{ left: mk.timeSec * pxPerSec, backgroundColor: mk.color }}
-                  title={`${mk.label} (${formatClock(mk.timeSec)}) — klik = skocz, PPM = opcje, dwuklik = usuń`}
-                >
-                  <Flag className="h-2.5 w-2.5" />
-                  <span className="max-w-20 truncate">{mk.label}</span>
-                </button>
-              ))}
+                {/* Draggable In–Out Range Handles on Ruler */}
+                {typeof project.rangeInSec === 'number' && onSetRangeIn && (
+                  <div
+                    onPointerDown={(e) => startDragRangeHandle(e, 'in')}
+                    className="absolute top-0 bottom-0 z-30 flex w-3 -translate-x-1/2 cursor-ew-resize items-center justify-center rounded-l bg-emerald-400 text-[9px] font-black text-[#071610] shadow"
+                    style={{ left: project.rangeInSec * pxPerSec }}
+                    title={`Przeciągnij początek zakresu In (${formatClock(project.rangeInSec)})`}
+                  >
+                    [
+                  </div>
+                )}
+                {typeof project.rangeOutSec === 'number' && onSetRangeOut && (
+                  <div
+                    onPointerDown={(e) => startDragRangeHandle(e, 'out')}
+                    className="absolute top-0 bottom-0 z-30 flex w-3 -translate-x-1/2 cursor-ew-resize items-center justify-center rounded-r bg-emerald-400 text-[9px] font-black text-[#071610] shadow"
+                    style={{ left: project.rangeOutSec * pxPerSec }}
+                    title={`Przeciągnij koniec zakresu Out (${formatClock(project.rangeOutSec)})`}
+                  >
+                    ]
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Video / Razor-Sharp Windowed Filmstrip Track */}
@@ -1509,6 +1579,9 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                 )
                 .map((cue) => {
                 const dur = getCueEffectiveDuration(cue);
+                const rawW = dur * pxPerSec;
+                const w = Math.max(pxPerSec < 2 ? 3 : 6, rawW);
+                const showSubText = rawW >= 30;
                 return (
                   <button
                     key={cue.id}
@@ -1522,15 +1595,19 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                       onSelectCue(cue.id);
                       setCtxMenu({ kind: 'cue', x: e.clientX, y: e.clientY, cueId: cue.id });
                     }}
-                    className={`absolute top-1 flex h-7 items-center truncate rounded border px-1.5 text-[10px] font-medium ${
+                    className={`absolute top-1.5 flex h-6 items-center truncate rounded ${
+                      showSubText ? 'border px-1.5 text-[10px] font-medium' : 'border-0'
+                    } ${
                       cue.id === selectedCueId
-                        ? 'border-[#e35b64] bg-[#c93b44]/24 text-[#f6eeee]'
-                        : 'border-[#42202b] bg-[#1d0d13] text-[#d8c0c3] hover:border-[#6e3a46]'
+                        ? 'z-10 ring-1 ring-[#e35b64] bg-[#c93b44]/60 text-[#f6eeee]'
+                        : showSubText
+                        ? 'border-[#42202b] bg-[#1d0d13] text-[#d8c0c3] hover:border-[#6e3a46]'
+                        : 'bg-[#8f5260]/55 hover:bg-[#e35b64]/75'
                     }`}
-                    style={{ left: cue.startSec * pxPerSec, width: Math.max(24, dur * pxPerSec) }}
+                    style={{ left: cue.startSec * pxPerSec, width: w }}
                     title={`${cue.text} (PPM = menu kontekstowe)`}
                   >
-                    {cue.text}
+                    {showSubText ? cue.text : null}
                   </button>
                 );
               })}
@@ -1590,7 +1667,9 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                     const isSelected = activeSelectionSet.has(cue.id);
                     const isOverlapping = overlappingIds.has(cue.id);
                     const take = cue.takes.find((t) => t.id === cue.activeTakeId);
-                    const w = Math.max(28, dur * pxPerSec);
+                    const rawW = dur * pxPerSec;
+                    const lod = getCueClipLod(rawW);
+                    const w = Math.max(pxPerSec < 2 ? 3 : 6, rawW);
                     const fxActive = cue.voiceEffects.presetId !== 'original' && !cue.voiceEffects.bypass;
                     const peerRecording = recordingCueByPeer?.[cue.id];
                     const reviewStripe =
@@ -1611,16 +1690,18 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                           onSelectCue(cue.id);
                           setCtxMenu({ kind: 'cue', x: e.clientX, y: e.clientY, cueId: cue.id });
                         }}
-                        className={`group absolute top-1.5 flex h-11 cursor-grab select-none flex-col justify-between overflow-hidden rounded-lg border px-2 py-1 transition-shadow active:cursor-grabbing ${
+                        className={`group absolute top-2 flex h-10 cursor-grab select-none flex-col justify-between overflow-hidden transition-shadow active:cursor-grabbing ${
+                          lod === 'dot' ? 'rounded-sm border-0' : 'rounded-lg border px-2 py-1'
+                        } ${
                           !matchesStatus && !isSelected ? 'opacity-25 saturate-50' : ''
                         } ${
                           peerRecording
                             ? 'z-20 ring-2 ring-[#c93b44] shadow-[0_0_16px_rgba(201,59,68,0.65)]'
                             : isSelected
                             ? 'z-10 ring-2 ring-[#f6eeee] shadow-lg'
-                            : isOverlapping
+                            : isOverlapping && lod !== 'dot'
                             ? 'z-10 ring-2 ring-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.45)]'
-                            : 'hover:brightness-110'
+                            : 'hover:brightness-125'
                         }`}
                         title={
                           highCps
@@ -1630,7 +1711,14 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                         style={{
                           left: cue.startSec * pxPerSec,
                           width: w,
-                          backgroundColor: take ? `${ch.color}34` : `${ch.color}1a`,
+                          backgroundColor:
+                            lod === 'dot'
+                              ? take
+                                ? ch.color
+                                : `${ch.color}99`
+                              : take
+                              ? `${ch.color}38`
+                              : `${ch.color}1c`,
                           borderColor: peerRecording
                             ? '#e35b64'
                             : isSelected
@@ -1640,7 +1728,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                             : `${ch.color}66`,
                         }}
                       >
-                        {highCps && (
+                        {lod !== 'dot' && highCps && (
                           <div
                             className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-amber-400/90"
                             aria-hidden="true"
@@ -1652,21 +1740,21 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                             style={{ backgroundColor: reviewStripe }}
                           />
                         )}
-                        {cue.fadeInSec > 0.03 && (
+                        {lod === 'full' && cue.fadeInSec > 0.03 && (
                           <div
                             className="pointer-events-none absolute top-0 bottom-0 left-0 bg-gradient-to-r from-black/50 to-transparent"
                             style={{ width: Math.min(w / 2, cue.fadeInSec * pxPerSec) }}
                           />
                         )}
-                        {cue.fadeOutSec > 0.03 && (
+                        {lod === 'full' && cue.fadeOutSec > 0.03 && (
                           <div
                             className="pointer-events-none absolute top-0 right-0 bottom-0 bg-gradient-to-l from-black/50 to-transparent"
                             style={{ width: Math.min(w / 2, cue.fadeOutSec * pxPerSec) }}
                           />
                         )}
 
-                        {take?.waveform && (
-                          <div className="pointer-events-none absolute inset-x-1 bottom-0.5 flex h-6 items-center gap-[1px] opacity-65">
+                        {lod !== 'dot' && take?.waveform && (
+                          <div className="pointer-events-none absolute inset-x-1 bottom-0.5 flex h-5 items-center gap-[1px] opacity-65">
                             {take.waveform.map((v, i) => (
                               <div
                                 key={i}
@@ -1677,46 +1765,50 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                           </div>
                         )}
 
-                        <div className="relative z-10 flex items-center justify-between gap-1 text-[10px]">
-                          <span className="truncate font-semibold text-white drop-shadow">{cue.text}</span>
-                          <div className="flex shrink-0 items-center gap-0.5">
-                            {isOverlapping && (
-                              <span
-                                className="rounded bg-amber-400 px-1 text-[8px] font-black text-[#1c1003]"
-                                title="Nakłada się z inną kwestią tej samej postaci — kliknij Rozsuń kolizje"
-                              >
-                                !
-                              </span>
-                            )}
-                            {peerRecording && (
-                              <span className="animate-pulse rounded bg-[#c93b44] px-1 text-[8px] font-bold text-[#f6eeee]">
-                                REC · {peerRecording.slice(0, 8)}
-                              </span>
-                            )}
-                            {(cue.comments?.some((cm) => !cm.resolved) ?? false) && (
-                              <span
-                                className="rounded bg-white/15 px-1 text-[8px] font-bold text-[#f6eeee]"
-                                title="Otwarte komentarze do kwestii"
-                              >
-                                {cue.comments!.filter((cm) => !cm.resolved).length} uw.
-                              </span>
-                            )}
-                            {cue.locked && <Lock className="h-2.5 w-2.5 text-amber-300" />}
-                            {fxActive && (
-                              <span className="rounded bg-black/55 px-1 text-[8px] font-bold text-[#f6eeee]">FX</span>
-                            )}
-                            {cue.takes.length > 0 ? (
-                              <span className="rounded bg-emerald-500/80 px-1 text-[8px] font-bold text-[#14070a]">
-                                T{cue.takes.length}
-                              </span>
-                            ) : (
-                              <span className="rounded bg-black/50 px-1 text-[8px] text-[#d8c0c3]">demo</span>
+                        {lod !== 'dot' && (
+                          <div className="relative z-10 flex items-center justify-between gap-1 text-[10px]">
+                            <span className="truncate font-semibold text-white drop-shadow">{cue.text}</span>
+                            {lod === 'full' && (
+                              <div className="flex shrink-0 items-center gap-0.5">
+                                {isOverlapping && (
+                                  <span
+                                    className="rounded bg-amber-400 px-1 text-[8px] font-black text-[#1c1003]"
+                                    title="Nakłada się z inną kwestią tej samej postaci — kliknij Rozsuń kolizje"
+                                  >
+                                    !
+                                  </span>
+                                )}
+                                {peerRecording && (
+                                  <span className="animate-pulse rounded bg-[#c93b44] px-1 text-[8px] font-bold text-[#f6eeee]">
+                                    REC · {peerRecording.slice(0, 8)}
+                                  </span>
+                                )}
+                                {(cue.comments?.some((cm) => !cm.resolved) ?? false) && (
+                                  <span
+                                    className="rounded bg-white/15 px-1 text-[8px] font-bold text-[#f6eeee]"
+                                    title="Otwarte komentarze do kwestii"
+                                  >
+                                    {cue.comments!.filter((cm) => !cm.resolved).length} uw.
+                                  </span>
+                                )}
+                                {cue.locked && <Lock className="h-2.5 w-2.5 text-amber-300" />}
+                                {fxActive && (
+                                  <span className="rounded bg-black/55 px-1 text-[8px] font-bold text-[#f6eeee]">FX</span>
+                                )}
+                                {cue.takes.length > 0 ? (
+                                  <span className="rounded bg-emerald-500/80 px-1 text-[8px] font-bold text-[#14070a]">
+                                    T{cue.takes.length}
+                                  </span>
+                                ) : (
+                                  <span className="rounded bg-black/50 px-1 text-[8px] text-[#d8c0c3]">demo</span>
+                                )}
+                              </div>
                             )}
                           </div>
-                        </div>
+                        )}
 
-                        {/* CapCut-style Visible Edge Trim Handles */}
-                        {!cue.locked && (
+                        {/* CapCut-style Visible Edge Trim Handles (only on full-size clips) */}
+                        {lod === 'full' && !cue.locked && (
                           <>
                             <div
                               onPointerDown={(e) => startTrimCue(e, cue, 'left')}

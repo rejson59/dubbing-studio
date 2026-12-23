@@ -18,13 +18,13 @@ export function useUiLayout() {
   const [timelineHeight, setTimelineHeight] = useState<number>(() => {
     try {
       const raw = localStorage.getItem(UI_PREFS_KEY);
-      if (!raw) return 268;
+      if (!raw) return 224;
       const parsed = JSON.parse(raw) as { timelineHeight?: number };
       return typeof parsed.timelineHeight === 'number'
         ? Math.max(156, Math.min(520, parsed.timelineHeight))
-        : 268;
+        : 224;
     } catch {
-      return 268;
+      return 224;
     }
   });
 
