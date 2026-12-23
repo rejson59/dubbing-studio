@@ -50,7 +50,7 @@ function describeSave(props: Pick<StudioShellProps, 'saveStatus' | 'syncStatus' 
   }
   if (collabSession && syncStatus === 'synced') return { tone: 'bg-emerald-400', label: 'Zapisane w pokoju', hint: 'Zapisane na tym urządzeniu i w pokoju' };
   if (collabSession) {
-    return { tone: 'bg-sky-400', label: 'Tylko na tym urządzeniu', hint: 'Zapisane na tym urządzeniu. Do pokoju trafi po pierwszej zmianie.' };
+    return { tone: 'bg-sky-400', label: 'Tylko na tym urządzeniu', hint: 'Zapisane na tym urządzeniu. Do pokoju trafi samo, a najpóźniej po pierwszej zmianie.' };
   }
   return { tone: 'bg-emerald-400', label: 'Zapisane', hint: 'Zapisane na tym urządzeniu' };
 }

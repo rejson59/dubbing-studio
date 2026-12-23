@@ -107,7 +107,9 @@ import { createMeetProject, isVideoFile, matchMeetClip, meetProjectIdOfYouTube, 
 import { PAWS_ROSTER } from './lib/castRoster';
 import { exportProjectArchive, importProjectArchive } from './lib/projectArchive';
 import type { ProjectRow } from './lib/projectList';
-import { importVideoFile, MAX_ROOM_FILE_BYTES, withVideo } from './lib/videoImport';
+import { importVideoFile, withVideo } from './lib/videoImport';
+import { MAX_ROOM_FILE_BYTES, PART_BYTES } from './lib/roomFiles';
+import { missingInRoom, rememberRoomProjects } from './lib/sharedProjects';
 import { useYouTubeImport } from './hooks/useYouTubeImport';
 import type { YouTubeDownload } from './lib/youtubeHelper';
 import { extractYouTubeVideoId } from './lib/youtube';
@@ -156,7 +158,8 @@ const ACTIVE_PROJECT_KEY = 'dubbing_studio_active_project_v1';
 // Distinct role colors harmonized with Haraka Studio's crimson rose & starlight palette
 const CHAR_PALETTE = ['#f43f5e', '#f4f4f5', '#a1a1aa', '#b197fc', '#ffa94d', '#38d9a9', '#f06595', '#74c0fc'];
 
-const LOCAL_MODE_KEY = 'haraka_local_mode_v1';
+/** v2: earlier anyone could choose to work alone; now it is only for times when the room does not answer. */
+const LOCAL_MODE_KEY = 'haraka_local_mode_v2';
 
 const RESEND_HINT = 'Plik jest na tym urządzeniu. Wyślesz go ponownie w oknie pokoju: „Synchronizuj nagrania teraz”.';
 
@@ -628,7 +631,7 @@ export default function App() {
         for (const item of [...collectProjectAudioIds(proj), ...casting]) {
           if (remoteIds.has(item.id) || uploadedMediaIdsRef.current.has(item.id)) continue;
           const blob = await loadMediaBlob(item.id).catch(() => null);
-          if (!blob || blob.size > 24 * 1024 * 1024) continue;
+          if (!blob || blob.size > MAX_ROOM_FILE_BYTES) continue;
           const res = await uploadRoomAudio(sess, item.id, blob, { kind: item.kind, label: item.label });
           if (res.ok) {
             uploadedMediaIdsRef.current.add(item.id);
@@ -660,7 +663,7 @@ export default function App() {
   const uploadAndBroadcastAudio = useCallback(
     async (audioId: string, blob: Blob, kind: RoomMediaMeta['kind'], label: string, durationSec = 0) => {
       const sess = collabSessionRef.current;
-      if (!sess || blob.size > 24 * 1024 * 1024) return;
+      if (!sess || blob.size > MAX_ROOM_FILE_BYTES) return;
       const res = await uploadRoomAudio(sess, audioId, blob, { kind, label, durationSec });
       if (res.ok) {
         uploadedMediaIdsRef.current.add(audioId);
@@ -805,6 +808,28 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, collabSession?.roomId, collabSession?.token, gateRetryNonce]);
 
+  /** Projects made on this device go to the crew by themselves. */
+  const sharingRef = useRef(false);
+  const shareLocalProjectsRef = useRef(async (_session: CollabSession, _roomIds: string[]) => {});
+  shareLocalProjectsRef.current = async (session, roomIds) => {
+    if (sharingRef.current) return;
+    sharingRef.current = true;
+    try {
+      const stored = (await loadAllProjects()).map((p) => (p.id === projectRef.current.id ? projectRef.current : p));
+      for (const item of missingInRoom(session.roomId, stored, roomIds)) {
+        if (!(await syncNow(item))) continue;
+        rememberRoomProjects(session.roomId, [item.id]);
+        await syncRoomMediaNow(session, item);
+        const listed = await listRoomProjects(session);
+        if (listed.ok) setRoomProjects(listed.projects);
+      }
+    } catch {
+      /* tried again with the next refresh */
+    } finally {
+      sharingRef.current = false;
+    }
+  };
+
   const refreshRoomLists = useCallback(async (sessionOverride?: CollabSession | null) => {
     const sess = sessionOverride ?? collabSessionRef.current;
     if (!sess) return;
@@ -825,6 +850,7 @@ export default function App() {
       }
       if (projRes.ok) {
         setRoomProjects(projRes.projects);
+        void shareLocalProjectsRef.current(sess, projRes.projects.map((p) => p.project_id));
       }
     } finally {
       setRoomListLoading(false);
@@ -1647,7 +1673,7 @@ export default function App() {
         const onlyHere = collabSessionRef.current && file.size > MAX_ROOM_FILE_BYTES;
         notify(
           onlyHere
-            ? `Wgrano ${file.name}. Plik ma ponad 24 MB, więc zostaje tylko na tym komputerze.`
+            ? `Wgrano ${file.name}. Plik ma ponad 300 MB, więc zostaje tylko na tym komputerze.`
             : `Wgrano ${file.name} (${video.durationSec.toFixed(1)} s).`,
           onlyHere ? 'warn' : 'ok'
         );
@@ -1773,7 +1799,7 @@ export default function App() {
         setVideoUpload(null);
       }
       if (added > 0) notify(added === 1 ? 'Film jest w Projektach.' : `Filmy w Projektach: ${added}. Wybierz, od którego zaczynacie.`, 'ok');
-      if (onlyHere.length > 0) notify(`Za duże dla ekipy (ponad 24 MB), zostają tylko na tym komputerze: ${onlyHere.join(', ')}.`, 'warn');
+      if (onlyHere.length > 0) notify(`Za duże dla ekipy (ponad 300 MB), zostają tylko na tym komputerze: ${onlyHere.join(', ')}.`, 'warn');
       if (notSent.length > 0) notify(`Nie wysłano do ekipy: ${notSent.join(', ')}. Otwórz projekt, żeby spróbować ponownie.`, 'warn');
       if (failed.length > 0) notify(`Nie udało się wgrać: ${failed.join(', ')}.`, 'warn');
       if (meetClips.length > 0) {
@@ -1808,8 +1834,9 @@ export default function App() {
       if (!openProject(projectRef.current.id === saved.id ? projectRef.current : saved, { view: 'studio' })) return;
 
       if (session) {
-        // The crew gets a copy that fits in the room, under the same id.
-        const shared = film.video.size <= MAX_ROOM_FILE_BYTES ? film.video : film.roomCopy;
+        // The crew gets a light copy of a big film, under the same id.
+        const full = film.video.size <= MAX_ROOM_FILE_BYTES ? film.video : null;
+        const shared = film.video.size <= PART_BYTES ? full : (film.roomCopy ?? full);
         if (shared) void uploadAndBroadcastAudio(video.videoId, shared, 'original', video.fileName, video.durationSec);
         else notify('Film jest za duży, żeby wysłać go ekipie. Zobaczą podgląd z YouTube, a pełny plik dodadzą tym samym linkiem.', 'warn');
         if (video.soundId && film.audio) void uploadAndBroadcastAudio(video.soundId, film.audio, 'original', video.fileName, video.durationSec);
@@ -1844,14 +1871,16 @@ export default function App() {
         const isZip = file.name.toLowerCase().endsWith('.zip');
         const parsed = isZip ? (await importProjectArchive(file)).project : (JSON.parse(await file.text()) as DubbingProject);
         if (!parsed?.id || !Array.isArray(parsed.cues) || !Array.isArray(parsed.characters)) throw new Error('to nie jest kopia projektu');
-        const clean: DubbingProject = { ...parsed, id: uid('proj'), updatedAt: Date.now() };
+        const clean: DubbingProject = { ...parsed, id: uid('proj'), createdAt: Date.now(), updatedAt: Date.now() };
         await saveProject(clean);
         if (openProject(clean, { view: 'studio' })) notify(`Wczytano „${clean.title}”.`, 'ok');
+        // It is a new project, so this also sends it to the crew.
+        void refreshRoomLists();
       } catch (e) {
         notify(`Nie udało się wczytać kopii: ${e instanceof Error ? e.message : 'nieprawidłowy plik'}.`, 'warn');
       }
     },
-    [notify, openProject]
+    [notify, openProject, refreshRoomLists]
   );
 
   const handleProjectAction = useCallback(

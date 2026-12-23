@@ -7,7 +7,7 @@ Wspólne, przeglądarkowe studio dubbingowe z pokojami na żywo (link + PIN), wi
 
 ## Funkcje
 
-- **Projekty w jednym miejscu**: przycisk „Wgraj filmy” przyjmuje kilka plików naraz i z każdego robi projekt. Pliki „Meet Ivy”, „Meet Mal”, „Meet Sox”, „Meet Rico” trafiają do projektu tej postaci razem z obsadą. Filmy do 24 MB dostaje cała ekipa w pokoju, większe zostają na komputerze osoby, która je wgrała.
+- **Projekty w jednym miejscu**: przycisk „Wgraj filmy” przyjmuje kilka plików naraz i z każdego robi projekt. Pliki „Meet Ivy”, „Meet Mal”, „Meet Sox”, „Meet Rico” trafiają do projektu tej postaci razem z obsadą. Filmy do 300 MB dostaje cała ekipa w pokoju (większe niż 20 MB idą w częściach). Nowe projekty też trafiają do pokoju same.
 - **Współpraca na żywo (jeden wspólny ekran + zapis głosów)**:
   - Tworzenie i dołączanie do prywatnych pokoi dubbingowych za pomocą **linku `?room=KOD`, nicku i PIN-u** (hashowanego przez `pgcrypto` bcrypt w Supabase).
   - **Obecność online (Presence)** — lista aktywnych osób w pokoju, ich widoki i oznaczenie reżysera.

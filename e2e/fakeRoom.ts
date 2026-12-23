@@ -47,7 +47,7 @@ export class FakeRoom {
         return { ok: true, version };
       }
       case 'haraka_list_media':
-        return { ok: true, items: [...this.media.keys()].map((mediaId) => ({ id: mediaId, kind: 'original' })) };
+        return { ok: true, items: [...this.media].map(([mediaId, file]) => ({ id: mediaId, kind: 'original', size_bytes: file.length })) };
       case 'haraka_delete_room_project':
         this.projects.delete(id);
         return { ok: true };
