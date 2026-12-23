@@ -121,7 +121,7 @@ import { calcAutoFitSpeed, calcProjectTotalDuration, clamp, estimatePolishDurati
 import type { TranscriptCue } from './lib/transcript';
 import { STUDIO_COMMANDS } from './lib/commandPalette';
 
-import { StudioHeader } from './components/StudioHeader';
+import { StudioMobileNav, StudioRail, StudioTopBar } from './components/StudioHeader';
 import { StageMonitor } from './components/StageMonitor';
 import { MultiTrackTimeline } from './components/MultiTrackTimeline';
 import { InspectorPanel } from './components/InspectorPanel';
@@ -251,6 +251,22 @@ export default function App() {
   } = useAdrCountIn();
   const { canInstallPwa, handleInstallPwa } = usePwaInstall();
   const { inspectorOpen, setInspectorOpen, timelineHeight, setTimelineHeight, startTimelineResize } = useUiLayout();
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try {
+      return localStorage.getItem('haraka_theme') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem('haraka_theme', theme);
+    } catch {
+      /* ignore quota */
+    }
+  }, [theme]);
+  const toggleTheme = useCallback(() => setTheme((t) => (t === 'dark' ? 'light' : 'dark')), []);
   const [autoDubOpen, setAutoDubOpen] = useState(false);
   const [autoDubFile, setAutoDubFile] = useState<File | null>(null);
   const [autoDubScan, setAutoDubScan] = useState<EmbeddedSubtitleResult | null>(null);
@@ -2911,55 +2927,64 @@ export default function App() {
     );
   }
 
+  const shellProps = {
+    project,
+    view,
+    onViewChange: setView,
+    theme,
+    onToggleTheme: toggleTheme,
+    saveStatus,
+    collabSession,
+    collabStatus,
+    collabPeers,
+    followDirector,
+    canUndo,
+    canRedo,
+    qaErrorCount,
+    qaWarnCount,
+    inspectorOpen,
+    onToggleInspector: () => setInspectorOpen((v) => !v),
+    canInstallPwa,
+    onInstallPwa: handleInstallPwa,
+    onUndo: handleUndo,
+    onRedo: handleRedo,
+    onOpenCollab: () => setCollabOpen(true),
+    onOpenProjects: () => setProjectsOpen(true),
+    onCopyProjectDiscord: async () => {
+      const text = buildProjectDiscordSummary(project);
+      try {
+        await navigator.clipboard.writeText(text);
+        notify('Skopiowano status projektu dla Discorda!', 'ok');
+      } catch {
+        notify('Nie udało się skopiować do schowka.', 'warn');
+      }
+    },
+    onOpenTeleprompter: () => setTeleprompterOpen(true),
+    onOpenScratchpad: () => setScratchpadOpen(true),
+    onOpenInbox: collabSession?.roomId === PRIMARY_ROOM_ID ? () => setInboxOpen(true) : undefined,
+    inboxNewCount,
+    onOpenPalette: () => setPaletteOpen(true),
+    onOpenHelp: () => {
+      setHelpTab('shortcuts');
+      setHelpOpen(true);
+    },
+    onOpenQa: () => {
+      setHelpTab('qa');
+      setHelpOpen(true);
+    },
+    onOpenGuide: () => openGuide('tour'),
+    onOpenExport: () => setExportOpen(true),
+    onRenameProject: (title: string) => commitProject((p) => ({ ...p, title })),
+  };
+
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#09090b] text-[#f4f4f5]">
-      <StudioHeader
-        project={project}
-        view={view}
-        onViewChange={setView}
-        saveStatus={saveStatus}
-        collabSession={collabSession}
-        collabStatus={collabStatus}
-        collabPeers={collabPeers}
-        followDirector={followDirector}
-        canUndo={canUndo}
-        canRedo={canRedo}
-        qaErrorCount={qaErrorCount}
-        qaWarnCount={qaWarnCount}
-        inspectorOpen={inspectorOpen}
-        onToggleInspector={() => setInspectorOpen((v) => !v)}
-        canInstallPwa={canInstallPwa}
-        onInstallPwa={handleInstallPwa}
-        onUndo={handleUndo}
-        onRedo={handleRedo}
-        onOpenCollab={() => setCollabOpen(true)}
-        onOpenProjects={() => setProjectsOpen(true)}
-        onCopyProjectDiscord={async () => {
-          const text = buildProjectDiscordSummary(project);
-          try {
-            await navigator.clipboard.writeText(text);
-            notify('Skopiowano status projektu dla Discorda!', 'ok');
-          } catch {
-            notify('Nie udało się skopiować do schowka.', 'warn');
-          }
-        }}
-        onOpenTeleprompter={() => setTeleprompterOpen(true)}
-        onOpenScratchpad={() => setScratchpadOpen(true)}
-        onOpenInbox={collabSession?.roomId === PRIMARY_ROOM_ID ? () => setInboxOpen(true) : undefined}
-        inboxNewCount={inboxNewCount}
-        onOpenPalette={() => setPaletteOpen(true)}
-        onOpenHelp={() => {
-          setHelpTab('shortcuts');
-          setHelpOpen(true);
-        }}
-        onOpenQa={() => {
-          setHelpTab('qa');
-          setHelpOpen(true);
-        }}
-        onOpenGuide={() => openGuide('tour')}
-        onOpenExport={() => setExportOpen(true)}
-        onRenameProject={(title) => commitProject((p) => ({ ...p, title }))}
-      />
+    <div className="haraka-canvas flex h-screen w-screen gap-2.5 overflow-hidden p-2.5 text-[var(--text-primary)]">
+      {/* Floating Left Vertical App Rail (desktop) */}
+      <StudioRail {...shellProps} />
+
+      {/* Right Main Column: Floating Top Context Bar + Bento Workspace Islands */}
+      <div className="flex min-w-0 flex-1 flex-col gap-2.5 overflow-hidden">
+        <StudioTopBar {...shellProps} />
 
       {/* MAIN WORKBENCH */}
       {view === 'studio' && (
@@ -2975,12 +3000,13 @@ export default function App() {
               e.target.value = '';
             }}
           />
-          {/* Upper split: Stage Monitor + Collapsible Inspector */}
+          {/* Upper Bento Islands: Floating Cinema Monitor + Floating Inspector */}
           <div
-            className={`relative grid min-h-0 flex-1 grid-cols-1 overflow-hidden ${
-              inspectorOpen ? 'lg:grid-cols-[minmax(0,1fr)_336px]' : 'lg:grid-cols-1'
+            className={`relative grid min-h-0 flex-1 grid-cols-1 gap-2.5 overflow-hidden ${
+              inspectorOpen ? 'lg:grid-cols-[minmax(0,1fr)_332px]' : 'lg:grid-cols-1'
             }`}
           >
+            <div className="studio-island flex min-h-0 flex-col overflow-hidden">
             <StageMonitor
               project={project}
               videoUrl={videoUrl}
@@ -3049,6 +3075,7 @@ export default function App() {
               onPreviewQualityChange={handlePreviewQualityChange}
               onNativeVideoTime={handleNativeVideoTime}
             />
+            </div>
 
             <button
               type="button"
@@ -3059,10 +3086,10 @@ export default function App() {
             </button>
 
             <div
-              className={`min-h-0 overflow-hidden border-l border-white/[0.06] bg-[#0f0f12] ${
+              className={`studio-island haraka-invert-on-light min-h-0 overflow-hidden ${
                 inspectorOpen ? 'lg:block' : 'lg:hidden'
               } ${
-                mobileInspectorOpen ? 'fixed inset-x-0 top-14 bottom-0 z-40 flex flex-col' : 'hidden'
+                mobileInspectorOpen ? 'fixed inset-2 z-40 flex flex-col' : 'hidden'
               }`}
             >
               {mobileInspectorOpen && (
@@ -3148,7 +3175,7 @@ export default function App() {
             </div>
           </div>
 
-          {/* Resizable Timeline Splitter */}
+          {/* Minimalist Gap Resize Handle between Bento Islands */}
           <div
             role="separator"
             aria-orientation="horizontal"
@@ -3156,13 +3183,13 @@ export default function App() {
             title="Przeciągnij, aby zmienić wysokość osi czasu · podwójne kliknięcie = reset"
             onPointerDown={startTimelineResize}
             onDoubleClick={() => setTimelineHeight(224)}
-            className="group relative flex h-1.5 shrink-0 cursor-ns-resize items-center justify-center border-t border-white/[0.06] bg-[#0a0a0c] transition hover:bg-white/[0.06]"
+            className="group relative flex h-2.5 shrink-0 cursor-ns-resize items-center justify-center"
           >
-            <div className="h-0.5 w-8 rounded-full bg-white/[0.12] transition group-hover:w-14 group-hover:bg-white/40" />
+            <div className="h-1 w-12 rounded-full bg-white/[0.12] transition group-hover:w-20 group-hover:bg-[#6366f1]" />
           </div>
 
-          {/* Bottom dock: Multi-Track Timeline */}
-          <div className="shrink-0 overflow-hidden" style={{ height: timelineHeight }}>
+          {/* Bottom Bento Island: Multi-Track Timeline */}
+          <div className="studio-island haraka-invert-on-light shrink-0 overflow-hidden" style={{ height: timelineHeight }}>
             <MultiTrackTimeline
               project={project}
               totalDurationSec={totalDurationSec}
@@ -3386,7 +3413,7 @@ export default function App() {
       )}
 
       {view === 'script' && (
-        <div className="min-h-0 flex-1 overflow-hidden">
+        <div className="studio-island haraka-invert-on-light min-h-0 flex-1 overflow-hidden">
           <Suspense fallback={null}>
             <ScriptView
             project={project}
@@ -3418,7 +3445,7 @@ export default function App() {
       )}
 
       {view === 'cast' && (
-        <div className="min-h-0 flex-1 overflow-hidden">
+        <div className="studio-island haraka-invert-on-light min-h-0 flex-1 overflow-hidden">
           <Suspense fallback={null}>
             <CastView
             project={project}
@@ -3483,7 +3510,7 @@ export default function App() {
       )}
 
       {view === 'booth' && (
-        <div className="min-h-0 flex-1 overflow-hidden">
+        <div className="studio-island haraka-invert-on-light min-h-0 flex-1 overflow-hidden">
           <Suspense
             fallback={
               <div className="flex h-full items-center justify-center bg-[#090406] text-xs text-[#a1a1aa]">
@@ -3539,7 +3566,7 @@ export default function App() {
       )}
 
       {view === 'casting' && (
-        <div className="min-h-0 flex-1 overflow-hidden">
+        <div className="studio-island haraka-invert-on-light min-h-0 flex-1 overflow-hidden">
           <Suspense
             fallback={
               <div className="flex h-full items-center justify-center bg-[#090406] text-xs text-[#a1a1aa]">
@@ -3590,7 +3617,7 @@ export default function App() {
       )}
 
       {view === 'series' && (
-        <div className="min-h-0 flex-1 overflow-hidden flex flex-col">
+        <div className="studio-island haraka-invert-on-light flex min-h-0 flex-1 flex-col overflow-hidden">
           <Suspense
             fallback={
               <div className="flex h-full items-center justify-center bg-[#090406] text-xs text-[#a1a1aa]">
@@ -3662,6 +3689,10 @@ export default function App() {
           </Suspense>
         </div>
       )}
+
+      {/* Mobile Bottom Dock (< md) */}
+      <StudioMobileNav view={view} onViewChange={setView} />
+      </div>
 
       {startEpTarget && (
         <Suspense fallback={null}>
