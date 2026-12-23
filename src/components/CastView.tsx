@@ -115,7 +115,7 @@ export const CastView: React.FC<CastViewProps> = ({
   };
 
   return (
-    <div className="h-full overflow-y-auto bg-[#070a11] p-4 sm:p-6">
+    <div className="h-full overflow-y-auto bg-[#080405] p-4 sm:p-6">
       <input
         ref={avatarInputRef}
         type="file"
@@ -146,7 +146,7 @@ export const CastView: React.FC<CastViewProps> = ({
                       /* ignore */
                     }
                   }}
-                  className="flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3 py-2 text-xs font-semibold text-[#e4e4e7] hover:border-[#818cf8]/50 hover:text-white"
+                  className="flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3 py-2 text-xs font-semibold text-[#e4e4e7] hover:border-[#dc717a]/50 hover:text-white"
                   title="Skopiuj listę obsady i postęp nagrań jako Markdown na Discorda"
                 >
                   {copiedCast ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5 text-[#a7b2ff]" />}
@@ -163,7 +163,7 @@ export const CastView: React.FC<CastViewProps> = ({
                   className="flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-3 py-2 text-xs font-semibold text-[#d4d4d8] hover:text-white"
                   title={allMuted ? 'Odmutuj wszystkie postacie' : 'Wycisz wszystkie postacie'}
                 >
-                  {allMuted ? <Volume2 className="h-3.5 w-3.5 text-emerald-300" /> : <VolumeX className="h-3.5 w-3.5 text-[#818cf8]" />}
+                  {allMuted ? <Volume2 className="h-3.5 w-3.5 text-emerald-300" /> : <VolumeX className="h-3.5 w-3.5 text-[#dc717a]" />}
                   {allMuted ? 'Odmutuj wszystkie' : 'Wycisz wszystkie'}
                 </button>
               </>
@@ -178,7 +178,7 @@ export const CastView: React.FC<CastViewProps> = ({
             )}
             <button
               onClick={onAddCharacter}
-              className="comic-badge flex items-center gap-2 rounded-xl bg-[#f4f4f5] px-4 py-2 text-sm font-bold text-[#070a11] hover:brightness-105"
+              className="comic-badge flex items-center gap-2 rounded-xl bg-[#f4f4f5] px-4 py-2 text-sm font-bold text-[#080405] hover:brightness-105"
             >
               <Plus className="h-4 w-4" /> Dodaj postać
             </button>
@@ -193,13 +193,13 @@ export const CastView: React.FC<CastViewProps> = ({
                 value={castQuery}
                 onChange={(e) => setCastQuery(e.target.value)}
                 placeholder="Szukaj postaci, roli, aktora…"
-                className="w-60 rounded-xl border border-white/[0.08] bg-[#0e121c] py-1.5 pr-3 pl-8 text-xs text-white focus:border-[#818cf8] focus:outline-none"
+                className="w-60 rounded-xl border border-white/[0.08] bg-[#120b0d] py-1.5 pr-3 pl-8 text-xs text-white focus:border-[#dc717a] focus:outline-none"
               />
             </div>
             <select
               value={castSort}
               onChange={(e) => setCastSort(e.target.value as typeof castSort)}
-              className="rounded-xl border border-white/[0.08] bg-[#0e121c] px-3 py-1.5 text-xs text-white"
+              className="rounded-xl border border-white/[0.08] bg-[#120b0d] px-3 py-1.5 text-xs text-white"
             >
               <option value="default">Kolejność domyślna</option>
               <option value="cues-desc">Najwięcej kwestii</option>
@@ -213,7 +213,7 @@ export const CastView: React.FC<CastViewProps> = ({
         )}
 
         {project.characters.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-white/[0.085] bg-[#0e121c] p-12 text-center">
+          <div className="rounded-2xl border border-dashed border-white/[0.085] bg-[#120b0d] p-12 text-center">
             <p className="text-sm font-semibold text-[#e4e4e7]">Brak postaci w projekcie</p>
             <p className="mt-1 text-xs text-[#a1a1aa]">
               Dodaj pierwszą postać przyciskiem powyżej albo zaimportuj napisy SRT/VTT/TXT w zakładce Scenariusz.
@@ -230,7 +230,7 @@ export const CastView: React.FC<CastViewProps> = ({
             return (
               <div
                 key={ch.id}
-                className="flex flex-col gap-3 rounded-2xl border border-white/[0.065] bg-[#131926] p-4 shadow-lg"
+                className="flex flex-col gap-3 rounded-2xl border border-white/[0.065] bg-[#180f12] p-4 shadow-lg"
                 style={{ borderTop: `4px solid ${ch.color}` }}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -242,7 +242,7 @@ export const CastView: React.FC<CastViewProps> = ({
                         avatarInputRef.current?.click();
                       }}
                       title="Kliknij, aby wgrać własny obrazek postaci"
-                      className="group relative shrink-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#818cf8]"
+                      className="group relative shrink-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#dc717a]"
                     >
                       <CharacterAvatar
                         name={ch.name}
@@ -298,7 +298,7 @@ export const CastView: React.FC<CastViewProps> = ({
                 </div>
 
                 {/* Progress stats */}
-                <div className="rounded-xl bg-[#0e131e] p-2.5 text-xs">
+                <div className="rounded-xl bg-[#120b0d] p-2.5 text-xs">
                   <div className="mb-1.5 flex items-center justify-between text-[#d4d4d8]">
                     <span>
                       Nagrane: <strong className="text-white">{recCount}/{cues.length}</strong>
@@ -320,7 +320,7 @@ export const CastView: React.FC<CastViewProps> = ({
                       key={em}
                       onClick={() => onUpdateCharacter(ch.id, { avatarEmoji: em })}
                       className={`flex h-7 w-7 items-center justify-center rounded-lg text-sm ${
-                        ch.avatarEmoji === em ? 'bg-[#e11d48]/28 ring-1 ring-[#818cf8]' : 'bg-[#212128] hover:bg-[#351922]'
+                        ch.avatarEmoji === em ? 'bg-[#e11d48]/28 ring-1 ring-[#dc717a]' : 'bg-[#212128] hover:bg-[#351922]'
                       }`}
                     >
                       {em}
@@ -334,7 +334,7 @@ export const CastView: React.FC<CastViewProps> = ({
                   <select
                     value={ch.defaultVoicePreset}
                     onChange={(e) => onUpdateCharacter(ch.id, { defaultVoicePreset: e.target.value as VoicePresetId })}
-                    className="w-full rounded-lg border border-white/[0.08] bg-[#0e131e] px-2 py-1.5 text-white"
+                    className="w-full rounded-lg border border-white/[0.08] bg-[#120b0d] px-2 py-1.5 text-white"
                   >
                     {(Object.keys(VOICE_PRESETS) as VoicePresetId[]).map((id) => (
                       <option key={id} value={id}>
@@ -383,17 +383,17 @@ export const CastView: React.FC<CastViewProps> = ({
                 <div className="grid grid-cols-4 gap-1.5 pt-1 text-[11px]">
                   <button
                     onClick={() => auditionVoice(ch)}
-                    className="flex items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-[#212128] py-1.5 font-semibold text-[#e4e4e7] hover:border-[#818cf8]"
+                    className="flex items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-[#212128] py-1.5 font-semibold text-[#e4e4e7] hover:border-[#dc717a]"
                     title="Odsłuchaj próbkę syntezatora dla tej postaci"
                   >
-                    <Volume2 className="h-3.5 w-3.5 text-[#818cf8]" /> Test
+                    <Volume2 className="h-3.5 w-3.5 text-[#dc717a]" /> Test
                   </button>
                   <button
                     onClick={() => {
                       cloneVoicePreset(ch.defaultVoicePreset);
                       onApplyPresetToCharCues(ch.id, ch.defaultVoicePreset);
                     }}
-                    className="flex items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-[#212128] py-1.5 font-semibold text-[#e4e4e7] hover:border-[#818cf8]"
+                    className="flex items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-[#212128] py-1.5 font-semibold text-[#e4e4e7] hover:border-[#dc717a]"
                     title="Zastosuj preset do wszystkich kwestii tej postaci"
                   >
                     <Wand2 className="h-3.5 w-3.5 text-[#f4f4f5]" /> Preset

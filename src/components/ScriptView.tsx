@@ -146,9 +146,9 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#070a11]">
+    <div className="flex h-full min-h-0 flex-col bg-[#080405]">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] bg-[#0e121c] px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] bg-[#120b0d] px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#7a7a85]" />
@@ -156,14 +156,14 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Szukaj kwestii, postaci, notatki…"
-              className="w-56 rounded-lg border border-white/[0.08] bg-[#0e131e] py-1.5 pr-2.5 pl-8 text-xs text-white focus:border-[#818cf8] focus:outline-none"
+              className="w-56 rounded-lg border border-white/[0.08] bg-[#120b0d] py-1.5 pr-2.5 pl-8 text-xs text-white focus:border-[#dc717a] focus:outline-none"
             />
           </div>
 
           <select
             value={charFilter}
             onChange={(e) => setCharFilter(e.target.value)}
-            className="rounded-lg border border-white/[0.08] bg-[#0e131e] px-2.5 py-1.5 text-xs text-white"
+            className="rounded-lg border border-white/[0.08] bg-[#120b0d] px-2.5 py-1.5 text-xs text-white"
           >
             <option value="all">Wszystkie postacie</option>
             {project.characters.map((c) => (
@@ -214,12 +214,12 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
             </button>
           )}
 
-          <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#0e131e] px-2.5 py-1.5 text-xs text-[#d4d4d8]">
+          <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#120b0d] px-2.5 py-1.5 text-xs text-[#d4d4d8]">
             <input
               type="checkbox"
               checked={showAlt}
               onChange={(e) => setShowAlt(e.target.checked)}
-              className="accent-[#818cf8]"
+              className="accent-[#dc717a]"
             />
             Drugi język
           </label>
@@ -227,7 +227,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
             <select
               value={project.altLanguageCode}
               onChange={(e) => onUpdateProject({ altLanguageCode: e.target.value })}
-              className="rounded-lg border border-white/[0.08] bg-[#0e131e] px-2 py-1.5 text-xs text-[#818cf8]"
+              className="rounded-lg border border-white/[0.08] bg-[#120b0d] px-2 py-1.5 text-xs text-[#dc717a]"
             >
               <option value="en">EN</option>
               <option value="de">DE</option>
@@ -243,7 +243,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
             <button
               type="button"
               onClick={() => downloadRolePack(project, charMap.get(charFilter)!)}
-              className="flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.05] px-2.5 py-1.5 text-xs font-semibold text-[#e4e4e7] hover:border-[#818cf8]/50 hover:text-white"
+              className="flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.05] px-2.5 py-1.5 text-xs font-semibold text-[#e4e4e7] hover:border-[#dc717a]/50 hover:text-white"
               title="Pobierz paczkę roli (.txt) dla wybranej postaci — gotowa na telefon"
             >
               <Download className="h-3.5 w-3.5 text-[#34d399]" /> Role Pack
@@ -263,7 +263,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
                 /* ignore */
               }
             }}
-            className="flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1.5 text-xs font-semibold text-[#d4d4d8] hover:border-[#818cf8]/50 hover:text-white"
+            className="flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1.5 text-xs font-semibold text-[#d4d4d8] hover:border-[#dc717a]/50 hover:text-white"
             title="Skopiuj wycinek scenariusza jako Markdown na Discorda"
           >
             {copiedDiscord ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5 text-[#a7b2ff]" />}
@@ -276,7 +276,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
               const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
               triggerBlobDownload(blob, `${slugifyPl(project.title)}-scenariusz.csv`);
             }}
-            className="flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1.5 text-xs font-semibold text-[#d4d4d8] hover:border-[#818cf8]/50 hover:text-white"
+            className="flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1.5 text-xs font-semibold text-[#d4d4d8] hover:border-[#dc717a]/50 hover:text-white"
             title="Pobierz scenariusz jako CSV (Excel / Google Sheets)"
           >
             <FileSpreadsheet className="h-3.5 w-3.5 text-[#34d399]" /> CSV
@@ -289,28 +289,28 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
             }}
             className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
               replaceOpen
-                ? 'border-[#818cf8]/55 bg-[#e11d48]/20 text-white'
+                ? 'border-[#dc717a]/55 bg-[#e11d48]/20 text-white'
                 : 'border-white/[0.1] bg-white/[0.04] text-[#d4d4d8] hover:text-white'
             }`}
             title="Hurtowo zamień słowo lub zwrot w polskim tekście (respektuje filtr roli i blokady)"
           >
-            <Replace className="h-3.5 w-3.5 text-[#818cf8]" /> Zamień
+            <Replace className="h-3.5 w-3.5 text-[#dc717a]" /> Zamień
           </button>
           <button
             onClick={onOpenAutoDub}
-            className="flex items-center gap-1.5 rounded-lg border border-[#818cf8]/55 bg-[#f4f4f5]/14 px-3 py-1.5 text-xs font-bold text-[#f4f4f5] hover:bg-[#f4f4f5]/24"
+            className="flex items-center gap-1.5 rounded-lg border border-[#dc717a]/55 bg-[#f4f4f5]/14 px-3 py-1.5 text-xs font-bold text-[#f4f4f5] hover:bg-[#f4f4f5]/24"
           >
             <Sparkles className="h-3.5 w-3.5" /> Auto-napisy / AI PL
           </button>
           <button
             onClick={() => setImportOpen((v) => !v)}
-            className="flex items-center gap-1.5 rounded-lg border border-[#818cf8]/50 bg-[#818cf8]/12 px-3 py-1.5 text-xs font-semibold text-[#818cf8] hover:bg-[#818cf8]/22"
+            className="flex items-center gap-1.5 rounded-lg border border-[#dc717a]/50 bg-[#dc717a]/12 px-3 py-1.5 text-xs font-semibold text-[#dc717a] hover:bg-[#dc717a]/22"
           >
             <FileUp className="h-3.5 w-3.5" /> Import SRT / VTT / TXT
           </button>
           <button
             onClick={onAddCue}
-            className="flex items-center gap-1.5 rounded-lg bg-[#f4f4f5] px-3 py-1.5 text-xs font-bold text-[#070a11] hover:brightness-105"
+            className="flex items-center gap-1.5 rounded-lg bg-[#f4f4f5] px-3 py-1.5 text-xs font-bold text-[#080405] hover:brightness-105"
           >
             <Plus className="h-3.5 w-3.5" /> Dodaj kwestię
           </button>
@@ -319,7 +319,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
 
       {/* Live script stats bar */}
       {project.cues.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.05] bg-[#0c1019] px-4 py-1.5 text-[11px] text-[#c7a7ac]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.05] bg-[#0f080a] px-4 py-1.5 text-[11px] text-[#c7a7ac]">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <span>
               Widoczne: <strong className="text-white">{filtered.length}/{scriptStats.totalCues}</strong>
@@ -364,7 +364,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
                   }
                   setReplaceNotice(fixed > 0 ? `Wyczyszczono interpunkcję w ${fixed} kwestiach.` : null);
                 }}
-                className="flex items-center gap-1 rounded-md border border-[#818cf8]/35 bg-[#e11d48]/15 px-2 py-0.5 text-[10px] font-bold text-[#ffd6da] hover:bg-[#e11d48]/25"
+                className="flex items-center gap-1 rounded-md border border-[#dc717a]/35 bg-[#e11d48]/15 px-2 py-0.5 text-[10px] font-bold text-[#ffd6da] hover:bg-[#e11d48]/25"
                 title="Usuń podwójne spacje, spacje przed przecinkami i popraw myślniki dialogowe"
               >
                 <Wand2 className="h-3 w-3" /> Wyczyść spacje ({scriptStats.whitespaceIssueCount})
@@ -401,13 +401,13 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
               setReplaceNotice(null);
             }}
             placeholder="Znajdź w tekście PL…"
-            className="w-48 rounded-lg border border-white/[0.1] bg-[#0a0e16] px-2.5 py-1.5 text-xs text-white focus:border-[#818cf8] focus:outline-none"
+            className="w-48 rounded-lg border border-white/[0.1] bg-[#0c0608] px-2.5 py-1.5 text-xs text-white focus:border-[#dc717a] focus:outline-none"
           />
           <input
             value={replaceText}
             onChange={(e) => setReplaceText(e.target.value)}
             placeholder="Zamień na…"
-            className="w-48 rounded-lg border border-white/[0.1] bg-[#0a0e16] px-2.5 py-1.5 text-xs text-white focus:border-[#818cf8] focus:outline-none"
+            className="w-48 rounded-lg border border-white/[0.1] bg-[#0c0608] px-2.5 py-1.5 text-xs text-white focus:border-[#dc717a] focus:outline-none"
           />
           <button
             type="button"
@@ -425,7 +425,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
               }
               setReplaceNotice(`Zamieniono w ${candidates.length} kwestiach.`);
             }}
-            className="rounded-lg bg-[#f4f4f5] px-3 py-1.5 font-bold text-[#070a11] transition hover:brightness-95 disabled:opacity-40"
+            className="rounded-lg bg-[#f4f4f5] px-3 py-1.5 font-bold text-[#080405] transition hover:brightness-95 disabled:opacity-40"
           >
             Zamień wszystko
           </button>
@@ -439,19 +439,19 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
       )}
 
       {importOpen && (
-        <div className="animate-fade-up border-b border-[#283247] bg-[#151b29] p-4">
+        <div className="animate-fade-up border-b border-[#382228] bg-[#1b1114] p-4">
           <div className="mx-auto max-w-4xl space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-bold text-white">Import napisów lub scenariusza</h3>
                 <p className="text-xs text-[#a1a1aa]">
                   Wklej plik <code className="text-[#f4f4f5]">.srt</code>, <code className="text-[#f4f4f5]">.vtt</code> albo zwykły scenariusz z etykietami typu{' '}
-                  <code className="text-[#818cf8]">MAREK: Co się dzieje?!</code>
+                  <code className="text-[#dc717a]">MAREK: Co się dzieje?!</code>
                 </p>
               </div>
               <button
                 onClick={() => fileRef.current?.click()}
-                className="flex items-center gap-1.5 rounded-lg border border-white/[0.09] bg-[#202027] px-3 py-1.5 text-xs font-semibold text-white hover:border-[#818cf8]"
+                className="flex items-center gap-1.5 rounded-lg border border-white/[0.09] bg-[#202027] px-3 py-1.5 text-xs font-semibold text-white hover:border-[#dc717a]"
               >
                 <Upload className="h-3.5 w-3.5 text-[#f4f4f5]" /> Wybierz plik z dysku
               </button>
@@ -473,7 +473,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
               value={rawImport}
               onChange={(e) => setRawImport(e.target.value)}
               placeholder={`1\n00:00:00,500 --> 00:00:03,200\nNARRATOR: Witajcie w nowym odcinku!\n\nMAREK: O nie, znowu gołębie!`}
-              className="font-mono-tabular w-full rounded-xl border border-white/[0.08] bg-[#0c1019] p-3 text-xs text-white focus:border-[#818cf8] focus:outline-none"
+              className="font-mono-tabular w-full rounded-xl border border-white/[0.08] bg-[#0f080a] p-3 text-xs text-white focus:border-[#dc717a] focus:outline-none"
             />
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -485,7 +485,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
                 <select
                   value={importMode}
                   onChange={(e) => setImportMode(e.target.value as 'replace' | 'append')}
-                  className="rounded-lg border border-white/[0.08] bg-[#0e131e] px-2 py-1 text-white"
+                  className="rounded-lg border border-white/[0.08] bg-[#120b0d] px-2 py-1 text-white"
                 >
                   <option value="replace">Zastąp obecny scenariusz</option>
                   <option value="append">Dopisz na końcu osi czasu</option>
@@ -543,8 +543,8 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
                   key={cue.id}
                   className={`flex flex-col gap-2 rounded-xl border p-3 transition md:flex-row md:items-center ${
                     selected
-                      ? 'border-[#818cf8] bg-[#1f0e13]'
-                      : 'border-[#30171f] bg-[#131926] hover:border-[#4a2530]'
+                      ? 'border-[#dc717a] bg-[#1f0e13]'
+                      : 'border-[#30171f] bg-[#180f12] hover:border-[#4a2530]'
                   }`}
                 >
                   <div className="flex shrink-0 items-center gap-2.5 md:w-48">
@@ -556,7 +556,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
                         value={cue.characterId}
                         disabled={cue.locked}
                         onChange={(e) => onUpdateCue(cue.id, { characterId: e.target.value })}
-                        className="w-full rounded-lg border border-white/[0.08] bg-[#0e131e] px-2 py-1 text-xs font-semibold text-white"
+                        className="w-full rounded-lg border border-white/[0.08] bg-[#120b0d] px-2 py-1 text-xs font-semibold text-white"
                         style={{ borderLeft: `3px solid ${ch?.color ?? '#f4f4f5'}` }}
                       >
                         {project.characters.map((c) => (
@@ -582,7 +582,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
                       value={cue.text}
                       disabled={cue.locked}
                       onChange={(e) => onUpdateCue(cue.id, { text: e.target.value })}
-                      className="w-full rounded-lg border border-white/[0.065] bg-[#0e131e] px-2.5 py-1.5 text-sm text-white focus:border-[#818cf8] focus:outline-none disabled:opacity-50"
+                      className="w-full rounded-lg border border-white/[0.065] bg-[#120b0d] px-2.5 py-1.5 text-sm text-white focus:border-[#dc717a] focus:outline-none disabled:opacity-50"
                     />
                     {showAlt && (
                       <input
@@ -590,7 +590,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
                         disabled={cue.locked}
                         placeholder={`Tłumaczenie (${project.altLanguageCode.toUpperCase()})…`}
                         onChange={(e) => onUpdateCue(cue.id, { textAlt: e.target.value })}
-                        className="w-full rounded-lg border border-[#4a222d] bg-[#131926] px-2.5 py-1 text-xs text-[#f6c9ce] focus:border-[#818cf8] focus:outline-none"
+                        className="w-full rounded-lg border border-[#4a222d] bg-[#180f12] px-2.5 py-1 text-xs text-[#f6c9ce] focus:border-[#dc717a] focus:outline-none"
                       />
                     )}
                     <input
@@ -614,10 +614,10 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
                         cue.reviewStatus === 'approved'
                           ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
                           : cue.reviewStatus === 'retake'
-                          ? 'border-[#818cf8]/60 bg-[#e11d48]/20 text-[#ffe4e6]'
+                          ? 'border-[#dc717a]/60 bg-[#e11d48]/20 text-[#ffe4e6]'
                           : cue.reviewStatus === 'review'
                           ? 'border-amber-400/50 bg-amber-500/15 text-amber-200'
-                          : 'border-white/[0.08] bg-[#131926] text-[#c7a7ac]'
+                          : 'border-white/[0.08] bg-[#180f12] text-[#c7a7ac]'
                       }`}
                     >
                       <option value="todo">Do nagrania</option>
@@ -664,7 +664,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
                     )}
                     <button
                       onClick={() => onSelectAndJump(cue.id)}
-                      className="rounded-lg border border-white/[0.08] bg-[#180c10] p-2 text-[#d4d4d8] hover:border-[#818cf8] hover:text-[#818cf8]"
+                      className="rounded-lg border border-white/[0.08] bg-[#180c10] p-2 text-[#d4d4d8] hover:border-[#dc717a] hover:text-[#dc717a]"
                       title="Skocz do kwestii w Studiu"
                     >
                       <Play className="h-3.5 w-3.5" />

@@ -130,7 +130,7 @@ export const StudioRail: React.FC<StudioShellProps> = ({
       <div className="flex w-full flex-col items-center gap-3">
         <button
           onClick={() => onViewChange('studio')}
-          className="group relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-2xl ring-1 ring-white/15 shadow-[0_8px_24px_-8px_rgba(99,102,241,0.7)] transition hover:scale-105"
+          className="group relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-2xl ring-1 ring-white/15 shadow-[0_8px_24px_-8px_rgba(182,67,76,0.7)] transition hover:scale-105"
           title="Haraka Studio 3.0"
           aria-label="Haraka Studio 3.0"
         >
@@ -151,7 +151,7 @@ export const StudioRail: React.FC<StudioShellProps> = ({
                   active
                     ? item.id === 'booth'
                       ? 'bg-[#f43f5e] text-white shadow-[0_10px_24px_-8px_rgba(244,63,94,0.75)]'
-                      : 'bg-[#6366f1] text-white shadow-[0_10px_24px_-8px_rgba(99,102,241,0.8)]'
+                      : 'bg-[#b6434c] text-white shadow-[0_10px_24px_-8px_rgba(182,67,76,0.8)]'
                     : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
                 }`}
                 title={item.label}
@@ -185,7 +185,7 @@ export const StudioRail: React.FC<StudioShellProps> = ({
         <button
           onClick={onToggleTheme}
           className="group relative flex h-9 w-9 items-center justify-center rounded-xl text-[var(--text-secondary)] transition hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-          title={theme === 'dark' ? 'Przełącz na jasny motyw (Alabaster)' : 'Przełącz na ciemny motyw (Midnight Prism)'}
+          title={theme === 'dark' ? 'Przełącz na jasny motyw (Alabaster Rose)' : 'Przełącz na ciemny motyw (Crimson Eclipse)'}
           aria-label="Zmień motyw jasny lub ciemny"
         >
           {theme === 'dark' ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
@@ -199,7 +199,7 @@ export const StudioRail: React.FC<StudioShellProps> = ({
             onClick={() => setMenuOpen((o) => !o)}
             className={`group relative flex h-9 w-9 items-center justify-center rounded-xl transition ${
               menuOpen
-                ? 'bg-[#6366f1]/20 text-[#818cf8]'
+                ? 'bg-[#b6434c]/20 text-[#dc717a]'
                 : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
             }`}
             aria-expanded={menuOpen}
@@ -258,7 +258,7 @@ export const StudioRail: React.FC<StudioShellProps> = ({
                 className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left transition hover:bg-[var(--bg-subtle)]"
               >
                 <span className="flex items-center gap-2">
-                  <Sparkles className="h-3.5 w-3.5 text-[#818cf8]" /> Teleprompter
+                  <Sparkles className="h-3.5 w-3.5 text-[#dc717a]" /> Teleprompter
                 </span>
                 <kbd className="font-mono-tabular text-[10px] text-[var(--text-muted)]">T</kbd>
               </button>
@@ -271,7 +271,7 @@ export const StudioRail: React.FC<StudioShellProps> = ({
                 className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left transition hover:bg-[var(--bg-subtle)]"
               >
                 <span className="flex items-center gap-2">
-                  <Library className="h-3.5 w-3.5 text-[#818cf8]" /> Bank nagrań
+                  <Library className="h-3.5 w-3.5 text-[#dc717a]" /> Bank nagrań
                 </span>
                 <kbd className="font-mono-tabular text-[10px] text-[var(--text-muted)]">B</kbd>
               </button>
@@ -320,7 +320,7 @@ export const StudioRail: React.FC<StudioShellProps> = ({
                   }}
                   className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left transition hover:bg-[var(--bg-subtle)]"
                 >
-                  <Sparkles className="h-3.5 w-3.5 text-[#818cf8]" /> Kopiuj status na Discorda
+                  <Sparkles className="h-3.5 w-3.5 text-[#dc717a]" /> Kopiuj status na Discorda
                 </button>
               )}
 
@@ -330,7 +330,7 @@ export const StudioRail: React.FC<StudioShellProps> = ({
                     onInstallPwa();
                     setMenuOpen(false);
                   }}
-                  className="mt-1 flex w-full items-center justify-between rounded-xl bg-[#6366f1]/15 px-2.5 py-2 text-left font-medium text-[#818cf8] hover:bg-[#6366f1]/25"
+                  className="mt-1 flex w-full items-center justify-between rounded-xl bg-[#b6434c]/15 px-2.5 py-2 text-left font-medium text-[#dc717a] hover:bg-[#b6434c]/25"
                 >
                   <span className="flex items-center gap-2">
                     <Download className="h-3.5 w-3.5" /> Zainstaluj aplikację
@@ -435,7 +435,7 @@ export const StudioTopBar: React.FC<StudioShellProps> = ({
               if (e.key === 'Enter' || e.key === 'Escape') setEditingTitle(false);
             }}
             aria-label="Nazwa projektu"
-            className="w-44 rounded-xl border border-[#6366f1]/60 bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] focus:outline-none sm:w-64"
+            className="w-44 rounded-xl border border-[#b6434c]/60 bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] focus:outline-none sm:w-64"
           />
         ) : (
           <button
@@ -467,7 +467,7 @@ export const StudioTopBar: React.FC<StudioShellProps> = ({
         <div className="hidden items-center gap-2 rounded-full bg-[var(--bg-subtle)] px-2.5 py-1 sm:flex">
           <div className="h-1.5 w-14 overflow-hidden rounded-full bg-white/10">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#6366f1] to-[#38bdf8] transition-all duration-300"
+              className="h-full rounded-full bg-gradient-to-r from-[#b6434c] to-[#e9b8bc] transition-all duration-300"
               style={{ width: `${Math.max(4, pct)}%` }}
             />
           </div>
@@ -519,7 +519,7 @@ export const StudioTopBar: React.FC<StudioShellProps> = ({
 
         <button
           onClick={onOpenExport}
-          className="flex h-8 w-8 items-center justify-center rounded-full bg-[#6366f1] text-white shadow-[0_8px_24px_-8px_rgba(99,102,241,0.8)] transition hover:bg-[#4f46e5] active:scale-[0.96]"
+          className="flex h-8 w-8 items-center justify-center rounded-full bg-[#b6434c] text-white shadow-[0_8px_24px_-8px_rgba(182,67,76,0.8)] transition hover:bg-[#9c323b] active:scale-[0.96]"
           title="Eksportuj WAV / Stems / MP4 / WebM / SRT (Ctrl+E)"
           aria-label="Eksportuj projekt"
         >
@@ -555,7 +555,7 @@ export const StudioMobileNav: React.FC<{ view: StudioView; onViewChange: (view: 
             active
               ? item.id === 'booth'
                 ? 'bg-[#f43f5e] text-white'
-                : 'bg-[#6366f1] text-white'
+                : 'bg-[#b6434c] text-white'
               : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
           }`}
         >
