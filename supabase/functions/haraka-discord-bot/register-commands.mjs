@@ -30,7 +30,6 @@ const COMMANDS = [
         required: false,
         choices: [
           { name: 'Łapy Oczyszczenia (Paws of Purity)', value: 'paws-of-purity' },
-          { name: 'Piekielny Szef (Helluva Boss)', value: 'helluva-boss' },
         ],
       },
     ],

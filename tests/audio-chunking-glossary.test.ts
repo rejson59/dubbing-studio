@@ -82,9 +82,8 @@ describe('audioChunking (long episodes 20–60+ min)', () => {
 
 describe('seriesGlossary & cooldown formatting', () => {
   it('resolves series key and provides starter glossaries for requested series', () => {
-    assert.equal(resolveGlossaryKey({ id: 'p1', seriesId: 'helluva-boss' }), 'helluva-boss');
+    assert.equal(resolveGlossaryKey({ id: 'p1', seriesId: 'paws-of-purity' }), 'paws-of-purity');
     assert.equal(resolveGlossaryKey({ id: 'p1' }), 'project:p1');
-    assert.ok(getDefaultGlossary('helluva-boss').length >= 5);
     assert.ok(getDefaultGlossary('paws-of-purity').length >= 1);
   });
 

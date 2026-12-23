@@ -9,19 +9,13 @@ import {
 } from '../src/lib/seriesCatalog.ts';
 
 describe('SERIES_CATALOG & empty episode templates', () => {
-  it('contains Paws of Purity (#1) and Helluva Boss with unique IDs and episode codes', () => {
+  it('contains only Paws of Purity, with unique IDs and episode codes', () => {
     const ids = SERIES_CATALOG.map((s) => s.id);
-    assert.deepEqual(ids, ['paws-of-purity', 'helluva-boss']);
+    assert.deepEqual(ids, ['paws-of-purity']);
 
     const paws = SERIES_CATALOG[0];
     assert.equal(paws.seasons.find((s) => s.seasonNumber === 0)?.episodes.length, 2);
     assert.equal(paws.seasons.find((s) => s.seasonNumber === 1)?.episodes.length, 2);
-
-    const helluva = SERIES_CATALOG[1];
-    assert.equal(helluva.seasons.find((s) => s.seasonNumber === 1)?.episodes.length, 8);
-    assert.equal(helluva.seasons.find((s) => s.seasonNumber === 2)?.episodes.length, 12);
-    assert.equal(helluva.seasons.find((s) => s.seasonNumber === 3)?.episodes.length, 8);
-    assert.equal(helluva.seasons.find((s) => s.seasonNumber === 99)?.episodes.length, 14);
 
     for (const series of SERIES_CATALOG) {
       const seenCodes = new Set<string>();
@@ -36,21 +30,21 @@ describe('SERIES_CATALOG & empty episode templates', () => {
   });
 
   it('creates clean empty templates with optional pre-seeded character cast', () => {
-    const helluva = SERIES_CATALOG[1];
-    const s1 = helluva.seasons.find((s) => s.seasonNumber === 1)!;
+    const paws = SERIES_CATALOG[0];
+    const s1 = paws.seasons.find((s) => s.seasonNumber === 1)!;
     const ep1 = s1.episodes[0];
 
-    const withCast = createEpisodeTemplateProject(helluva, s1, ep1, { includeCast: true });
+    const withCast = createEpisodeTemplateProject(paws, s1, ep1, { includeCast: true });
     assert.equal(withCast.cues.length, 0);
     assert.equal(withCast.sfxClips.length, 0);
     assert.equal(withCast.markers.length, 0);
-    assert.deepEqual(withCast.video, {});
-    assert.equal(withCast.seriesId, 'helluva-boss');
+    assert.equal(withCast.video.videoId, undefined);
+    assert.equal(withCast.seriesId, 'paws-of-purity');
     assert.equal(withCast.episodeCode, 'S01E01');
     assert.ok(withCast.characters.length >= 6);
     assert.ok(withCast.title.includes(ep1.title));
 
-    const bare = createEpisodeTemplateProject(helluva, s1, ep1, { includeCast: false });
+    const bare = createEpisodeTemplateProject(paws, s1, ep1, { includeCast: false });
     assert.equal(bare.characters.length, 0);
     assert.equal(bare.cues.length, 0);
 
@@ -64,8 +58,8 @@ describe('SERIES_CATALOG & empty episode templates', () => {
   it('merges custom series/seasons/episodes and applies fixed actor cast bindings', () => {
     const merged = mergeSeriesCatalogs(SERIES_CATALOG, [
       {
-        id: 'helluva-boss',
-        title: 'Helluva Boss',
+        id: 'paws-of-purity',
+        title: 'Paws of Purity',
         tagline: '',
         accentColor: '#e35b64',
         badge: 'Sezon 1',
@@ -77,7 +71,6 @@ describe('SERIES_CATALOG & empty episode templates', () => {
             role: 'Epizod',
             color: '#fff',
             avatarEmoji: '🌟',
-            defaultVoicePreset: 'clean',
             demoPitchHz: 180,
           },
         ],
@@ -101,21 +94,20 @@ describe('SERIES_CATALOG & empty episode templates', () => {
       },
     ]);
 
-    assert.equal(merged.length, 3);
-    const helluva = merged.find((s) => s.id === 'helluva-boss')!;
-    assert.ok(helluva.seasons.some((se) => se.seasonNumber === 9 && se.episodes[0].code === 'S09E01'));
-    assert.ok(helluva.characters.some((c) => c.key === 'custom-cameo'));
+    assert.equal(merged.length, 2);
+    const paws = merged.find((s) => s.id === 'paws-of-purity')!;
+    assert.ok(paws.seasons.some((se) => se.seasonNumber === 9 && se.episodes[0].code === 'S09E01'));
+    assert.ok(paws.characters.some((c) => c.key === 'custom-cameo'));
 
-    const s1 = helluva.seasons.find((s) => s.seasonNumber === 1)!;
-    const ep = createEpisodeTemplateProject(helluva, s1, s1.episodes[0], {
+    const s1 = paws.seasons.find((s) => s.seasonNumber === 1)!;
+    const ep = createEpisodeTemplateProject(paws, s1, s1.episodes[0], {
       includeCast: true,
       castBindings: {
-        blitzo: { actorName: 'Kasia', defaultVoicePreset: 'studio_pro' },
+        ivy: { actorName: 'Kasia' },
       },
     });
-    const lead = ep.characters.find((c) => c.name.startsWith('Blitz'));
+    const lead = ep.characters.find((c) => c.name.startsWith('Ivy'));
     assert.equal(lead?.actorName, 'Kasia');
-    assert.equal(lead?.defaultVoicePreset, 'studio_pro');
-    assert.equal(makeEpisodeMetaKey('helluva-boss', 's01e01'), 'helluva-boss:S01E01');
+    assert.equal(makeEpisodeMetaKey('paws-of-purity', 's01e01'), 'paws-of-purity:S01E01');
   });
 });

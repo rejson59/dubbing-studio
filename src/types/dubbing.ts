@@ -2,24 +2,8 @@ export type AspectRatio = '16:9' | '9:16';
 
 export type SubtitleStyle = 'classic' | 'shorts-pop' | 'bubble' | 'cinema' | 'none';
 
-export type VoicePresetId =
-  | 'original'
-  | 'clean'
-  | 'studio_pro'
-  | 'boss'
-  | 'seba'
-  | 'buddy'
-  | 'high'
-  | 'phone'
-  | 'megaphone'
-  | 'radio'
-  | 'thought'
-  | 'demon'
-  | 'chipmunk'
-  | 'fast_chaos'
-  | 'robot'
-  | 'muffled'
-  | 'hall';
+/** `matched` is computed from the original voice of a character, see lib/originalVoice.ts. */
+export type VoicePresetId = 'original' | 'clean' | 'matched';
 
 export type VoiceFilterMode = 'none' | 'phone' | 'megaphone' | 'radio' | 'muffled' | 'robot';
 
@@ -46,6 +30,7 @@ export interface VoiceEffectSettings {
   filterMode: VoiceFilterMode;
   subLayer: boolean;
   bypass?: boolean;       // A/B dry compare
+  matchedTo?: string;     // name of the character the voice was fitted to
 }
 
 export interface CustomVoicePreset {
@@ -85,7 +70,8 @@ export interface DubCharacter {
   color: string;
   avatarEmoji: string;
   avatarUrl?: string;
-  defaultVoicePreset: VoicePresetId;
+  /** Sound of this role, given to every new cue. Missing = natural voice. */
+  voiceFx?: VoiceEffectSettings;
   demoPitchHz: number;
   muted: boolean;
   solo: boolean;
@@ -265,7 +251,7 @@ export interface ScratchpadRecording {
   source: 'mic' | 'upload';
 }
 
-export type StudioView = 'studio' | 'booth' | 'script' | 'cast' | 'casting' | 'projects' | 'tasks';
+export type StudioView = 'studio' | 'booth' | 'script' | 'cast' | 'casting' | 'projects' | 'tasks' | 'discord';
 export type InspectorTab = 'cue' | 'fx' | 'mixer' | 'sfx';
 
 export interface VoiceFeatures {
@@ -325,12 +311,8 @@ export interface VoiceMatchScore {
   verdict: string;
   reasons?: string[];
   cautions?: string[];
-  suggestedFx: {
-    pitchSemitones: number;
-    eqLowDb: number;
-    eqHighDb: number;
-    presetId: VoicePresetId;
-  };
+  /** Sound settings that bring this voice closer to the original. */
+  suggestedFx: VoiceEffectSettings;
 }
 
 export interface CollabSession {

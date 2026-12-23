@@ -8,10 +8,10 @@ import {
   extractVoiceFeatures,
 } from '../src/lib/voiceMatcher.ts';
 import {
-  HELLUVA_ROSTER,
   PAWS_ROSTER,
   getCastingRosterForSeries,
 } from '../src/lib/castRoster.ts';
+import { cloneVoicePreset } from '../src/lib/voicePresets.ts';
 import { getBuiltinCharacterPortraitUrl, inferCharacterKey } from '../src/lib/avatarStore.ts';
 
 /**
@@ -79,12 +79,12 @@ describe('voiceMatcher feature extraction & comparison', () => {
 
     assert.ok(same.overall >= 90, `same voice: ${same.overall}%`);
     assert.ok(other.overall < 40, `different voice: ${other.overall}%`);
-    assert.ok(other.suggestedFx.pitchSemitones > 6, 'suggests raising the low voice');
+    assert.equal(other.suggestedFx.pitchSemitones, 4, 'raises the low voice as far as it sounds natural');
     assert.ok(other.cautions!.length > 0);
 
     const lower = voice(160, 0.72, 0.5, 0.3);
-    const natural = compareVoiceFeatures(lower, original, 'clean', { strategy: 'natural' })!;
-    const withFx = compareVoiceFeatures(lower, original, 'clean', { strategy: 'with_fx' })!;
+    const natural = compareVoiceFeatures(lower, original, { strategy: 'natural' })!;
+    const withFx = compareVoiceFeatures(lower, original, { strategy: 'with_fx' })!;
     assert.ok(withFx.overall > natural.overall);
   });
 
@@ -103,7 +103,7 @@ describe('voiceMatcher feature extraction & comparison', () => {
       pitchDiffSemitones: 0,
       confidence: 'high' as const,
       verdict: 'test',
-      suggestedFx: { pitchSemitones: 0, eqLowDb: 0, eqHighDb: 0, presetId: 'clean' as const },
+      suggestedFx: cloneVoicePreset('clean'),
     });
 
     const collaborators = [
@@ -138,15 +138,14 @@ describe('voiceMatcher feature extraction & comparison', () => {
     assert.ok(bars.every((b) => b >= 0 && b <= 1));
   });
 
-  it('provides full casting rosters for all 3 series and official Paws of Purity wiki portraits', () => {
-    assert.equal(getCastingRosterForSeries('helluva-boss').length, HELLUVA_ROSTER.length);
+  it('provides the casting roster of the series and official Paws of Purity wiki portraits', () => {
+    assert.equal(getCastingRosterForSeries('unknown-series').length, 0);
     assert.equal(getCastingRosterForSeries('paws-of-purity').length, PAWS_ROSTER.length);
-    assert.equal(inferCharacterKey('Blitzø'), 'blitzo');
     assert.equal(inferCharacterKey('Mal'), 'malachi');
     for (const ch of PAWS_ROSTER) {
       const url = getBuiltinCharacterPortraitUrl(ch.key);
       assert.ok(url?.startsWith('https://static.wikia.nocookie.net/'), `Expected wiki URL for ${ch.key}, got ${url}`);
     }
-    assert.equal(getBuiltinCharacterPortraitUrl('Blitzø'), undefined);
+    assert.equal(getBuiltinCharacterPortraitUrl('Ktoś Nowy'), undefined);
   });
 });

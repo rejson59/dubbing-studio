@@ -517,7 +517,7 @@ export async function processVoiceBuffer(
   }
 
   const gated = fx.noiseGate ? applyNoiseGate(cleanMono, sr) : cleanMono;
-  const deEssed = fx.filterMode === 'none' && fx.deEsser ? applyDynamicDeEsser(gated, sr, fx.presetId === 'studio_pro' ? 0.48 : 0.36) : gated;
+  const deEssed = fx.filterMode === 'none' && fx.deEsser ? applyDynamicDeEsser(gated, sr, 0.36) : gated;
   let shifted = pitchShiftChannelOLA(deEssed, sr, fx.pitchSemitones, fx.speed);
 
   if (fx.filterMode === 'robot') {

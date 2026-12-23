@@ -25,7 +25,6 @@ export interface DetectedSpeakerProfile {
   avgPitchHz: number;
   timbreHint?: string;
   cueCount?: number;
-  recommendedPreset: 'studio_pro' | 'clean' | 'boss' | 'high';
 }
 
 export interface VoiceFingerprint {
@@ -797,7 +796,6 @@ export function assignSpeakersByVoice(
           avgPitchHz: avgFallback,
           timbreHint: buildTimbreHint(avgFallback, avgCent),
           cueCount: enriched.length,
-          recommendedPreset: 'studio_pro',
         },
       ],
     };
@@ -825,7 +823,6 @@ export function assignSpeakersByVoice(
           avatarEmoji: SPEAKER_EMOJIS[0],
           avgPitchHz: avgFallback,
           cueCount: enriched.length,
-          recommendedPreset: 'clean',
         },
       ],
     };
@@ -913,8 +910,6 @@ export function assignSpeakersByVoice(
   const remap = new Map<number, number>();
   const profiles: DetectedSpeakerProfile[] = clusterStats.map((st, newIdx) => {
     remap.set(st.oldIdx, newIdx);
-    const preset: DetectedSpeakerProfile['recommendedPreset'] =
-      st.avgPitchHz < 125 ? 'boss' : st.avgPitchHz > 235 ? 'high' : 'clean';
     return {
       speakerIndex: newIdx,
       label: clusterStats.length === 1 ? 'Narrator' : `Postać ${newIdx + 1}`,
@@ -923,7 +918,6 @@ export function assignSpeakersByVoice(
       avgPitchHz: st.avgPitchHz,
       timbreHint: buildTimbreHint(st.avgPitchHz, st.avgCentroidHz),
       cueCount: st.cueCount,
-      recommendedPreset: preset,
     };
   });
 

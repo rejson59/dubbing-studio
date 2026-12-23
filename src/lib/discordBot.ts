@@ -45,7 +45,6 @@ export const DISCORD_SLASH_COMMANDS: readonly DiscordSlashCommandDef[] = [
         required: false,
         choices: [
           { name: 'Łapy Oczyszczenia (Paws of Purity)', value: 'paws-of-purity' },
-          { name: 'Piekielny Szef (Helluva Boss)', value: 'helluva-boss' },
         ],
       },
     ],

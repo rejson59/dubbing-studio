@@ -103,6 +103,7 @@ const NAV_ITEMS: Array<{ id: StudioView; label: string; shortLabel: string; icon
   { id: 'script', label: 'Scenariusz', shortLabel: 'Skrypt', icon: FileText },
   { id: 'cast', label: 'Obsada', shortLabel: 'Obsada', icon: Users },
   { id: 'casting', label: 'Casting', shortLabel: 'Casting', icon: Wand2 },
+  { id: 'discord', label: 'Discord', shortLabel: 'Discord', icon: Bot },
 ];
 
 /**
@@ -361,7 +362,7 @@ export const StudioRail: React.FC<StudioShellProps> = ({
                 }}
                 className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left transition hover:bg-[var(--bg-subtle)]"
               >
-                <Bot className="h-3.5 w-3.5 text-[var(--accent-text)]" /> Bot Discord
+                <Bot className="h-3.5 w-3.5 text-[var(--accent-text)]" /> Discord
               </button>
 
               {canInstallPwa && onInstallPwa && (
@@ -579,7 +580,8 @@ export const StudioMobileNav: React.FC<{ view: StudioView; onViewChange: (view: 
     className="studio-island flex shrink-0 items-center justify-around px-0.5 py-1 md:hidden"
     aria-label="Nawigacja mobilna"
   >
-    {NAV_ITEMS.map((item) => {
+    {/* Seven tabs fit on a phone; Discord is in the menu at the top. */}
+    {NAV_ITEMS.filter((item) => item.id !== 'discord').map((item) => {
       const Icon = item.icon;
       const active = view === item.id;
       return (

@@ -143,11 +143,10 @@ describe('commandPalette & shortcuts', () => {
 });
 
 describe('voicePresets', () => {
-  it('clamps and normalizes voice effects and clones all 17 presets', () => {
-    const ids = Object.keys(VOICE_PRESETS);
-    assert.equal(ids.length, 17);
-    const cloned = cloneVoicePreset('robot');
-    assert.equal(cloned.filterMode, 'robot');
+  it('clamps and normalizes voice effects and forgets removed presets', () => {
+    assert.deepEqual(Object.keys(VOICE_PRESETS), ['original', 'clean']);
+    assert.equal(cloneVoicePreset('clean').pitchSemitones, 0);
+    assert.equal(normalizeVoiceEffects({ presetId: 'radio' as never }).presetId, 'clean');
 
     const bad = normalizeVoiceEffects({ pitchSemitones: 99, speed: 0.1, eqLowDb: -40 });
     assert.equal(bad.pitchSemitones, 12);

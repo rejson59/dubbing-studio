@@ -10,6 +10,7 @@
  *   prosto do `generativelanguage.googleapis.com`.
  */
 
+import { buildDubbingContext, buildDubbingItems, buildDubbingRules, type DubLine, type TranslatedLine } from './dubbingPrompt.ts';
 import type { DetectedSpeakerProfile } from './speakerDiarization.ts';
 import {
   adaptPolishForDubbing,
@@ -320,7 +321,6 @@ export function normalizeGeminiAutoDubPayload(
       avatarEmoji: SPEAKER_EMOJIS[mappedIdx % SPEAKER_EMOJIS.length],
       avgPitchHz: 180,
       cueCount: speakerCounts.get(mappedIdx) ?? 0,
-      recommendedPreset: 'clean',
     });
   }
 
@@ -778,7 +778,8 @@ export async function runGeminiAutoDub(params: {
 export async function runGeminiTranslateCues(params: {
   apiKey: string;
   model: string;
-  cues: Array<{ start: number; end: number; text: string }>;
+  cues: DubLine[];
+  previous?: TranslatedLine[];
   sourceLang: string;
   adaptLength: boolean;
   glossaryPrompt?: string;
@@ -788,24 +789,16 @@ export async function runGeminiTranslateCues(params: {
   if (!key) throw new Error('Wklej własny klucz API Google Gemini.');
   const model = params.model.trim() || DEFAULT_GEMINI_MODEL;
 
-  const numbered = params.cues.map((c, idx) => ({
-    id: idx,
-    durSec: Number(Math.max(0.4, c.end - c.start).toFixed(2)),
-    text: c.text,
-  }));
   const glossaryBlock = params.glossaryPrompt?.trim()
     ? `Follow this series glossary strictly for names and recurring terms:\n${params.glossaryPrompt.trim().slice(0, 2200)}`
     : '';
 
   const prompt = [
-    `Translate these dialogue subtitles from "${params.sourceLang || 'auto'}" into natural spoken Polish suitable for dubbing.`,
-    params.adaptLength
-      ? 'Keep each line concise so it fits naturally within its "durSec" duration (target <= 20 characters per second).'
-      : 'Keep translations natural and faithful.',
+    buildDubbingRules(params.sourceLang, params.adaptLength),
     glossaryBlock,
-    'Preserve the exact count and order of items.',
+    buildDubbingContext(params.previous ?? []),
     'Return ONLY valid JSON: {"translations":["pierwsza kwestia","druga kwestia",...]}',
-    JSON.stringify(numbered),
+    buildDubbingItems(params.cues, params.adaptLength),
   ]
     .filter(Boolean)
     .join('\n');
@@ -816,7 +809,7 @@ export async function runGeminiTranslateCues(params: {
     body: {
       contents: [{ parts: [{ text: prompt }] }],
       generationConfig: {
-        temperature: 0.25,
+        temperature: 0.4,
         responseMimeType: 'application/json',
       },
     },

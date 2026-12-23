@@ -147,9 +147,9 @@ describe('timelineActions (CapCut-style editing helpers)', () => {
         { speakerIndex: 1, label: 'Mówca 2', avgPitchHz: 260, cueCount: 8 },
       ],
       [
-        { key: 'mr-howl', name: 'Mr. Howl', color: '#888', avatarEmoji: '🐺', expectedF0Hz: [82, 136], defaultVoicePreset: 'boss' },
-        { key: 'ivy', name: 'Ivy Evergreen', color: '#4c4', avatarEmoji: '🌿', expectedF0Hz: [210, 305], defaultVoicePreset: 'clean' },
-        { key: 'mylo', name: 'Mylo Weathers', color: '#e84', avatarEmoji: '🐾', expectedF0Hz: [160, 245], defaultVoicePreset: 'buddy' },
+        { key: 'mr-howl', name: 'Mr. Howl', color: '#888', avatarEmoji: '🐺', expectedF0Hz: [82, 136] },
+        { key: 'ivy', name: 'Ivy Evergreen', color: '#4c4', avatarEmoji: '🌿', expectedF0Hz: [210, 305] },
+        { key: 'mylo', name: 'Mylo Weathers', color: '#e84', avatarEmoji: '🐾', expectedF0Hz: [160, 245] },
       ],
     );
     assert.equal(mapping.get(0)?.key, 'mr-howl');

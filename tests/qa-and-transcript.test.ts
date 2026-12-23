@@ -64,7 +64,6 @@ function makeProject(overrides: Partial<DubbingProject> = {}): DubbingProject {
         role: 'Lead',
         color: '#e35b64',
         avatarEmoji: '🌟',
-        defaultVoicePreset: 'clean',
         demoPitchHz: 220,
         muted: false,
         solo: false,

@@ -64,7 +64,7 @@ export const CollabModal: React.FC<CollabModalProps> = ({
 }) => {
   const [mode, setMode] = useState<'join' | 'create'>(initialRoomCode ? 'join' : 'create');
   const [nickname, setNickname] = useState(() => loadSavedNickname() || '');
-  const [roomCode, setRoomCode] = useState(() => initialRoomCode || generateRoomCode('HZB'));
+  const [roomCode, setRoomCode] = useState(() => initialRoomCode || generateRoomCode());
   const [roomName, setRoomName] = useState(() => project.title || 'Łapy Oczyszczenia');
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
@@ -222,6 +222,7 @@ export const CollabModal: React.FC<CollabModalProps> = ({
     if (v === 'tasks') return 'Zadania';
     if (v === 'projects') return 'Projekty';
     if (v === 'casting') return 'Casting';
+    if (v === 'discord') return 'Discord';
     return v;
   };
 
@@ -535,7 +536,7 @@ export const CollabModal: React.FC<CollabModalProps> = ({
                     <input
                       value={roomCode}
                       onChange={(e) => setRoomCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))}
-                      placeholder="HZB-4K9P"
+                      placeholder="HRK-4K9P"
                       maxLength={32}
                       className="font-mono-tabular flex-1 rounded-xl border border-overlay/[0.08] bg-[var(--bg-panel)] px-3 py-2 text-sm font-bold tracking-wider text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
                       required
@@ -543,7 +544,7 @@ export const CollabModal: React.FC<CollabModalProps> = ({
                     {mode === 'create' && (
                       <button
                         type="button"
-                        onClick={() => setRoomCode(generateRoomCode('HZB'))}
+                        onClick={() => setRoomCode(generateRoomCode())}
                         className="flex items-center gap-1 rounded-xl border border-overlay/[0.08] bg-[var(--bg-elevated)] px-3 text-xs text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
                         title="Wylosuj nowy kod"
                       >

@@ -1,3 +1,4 @@
+import { describeFx } from './originalVoice.ts';
 import type { VoiceMatchScore, VoiceSampleRecord } from '../types/dubbing.ts';
 import { aggregateVoiceFeatures } from './voiceMatcher.ts';
 
@@ -81,22 +82,19 @@ export function exportCastingToCsv(
     'Postać',
     'Aktor / Współpracownik',
     'Dopasowanie (%)',
-    'Preset FX',
-    'Pitch (st)',
+    'Dopasowanie do oryginału',
     'Uzasadnienie',
   ].join(';');
 
   const lines = assignments.map((a) => {
     const ch = charMap.get(a.characterKey);
-    const fx = a.score.suggestedFx;
     const reason = (a.score.reasons ?? []).slice(0, 2).join(' | ');
     return [
       escapeCsvCell(projectTitle),
       escapeCsvCell(ch?.name ?? a.characterName),
       escapeCsvCell(a.collaboratorName),
       escapeCsvCell(a.score.overall),
-      escapeCsvCell(fx.presetId),
-      escapeCsvCell(fx.pitchSemitones > 0 ? `+${fx.pitchSemitones}` : fx.pitchSemitones),
+      escapeCsvCell(describeFx(a.score.suggestedFx)),
       escapeCsvCell(reason),
     ].join(';');
   });

@@ -15,18 +15,6 @@ export interface GlossaryEntry {
 const STORAGE_PREFIX = 'haraka_series_glossary_v1:';
 
 export const DEFAULT_SERIES_GLOSSARIES: Record<string, GlossaryEntry[]> = {
-  'helluva-boss': [
-    { source: 'I.M.P.', target: 'I.M.P.', note: 'Immediate Murder Professionals' },
-    { source: 'Blitzø', target: 'Blitzo', note: '„o” jest nieme w wymowie' },
-    { source: 'Ars Goetia', target: 'Ars Goetia', note: 'ród Stolasa' },
-    { source: 'Grimoire', target: 'Grimuar', note: 'księga portali Stolasa' },
-    { source: 'Hellhound', target: 'piekielny ogar', note: 'rasa Loony' },
-    { source: 'Imp', target: 'imp / diabełek', note: 'najlepiej konsekwentnie „imp”' },
-    { source: 'Greed Ring', target: 'Krąg Chciwości', note: 'dom Mammona' },
-    { source: 'Lust Ring', target: 'Krąg Pożądania', note: 'dom Asmodeusa' },
-    { source: 'Asmodeus', target: 'Asmodeusz', note: 'ksywka: Ozzie' },
-    { source: 'Dhorks', target: 'DHORKS', note: 'agencja łowców demonów' },
-  ],
   'paws-of-purity': [
     { source: 'Paws of Purity', target: 'Łapy Oczyszczenia', note: 'polski tytuł roboczy serii' },
     { source: 'Clean Slate', target: 'Czysta Karta', note: 'program / inicjatywa w placówce' },

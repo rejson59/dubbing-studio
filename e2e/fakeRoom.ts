@@ -163,7 +163,6 @@ export function makeProject(): DubbingProject {
     role: '',
     color: '#38d9a9',
     avatarEmoji: '',
-    defaultVoicePreset: 'clean',
     demoPitchHz: 200,
     muted: false,
     solo: false,

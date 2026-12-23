@@ -264,7 +264,6 @@ export interface RosterMatchCandidate {
   color: string;
   avatarEmoji: string;
   expectedF0Hz: [number, number];
-  defaultVoicePreset: DubCue['voiceEffects']['presetId'];
 }
 
 export interface DetectedSpeakerSummary {

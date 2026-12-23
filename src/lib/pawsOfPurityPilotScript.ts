@@ -6,7 +6,7 @@
  * (Rozdziały 1–8), and zero same-speaker overlaps.
  */
 
-import type { CueEmotion, DubCharacter, DubCue, DubbingProject, TimelineMarker, VoicePresetId } from '../types/dubbing.ts';
+import type { CueEmotion, DubCharacter, DubCue, DubbingProject, TimelineMarker } from '../types/dubbing.ts';
 import { cloneVoicePreset } from './voicePresets.ts';
 
 export const PAWS_PILOT_SCRIPT_REVISION = 'srt-593-v2';
@@ -17,19 +17,18 @@ export interface PilotCastSeed {
   role: string;
   color: string;
   avatarEmoji: string;
-  defaultVoicePreset: VoicePresetId;
   demoPitchHz: number;
 }
 
 export const PAWS_PILOT_CAST: PilotCastSeed[] = [
-  { id: 'pop-mylo', name: 'Mylo Weathers', role: 'Uczestnik programu Clean Slate', color: '#e35b64', avatarEmoji: '🐱', defaultVoicePreset: 'clean', demoPitchHz: 195 },
-  { id: 'pop-sox', name: 'Sox', role: 'Uczestnik programu Clean Slate', color: '#ffa94d', avatarEmoji: '🧦', defaultVoicePreset: 'buddy', demoPitchHz: 185 },
-  { id: 'pop-ivy', name: 'Ivy Evergreen', role: 'Uczestniczka programu Clean Slate', color: '#63e6be', avatarEmoji: '🌿', defaultVoicePreset: 'clean', demoPitchHz: 240 },
-  { id: 'pop-malachi', name: 'Malachi (Mal)', role: 'Jeden z pierwszych · Szuka Shiloha', color: '#74c0fc', avatarEmoji: '🐾', defaultVoicePreset: 'studio_pro', demoPitchHz: 165 },
-  { id: 'pop-shiloh', name: 'Shiloh', role: 'Zaginiony przyjaciel Malachiego', color: '#d0bfff', avatarEmoji: '✨', defaultVoicePreset: 'clean', demoPitchHz: 210 },
-  { id: 'pop-rico', name: 'Rico', role: 'Antagonista · Prawa ręka Mr. Howla', color: '#ff6b6b', avatarEmoji: '🦝', defaultVoicePreset: 'radio', demoPitchHz: 160 },
-  { id: 'pop-mr-howl', name: 'Mr. Howl', role: 'Nadzorca programu Clean Slate', color: '#d8c0c3', avatarEmoji: '👁️', defaultVoicePreset: 'boss', demoPitchHz: 115 },
-  { id: 'pop-announcer', name: 'Głos / Komunikat', role: 'Komunikaty placówki i pociągu', color: '#faa2c1', avatarEmoji: '📢', defaultVoicePreset: 'radio', demoPitchHz: 215 },
+  { id: 'pop-mylo', name: 'Mylo Weathers', role: 'Uczestnik programu Clean Slate', color: '#e35b64', avatarEmoji: '🐱', demoPitchHz: 195 },
+  { id: 'pop-sox', name: 'Sox', role: 'Uczestnik programu Clean Slate', color: '#ffa94d', avatarEmoji: '🧦', demoPitchHz: 185 },
+  { id: 'pop-ivy', name: 'Ivy Evergreen', role: 'Uczestniczka programu Clean Slate', color: '#63e6be', avatarEmoji: '🌿', demoPitchHz: 240 },
+  { id: 'pop-malachi', name: 'Malachi (Mal)', role: 'Jeden z pierwszych · Szuka Shiloha', color: '#74c0fc', avatarEmoji: '🐾', demoPitchHz: 165 },
+  { id: 'pop-shiloh', name: 'Shiloh', role: 'Zaginiony przyjaciel Malachiego', color: '#d0bfff', avatarEmoji: '✨', demoPitchHz: 210 },
+  { id: 'pop-rico', name: 'Rico', role: 'Antagonista · Prawa ręka Mr. Howla', color: '#ff6b6b', avatarEmoji: '🦝', demoPitchHz: 160 },
+  { id: 'pop-mr-howl', name: 'Mr. Howl', role: 'Nadzorca programu Clean Slate', color: '#d8c0c3', avatarEmoji: '👁️', demoPitchHz: 115 },
+  { id: 'pop-announcer', name: 'Głos / Komunikat', role: 'Komunikaty placówki i pociągu', color: '#faa2c1', avatarEmoji: '📢', demoPitchHz: 215 },
 ];
 
 type SpeakerSlug =
@@ -494,7 +493,6 @@ export function buildPawsOfPurityPilotData(): {
     role: c.role,
     color: c.color,
     avatarEmoji: c.avatarEmoji,
-    defaultVoicePreset: c.defaultVoicePreset,
     demoPitchHz: c.demoPitchHz,
     muted: false,
     solo: false,
@@ -504,21 +502,9 @@ export function buildPawsOfPurityPilotData(): {
     updatedAt: now,
   }));
 
-  const defaultPresetBySlug = new Map<SpeakerSlug, VoicePresetId>([
-    ['mylo', 'clean'],
-    ['sox', 'buddy'],
-    ['ivy', 'clean'],
-    ['malachi', 'studio_pro'],
-    ['shiloh', 'clean'],
-    ['rico', 'radio'],
-    ['howl', 'boss'],
-    ['announcer', 'radio'],
-  ]);
-
   const cues: DubCue[] = SYNCED_PILOT_CUES.map((ln, idx) => {
     const startSec = Number(ln.start.toFixed(2));
     const durationSec = Number(Math.max(0.45, ln.end - ln.start).toFixed(2));
-    const presetId = defaultPresetBySlug.get(ln.s) ?? 'clean';
     return {
       id: `pop-cue-${idx + 1}`,
       characterId: SLUG_TO_ID[ln.s],
@@ -538,7 +524,7 @@ export function buildPawsOfPurityPilotData(): {
       takes: [],
       reviewStatus: 'todo',
       comments: [],
-      voiceEffects: cloneVoicePreset(presetId),
+      voiceEffects: cloneVoicePreset('clean'),
       updatedAt: now,
     };
   });

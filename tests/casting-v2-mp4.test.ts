@@ -107,9 +107,9 @@ describe('Casting v2 acoustic engine (YIN + voiced-only MFCC + channel robustnes
     };
 
     const chars = [
-      { id: 'c-howl', name: 'Mr. Howl', role: 'Nadzorca', color: '#d8c0c3', avatarEmoji: '👁️', defaultVoicePreset: 'boss' as const, demoPitchHz: 110, muted: false, solo: false, volume: 1, pan: 0, armed: false },
-      { id: 'c-mylo', name: 'Mylo Weathers', role: 'Bohater', color: '#e35b64', avatarEmoji: '🐱', defaultVoicePreset: 'clean' as const, demoPitchHz: 192, muted: false, solo: false, volume: 1, pan: 0, armed: false },
-      { id: 'c-ivy', name: 'Ivy Evergreen', role: 'Bohaterka', color: '#63e6be', avatarEmoji: '🌿', defaultVoicePreset: 'clean' as const, demoPitchHz: 268, muted: false, solo: false, volume: 1, pan: 0, armed: false },
+      { id: 'c-howl', name: 'Mr. Howl', role: 'Nadzorca', color: '#d8c0c3', avatarEmoji: '👁️', demoPitchHz: 110, muted: false, solo: false, volume: 1, pan: 0, armed: false },
+      { id: 'c-mylo', name: 'Mylo Weathers', role: 'Bohater', color: '#e35b64', avatarEmoji: '🐱', demoPitchHz: 192, muted: false, solo: false, volume: 1, pan: 0, armed: false },
+      { id: 'c-ivy', name: 'Ivy Evergreen', role: 'Bohaterka', color: '#63e6be', avatarEmoji: '🌿', demoPitchHz: 268, muted: false, solo: false, volume: 1, pan: 0, armed: false },
     ];
 
     const mkCue = (id: string, characterId: string, startSec: number, dur: number, text: string): DubCue => ({
