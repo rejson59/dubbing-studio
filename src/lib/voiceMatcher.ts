@@ -5,6 +5,10 @@ function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
+function clamp01(v: number): number {
+  return clamp(v, 0, 1);
+}
+
 export function computeBarsFromMono(mono: Float32Array, bars = 64): number[] {
   if (mono.length === 0 || bars <= 0) return Array(Math.max(0, bars)).fill(0);
   const blockSize = Math.max(1, Math.floor(mono.length / bars));
@@ -34,12 +38,58 @@ function percentile(sorted: number[], p: number): number {
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
 }
 
+function medianOf(values: number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  return percentile(sorted, 0.5);
+}
+
 function hzToMel(hz: number): number {
   return 2595 * Math.log10(1 + hz / 700);
 }
 
 function melToHz(mel: number): number {
   return 700 * (Math.pow(10, mel / 2595) - 1);
+}
+
+/**
+ * Two-stage cascaded speech band conditioning (~-12 dB/oct):
+ * removes rumble/sub-bass music bleed (< ~95 Hz) and high-frequency AAC/mic hiss (> ~5.2 kHz).
+ */
+export function conditionSpeechMono(samples: Float32Array, sampleRate: number): Float32Array {
+  if (samples.length < 4) return samples;
+  const out = new Float32Array(samples);
+  const dt = 1 / Math.max(8000, sampleRate);
+
+  // Two cascaded 1st-order high-pass filters (~95 Hz) -> ~-12 dB/oct slope
+  const hpCut = 95;
+  const hpRc = 1 / (2 * Math.PI * hpCut);
+  const hpAlpha = hpRc / (hpRc + dt);
+  for (let pass = 0; pass < 2; pass++) {
+    let prevIn = out[0];
+    let prevOut = 0;
+    for (let i = 0; i < out.length; i++) {
+      const x = out[i];
+      const y = hpAlpha * (prevOut + x - prevIn);
+      prevIn = x;
+      prevOut = y;
+      out[i] = y;
+    }
+  }
+
+  // Two cascaded 1st-order low-pass filters (~5.2 kHz) -> suppresses hiss & white noise
+  const lpCut = Math.min(5200, sampleRate * 0.4);
+  const lpRc = 1 / (2 * Math.PI * lpCut);
+  const lpAlpha = dt / (lpRc + dt);
+  for (let pass = 0; pass < 2; pass++) {
+    let prevOut = 0;
+    for (let i = 0; i < out.length; i++) {
+      prevOut = prevOut + lpAlpha * (out[i] - prevOut);
+      out[i] = prevOut;
+    }
+  }
+
+  return out;
 }
 
 /** In-place radix-2 Cooley-Tukey FFT (length must be power of 2). */
@@ -87,57 +137,120 @@ function fftRadix2(real: Float32Array, imag: Float32Array): void {
   }
 }
 
-/** Autocorrelation F0 estimate (65..520 Hz) with subharmonic-peak guard. */
-function estimateFramePitchHz(frame: Float32Array, sampleRate: number): number | null {
+/**
+ * YIN cumulative mean normalized difference (CMND) pitch estimator (65..520 Hz).
+ * Dramatically reduces octave drops and false harmonic locks compared to plain autocorrelation.
+ */
+function estimateFramePitchYin(frame: Float32Array, sampleRate: number): { f0: number; confidence: number } | null {
   const n = frame.length;
-  let energy = 0;
-  for (let i = 0; i < n; i++) energy += frame[i] * frame[i];
-  if (energy < 1e-6) return null;
+  // DC removal
+  let mean = 0;
+  for (let i = 0; i < n; i++) mean += frame[i];
+  mean /= Math.max(1, n);
 
   const minLag = Math.max(8, Math.floor(sampleRate / 520));
-  const maxLag = Math.min(n - 2, Math.floor(sampleRate / 65));
-  if (maxLag <= minLag + 2) return null;
+  const maxLag = Math.min(Math.floor(n / 2) - 2, Math.floor(sampleRate / 65));
+  const winLen = Math.min(512, n - maxLag - 1);
+  if (maxLag <= minLag + 3 || winLen < 128) return null;
 
-  const corrs = new Float32Array(maxLag + 1);
-  let bestCorr = 0;
-  for (let lag = minLag; lag <= maxLag; lag++) {
-    let sum = 0;
-    const limit = n - lag;
-    for (let i = 0; i < limit; i++) {
-      sum += frame[i] * frame[i + lag];
+  let energy = 0;
+  for (let i = 0; i < winLen; i++) {
+    const s = frame[i] - mean;
+    energy += s * s;
+  }
+  if (energy < 1e-5) return null;
+
+  const cmnd = new Float32Array(maxLag + 1);
+  cmnd[0] = 1;
+  let runningSum = 0;
+  for (let tau = 1; tau <= maxLag; tau++) {
+    let diffSum = 0;
+    for (let i = 0; i < winLen; i++) {
+      const d = frame[i] - frame[i + tau];
+      diffSum += d * d;
     }
-    const norm = sum / energy;
-    corrs[lag] = norm;
-    if (norm > bestCorr) bestCorr = norm;
+    runningSum += diffSum;
+    cmnd[tau] = runningSum > 1e-12 ? (diffSum * tau) / runningSum : 1;
   }
 
-  if (bestCorr < 0.34) return null;
-
-  // Choose the first local peak ≥ 0.9 * bestCorr to prevent subharmonic octave drops
-  const threshold = bestCorr * 0.9;
-  let chosenLag = -1;
-  for (let lag = minLag + 1; lag < maxLag; lag++) {
-    if (corrs[lag] >= threshold && corrs[lag] >= corrs[lag - 1] && corrs[lag] >= corrs[lag + 1]) {
-      chosenLag = lag;
+  // Absolute threshold search (first local minimum below 0.16)
+  const absThreshold = 0.16;
+  let tauEstimate = -1;
+  for (let tau = minLag; tau < maxLag; tau++) {
+    if (cmnd[tau] < absThreshold) {
+      while (tau + 1 < maxLag && cmnd[tau + 1] < cmnd[tau]) tau++;
+      tauEstimate = tau;
       break;
     }
   }
-  if (chosenLag < 0) return null;
 
-  // Parabolic interpolation for fractional lag accuracy
-  const c0 = corrs[chosenLag - 1];
-  const c1 = corrs[chosenLag];
-  const c2 = corrs[chosenLag + 1];
-  const denom = 2 * (2 * c1 - c0 - c2);
-  const shift = Math.abs(denom) > 1e-6 ? clamp((c2 - c0) / denom, -0.5, 0.5) : 0;
-  const f0 = sampleRate / (chosenLag + shift);
-  return f0 >= 65 && f0 <= 520 ? f0 : null;
+  // Fallback to global minimum if periodic enough (handles noisy MP4 audio / continuous music beds)
+  if (tauEstimate < 0) {
+    let bestTau = minLag;
+    let bestVal = cmnd[minLag];
+    for (let tau = minLag + 1; tau < maxLag; tau++) {
+      if (cmnd[tau] < bestVal) {
+        bestVal = cmnd[tau];
+        bestTau = tau;
+      }
+    }
+    if (bestVal > 0.44) return null;
+    tauEstimate = bestTau;
+  }
+
+  // Parabolic interpolation for sub-sample frequency precision
+  const x0 = tauEstimate > minLag ? tauEstimate - 1 : tauEstimate;
+  const x2 = tauEstimate < maxLag ? tauEstimate + 1 : tauEstimate;
+  let betterTau = tauEstimate;
+  if (x0 !== tauEstimate && x2 !== tauEstimate) {
+    const s0 = cmnd[x0];
+    const s1 = cmnd[tauEstimate];
+    const s2 = cmnd[x2];
+    const denom = 2 * (2 * s1 - s2 - s0);
+    if (Math.abs(denom) > 1e-9) {
+      betterTau = tauEstimate + clamp((s0 - s2) / denom, -0.5, 0.5);
+    }
+  }
+
+  const f0 = sampleRate / betterTau;
+  if (!Number.isFinite(f0) || f0 < 65 || f0 > 520) return null;
+  const confidence = clamp01(1 - cmnd[tauEstimate]);
+  return { f0, confidence };
+}
+
+/** Smooth a sequence of pitch values using a 5-frame median filter (kills isolated consonant glitches). */
+function medianFilterPitchTrack(track: number[]): number[] {
+  if (track.length < 5) return track;
+  const out: number[] = [];
+  for (let i = 0; i < track.length; i++) {
+    const lo = Math.max(0, i - 2);
+    const hi = Math.min(track.length, i + 3);
+    const win = track.slice(lo, hi);
+    out.push(medianOf(win));
+  }
+  return out;
+}
+
+/** Reject pitch outliers outside [Q1 - 1.5*IQR, Q3 + 1.5*IQR] (in log/semitone space). */
+function filterPitchOutliersIqr(values: number[]): number[] {
+  if (values.length < 8) return values;
+  const semis = values.map((hz) => 12 * Math.log2(Math.max(40, hz))).sort((a, b) => a - b);
+  const q1 = percentile(semis, 0.25);
+  const q3 = percentile(semis, 0.75);
+  const iqr = Math.max(2.0, q3 - q1);
+  const lo = q1 - 1.6 * iqr;
+  const hi = q3 + 1.6 * iqr;
+  const kept = values.filter((hz) => {
+    const st = 12 * Math.log2(Math.max(40, hz));
+    return st >= lo && st <= hi;
+  });
+  return kept.length >= 4 ? kept : values;
 }
 
 function buildMelFilterbank(fftSize: number, sampleRate: number, numBands: number): Array<Array<[number, number]>> {
   const bins = fftSize / 2 + 1;
-  const minMel = hzToMel(80);
-  const maxMel = hzToMel(Math.min(7600, sampleRate * 0.45));
+  const minMel = hzToMel(90);
+  const maxMel = hzToMel(Math.min(4800, sampleRate * 0.42));
   const melPoints: number[] = [];
   for (let i = 0; i < numBands + 2; i++) {
     melPoints.push(melToHz(minMel + ((maxMel - minMel) * i) / (numBands + 1)));
@@ -160,6 +273,21 @@ function buildMelFilterbank(fftSize: number, sampleRate: number, numBands: numbe
   return bank;
 }
 
+/** Evenly resample a 1D vector of length M into targetLen via linear interpolation (no overlapping bugs). */
+function resampleVectorLinear(input: number[], targetLen: number): number[] {
+  if (input.length === targetLen) return [...input];
+  if (input.length === 0) return Array(targetLen).fill(0);
+  const out: number[] = [];
+  for (let i = 0; i < targetLen; i++) {
+    const pos = (i * (input.length - 1)) / Math.max(1, targetLen - 1);
+    const lo = Math.floor(pos);
+    const hi = Math.min(input.length - 1, lo + 1);
+    const frac = pos - lo;
+    out.push(input[lo] * (1 - frac) + input[hi] * frac);
+  }
+  return out;
+}
+
 function dctII(logMel: number[], numCoeffs: number): number[] {
   const M = logMel.length;
   const out: number[] = [];
@@ -173,7 +301,7 @@ function dctII(logMel: number[], numCoeffs: number): number[] {
   return out;
 }
 
-function downsampleMono(samples: Float32Array, srcRate: number, targetRate = 16000): { data: Float32Array; rate: number } {
+export function downsampleMono16k(samples: Float32Array, srcRate: number, targetRate = 16000): { data: Float32Array; rate: number } {
   if (srcRate <= targetRate + 200) return { data: samples, rate: srcRate };
   const ratio = srcRate / targetRate;
   const outLen = Math.max(1, Math.floor(samples.length / ratio));
@@ -189,12 +317,14 @@ function downsampleMono(samples: Float32Array, srcRate: number, targetRate = 160
 }
 
 /**
- * Extract acoustic speaker-identity features (F0 statistics, normalized log-Mel & MFCC timbre,
- * spectral brightness, ZCR, dynamic range, and energy contour) from raw mono PCM samples.
+ * Extract channel-robust speaker-identity features (v2) from raw mono PCM samples.
+ * Applies speech band conditioning, YIN CMND pitch tracking with median+IQR cleanup,
+ * and voiced-only timbre aggregation to keep music, sibilants, and noise out of the profile.
  */
 export function extractVoiceFeatures(rawSamples: Float32Array, sampleRate: number): VoiceFeatures {
   const totalDurationSec = rawSamples.length / Math.max(1, sampleRate);
-  const { data, rate } = downsampleMono(rawSamples, sampleRate, 16000);
+  const { data: downData, rate } = downsampleMono16k(rawSamples, sampleRate, 16000);
+  const data = conditionSpeechMono(downData, rate);
 
   const frameSize = 1024;
   const hopSize = 256;
@@ -207,7 +337,6 @@ export function extractVoiceFeatures(rawSamples: Float32Array, sampleRate: numbe
     hann[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (frameSize - 1)));
   }
 
-  // First pass: frame RMS for adaptive speech threshold
   const rmsList: number[] = [];
   for (let pos = 0; pos + frameSize <= data.length; pos += hopSize) {
     let s = 0;
@@ -220,7 +349,7 @@ export function extractVoiceFeatures(rawSamples: Float32Array, sampleRate: numbe
 
   if (rmsList.length === 0) {
     return {
-      version: 1,
+      version: 2,
       f0MedianHz: 160,
       f0P10Hz: 130,
       f0P90Hz: 190,
@@ -231,6 +360,10 @@ export function extractVoiceFeatures(rawSamples: Float32Array, sampleRate: numbe
       totalDurationSec: Number(totalDurationSec.toFixed(3)),
       logMel12: Array(12).fill(0),
       mfcc12: Array(12).fill(0),
+      mfccStd12: Array(12).fill(0),
+      logMelDb12: Array(12).fill(0),
+      spectralFlatness: 0.25,
+      sampleQuality: 0,
       spectralCentroidHz: 1500,
       spectralRolloffHz: 3200,
       zcr: 0.05,
@@ -242,15 +375,32 @@ export function extractVoiceFeatures(rawSamples: Float32Array, sampleRate: numbe
 
   const sortedRms = [...rmsList].sort((a, b) => a - b);
   const peakRms = sortedRms[sortedRms.length - 1] || 1e-6;
-  const noiseFloor = percentile(sortedRms, 0.2);
-  const activeThreshold = Math.max(peakRms * 0.11, noiseFloor * 1.9, 0.004);
+  const noiseFloor = percentile(sortedRms, 0.15);
+  // Cap active threshold at 55% of peak RMS so continuous speech or background beds never zero out VAD.
+  const activeThreshold = Math.min(
+    peakRms * 0.55,
+    Math.max(peakRms * 0.13, noiseFloor * 1.18, 0.0035),
+  );
 
-  const f0Values: number[] = [];
-  const melAccum = new Array(melBands).fill(0);
+  const rawF0Track: number[] = [];
   const activeRmsDb: number[] = [];
-  let centroidSum = 0;
-  let rolloffSum = 0;
-  let zcrSum = 0;
+
+  // Accumulate separate voiced-only vs all-active timbre stats
+  const voicedMelAccum = new Array(melBands).fill(0);
+  const activeMelAccum = new Array(melBands).fill(0);
+  const voicedMfccFrames: number[][] = [];
+  const activeMfccFrames: number[][] = [];
+
+  let voicedCentroidSum = 0;
+  let voicedRolloffSum = 0;
+  let voicedZcrSum = 0;
+  let voicedFlatnessSum = 0;
+  let voicedCount = 0;
+
+  let activeCentroidSum = 0;
+  let activeRolloffSum = 0;
+  let activeZcrSum = 0;
+  let activeFlatnessSum = 0;
   let activeFrames = 0;
   let totalFrames = 0;
 
@@ -263,6 +413,10 @@ export function extractVoiceFeatures(rawSamples: Float32Array, sampleRate: numbe
   const hzPerBin = rate / frameSize;
   const frameActiveFlags: boolean[] = [];
 
+  const bins = frameSize / 2 + 1;
+  const flatLoBin = Math.max(1, Math.floor(200 / hzPerBin));
+  const flatHiBin = Math.min(bins - 1, Math.floor(5500 / hzPerBin));
+
   for (let fi = 0, pos = 0; pos + frameSize <= data.length; fi++, pos += hopSize) {
     totalFrames++;
     const rms = rmsList[fi];
@@ -273,22 +427,21 @@ export function extractVoiceFeatures(rawSamples: Float32Array, sampleRate: numbe
     activeFrames++;
     activeRmsDb.push(20 * Math.log10(Math.max(1e-6, rms)));
 
-    // Pitch estimation on non-windowed centered frame (better low-F0 fidelity)
     let zc = 0;
     for (let i = 0; i < frameSize; i++) {
       const s = data[pos + i];
       frameBuf[i] = s;
       if (i > 0 && ((s >= 0 && data[pos + i - 1] < 0) || (s < 0 && data[pos + i - 1] >= 0))) zc++;
     }
-    zcrSum += zc / frameSize;
+    const frameZcr = zc / frameSize;
 
-    const f0 = estimateFramePitchHz(frameBuf, rate);
-    if (f0 !== null) f0Values.push(f0);
+    const pitchEst = estimateFramePitchYin(frameBuf, rate);
+    if (pitchEst !== null) rawF0Track.push(pitchEst.f0);
 
-    // Pre-emphasis (0.97) + Hann window for timbre/spectral analysis
+    // Mild pre-emphasis (0.55) + Hann window: boosts formants without amplifying mic hiss by +25 dB
     for (let i = 0; i < frameSize; i++) {
       const prev = i > 0 ? data[pos + i - 1] : data[pos];
-      fftReal[i] = (data[pos + i] - 0.97 * prev) * hann[i];
+      fftReal[i] = (data[pos + i] - 0.55 * prev) * hann[i];
       fftImag[i] = 0;
     }
     fftRadix2(fftReal, fftImag);
@@ -296,23 +449,32 @@ export function extractVoiceFeatures(rawSamples: Float32Array, sampleRate: numbe
     let totalPower = 0;
     let totalMag = 0;
     let weightedMag = 0;
-    const bins = frameSize / 2 + 1;
+    let logPowerSum = 0;
+    let arithPowerSum = 0;
+    let flatCount = 0;
+    const vocalHiBin = Math.min(bins - 1, Math.floor(4600 / hzPerBin));
+
     for (let k = 0; k < bins; k++) {
       const p = fftReal[k] * fftReal[k] + fftImag[k] * fftImag[k];
       const m = Math.sqrt(p);
       power[k] = p;
       mag[k] = m;
-      totalPower += p;
-      totalMag += m;
-      weightedMag += m * k * hzPerBin;
+      if (k <= vocalHiBin) {
+        totalPower += p;
+        totalMag += m;
+        weightedMag += m * k * hzPerBin;
+      }
+      if (k >= flatLoBin && k <= flatHiBin) {
+        logPowerSum += Math.log(Math.max(1e-12, p));
+        arithPowerSum += Math.max(1e-12, p);
+        flatCount++;
+      }
     }
 
-    if (totalMag > 1e-8) {
-      centroidSum += weightedMag / totalMag;
-    }
+    const centroid = totalMag > 1e-8 ? weightedMag / totalMag : 0;
     let cumulative = 0;
     const target85 = totalPower * 0.85;
-    let rolloffHz = rate * 0.45;
+    let rolloffHz = rate * 0.44;
     for (let k = 0; k < bins; k++) {
       cumulative += power[k];
       if (cumulative >= target85) {
@@ -320,45 +482,74 @@ export function extractVoiceFeatures(rawSamples: Float32Array, sampleRate: numbe
         break;
       }
     }
-    rolloffSum += rolloffHz;
+    const geoMean = flatCount > 0 ? Math.exp(logPowerSum / flatCount) : 0;
+    const arithMean = flatCount > 0 ? arithPowerSum / flatCount : 1;
+    const flatness = clamp01(geoMean / Math.max(1e-12, arithMean));
 
+    const frameLogMel: number[] = [];
     for (let m = 0; m < melBands; m++) {
       let e = 0;
       for (const [k, w] of melBank[m]) {
         e += power[k] * w;
       }
-      melAccum[m] += Math.log(Math.max(1e-10, e));
+      const lm = Math.log(Math.max(1e-10, e));
+      frameLogMel.push(lm);
+      activeMelAccum[m] += lm;
+    }
+    const frameMean = frameLogMel.reduce((a, b) => a + b, 0) / melBands;
+    const frameCentered = frameLogMel.map((v) => v - frameMean);
+    const frameMfcc = dctII(frameCentered, 12);
+
+    activeCentroidSum += centroid;
+    activeRolloffSum += rolloffHz;
+    activeZcrSum += frameZcr;
+    activeFlatnessSum += flatness;
+    activeMfccFrames.push(frameMfcc);
+
+    // Keep voiced, low-noise frames exclusively for speaker vocal-tract timbre
+    if (pitchEst !== null && pitchEst.confidence >= 0.56 && flatness < 0.62) {
+      voicedCount++;
+      voicedCentroidSum += centroid;
+      voicedRolloffSum += rolloffHz;
+      voicedZcrSum += frameZcr;
+      voicedFlatnessSum += flatness;
+      for (let m = 0; m < melBands; m++) voicedMelAccum[m] += frameLogMel[m];
+      voicedMfccFrames.push(frameMfcc);
     }
   }
 
-  // Fallback if recording was very quiet
-  const usableFrames = Math.max(1, activeFrames);
-  const logMelMean = melAccum.map((s) => s / usableFrames);
+  // Prefer voiced-only timbre when we have enough voiced frames (>= 6)
+  const useVoiced = voicedCount >= 6;
+  const timbreCount = useVoiced ? voicedCount : Math.max(1, activeFrames);
+  const melSourceAccum = useVoiced ? voicedMelAccum : activeMelAccum;
+  const mfccFrames = useVoiced ? voicedMfccFrames : activeMfccFrames;
+
+  const logMelMean = melSourceAccum.map((s) => s / timbreCount);
   const globalMelMean = logMelMean.reduce((a, b) => a + b, 0) / melBands;
   const centeredMel = logMelMean.map((v) => v - globalMelMean);
 
-  // Compress 16 log-mel bands into 12 timbre bands & L2 normalize
-  const raw12: number[] = [];
-  for (let i = 0; i < numMelOut; i++) {
-    const start = (i * melBands) / numMelOut;
-    const end = ((i + 1) * melBands) / numMelOut;
-    const lo = Math.floor(start);
-    const hi = Math.min(melBands - 1, Math.floor(end));
-    let sum = 0;
-    let cnt = 0;
-    for (let j = lo; j <= hi; j++) {
-      sum += centeredMel[j];
-      cnt++;
-    }
-    raw12.push(cnt > 0 ? sum / cnt : 0);
-  }
-  const melNorm = Math.sqrt(raw12.reduce((s, v) => s + v * v, 0)) || 1;
-  const logMel12 = raw12.map((v) => Number((v / melNorm).toFixed(4)));
+  const resampled12 = resampleVectorLinear(centeredMel, numMelOut);
+  const logMelDb12 = resampled12.map((v) => Number((v * 4.3429).toFixed(3))); // natural log -> dB-like relative slope
+  const melNorm = Math.sqrt(resampled12.reduce((s, v) => s + v * v, 0)) || 1;
+  const logMel12 = resampled12.map((v) => Number((v / melNorm).toFixed(4)));
 
   const mfcc12 = dctII(centeredMel, 12).map((v) => Number(v.toFixed(4)));
+  const mfccStd12 = Array.from({ length: 12 }, (_, idx) => {
+    if (mfccFrames.length < 3) return 0;
+    const mean = mfcc12[idx];
+    let vSum = 0;
+    for (const f of mfccFrames) {
+      const d = (f[idx] ?? 0) - mean;
+      vSum += d * d;
+    }
+    return Number(Math.sqrt(vSum / mfccFrames.length).toFixed(4));
+  });
 
-  // Pitch stats
-  const sortedF0 = [...f0Values].sort((a, b) => a - b);
+  // Clean pitch track: median filter + IQR outlier rejection
+  const smoothedF0 = medianFilterPitchTrack(rawF0Track);
+  const cleanF0 = filterPitchOutliersIqr(smoothedF0);
+  const sortedF0 = [...cleanF0].sort((a, b) => a - b);
+
   const f0MedianHz = sortedF0.length > 0 ? percentile(sortedF0, 0.5) : 160;
   const f0P10Hz = sortedF0.length > 0 ? percentile(sortedF0, 0.1) : f0MedianHz * 0.85;
   const f0P90Hz = sortedF0.length > 0 ? percentile(sortedF0, 0.9) : f0MedianHz * 1.15;
@@ -372,12 +563,10 @@ export function extractVoiceFeatures(rawSamples: Float32Array, sampleRate: numbe
     f0StdSemitones = Math.sqrt(variance);
   }
 
-  // Dynamic range (dB)
   activeRmsDb.sort((a, b) => a - b);
   const dynamicRangeDb =
     activeRmsDb.length > 4 ? clamp(percentile(activeRmsDb, 0.9) - percentile(activeRmsDb, 0.1), 0, 48) : 0;
 
-  // Approximate syllable/energy burst rate (bursts per second of speech)
   let bursts = 0;
   let prevActive = false;
   for (const act of frameActiveFlags) {
@@ -387,7 +576,6 @@ export function extractVoiceFeatures(rawSamples: Float32Array, sampleRate: numbe
   const activeDur = (activeFrames * hopSize) / rate;
   const speechRateHint = activeDur > 0.25 ? clamp(bursts / Math.max(0.5, totalDurationSec), 0.2, 8) : 0;
 
-  // Normalized 8-point energy contour over active region
   const energyContour8: number[] = [];
   const step = Math.max(1, Math.floor(rmsList.length / 8));
   for (let b = 0; b < 8; b++) {
@@ -402,26 +590,87 @@ export function extractVoiceFeatures(rawSamples: Float32Array, sampleRate: numbe
     energyContour8.push(Number(clamp((cnt > 0 ? sum / cnt : 0) / Math.max(1e-5, peakRms), 0, 1).toFixed(3)));
   }
 
-  const voicedDurationSec = (f0Values.length * hopSize) / rate;
+  const voicedDurationSec = (rawF0Track.length * hopSize) / rate;
+  const voicedRatio = clamp(rawF0Track.length / Math.max(1, totalFrames), 0, 1);
+  const spectralFlatness = (useVoiced ? voicedFlatnessSum : activeFlatnessSum) / timbreCount;
+
+  // Estimate overall sample cleanliness (0..1) based on voiced length, voiced ratio, and low noise flatness
+  const durFactor = clamp01(voicedDurationSec / 5.0);
+  const ratioFactor = clamp01((voicedRatio - 0.12) / 0.55);
+  const noiseFactor = clamp01(1 - spectralFlatness * 1.35);
+  const sampleQuality = Number((0.45 * durFactor + 0.30 * ratioFactor + 0.25 * noiseFactor).toFixed(2));
 
   return {
-    version: 1,
+    version: 2,
     f0MedianHz: Number(f0MedianHz.toFixed(1)),
     f0P10Hz: Number(f0P10Hz.toFixed(1)),
     f0P90Hz: Number(f0P90Hz.toFixed(1)),
     f0StdSemitones: Number(f0StdSemitones.toFixed(2)),
     f0RangeSemitones: Number(f0RangeSemitones.toFixed(2)),
-    voicedRatio: Number(clamp(f0Values.length / Math.max(1, totalFrames), 0, 1).toFixed(3)),
+    voicedRatio: Number(voicedRatio.toFixed(3)),
     voicedDurationSec: Number(voicedDurationSec.toFixed(3)),
     totalDurationSec: Number(totalDurationSec.toFixed(3)),
     logMel12,
     mfcc12,
-    spectralCentroidHz: Number((centroidSum / usableFrames).toFixed(1)),
-    spectralRolloffHz: Number((rolloffSum / usableFrames).toFixed(1)),
-    zcr: Number((zcrSum / usableFrames).toFixed(4)),
+    mfccStd12,
+    logMelDb12,
+    spectralFlatness: Number(spectralFlatness.toFixed(3)),
+    sampleQuality,
+    segmentCount: 1,
+    spectralCentroidHz: Number(((useVoiced ? voicedCentroidSum : activeCentroidSum) / timbreCount).toFixed(1)),
+    spectralRolloffHz: Number(((useVoiced ? voicedRolloffSum : activeRolloffSum) / timbreCount).toFixed(1)),
+    zcr: Number(((useVoiced ? voicedZcrSum : activeZcrSum) / timbreCount).toFixed(4)),
     dynamicRangeDb: Number(dynamicRangeDb.toFixed(2)),
     speechRateHint: Number(speechRateHint.toFixed(2)),
     energyContour8,
+  };
+}
+
+/**
+ * Robustly aggregate multiple clean segment feature vectors of the SAME speaker
+ * (e.g., 5–8 clean cues extracted from an MP4 pilot) using per-dimension medians.
+ */
+export function aggregateVoiceFeatures(list: readonly VoiceFeatures[]): VoiceFeatures {
+  if (list.length === 0) {
+    return extractVoiceFeatures(new Float32Array(0), 16000);
+  }
+  if (list.length === 1) return { ...list[0], segmentCount: list[0].segmentCount ?? 1 };
+
+  const medField = (pick: (f: VoiceFeatures) => number) => medianOf(list.map(pick));
+  const vecMed = (pick: (f: VoiceFeatures) => number[] | undefined, len = 12): number[] =>
+    Array.from({ length: len }, (_, i) => medianOf(list.map((f) => pick(f)?.[i] ?? 0)));
+
+  const rawMel = vecMed((f) => f.logMel12, 12);
+  const melNorm = Math.sqrt(rawMel.reduce((s, v) => s + v * v, 0)) || 1;
+  const logMel12 = rawMel.map((v) => Number((v / melNorm).toFixed(4)));
+
+  const totalVoicedDur = list.reduce((s, f) => s + f.voicedDurationSec, 0);
+  const totalDur = list.reduce((s, f) => s + f.totalDurationSec, 0);
+  const weightedQuality = list.reduce((s, f) => s + (f.sampleQuality ?? 0.5), 0) / list.length;
+
+  return {
+    version: 2,
+    f0MedianHz: Number(medField((f) => f.f0MedianHz).toFixed(1)),
+    f0P10Hz: Number(medField((f) => f.f0P10Hz).toFixed(1)),
+    f0P90Hz: Number(medField((f) => f.f0P90Hz).toFixed(1)),
+    f0StdSemitones: Number(medField((f) => f.f0StdSemitones).toFixed(2)),
+    f0RangeSemitones: Number(medField((f) => f.f0RangeSemitones).toFixed(2)),
+    voicedRatio: Number(medField((f) => f.voicedRatio).toFixed(3)),
+    voicedDurationSec: Number(totalVoicedDur.toFixed(3)),
+    totalDurationSec: Number(totalDur.toFixed(3)),
+    logMel12,
+    mfcc12: vecMed((f) => f.mfcc12, 12).map((v) => Number(v.toFixed(4))),
+    mfccStd12: vecMed((f) => f.mfccStd12, 12).map((v) => Number(v.toFixed(4))),
+    logMelDb12: vecMed((f) => f.logMelDb12, 12).map((v) => Number(v.toFixed(3))),
+    spectralFlatness: Number(medField((f) => f.spectralFlatness ?? 0.2).toFixed(3)),
+    sampleQuality: Number(clamp01(Math.max(weightedQuality, clamp01(totalVoicedDur / 8))).toFixed(2)),
+    segmentCount: list.length,
+    spectralCentroidHz: Number(medField((f) => f.spectralCentroidHz).toFixed(1)),
+    spectralRolloffHz: Number(medField((f) => f.spectralRolloffHz).toFixed(1)),
+    zcr: Number(medField((f) => f.zcr).toFixed(4)),
+    dynamicRangeDb: Number(medField((f) => f.dynamicRangeDb).toFixed(2)),
+    speechRateHint: Number(medField((f) => f.speechRateHint).toFixed(2)),
+    energyContour8: vecMed((f) => f.energyContour8, 8).map((v) => Number(v.toFixed(3))),
   };
 }
 
@@ -442,6 +691,50 @@ export function extractVoiceFeaturesFromAudioBuffer(buffer: AudioBuffer): {
   };
 }
 
+function weightedCosineSimilarity(a: number[], b: number[], weights: number[]): number {
+  const n = Math.min(a.length, b.length, weights.length);
+  if (n === 0) return 0;
+  let dot = 0;
+  let na = 0;
+  let nb = 0;
+  for (let i = 0; i < n; i++) {
+    const w = weights[i];
+    const wa = a[i] * w;
+    const wb = b[i] * w;
+    dot += wa * wb;
+    na += wa * wa;
+    nb += wb * wb;
+  }
+  const denom = Math.sqrt(na) * Math.sqrt(nb);
+  if (denom < 1e-9) return 0;
+  return clamp(dot / denom, -1, 1);
+}
+
+function pearsonCorrelation(a: number[], b: number[]): number {
+  const n = Math.min(a.length, b.length);
+  if (n < 2) return 0;
+  let ma = 0;
+  let mb = 0;
+  for (let i = 0; i < n; i++) {
+    ma += a[i];
+    mb += b[i];
+  }
+  ma /= n;
+  mb /= n;
+  let num = 0;
+  let da = 0;
+  let db = 0;
+  for (let i = 0; i < n; i++) {
+    const xa = a[i] - ma;
+    const xb = b[i] - mb;
+    num += xa * xb;
+    da += xa * xa;
+    db += xb * xb;
+  }
+  const denom = Math.sqrt(da * db);
+  return denom < 1e-9 ? 0 : clamp(num / denom, -1, 1);
+}
+
 function cosineSimilarity(a: number[], b: number[]): number {
   const n = Math.min(a.length, b.length);
   if (n === 0) return 0;
@@ -457,6 +750,9 @@ function cosineSimilarity(a: number[], b: number[]): number {
   if (denom < 1e-9) return 0;
   return clamp(dot / denom, -1, 1);
 }
+
+// Lower weight on MFCC[0] (global spectral tilt / mic EQ) and higher weight on formant coeffs 1..9
+const MFCC_CHANNEL_ROBUST_WEIGHTS = [0.42, 1.0, 1.15, 1.15, 1.1, 1.05, 1.0, 0.92, 0.85, 0.78, 0.7, 0.62];
 
 function pickVerdict(overall: number, mode: 'sample' | 'profile'): string {
   const prefix = mode === 'profile' ? 'Wstępnie: ' : '';
@@ -481,62 +777,128 @@ function pickSuggestedPreset(
   return fallbackPreset;
 }
 
+export interface ProfileMatchOptions {
+  strategy?: 'natural' | 'with_fx';
+}
+
 /**
- * Compare a collaborator's voice features against an uploaded original character voice sample.
- * Weights: Pitch F0 (30%), Timbre MFCC+Log-Mel (35%), Expressive Range (12%), Brightness (13%), Dynamics (10%).
+ * Compare a collaborator's voice features against a character reference voice sample (e.g. cut from MP4).
+ * Uses channel-robust MFCC weighting (reduced mic-tilt sensitivity), Log-Mel Pearson+Cosine,
+ * FX-strategy awareness, real sample-quality confidence, and Polish explanations.
  */
 export function compareVoiceFeatures(
   candidate: VoiceFeatures,
   reference: VoiceFeatures,
   defaultPreset: VoicePresetId = 'studio_pro',
+  options?: ProfileMatchOptions,
 ): VoiceMatchScore {
+  const strategy = options?.strategy ?? 'natural';
   const pitchDiffSemitones = 12 * Math.log2(Math.max(40, reference.f0MedianHz) / Math.max(40, candidate.f0MedianHz));
   const absPitch = Math.abs(pitchDiffSemitones);
-  // Gaussian-like smooth decay: 0 st -> 100%, 3 st -> 79%, 6 st -> 40%, 12 st -> 6%
-  const pitchScore = 100 * Math.exp(-(absPitch * absPitch) / 36);
 
-  // Timbre: cosine similarity over MFCC (emphasizes vocal tract envelope) + centered Log-Mel bands
-  const mfccCos = (cosineSimilarity(candidate.mfcc12, reference.mfcc12) + 1) / 2;
+  // In 'with_fx' mode, allow moderate pitch-shift (~3.5 st) with a gentler penalty
+  const effectivePitchDist = strategy === 'with_fx' ? Math.max(0, absPitch - 3.2) : absPitch;
+  const pitchCenterScore = 100 * Math.exp(-(effectivePitchDist * effectivePitchDist) / 36);
+
+  // Also check P10..P90 register overlap so expressive speakers still score naturally
+  const ovLo = Math.max(candidate.f0P10Hz, reference.f0P10Hz);
+  const ovHi = Math.min(candidate.f0P90Hz, reference.f0P90Hz);
+  const ovSt = ovHi > ovLo ? 12 * Math.log2(ovHi / ovLo) : 0;
+  const refSpan = Math.max(3, 12 * Math.log2(Math.max(41, reference.f0P90Hz) / Math.max(40, reference.f0P10Hz)));
+  const overlapBonus = clamp01(ovSt / Math.min(refSpan, 9)) * 100;
+  const pitchScore = clamp(0.76 * pitchCenterScore + 0.24 * overlapBonus, 0, 100);
+
+  // Channel-robust timbre: de-emphasize C1 mic tilt, combine MFCC cosine + Log-Mel Pearson/cosine
+  const mfccCos = (weightedCosineSimilarity(candidate.mfcc12, reference.mfcc12, MFCC_CHANNEL_ROBUST_WEIGHTS) + 1) / 2;
   const melCos = (cosineSimilarity(candidate.logMel12, reference.logMel12) + 1) / 2;
-  const rawTimbre = 0.58 * mfccCos + 0.42 * melCos;
-  // Slightly sharpen typical human-speech cosine band [0.45..0.98] -> [0..100]
-  const timbreScore = clamp(((rawTimbre - 0.35) / 0.62) * 100, 0, 100);
+  const melCorr = (pearsonCorrelation(candidate.logMel12, reference.logMel12) + 1) / 2;
+  const hasStd =
+    candidate.mfccStd12 && reference.mfccStd12 && candidate.mfccStd12.length === 12 && reference.mfccStd12.length === 12;
+  const stdCos = hasStd ? (cosineSimilarity(candidate.mfccStd12!, reference.mfccStd12!) + 1) / 2 : melCos;
+
+  const rawTimbre = hasStd
+    ? 0.44 * mfccCos + 0.24 * melCos + 0.18 * melCorr + 0.14 * stdCos
+    : 0.50 * mfccCos + 0.28 * melCos + 0.22 * melCorr;
+  const timbreScore = clamp(((rawTimbre - 0.36) / 0.62) * 100, 0, 100);
 
   // Pitch spread / expressiveness
   const rangeDiff = Math.abs(candidate.f0RangeSemitones - reference.f0RangeSemitones);
   const stdDiff = Math.abs(candidate.f0StdSemitones - reference.f0StdSemitones);
-  const rangeScore = 100 * Math.exp(-((rangeDiff * 0.55 + stdDiff * 0.9) ** 2) / 34);
+  const rangeScore = 100 * Math.exp(-((rangeDiff * 0.5 + stdDiff * 0.85) ** 2) / 42);
 
-  // Spectral brightness & texture (centroid + rolloff + ZCR)
-  const centroidNormDiff = Math.abs(candidate.spectralCentroidHz - reference.spectralCentroidHz) / 1400;
-  const rolloffNormDiff = Math.abs(candidate.spectralRolloffHz - reference.spectralRolloffHz) / 2800;
+  // Spectral brightness & texture (tolerant to headset EQ tilt vs compressed MP4 AAC)
+  const centroidNormDiff = Math.abs(Math.log2(Math.max(180, candidate.spectralCentroidHz) / Math.max(180, reference.spectralCentroidHz))) / 1.15;
+  const rolloffNormDiff = Math.abs(Math.log2(Math.max(250, candidate.spectralRolloffHz) / Math.max(250, reference.spectralRolloffHz))) / 1.25;
   const zcrNormDiff = Math.abs(candidate.zcr - reference.zcr) / 0.14;
-  const brightnessDist = 0.5 * centroidNormDiff + 0.32 * rolloffNormDiff + 0.18 * zcrNormDiff;
-  const brightnessScore = 100 * Math.exp(-brightnessDist * brightnessDist * 1.45);
+  const brightnessDist = 0.50 * centroidNormDiff + 0.32 * rolloffNormDiff + 0.18 * zcrNormDiff;
+  const brightnessScore = 100 * Math.exp(-brightnessDist * brightnessDist * 0.9);
 
   // Dynamics & articulation energy
-  const dynDiff = Math.abs(candidate.dynamicRangeDb - reference.dynamicRangeDb) / 16;
-  const rateDiff = Math.abs(candidate.speechRateHint - reference.speechRateHint) / 3.2;
-  const dynDist = 0.65 * dynDiff + 0.35 * rateDiff;
-  const dynamicsScore = 100 * Math.exp(-dynDist * dynDist * 1.3);
+  const dynDiff = Math.abs(candidate.dynamicRangeDb - reference.dynamicRangeDb) / 18;
+  const rateDiff = Math.abs(candidate.speechRateHint - reference.speechRateHint) / 3.5;
+  const dynDist = 0.62 * dynDiff + 0.38 * rateDiff;
+  const dynamicsScore = 100 * Math.exp(-dynDist * dynDist * 1.0);
 
   const overall = clamp(
-    0.30 * pitchScore + 0.35 * timbreScore + 0.12 * rangeScore + 0.13 * brightnessScore + 0.10 * dynamicsScore,
+    strategy === 'with_fx'
+      ? 0.27 * pitchScore + 0.40 * timbreScore + 0.12 * rangeScore + 0.12 * brightnessScore + 0.09 * dynamicsScore
+      : 0.36 * pitchScore + 0.37 * timbreScore + 0.11 * rangeScore + 0.09 * brightnessScore + 0.07 * dynamicsScore,
     0,
     100,
   );
 
   const minVoiced = Math.min(candidate.voicedDurationSec, reference.voicedDurationSec);
+  const minQuality = Math.min(candidate.sampleQuality ?? 0.65, reference.sampleQuality ?? 0.65);
   const confidence: 'high' | 'medium' | 'low' =
-    minVoiced >= 2.2 ? 'high' : minVoiced >= 0.9 ? 'medium' : 'low';
+    minVoiced >= 2.4 && minQuality >= 0.52 ? 'high' : minVoiced >= 0.95 ? 'medium' : 'low';
 
   const centroidDiff = reference.spectralCentroidHz - candidate.spectralCentroidHz;
-  const eqHighDb = clamp(Math.round((centroidDiff / 450) * 2) / 2, -4, 4.5);
-  const eqLowDb = clamp(Math.round((-centroidDiff / 600) * 2) / 2, -3.5, 4);
+  const eqHighDb = clamp(Math.round((centroidDiff / 480) * 2) / 2, -4, 4.5);
+  const eqLowDb = clamp(Math.round((-centroidDiff / 650) * 2) / 2, -3.5, 4);
   const suggestedPitch = clamp(Math.round(pitchDiffSemitones * 2) / 2, -8, 8);
 
+  const reasons: string[] = [];
+  const cautions: string[] = [];
+  const roundedOverall = Math.round(overall);
+
+  if (absPitch <= 1.8) {
+    reasons.push(
+      `Rejestr głosu bardzo bliski oryginałowi (${Math.round(candidate.f0MedianHz)} vs ${Math.round(reference.f0MedianHz)} Hz).`,
+    );
+  } else if (strategy === 'with_fx' && absPitch <= 4.8) {
+    reasons.push(
+      `Po lekkiej korekcie tonacji (${suggestedPitch > 0 ? '+' : ''}${suggestedPitch} st) rejestr trafi w rolę.`,
+    );
+  } else if (absPitch >= 4.0) {
+    cautions.push(
+      pitchDiffSemitones > 0
+        ? `Głos niższy od referencji o ${absPitch.toFixed(1)} półt. (${Math.round(candidate.f0MedianHz)} vs ${Math.round(reference.f0MedianHz)} Hz).`
+        : `Głos wyższy od referencji o ${absPitch.toFixed(1)} półt. (${Math.round(candidate.f0MedianHz)} vs ${Math.round(reference.f0MedianHz)} Hz).`,
+    );
+  }
+
+  if (timbreScore >= 78) {
+    reasons.push(`Barwa formantowa MFCC bardzo zbliżona do próbki postaci (${Math.round(timbreScore)}%).`);
+  } else if (timbreScore < 55) {
+    cautions.push('Barwa głosu wyraźnie odbiega od referencji — sprawdź odsłuch A/B.');
+  }
+
+  if ((reference.segmentCount ?? 1) >= 3) {
+    reasons.push(`Porównano z uśrednioną referencją z ${reference.segmentCount} czystych kwestii postaci.`);
+  }
+
+  if (minVoiced < 1.8) {
+    cautions.push('Krótka próbka dźwięczna (< 2 s) — nagraj 6–10 s mowy dla stabilniejszego wyniku.');
+  } else if (minQuality < 0.42) {
+    cautions.push('Wykryto sporo tła/muzyki w próbce — wynik ma niższą pewność.');
+  }
+
+  if (candidate.version === 1 || reference.version === 1) {
+    cautions.push('Starsza próbka v1 — kliknij „Przelicz próbki v2” lub wytnij ponownie z MP4.');
+  }
+
   return {
-    overall: Math.round(overall),
+    overall: roundedOverall,
     pitchScore: Math.round(pitchScore),
     timbreScore: Math.round(timbreScore),
     rangeScore: Math.round(rangeScore),
@@ -545,7 +907,10 @@ export function compareVoiceFeatures(
     pitchDiffSemitones: Number(pitchDiffSemitones.toFixed(1)),
     confidence,
     mode: 'sample',
-    verdict: pickVerdict(Math.round(overall), 'sample'),
+    matchStrategy: strategy,
+    verdict: pickVerdict(roundedOverall, 'sample'),
+    reasons: reasons.slice(0, 3),
+    cautions: cautions.slice(0, 2),
     suggestedFx: {
       pitchSemitones: suggestedPitch,
       eqLowDb,
@@ -555,38 +920,30 @@ export function compareVoiceFeatures(
   };
 }
 
-export interface ProfileMatchOptions {
-  strategy?: 'natural' | 'with_fx';
-}
-
-function clamp01(v: number): number {
-  return clamp(v, 0, 1);
-}
-
 /**
- * Estimate candidate vocal grit/roughness/noisiness (0..1) from zero-crossing rate,
- * high-vs-low log-mel energy balance, and spectral rolloff.
- * Distinguishes husky/gravelly voices (Husk, Striker, Mr. Howl) from smooth ones (Vox, Stolas).
+ * Estimate candidate vocal grit/roughness/noisiness (0..1).
+ * Uses pre-normalization log-mel dB slope when available (v2), fixing the old v1 L2-offset bug.
  */
 function estimateVoiceGravel(f: VoiceFeatures): number {
-  const zcrNorm = clamp01((f.zcr - 0.045) / 0.14);
-  const lowBand =
-    f.logMel12.length >= 12
-      ? (f.logMel12[0] + f.logMel12[1] + f.logMel12[2]) / 3
-      : 0;
-  const highBand =
-    f.logMel12.length >= 12
-      ? (f.logMel12[8] + f.logMel12[9] + f.logMel12[10] + f.logMel12[11]) / 4
-      : 0;
-  // Higher relative high-band energy at low pitch often correlates with fry/gravel/rasp
-  const highLowRatio = clamp01((highBand - lowBand + 3.8) / 4.2);
-  const lowPitchBonus = f.f0MedianHz > 0 && f.f0MedianHz < 145 ? 0.22 : f.f0MedianHz < 180 ? 0.08 : 0;
-  return clamp01(0.42 * zcrNorm + 0.36 * highLowRatio + lowPitchBonus);
+  const zcrNorm = clamp01((f.zcr - 0.035) / 0.12);
+  let highLowRatio = 0.4;
+
+  if (f.logMelDb12 && f.logMelDb12.length >= 12) {
+    const lowDb = (f.logMelDb12[0] + f.logMelDb12[1] + f.logMelDb12[2]) / 3;
+    const highDb = (f.logMelDb12[8] + f.logMelDb12[9] + f.logMelDb12[10] + f.logMelDb12[11]) / 4;
+    // Relative high-to-low slope in dB (typical voiced speech falls roughly -18..-2 dB)
+    highLowRatio = clamp01((highDb - lowDb + 16) / 14);
+  } else {
+    // Fallback for legacy v1 features (L2-normalized logMel12 lies roughly in [-0.6, +0.6])
+    const rollNorm = clamp01((f.spectralRolloffHz - 1800) / 3600);
+    highLowRatio = rollNorm;
+  }
+
+  const flatnessNorm = f.spectralFlatness !== undefined ? clamp01((f.spectralFlatness - 0.03) / 0.35) : 0.3;
+  const lowPitchBonus = f.f0MedianHz > 0 && f.f0MedianHz < 142 ? 0.20 : f.f0MedianHz < 175 ? 0.07 : 0;
+  return clamp01(0.32 * zcrNorm + 0.30 * highLowRatio + 0.18 * flatnessNorm + lowPitchBonus);
 }
 
-/**
- * Estimate candidate energy/expressiveness (0..1) from pitch range, std and dynamic range.
- */
 function estimateVoiceEnergy(f: VoiceFeatures): number {
   const rangeNorm = clamp01(f.f0RangeSemitones / 14);
   const stdNorm = clamp01(f.f0StdSemitones / 5.2);
@@ -594,9 +951,6 @@ function estimateVoiceEnergy(f: VoiceFeatures): number {
   return clamp01(0.42 * rangeNorm + 0.3 * stdNorm + 0.28 * dynNorm);
 }
 
-/**
- * Estimate candidate speaking tempo / articulation pace (0..1) from speechRateHint & voicedRatio.
- */
 function estimateSpeechPace(f: VoiceFeatures): number {
   const rateNorm = clamp01((f.speechRateHint - 1.5) / 5.0);
   const densityNorm = clamp01((f.voicedRatio - 0.25) / 0.6);
@@ -604,9 +958,7 @@ function estimateSpeechPace(f: VoiceFeatures): number {
 }
 
 /**
- * Multi-feature acoustic match against a character archetype profile (no manual reference audio needed).
- * Combines P10–P90 register overlap + F0 median, log-scale brightness (centroid + rolloff),
- * vocal grit/texture (ZCR + high/low log-mel balance), melodic expressiveness, and speaking energy/pace.
+ * Multi-feature acoustic match against a character archetype profile (fallback when no MP4 ref exists).
  */
 export function compareAgainstProfile(
   candidate: VoiceFeatures,
@@ -620,7 +972,6 @@ export function compareAgainstProfile(
   const candP10 = Math.max(40, candidate.f0P10Hz || candMed * 0.85);
   const candP90 = Math.max(candP10 + 1, candidate.f0P90Hz || candMed * 1.18);
 
-  // 1) Multi-point pitch & P10–P90 register overlap
   let edgeDiffSt = 0;
   if (candMed < minHz) edgeDiffSt = 12 * Math.log2(minHz / candMed);
   else if (candMed > maxHz) edgeDiffSt = 12 * Math.log2(candMed / maxHz);
@@ -634,27 +985,24 @@ export function compareAgainstProfile(
   const targetSpanSt = Math.max(3, 12 * Math.log2(maxHz / Math.max(40, minHz)));
   const overlapRatio = clamp01(overlapSt / Math.min(targetSpanSt, 8));
 
-  // In 'with_fx' mode, allow moderate pitch-shift (±4 semitones) with a softer penalty
   const fxAdjustedEdge = strategy === 'with_fx' ? Math.max(0, edgeDiffSt - 3.2) : edgeDiffSt;
   const fxAdjustedMid = strategy === 'with_fx' ? Math.max(0, absMidDiff - 3.5) : absMidDiff;
   const edgeScore = 100 * Math.exp(-(fxAdjustedEdge * fxAdjustedEdge) / 26);
   const centerScore = 100 * Math.exp(-(fxAdjustedMid * fxAdjustedMid) / 68);
   const pitchScore = clamp(0.55 * edgeScore + 0.25 * centerScore + 20 * overlapRatio, 8, 100);
 
-  // 2) Log-scale brightness combining spectral centroid and spectral rolloff
-  const centroidLogBright = clamp01((Math.log2(Math.max(200, candidate.spectralCentroidHz)) - Math.log2(650)) / 2.2);
-  const rolloffLogBright = clamp01((Math.log2(Math.max(500, candidate.spectralRolloffHz || 2200)) - Math.log2(1400)) / 2.4);
-  const candBright = 0.65 * centroidLogBright + 0.35 * rolloffLogBright;
+  // Calibrated log-scale brightness matching mild pre-emphasis (0.55) vocal spectrum
+  const centroidLogBright = clamp01((Math.log2(Math.max(180, candidate.spectralCentroidHz)) - Math.log2(320)) / 2.25);
+  const rolloffLogBright = clamp01((Math.log2(Math.max(200, candidate.spectralRolloffHz || 1400)) - Math.log2(350)) / 2.8);
+  const candBright = 0.68 * centroidLogBright + 0.32 * rolloffLogBright;
   const brightDiff = Math.abs(candBright - profile.expectedBrightness);
   const brightnessScore = clamp(100 * (1 - brightDiff * 1.18), 12, 100);
 
-  // 3) Texture / vocal grit / rasp compatibility (proxy for timbre without reference audio)
   const candGravel = estimateVoiceGravel(candidate);
   const expectedGravel = profile.expectedGravel ?? 0.35;
   const gravelDiff = Math.abs(candGravel - expectedGravel);
-  const textureScore = clamp(100 * Math.exp(-(gravelDiff * gravelDiff) / 0.24), 18, 100);
+  const textureScore = clamp(100 * Math.exp(-(gravelDiff * gravelDiff) / 0.22), 18, 100);
 
-  // 4) Melodic expressiveness & intonation range (lenient floor: short audition reads vary less than full scenes)
   const rangeDiff = Math.abs(candidate.f0RangeSemitones - profile.expectedRangeSemitones);
   const stdExpected = profile.expectedRangeSemitones * 0.34;
   const stdDiff = Math.abs((candidate.f0StdSemitones || rangeDiff * 0.3) - stdExpected);
@@ -665,7 +1013,6 @@ export function compareAgainstProfile(
     100,
   );
 
-  // 5) Dynamics, energy & speaking pace (softer penalty so calm natural reads still match expressive roles)
   const candEnergy = estimateVoiceEnergy(candidate);
   const expectedEnergy = profile.expectedEnergy ?? 0.6;
   const energyDiff = Math.abs(candEnergy - expectedEnergy);
@@ -678,42 +1025,28 @@ export function compareAgainstProfile(
   const energyScore = clamp(0.42 * energyFit + 0.28 * paceFit + 0.30 * dynQuality, 35, 98);
   const dynamicsScore = energyScore;
 
-  // Composite timbre estimate (without original audio MFCC)
   const timbreScore = Math.round(0.48 * brightnessScore + 0.34 * textureScore + 0.18 * pitchScore);
 
-  // Overall weighted score — pitch & brightness dominate natural matching; FX mode shifts weight toward timbre/energy
   const overallRaw =
     strategy === 'with_fx'
-      ? 0.29 * pitchScore +
-        0.24 * brightnessScore +
-        0.19 * textureScore +
-        0.15 * rangeScore +
-        0.13 * energyScore
-      : 0.43 * pitchScore +
-        0.23 * brightnessScore +
-        0.14 * textureScore +
-        0.11 * rangeScore +
-        0.09 * energyScore;
+      ? 0.29 * pitchScore + 0.24 * brightnessScore + 0.19 * textureScore + 0.15 * rangeScore + 0.13 * energyScore
+      : 0.43 * pitchScore + 0.23 * brightnessScore + 0.14 * textureScore + 0.11 * rangeScore + 0.09 * energyScore;
   const overall = Math.round(clamp(overallRaw, 0, 100));
 
-  // Real confidence metric based on voiced speech length & cleanliness
   const confidence: VoiceMatchScore['confidence'] =
-    candidate.voicedDurationSec >= 4.2 && candidate.voicedRatio >= 0.45
+    candidate.voicedDurationSec >= 4.2 && candidate.voicedRatio >= 0.42
       ? 'high'
       : candidate.voicedDurationSec >= 1.8
       ? 'medium'
       : 'low';
 
-  // Human-readable Polish reasons & cautions
   const reasons: string[] = [];
   const cautions: string[] = [];
 
   if (edgeDiffSt <= 1.2) {
     reasons.push(`Naturalny rejestr (${Math.round(candMed)} Hz) trafia prosto w zakres ${minHz}–${maxHz} Hz.`);
   } else if (overlapRatio >= 0.35) {
-    reasons.push(
-      `Zakres głosu (${Math.round(candP10)}–${Math.round(candP90)} Hz) pokrywa część rejestru roli.`,
-    );
+    reasons.push(`Zakres głosu (${Math.round(candP10)}–${Math.round(candP90)} Hz) pokrywa część rejestru roli.`);
   } else if (strategy === 'with_fx' && absMidDiff <= 4.5) {
     reasons.push(`Po lekkiej korekcie tonacji (${midDiff > 0 ? '+' : ''}${midDiff.toFixed(1)} st) rejestr siądzie idealnie.`);
   } else {
@@ -752,7 +1085,6 @@ export function compareAgainstProfile(
     cautions.push('Krótka próbka (< 3 s) — nagraj 6–10 s mowy dla trafniejszego wyniku.');
   }
 
-  // Smart EQ & pitch suggestions
   const eqShift = clamp(Math.round((profile.expectedBrightness - candBright) * 5 * 2) / 2, -3, 3);
   const suggestedPitch =
     strategy === 'natural'
@@ -794,7 +1126,6 @@ export interface CastAssignment {
 
 /**
  * Find the highest-total-score 1-to-1 casting assignment between collaborators and characters.
- * Uses exact backtracking for small sets (≤ 9 collaborators and ≤ 12 chars) and greedy fallback otherwise.
  */
 export function computeBestCastAssignment(
   collaborators: Array<{ id: string; name: string }>,
@@ -808,7 +1139,6 @@ export function computeBestCastAssignment(
 
   const getScore = (ci: number, ri: number) => matrix[collaborators[ci].id]?.[characters[ri].key]?.overall ?? 0;
 
-  // Greedy fallback for large matrices
   if (rows > 8 || cols > 12) {
     const pairs: Array<{ ci: number; ri: number; s: number }> = [];
     for (let ci = 0; ci < rows; ci++) {
@@ -832,7 +1162,6 @@ export function computeBestCastAssignment(
     return out;
   }
 
-  // Exact branch-and-bound maximization
   const rowMax = Array.from({ length: rows }, (_, ci) =>
     Math.max(0, ...Array.from({ length: cols }, (_, ri) => getScore(ci, ri))),
   );

@@ -162,7 +162,7 @@ describe('voiceMatcher feature extraction & comparison', () => {
 
   it('scores multi-feature profiles with reasons/cautions and rewards FX strategy on shifted pitch', () => {
     const lowGravelly = extractVoiceFeatures(
-      synthVoice({ f0Hz: 112, durationSec: 5, brightness: 0.35, vibratoSemitones: 0.8 }),
+      synthVoice({ f0Hz: 112, durationSec: 5, sampleRate: 48000, brightness: 0.35, vibratoSemitones: 0.8 }),
       48000,
     );
     const husk = HAZBIN_ROSTER.find((c) => c.key === 'husk')!;
@@ -176,7 +176,10 @@ describe('voiceMatcher feature extraction & comparison', () => {
     assert.equal(natHusk.matchStrategy, 'natural');
 
     // Voice ~3 semitones below Charlie's min should score higher with FX pitch flexibility
-    const borderline = extractVoiceFeatures(synthVoice({ f0Hz: 178, durationSec: 4.5, brightness: 0.72 }), 48000);
+    const borderline = extractVoiceFeatures(
+      synthVoice({ f0Hz: 178, durationSec: 4.5, sampleRate: 48000, brightness: 0.72 }),
+      48000,
+    );
     const charlie = HAZBIN_ROSTER.find((c) => c.key === 'charlie')!;
     const nat = compareAgainstProfile(borderline, charlie, { strategy: 'natural' });
     const fx = compareAgainstProfile(borderline, charlie, { strategy: 'with_fx' });
