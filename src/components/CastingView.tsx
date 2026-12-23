@@ -349,7 +349,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
     }
     const blob = await loadSampleBlob(sample.audioId);
     if (!blob) {
-      onNotify('Nie udało się odtworzyć pliku audio tej próbki.', 'warn');
+      onNotify('Nagrania tej próbki nie ma ani w pokoju, ani na tym urządzeniu. Wyśle je studio otwarte tam, gdzie próbka powstała.', 'warn');
       return;
     }
     try {
@@ -374,7 +374,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
     }
     const blob = await loadSampleBlob(sample.audioId);
     if (!blob) {
-      onNotify('Nie udało się odtworzyć pliku audio tej próbki.', 'warn');
+      onNotify('Nagrania tej próbki nie ma ani w pokoju, ani na tym urządzeniu. Wyśle je studio otwarte tam, gdzie próbka powstała.', 'warn');
       return;
     }
     try {

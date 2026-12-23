@@ -155,6 +155,8 @@ const CHAR_PALETTE = ['#f43f5e', '#f4f4f5', '#a1a1aa', '#b197fc', '#ffa94d', '#3
 
 const LOCAL_MODE_KEY = 'haraka_local_mode_v1';
 
+const RESEND_HINT = 'Plik jest na tym urządzeniu. Wyślesz go ponownie w oknie pokoju: „Synchronizuj nagrania teraz”.';
+
 export default function App() {
   const [projects, setProjects] = useState<DubbingProject[]>([]);
   const [project, setProjectState] = useState<DubbingProject>(() => createBlankProject('Nowy projekt'));
@@ -177,7 +179,7 @@ export default function App() {
     projectRef.current = next;
     setProjectState(next);
   }, []);
-  const { toasts, notify, dismissToast } = useToasts();
+  const { toasts, notify, dismissToast, dismissAll } = useToasts();
   const { updateAvailable, applyUpdate, dismiss: dismissUpdate } = useAppUpdatePrompt();
   const {
     canUndo,
@@ -569,10 +571,7 @@ export default function App() {
     async (session: CollabSession, audioId: string) => {
       try {
         const existing = await loadMediaBlob(audioId).catch(() => null);
-        if (existing) {
-          uploadedMediaIdsRef.current.add(audioId);
-          return false;
-        }
+        if (existing) return false;
         const blob = await downloadRoomAudio(session, audioId);
         if (!blob) return false;
         // The room stores videos without their type, and some browsers refuse to play such a file.
@@ -599,6 +598,10 @@ export default function App() {
       setSyncingMedia(true);
       try {
         const remoteMeta = await listRoomMedia(sess.roomId, sess.token);
+        if (!remoteMeta) {
+          notify('Nie udało się sprawdzić plików w pokoju. Nagrania są bezpieczne na tym urządzeniu.', 'warn');
+          return;
+        }
         const remoteIds = new Set(remoteMeta.map((m) => m.id));
         let downloaded = 0;
         let uploaded = 0;
@@ -611,9 +614,15 @@ export default function App() {
           if (got) downloaded += 1;
         }
 
-        // Push any local audio from active project that isn't in cloud yet
-        const localAudioItems = collectProjectAudioIds(proj);
-        for (const item of localAudioItems) {
+        // Push any local audio of this project and of the casting tab that isn't in the room yet
+        const casting = (await listRoomVoiceSamples(sess)).flatMap((s) =>
+          s.audioId
+            ? [{ id: s.audioId, kind: s.kind === 'character_ref' ? ('ref_sample' as const) : ('voice_sample' as const), label: s.subjectName }]
+            : []
+        );
+        const failed: string[] = [];
+        let reason = '';
+        for (const item of [...collectProjectAudioIds(proj), ...casting]) {
           if (remoteIds.has(item.id) || uploadedMediaIdsRef.current.has(item.id)) continue;
           const blob = await loadMediaBlob(item.id).catch(() => null);
           if (!blob || blob.size > 24 * 1024 * 1024) continue;
@@ -622,7 +631,15 @@ export default function App() {
             uploadedMediaIdsRef.current.add(item.id);
             collabChannelRef.current?.broadcastMediaUploaded(item.id, item.kind, item.label, sess.nickname);
             uploaded += 1;
+          } else {
+            failed.push(item.label || 'nagranie');
+            reason = res.message ?? '';
+            // One failed file after several attempts means the rest would only wait in vain.
+            if (failed.length >= 2) break;
           }
+        }
+        if (failed.length > 0) {
+          notify(`Nie wszystkie pliki trafiły do pokoju (m.in. „${failed[0]}”). ${reason} ${RESEND_HINT}`, 'warn');
         }
 
         if (downloaded > 0 || uploaded > 0) {
@@ -646,7 +663,7 @@ export default function App() {
         uploadedMediaIdsRef.current.add(audioId);
         collabChannelRef.current?.broadcastMediaUploaded(audioId, kind, label, sess.nickname);
       } else {
-        notify(`Nie udało się wysłać nagrania do pokoju: ${res.message || 'błąd sieci'}.`, 'warn');
+        notify(`Nie wysłano „${label || 'nagranie'}” do pokoju. ${res.message ?? ''} ${RESEND_HINT}`, 'warn');
       }
     },
     [notify]
@@ -3631,7 +3648,7 @@ export default function App() {
         </div>
       )}
 
-      <ToastBar toasts={toasts} onDismiss={dismissToast} />
+      <ToastBar toasts={toasts} onDismiss={dismissToast} onDismissAll={dismissAll} />
     </div>
   );
 }

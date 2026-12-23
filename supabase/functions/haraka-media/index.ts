@@ -1,4 +1,5 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+// No external imports on purpose: with supabase-js imported from a URL the deployed function failed to
+// start (BOOT_ERROR) and browsers saw every request as "Failed to fetch". Plain REST needs nothing.
 
 const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -11,6 +12,17 @@ const CORS_HEADERS: Record<string, string> = {
 const MAX_BYTES = 25 * 1024 * 1024;
 const ALLOWED_KINDS = new Set(['take', 'sfx', 'music', 'original', 'voice_sample', 'ref_sample']);
 const BUCKET = 'haraka-audio';
+const BUCKET_MIME_TYPES = new Set([
+  'audio/webm',
+  'audio/ogg',
+  'audio/mpeg',
+  'audio/mp4',
+  'audio/wav',
+  'audio/x-wav',
+  'audio/flac',
+  'audio/aac',
+  'audio/x-m4a',
+]);
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -47,21 +59,35 @@ function constantTimeEq(a: string, b: string): boolean {
   return diff === 0;
 }
 
-Deno.serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: CORS_HEADERS });
-  }
-
+/** Calls the project's own REST or Storage API with the service key. */
+function backend(path: string, init: RequestInit = {}): Promise<Response> {
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  if (!supabaseUrl || !serviceKey) {
-    return json({ ok: false, error: 'server_misconfigured' }, 500);
+  if (!supabaseUrl || !serviceKey) throw new Error('server_misconfigured');
+  const headers = new Headers(init.headers);
+  headers.set('apikey', serviceKey);
+  headers.set('Authorization', `Bearer ${serviceKey}`);
+  return fetch(`${supabaseUrl}${path}`, { ...init, headers });
+}
+
+async function selectOne<T>(table: string, filters: Record<string, string>, columns: string): Promise<T | null> {
+  const query = new URLSearchParams({ select: columns, limit: '1' });
+  for (const [column, value] of Object.entries(filters)) query.set(column, `eq.${value}`);
+  const res = await backend(`/rest/v1/${table}?${query}`);
+  if (!res.ok) throw new Error(`select ${table}: ${res.status} ${await res.text()}`);
+  const rows = (await res.json()) as T[];
+  return rows[0] ?? null;
+}
+
+function decodeHeader(raw: string | null): string {
+  try {
+    return decodeURIComponent(raw ?? '');
+  } catch {
+    return raw ?? '';
   }
+}
 
-  const admin = createClient(supabaseUrl, serviceKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-
+async function handle(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const roomId = safeRoomId(req.headers.get('x-room-id') ?? url.searchParams.get('room_id') ?? '');
   const token = (req.headers.get('x-room-token') ?? url.searchParams.get('token') ?? '').trim();
@@ -71,37 +97,30 @@ Deno.serve(async (req: Request) => {
     return json({ ok: false, error: 'unauthorized', message: 'Brak poprawnego kodu pokoju lub tokenu.' }, 401);
   }
 
-  const { data: room, error: roomErr } = await admin
-    .from('haraka_rooms')
-    .select('id, channel_secret')
-    .eq('id', roomId)
-    .maybeSingle();
-
-  if (roomErr || !room || !constantTimeEq(String(room.channel_secret), token)) {
+  const room = await selectOne<{ channel_secret: string }>('haraka_rooms', { id: roomId }, 'channel_secret');
+  if (!room || !constantTimeEq(String(room.channel_secret), token)) {
     return json({ ok: false, error: 'unauthorized', message: 'Brak dostępu do pokoju.' }, 401);
   }
 
+  if (!['GET', 'POST', 'PUT', 'DELETE'].includes(req.method)) {
+    return json({ ok: false, error: 'method_not_allowed' }, 405);
+  }
+  if (!audioId) return json({ ok: false, error: 'missing_audio_id' }, 400);
+
   if (req.method === 'GET') {
-    if (!audioId) {
-      return json({ ok: false, error: 'missing_audio_id' }, 400);
-    }
-    const { data: meta, error: metaErr } = await admin
-      .from('haraka_media')
-      .select('id, storage_path, mime_type, size_bytes')
-      .eq('id', audioId)
-      .eq('room_id', roomId)
-      .maybeSingle();
+    const meta = await selectOne<{ storage_path: string; mime_type: string }>(
+      'haraka_media',
+      { id: audioId, room_id: roomId },
+      'storage_path,mime_type',
+    );
+    if (!meta) return json({ ok: false, error: 'not_found' }, 404);
 
-    if (metaErr || !meta) {
-      return json({ ok: false, error: 'not_found' }, 404);
-    }
-
-    const { data: blob, error: dlErr } = await admin.storage.from(BUCKET).download(meta.storage_path);
-    if (dlErr || !blob) {
+    const file = await backend(`/storage/v1/object/${BUCKET}/${meta.storage_path}`);
+    if (!file.ok) {
+      await file.body?.cancel();
       return json({ ok: false, error: 'storage_not_found' }, 404);
     }
-
-    return new Response(blob, {
+    return new Response(file.body, {
       status: 200,
       headers: {
         ...CORS_HEADERS,
@@ -111,100 +130,87 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  if (req.method === 'POST' || req.method === 'PUT') {
-    if (!audioId) {
-      return json({ ok: false, error: 'missing_audio_id' }, 400);
-    }
-    const { data: existing } = await admin
-      .from('haraka_media')
-      .select('id, room_id')
-      .eq('id', audioId)
-      .maybeSingle();
-    if (existing && existing.room_id !== roomId) {
-      return json({ ok: false, error: 'forbidden_id_collision' }, 403);
-    }
-
-    const kindRaw = (req.headers.get('x-kind') ?? url.searchParams.get('kind') ?? 'take').trim();
-    const kind = ALLOWED_KINDS.has(kindRaw) ? kindRaw : 'take';
-    const rawMime = (
-      req.headers.get('x-mime-type') ??
-      req.headers.get('content-type') ??
-      'audio/webm'
-    )
-      .split(';')[0]
-      .trim()
-      .toLowerCase();
-    const mimeType = rawMime.startsWith('audio/') ? rawMime : 'application/octet-stream';
-    const label = decodeURIComponent(req.headers.get('x-label') ?? '').slice(0, 120);
-    const uploader = decodeURIComponent(req.headers.get('x-uploader') ?? '').slice(0, 64);
-    const durationSec = Math.max(0, Number(req.headers.get('x-duration') ?? 0) || 0);
-
-    const buf = new Uint8Array(await req.arrayBuffer());
-    if (buf.byteLength === 0) {
-      return json({ ok: false, error: 'empty_body' }, 400);
-    }
-    if (buf.byteLength > MAX_BYTES) {
-      return json({ ok: false, error: 'file_too_large', message: 'Maksymalny rozmiar pliku audio to 25 MB.' }, 413);
-    }
-
-    const storagePath = `${roomId}/${audioId}.${mimeToExt(mimeType)}`;
-    const { error: upErr } = await admin.storage.from(BUCKET).upload(storagePath, buf, {
-      contentType: mimeType,
-      upsert: true,
-    });
-    if (upErr) {
-      return json({ ok: false, error: 'upload_failed', message: upErr.message }, 500);
-    }
-
-    const { error: dbErr } = await admin.from('haraka_media').upsert(
-      {
-        id: audioId,
-        room_id: roomId,
-        kind,
-        storage_path: storagePath,
-        mime_type: mimeType,
-        size_bytes: buf.byteLength,
-        duration_sec: durationSec,
-        label,
-        uploaded_by: uploader,
-      },
-      { onConflict: 'id' },
-    );
-
-    if (dbErr) {
-      return json({ ok: false, error: 'db_failed', message: dbErr.message }, 500);
-    }
-
-    return json({
-      ok: true,
-      id: audioId,
-      room_id: roomId,
-      kind,
-      mime_type: mimeType,
-      size_bytes: buf.byteLength,
-      duration_sec: durationSec,
-      label,
-      uploaded_by: uploader,
-    });
-  }
-
   if (req.method === 'DELETE') {
-    if (!audioId) {
-      return json({ ok: false, error: 'missing_audio_id' }, 400);
+    const meta = await selectOne<{ storage_path: string }>(
+      'haraka_media',
+      { id: audioId, room_id: roomId },
+      'storage_path',
+    );
+    if (meta) {
+      const removed = await backend(`/storage/v1/object/${BUCKET}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prefixes: [meta.storage_path] }),
+      });
+      if (!removed.ok) throw new Error(`storage delete: ${removed.status} ${await removed.text()}`);
+      const query = new URLSearchParams({ id: `eq.${audioId}`, room_id: `eq.${roomId}` });
+      const row = await backend(`/rest/v1/haraka_media?${query}`, { method: 'DELETE' });
+      if (!row.ok) throw new Error(`delete haraka_media: ${row.status} ${await row.text()}`);
     }
-    const { data: meta } = await admin
-      .from('haraka_media')
-      .select('id, storage_path')
-      .eq('id', audioId)
-      .eq('room_id', roomId)
-      .maybeSingle();
-
-    if (meta?.storage_path) {
-      await admin.storage.from(BUCKET).remove([meta.storage_path]);
-    }
-    await admin.from('haraka_media').delete().eq('id', audioId).eq('room_id', roomId);
     return json({ ok: true, id: audioId });
   }
 
-  return json({ ok: false, error: 'method_not_allowed' }, 405);
+  const existing = await selectOne<{ room_id: string }>('haraka_media', { id: audioId }, 'room_id');
+  if (existing && existing.room_id !== roomId) {
+    return json({ ok: false, error: 'forbidden_id_collision' }, 403);
+  }
+
+  const kindRaw = (req.headers.get('x-kind') ?? url.searchParams.get('kind') ?? 'take').trim();
+  const kind = ALLOWED_KINDS.has(kindRaw) ? kindRaw : 'take';
+  const rawMime = (req.headers.get('x-mime-type') ?? req.headers.get('content-type') ?? 'audio/webm')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
+  // The bucket accepts only these types; anything else is stored as plain bytes.
+  const mimeType = BUCKET_MIME_TYPES.has(rawMime) ? rawMime : 'application/octet-stream';
+  const label = decodeHeader(req.headers.get('x-label')).slice(0, 120);
+  const uploader = decodeHeader(req.headers.get('x-uploader')).slice(0, 64);
+  const durationSec = Math.max(0, Number(req.headers.get('x-duration') ?? 0) || 0);
+
+  const buf = new Uint8Array(await req.arrayBuffer());
+  if (buf.byteLength === 0) return json({ ok: false, error: 'empty_body', message: 'Plik jest pusty.' }, 400);
+  if (buf.byteLength > MAX_BYTES) {
+    return json({ ok: false, error: 'file_too_large', message: 'Maksymalny rozmiar pliku to 25 MB.' }, 413);
+  }
+
+  const storagePath = `${roomId}/${audioId}.${mimeToExt(rawMime)}`;
+  const stored = await backend(`/storage/v1/object/${BUCKET}/${storagePath}`, {
+    method: 'POST',
+    headers: { 'Content-Type': mimeType, 'x-upsert': 'true' },
+    body: buf,
+  });
+  if (!stored.ok) throw new Error(`storage upload: ${stored.status} ${await stored.text()}`);
+  await stored.body?.cancel();
+
+  const row = {
+    id: audioId,
+    room_id: roomId,
+    kind,
+    storage_path: storagePath,
+    mime_type: mimeType,
+    size_bytes: buf.byteLength,
+    duration_sec: durationSec,
+    label,
+    uploaded_by: uploader,
+  };
+  const saved = await backend('/rest/v1/haraka_media?on_conflict=id', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify(row),
+  });
+  if (!saved.ok) throw new Error(`upsert haraka_media: ${saved.status} ${await saved.text()}`);
+
+  const { storage_path: _path, ...publicRow } = row;
+  return json({ ok: true, ...publicRow });
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS_HEADERS });
+  try {
+    return await handle(req);
+  } catch (e) {
+    // Always answer with CORS headers, or the browser hides the reason behind "Failed to fetch".
+    console.error('haraka-media', e);
+    return json({ ok: false, error: 'server_error', message: 'Serwer plików nie zapisał ani nie odczytał pliku.' }, 500);
+  }
 });

@@ -1,18 +1,25 @@
 import React from 'react';
 import { CheckCircle2, Info, AlertTriangle, X } from 'lucide-react';
+import type { ToastItem } from '../lib/toastQueue';
 
-export interface ToastItem {
-  id: string;
-  text: string;
-  tone?: 'ok' | 'warn' | 'info';
-}
-
-export const ToastBar: React.FC<{ toasts: ToastItem[]; onDismiss: (id: string) => void }> = ({ toasts, onDismiss }) => {
+export const ToastBar: React.FC<{
+  toasts: ToastItem[];
+  onDismiss: (id: string) => void;
+  onDismissAll: () => void;
+}> = ({ toasts, onDismiss, onDismissAll }) => {
   if (toasts.length === 0) return null;
   return (
-    <div className="pointer-events-none fixed right-4 bottom-4 z-[120] flex max-w-sm flex-col gap-2">
+    <div className="pointer-events-none fixed right-4 bottom-4 z-[120] flex max-h-[60vh] max-w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 overflow-y-auto">
+      {toasts.length > 1 && (
+        <button
+          onClick={onDismissAll}
+          className="pointer-events-auto self-end rounded-lg border border-[var(--accent)]/40 bg-[var(--bg-card)] px-2.5 py-1 text-xs text-[var(--text-primary)]"
+        >
+          Zamknij wszystkie
+        </button>
+      )}
       {toasts.map((t) => {
-        const tone = t.tone ?? 'info';
+        const tone = t.tone;
         const styles =
           tone === 'ok'
             ? 'border-emerald-500/50 bg-[var(--bg-elevated)] text-emerald-100'
@@ -23,10 +30,11 @@ export const ToastBar: React.FC<{ toasts: ToastItem[]; onDismiss: (id: string) =
         return (
           <div
             key={t.id}
-            className={`animate-fade-up pointer-events-auto flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm shadow-xl backdrop-blur ${styles}`}
+            role={tone === 'warn' ? 'alert' : 'status'}
+            className={`animate-fade-up pointer-events-auto flex shrink-0 items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm shadow-xl backdrop-blur ${styles}`}
           >
             <Icon className="h-4 w-4 shrink-0" />
-            <span className="flex-1 leading-snug">{t.text}</span>
+            <span className="min-w-0 flex-1 leading-snug break-words">{t.text}</span>
             <button
               onClick={() => onDismiss(t.id)}
               className="rounded p-0.5 opacity-60 hover:opacity-100"
