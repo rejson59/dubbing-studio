@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Bot,
   CheckCircle2,
   Clapperboard,
   Cloud,
@@ -21,6 +22,7 @@ import { VOICE_PRESETS } from '../lib/voicePresets';
 import { CharacterAvatar } from './CharacterAvatar';
 import { compressAvatarFileToDataUrl, isValidAvatarUrl } from '../lib/avatarStore';
 import { buildSeriesDiscordSummary } from '../lib/discordSummary';
+import { DiscordBotModal } from './DiscordBotModal';
 import type { RoomProjectSummary } from '../lib/collabClient';
 import {
   EPISODE_STAGE_META,
@@ -76,6 +78,7 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
   const [selectedSeriesId, setSelectedSeriesId] = useState<string>(catalog[0]?.id ?? '');
   const [selectedSeasonNum, setSelectedSeasonNum] = useState<number>(catalog[0]?.seasons[0]?.seasonNumber ?? 1);
   const [subTab, setSubTab] = useState<'episodes' | 'cast'>('episodes');
+  const [discordBotOpen, setDiscordBotOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [stageFilter, setStageFilter] = useState<'all' | EpisodeProductionStage | 'mine'>('all');
 
@@ -351,6 +354,14 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
+          <button
+            type="button"
+            onClick={() => setDiscordBotOpen(true)}
+            className="flex items-center gap-1.5 rounded-xl border border-[#5865F2]/40 bg-[#5865F2]/15 px-3 py-1.5 font-semibold text-[#dce0ff] hover:bg-[#5865F2]/25"
+          >
+            <Bot className="h-3.5 w-3.5" />
+            Bot Discord
+          </button>
           <button
             type="button"
             onClick={onOpenProjectsModal}
@@ -720,6 +731,11 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                                   {ep.code}
                                 </span>
                                 <span className="font-display text-sm font-bold text-[#f6eeee]">{ep.title}</span>
+                                {ep.youtubeId && (
+                                  <span className="rounded-full bg-[#63e6be]/15 px-2 py-0.5 font-mono-tabular text-[10px] font-semibold text-[#9cf5d8]">
+                                    YT
+                                  </span>
+                                )}
                                 {cloudMatch && (
                                   <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/20 px-2 py-0.5 text-[10px] font-semibold text-sky-200">
                                     <Cloud className="h-3 w-3" /> W chmurze
@@ -1033,6 +1049,11 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
           )}
         </section>
       </div>
+      <DiscordBotModal
+        open={discordBotOpen}
+        onClose={() => setDiscordBotOpen(false)}
+        onNotify={onNotify}
+      />
     </main>
   );
 };
