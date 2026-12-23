@@ -11,7 +11,6 @@ import {
   type InboxMessageLike,
 } from '../src/lib/studioGuide.ts';
 import { searchCommands, STUDIO_COMMANDS } from '../src/lib/commandPalette.ts';
-import { cloneVoicePreset } from '../src/lib/voicePresets.ts';
 import type { DubCue } from '../src/types/dubbing.ts';
 
 function cue(partial: Partial<DubCue> & Pick<DubCue, 'id' | 'durationSec'>): DubCue {
@@ -27,7 +26,6 @@ function cue(partial: Partial<DubCue> & Pick<DubCue, 'id' | 'durationSec'>): Dub
     fadeInSec: 0.02,
     fadeOutSec: 0.04,
     clipGain: 1,
-    voiceEffects: cloneVoicePreset('clean'),
     ...partial,
   };
 }

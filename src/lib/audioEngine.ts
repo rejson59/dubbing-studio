@@ -4,14 +4,11 @@ import type {
   DubCharacter,
   DubCue,
   DubbingProject,
-  ReverbRoom,
-  VoiceEffectSettings,
 } from '../types/dubbing';
 import { loadMediaBlob } from './audioStore.ts';
 import { mixMusicIntoChannels, type SpeechInterval } from './ducking.ts';
 import { measurePeakDb, normalizeLoudnessInPlace, type LoudnessResult } from './loudness.ts';
-import { calcProjectTotalDuration } from './timecode.ts';
-import { REVERB_ROOMS } from './voicePresets.ts';
+import { calcProjectTotalDuration, placeTakes } from './timecode.ts';
 
 let sharedCtx: AudioContext | null = null;
 
@@ -335,388 +332,20 @@ function removeDcAndFade(samples: Float32Array, sampleRate: number, fadeInSec = 
   return out;
 }
 
-function applyNoiseGate(samples: Float32Array, sampleRate: number, minThresh = 0.009): Float32Array {
-  const n = samples.length;
-  if (n < 256) return samples;
-  const win = Math.max(128, Math.floor(sampleRate * 0.02));
-  const numFrames = Math.max(1, Math.floor(n / win));
-  const frameRms = new Array<number>(numFrames);
-  let peakRms = 0;
-  for (let f = 0; f < numFrames; f += 1) {
-    let s = 0;
-    const base = f * win;
-    for (let i = 0; i < win; i += 1) {
-      const v = samples[base + i];
-      s += v * v;
-    }
-    const r = Math.sqrt(s / win);
-    frameRms[f] = r;
-    if (r > peakRms) peakRms = r;
-  }
-  frameRms.sort((a, b) => a - b);
-  const floor = frameRms[Math.floor(numFrames * 0.14)] ?? 0;
-  const openT = Math.max(minThresh, Math.min(peakRms * 0.18, floor * 2.35));
-  const closeT = openT * 0.48;
-  const la = Math.min(Math.floor(sampleRate * 0.008), 512);
-  const eA = Math.exp(-1 / (sampleRate * 0.003));
-  const eR = Math.exp(-1 / (sampleRate * 0.045));
-  const gA = Math.exp(-1 / (sampleRate * 0.0035));
-  const gR = Math.exp(-1 / (sampleRate * 0.16));
-  const holdS = Math.floor(sampleRate * 0.115);
-  const floorG = 0.05;
-  const out = new Float32Array(n);
-  let env = 0;
-  let gain = floorG;
-  let hold = 0;
-  for (let i = 0; i < n; i += 1) {
-    const a = Math.abs(samples[Math.min(n - 1, i + la)]);
-    env = a > env ? eA * env + (1 - eA) * a : eR * env + (1 - eR) * a;
-    let target: number;
-    if (env >= openT) {
-      hold = holdS;
-      target = 1;
-    } else if (hold > 0) {
-      hold -= 1;
-      target = 1;
-    } else if (env > closeT) {
-      const ratio = (env - closeT) / Math.max(1e-5, openT - closeT);
-      target = floorG + (1 - floorG) * ratio * ratio;
-    } else {
-      target = floorG;
-    }
-    gain = target > gain ? gA * gain + (1 - gA) * target : gR * gain + (1 - gR) * target;
-    out[i] = samples[i] * gain;
-  }
-  return out;
-}
-
-function applyDynamicDeEsser(samples: Float32Array, sampleRate: number, strength = 0.42): Float32Array {
-  const n = samples.length;
-  if (n < 128 || sampleRate < 16000 || strength <= 0.01) return samples;
-  const out = new Float32Array(n);
-  const rc = 1 / (2 * Math.PI * 5500);
-  const dt = 1 / sampleRate;
-  const alpha = rc / (rc + dt);
-  const atk = Math.exp(-1 / (sampleRate * 0.0018));
-  const rel = Math.exp(-1 / (sampleRate * 0.032));
-  let prevX = 0;
-  let hp = 0;
-  let hpEnv = 0;
-  let fullEnv = 0;
-  let gr = 1;
-  for (let i = 0; i < n; i += 1) {
-    const x = samples[i];
-    hp = alpha * (hp + x - prevX);
-    prevX = x;
-    hpEnv = Math.abs(hp) > hpEnv ? atk * hpEnv + (1 - atk) * Math.abs(hp) : rel * hpEnv + (1 - rel) * Math.abs(hp);
-    fullEnv = Math.abs(x) > fullEnv ? atk * fullEnv + (1 - atk) * Math.abs(x) : rel * fullEnv + (1 - rel) * Math.abs(x);
-    const sibRatio = hpEnv / Math.max(0.015, fullEnv);
-    const targetGr = hpEnv > 0.025 && sibRatio > 0.46 ? Math.max(1 - strength, 1 - (sibRatio - 0.46) * strength * 2.1) : 1;
-    gr = targetGr < gr ? atk * gr + (1 - atk) * targetGr : rel * gr + (1 - rel) * targetGr;
-    out[i] = x - hp + hp * gr;
-  }
-  return out;
-}
-
-function pitchShiftChannelOLA(input: Float32Array, sampleRate: number, semitones: number, speed = 1): Float32Array {
-  const pitchFactor = Math.pow(2, semitones / 12);
-  const clampedSpeed = Math.max(0.65, Math.min(1.5, speed));
-  const outLen = Math.max(256, Math.floor(input.length / clampedSpeed));
-  if (Math.abs(semitones) < 0.05 && Math.abs(clampedSpeed - 1) < 0.02) return new Float32Array(input);
-  const grainSize = Math.max(512, Math.min(4096, Math.floor(sampleRate * 0.042)));
-  const hopOut = Math.floor(grainSize / 4);
-  const hopIn = hopOut * clampedSpeed;
-  const win = new Float32Array(grainSize);
-  for (let i = 0; i < grainSize; i += 1) win[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (grainSize - 1)));
-  const out = new Float32Array(outLen);
-  const norm = new Float32Array(outLen);
-  let inPos = 0;
-  for (let outPos = 0; outPos < outLen; outPos += hopOut) {
-    for (let i = 0; i < grainSize; i += 1) {
-      const dst = outPos + i;
-      if (dst >= outLen) break;
-      const srcIdx = inPos + i * pitchFactor;
-      const i0 = Math.floor(srcIdx);
-      if (i0 >= 0 && i0 + 1 < input.length) {
-        const frac = srcIdx - i0;
-        const sample = input[i0] * (1 - frac) + input[i0 + 1] * frac;
-        out[dst] += sample * win[i];
-        norm[dst] += win[i];
-      }
-    }
-    inPos += hopIn;
-    if (inPos >= input.length) break;
-  }
-  for (let i = 0; i < outLen; i += 1) {
-    if (norm[i] > 0.0001) out[i] /= norm[i];
-  }
-  return out;
-}
-
-function applyRobotRingMod(samples: Float32Array, sampleRate: number, modHz = 58): Float32Array {
-  const out = new Float32Array(samples.length);
-  for (let i = 0; i < samples.length; i += 1) {
-    const carrier = Math.sin((2 * Math.PI * modHz * i) / sampleRate);
-    out[i] = samples[i] * (0.35 + 0.65 * carrier);
-  }
-  return out;
-}
-
-function createReverbImpulse(ctx: BaseAudioContext, room: ReverbRoom = 'room'): AudioBuffer {
-  const spec = REVERB_ROOMS[room] ?? REVERB_ROOMS.room;
-  const sr = ctx.sampleRate;
-  const len = Math.floor(sr * spec.duration);
-  const impulse = ctx.createBuffer(2, len, sr);
-  for (let c = 0; c < 2; c += 1) {
-    const ch = impulse.getChannelData(c);
-    for (let i = 0; i < len; i += 1) {
-      const env = Math.pow(1 - i / len, spec.decay);
-      ch[i] = (Math.random() * 2 - 1) * env * 0.55;
-    }
-  }
-  return impulse;
-}
-
-function makeDriveCurve(amount: number): Float32Array<ArrayBuffer> {
-  const n = 1024;
-  const curve = new Float32Array(new ArrayBuffer(n * 4));
-  for (let i = 0; i < n; i += 1) {
-    const x = (i * 2) / n - 1;
-    curve[i] = ((3 + amount) * x * 20 * (Math.PI / 180)) / (Math.PI + amount * Math.abs(x));
-  }
-  return curve;
-}
-
-/** Full voice DSP chain processing an AudioBuffer non-destructively. */
-export async function processVoiceBuffer(
-  rawBuffer: AudioBuffer,
-  fx: VoiceEffectSettings,
-  trimStart = 0,
-  trimEnd = 0,
-  fadeInSec = 0.008,
-  fadeOutSec = 0.015,
-  clipGain = 1
-): Promise<AudioBuffer> {
-  const sliced = sliceAudioBuffer(rawBuffer, trimStart, trimEnd);
-  const sr = sliced.sampleRate;
-
-  const rawMono = new Float32Array(sliced.length);
+/** The recording as it was made: only cut to the chosen part, joined to mono and set to the volume of the clip. */
+export function cutTake(raw: AudioBuffer, cue: Pick<DubCue, 'trimStart' | 'trimEnd' | 'fadeInSec' | 'fadeOutSec' | 'clipGain'>): AudioBuffer {
+  const sliced = sliceAudioBuffer(raw, cue.trimStart, cue.trimEnd);
+  const mono = new Float32Array(sliced.length);
   for (let c = 0; c < sliced.numberOfChannels; c += 1) {
     const ch = sliced.getChannelData(c);
-    for (let i = 0; i < sliced.length; i += 1) rawMono[i] += ch[i] / sliced.numberOfChannels;
+    for (let i = 0; i < sliced.length; i += 1) mono[i] += ch[i] / sliced.numberOfChannels;
   }
-  const cleanMono = removeDcAndFade(rawMono, sr, fadeInSec, fadeOutSec);
-
-  if (fx.bypass || fx.presetId === 'original') {
-    const out = createPcmAudioBuffer(1, cleanMono.length, sr);
-    const dst = out.getChannelData(0);
-    for (let i = 0; i < cleanMono.length; i += 1) {
-      dst[i] = Math.max(-0.98, Math.min(0.98, cleanMono[i] * clipGain));
-    }
-    return out;
-  }
-
-  const gated = fx.noiseGate ? applyNoiseGate(cleanMono, sr) : cleanMono;
-  const deEssed = fx.filterMode === 'none' && fx.deEsser ? applyDynamicDeEsser(gated, sr, 0.36) : gated;
-  let shifted = pitchShiftChannelOLA(deEssed, sr, fx.pitchSemitones, fx.speed);
-
-  if (fx.filterMode === 'robot') {
-    shifted = applyRobotRingMod(shifted, sr, 56);
-  }
-
-  let blended = shifted;
-  if (fx.subLayer) {
-    const sub = pitchShiftChannelOLA(deEssed, sr, fx.pitchSemitones - 12, fx.speed);
-    blended = new Float32Array(shifted.length);
-    for (let i = 0; i < shifted.length; i += 1) {
-      blended[i] = shifted[i] * 0.72 + (sub[i] ?? 0) * 0.55;
-    }
-  }
-
-  const roomDur = fx.reverbAmount > 0.02 ? (REVERB_ROOMS[fx.reverbRoom]?.duration ?? 0.7) : 0;
-  const echoTail = fx.echoAmount > 0.02 ? 0.55 : 0;
-  const tailSec = Math.max(0.05, Math.min(1.8, Math.max(roomDur * 0.75, echoTail)));
-  const totalSamples = Math.max(256, blended.length + Math.floor(tailSec * sr));
-
-  const outCh = fx.reverbAmount > 0.02 ? 2 : 1;
-  const offline = new OfflineAudioContext(outCh, totalSamples, sr);
-  const srcBuf = offline.createBuffer(1, blended.length, sr);
-  srcBuf.copyToChannel(new Float32Array(blended), 0);
-  const src = offline.createBufferSource();
-  src.buffer = srcBuf;
-  let head: AudioNode = src;
-
-  // High-pass 80 Hz (24 dB/oct Butterworth) removes desk rumble and plosives
-  for (let st = 0; st < 2; st += 1) {
-    const hp = offline.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.value = 82;
-    hp.Q.value = 0.707;
-    head.connect(hp);
-    head = hp;
-  }
-
-  if (fx.filterMode === 'none' || fx.filterMode === 'robot') {
-    const eqBands: Array<{ type: BiquadFilterType; freq: number; q: number; gain: number }> = [
-      { type: 'peaking', freq: 150, q: 0.85, gain: fx.eqLowDb },
-      { type: 'peaking', freq: 380, q: 1.3, gain: fx.eqMidDb },
-      { type: 'peaking', freq: 3300, q: 1.05, gain: fx.eqHighDb },
-    ];
-    for (const band of eqBands) {
-      if (Math.abs(band.gain) < 0.05) continue;
-      const f = offline.createBiquadFilter();
-      f.type = band.type;
-      f.frequency.value = band.freq;
-      f.Q.value = band.q;
-      f.gain.value = band.gain;
-      head.connect(f);
-      head = f;
-    }
-    if (fx.deEsser && sr > 16000) {
-      const sib = offline.createBiquadFilter();
-      sib.type = 'peaking';
-      sib.frequency.value = 6850;
-      sib.Q.value = 2.2;
-      sib.gain.value = -1.6;
-      head.connect(sib);
-      head = sib;
-    }
-    if (sr >= 24000 && Math.abs(fx.eqAirDb) >= 0.05) {
-      const air = offline.createBiquadFilter();
-      air.type = 'highshelf';
-      air.frequency.value = Math.min(9800, sr * 0.42);
-      air.gain.value = fx.eqAirDb;
-      head.connect(air);
-      head = air;
-    }
-  } else if (fx.filterMode === 'phone') {
-    const bp = offline.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.value = 1450;
-    bp.Q.value = 1.45;
-    const drive = offline.createWaveShaper();
-    drive.curve = makeDriveCurve(16);
-    head.connect(bp);
-    bp.connect(drive);
-    head = drive;
-  } else if (fx.filterMode === 'megaphone') {
-    const bp = offline.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.value = 1850;
-    bp.Q.value = 1.85;
-    const drive = offline.createWaveShaper();
-    drive.curve = makeDriveCurve(38);
-    head.connect(bp);
-    bp.connect(drive);
-    head = drive;
-  } else if (fx.filterMode === 'radio') {
-    const bp = offline.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.value = 1120;
-    bp.Q.value = 1.1;
-    const drive = offline.createWaveShaper();
-    drive.curve = makeDriveCurve(24);
-    head.connect(bp);
-    bp.connect(drive);
-    head = drive;
-  } else if (fx.filterMode === 'muffled') {
-    const lp = offline.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 500;
-    lp.Q.value = 0.8;
-    head.connect(lp);
-    head = lp;
-  }
-
-  if (fx.compressor) {
-    const leveler = offline.createDynamicsCompressor();
-    leveler.threshold.value = -24;
-    leveler.knee.value = 20;
-    leveler.ratio.value = 2.6;
-    leveler.attack.value = 0.014;
-    leveler.release.value = 0.18;
-    head.connect(leveler);
-
-    const punch = offline.createDynamicsCompressor();
-    punch.threshold.value = -13;
-    punch.knee.value = 8;
-    punch.ratio.value = 4.2;
-    punch.attack.value = 0.003;
-    punch.release.value = 0.075;
-    leveler.connect(punch);
-    head = punch;
-  }
-
-  const master = offline.createGain();
-  master.gain.value = Math.max(0.15, Math.min(2.8, fx.gain * clipGain));
-  head.connect(master);
-
-  if (fx.echoAmount > 0.02) {
-    const delay = offline.createDelay(0.6);
-    delay.delayTime.value = Math.max(0.06, Math.min(0.45, fx.echoTimeSec || 0.19));
-    const fb = offline.createGain();
-    fb.gain.value = Math.min(0.58, fx.echoAmount * 0.62);
-    const wet = offline.createGain();
-    wet.gain.value = fx.echoAmount * 0.58;
-    head.connect(delay);
-    delay.connect(fb);
-    fb.connect(delay);
-    delay.connect(wet);
-    wet.connect(master);
-  }
-
-  if (fx.reverbAmount > 0.02) {
-    const conv = offline.createConvolver();
-    conv.buffer = createReverbImpulse(offline, fx.reverbRoom);
-    const wet = offline.createGain();
-    wet.gain.value = fx.reverbAmount * 0.72;
-    head.connect(conv);
-    conv.connect(wet);
-    wet.connect(master);
-  }
-
-  master.connect(offline.destination);
-  src.start(0);
-  const rendered = await offline.startRendering();
-
-  if (fx.normalize) {
-    const ch0 = rendered.getChannelData(0);
-    let peak = 0;
-    const win = Math.max(128, Math.floor(sr * 0.025));
-    const powers: number[] = [];
-    for (let b = 0; b < ch0.length; b += win) {
-      const end = Math.min(ch0.length, b + win);
-      let s = 0;
-      for (let i = b; i < end; i += 1) {
-        const v = ch0[i];
-        if (Math.abs(v) > peak) peak = Math.abs(v);
-        s += v * v;
-      }
-      const pwr = s / Math.max(1, end - b);
-      if (pwr > 0.00018) powers.push(pwr);
-    }
-    if (peak > 0.008) {
-      const activeRms = powers.length ? Math.sqrt(powers.reduce((a, b) => a + b, 0) / powers.length) : peak * 0.28;
-      const targetRms = 0.175 * Math.min(1.6, Math.max(0.5, clipGain));
-      const scale = Math.max(0.25, Math.min(5.5, activeRms > 0.004 ? targetRms / activeRms : 1));
-      const knee = 0.75;
-      const ceiling = 0.92;
-      const range = ceiling - knee;
-      for (let c = 0; c < rendered.numberOfChannels; c += 1) {
-        const ch = rendered.getChannelData(c);
-        for (let i = 0; i < ch.length; i += 1) {
-          const x = ch[i] * scale;
-          const ax = Math.abs(x);
-          ch[i] = ax <= knee ? x : (x < 0 ? -1 : 1) * (knee + range * Math.tanh((ax - knee) / range));
-        }
-      }
-    }
-  }
-
-  return rendered;
+  const faded = removeDcAndFade(mono, sliced.sampleRate, cue.fadeInSec, cue.fadeOutSec);
+  const out = createPcmAudioBuffer(1, faded.length, sliced.sampleRate);
+  out.copyToChannel(faded.map((v) => Math.max(-0.98, Math.min(0.98, v * cue.clipGain))), 0);
+  return out;
 }
 
-/** Synthesize crisp demo speech cadence for unrecorded cues (so Play immediately sounds alive). */
 export function renderDemoBabble(text: string, durationSec: number, basePitchHz: number, sampleRate = 48000): AudioBuffer {
   const safeDur = Math.max(0.3, durationSec);
   const totalSamples = Math.max(1, Math.ceil(safeDur * sampleRate));
@@ -1013,48 +642,16 @@ export async function decodeMediaCached(audioId: string, blob: Blob): Promise<Au
   return buf;
 }
 
-/** Processed voice LRU cache so editing 1 clip doesn't re-DSP the whole episode. */
-const processedCache = new Map<string, AudioBuffer>();
+/** Cut takes, so changing one clip does not prepare the whole episode again. */
+const cutCache = new Map<string, AudioBuffer>();
 
 export function clearVoiceCache() {
-  processedCache.clear();
+  cutCache.clear();
 }
 
 export function clearAllAudioCaches() {
-  processedCache.clear();
+  cutCache.clear();
   decodedMediaCache.clear();
-}
-
-function buildCueCacheKey(cue: DubCue, sampleRate: number): string {
-  const fx = cue.voiceEffects;
-  return [
-    cue.activeTakeId ?? '',
-    sampleRate,
-    cue.trimStart,
-    cue.trimEnd,
-    cue.fadeInSec,
-    cue.fadeOutSec,
-    cue.clipGain,
-    fx.bypass ? 1 : 0,
-    fx.presetId,
-    fx.pitchSemitones,
-    fx.speed,
-    fx.gain,
-    fx.noiseGate ? 1 : 0,
-    fx.deEsser ? 1 : 0,
-    fx.compressor ? 1 : 0,
-    fx.normalize ? 1 : 0,
-    fx.eqLowDb,
-    fx.eqMidDb,
-    fx.eqHighDb,
-    fx.eqAirDb,
-    fx.echoAmount,
-    fx.echoTimeSec,
-    fx.reverbAmount,
-    fx.reverbRoom,
-    fx.filterMode,
-    fx.subLayer ? 1 : 0,
-  ].join('|');
 }
 
 export async function resolveCueAudio(
@@ -1065,27 +662,19 @@ export async function resolveCueAudio(
 ): Promise<AudioBuffer | null> {
   const take = cue.takes.find((t) => t.id === cue.activeTakeId);
   if (take?.audioId) {
-    const key = buildCueCacheKey(cue, sampleRate);
-    const hit = processedCache.get(key);
+    const key = [take.audioId, cue.trimStart, cue.trimEnd, cue.fadeInSec, cue.fadeOutSec, cue.clipGain].join('|');
+    const hit = cutCache.get(key);
     if (hit) return hit;
 
     try {
       const blob = await loadMediaBlob(take.audioId);
       if (blob) {
         const raw = await decodeMediaCached(take.audioId, blob);
-        const processed = await processVoiceBuffer(
-          raw,
-          cue.voiceEffects,
-          cue.trimStart,
-          cue.trimEnd,
-          cue.fadeInSec,
-          cue.fadeOutSec,
-          cue.clipGain
-        );
-        processedCache.set(key, processed);
-        if (processedCache.size > 72) {
-          const oldest = processedCache.keys().next().value;
-          if (oldest) processedCache.delete(oldest);
+        const processed = cutTake(raw, cue);
+        cutCache.set(key, processed);
+        if (cutCache.size > 72) {
+          const oldest = cutCache.keys().next().value;
+          if (oldest) cutCache.delete(oldest);
         }
         return processed;
       }
@@ -1183,6 +772,7 @@ export async function mixProjectAudio(
   const speechIntervals: SpeechInterval[] = [];
 
   if (includeDub) {
+    const starts = placeTakes(project.cues);
     for (const cue of project.cues) {
       const ch = charMap.get(cue.characterId);
       if (stem.kind === 'character' && cue.characterId !== stem.characterId) continue;
@@ -1193,8 +783,9 @@ export async function mixProjectAudio(
       const buf = await resolveCueAudio(cue, ch, project.demoAudioEnabled, sampleRate);
       if (!buf) continue;
       const dur = buf.duration;
-      speechIntervals.push({ start: cue.startSec, end: cue.startSec + dur });
-      mixIntoStereo(dstL, dstR, sampleRate, buf, cue.startSec, ch?.volume ?? 1, ch?.pan ?? 0, false);
+      const start = starts.get(cue.id) ?? cue.startSec;
+      speechIntervals.push({ start, end: start + dur });
+      mixIntoStereo(dstL, dstR, sampleRate, buf, start, ch?.volume ?? 1, ch?.pan ?? 0, false);
     }
   } else {
     for (const cue of project.cues) {

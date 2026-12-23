@@ -2,14 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import type { DubbingProject } from '../types/dubbing';
 import {
-  decodeBlobToAudioBuffer,
+  decodeMediaCached,
   getAudioContext,
   mixProjectAudio,
   resolveCueAudio,
 } from '../lib/audioEngine';
 import { loadMediaBlob } from '../lib/audioStore';
 import { PREVIEW_QUALITY_CONFIGS, type ResolvedPreviewQuality } from '../lib/previewQuality';
-import { calcProjectTotalDuration, clamp, getCueEffectiveDuration } from '../lib/timecode';
+import { calcProjectTotalDuration, clamp, getCueEffectiveDuration, withTake } from '../lib/timecode';
 import { computeAudioMixSignature, hasWebAudioContent } from '../lib/timelineActions';
 
 type Notify = (text: string, tone?: 'ok' | 'warn' | 'info') => void;
@@ -93,7 +93,10 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
     }
   }, []);
 
+  const previewTokenRef = useRef(0);
   const stopPreview = useCallback(() => {
+    // Sound that is still being prepared must not start later, e.g. in the middle of a recording.
+    previewTokenRef.current += 1;
     try {
       previewSourceRef.current?.stop();
     } catch {
@@ -101,6 +104,48 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
     }
     previewSourceRef.current = null;
   }, []);
+
+  // While recording, the picture runs in silence so the actor can follow the lips.
+  const [isRolling, setIsRolling] = useState(false);
+  const rollRef = useRef(0);
+  const stopRolling = useCallback(() => {
+    cancelAnimationFrame(rollRef.current);
+    rollRef.current = 0;
+    setIsRolling(false);
+  }, []);
+  /** Starts at `fromSec`; a negative value holds the first frame until its time comes. */
+  const rollPicture = useCallback(
+    (fromSec: number) => {
+      stopPreview();
+      stopPlayback();
+      cancelAnimationFrame(rollRef.current);
+      const t0 = performance.now();
+      const end = calcProjectTotalDuration(projectRef.current);
+      let started = false;
+      let committed = 0;
+      setPlayheadSec(Math.max(0, fromSec));
+      const tick = () => {
+        const now = performance.now();
+        const pos = fromSec + (now - t0) / 1000;
+        if (pos >= end) return;
+        if (pos >= 0) {
+          if (!started) {
+            started = true;
+            setIsRolling(true);
+          }
+          if (now - committed >= 50) {
+            committed = now;
+            playheadRef.current = pos;
+            setPlayheadSec(pos);
+          }
+        }
+        rollRef.current = requestAnimationFrame(tick);
+      };
+      tick();
+    },
+    [stopPreview, stopPlayback, projectRef]
+  );
+  useEffect(() => () => cancelAnimationFrame(rollRef.current), []);
 
   const handlePlayOriginalWindow = useCallback(
     async (startSec: number, endSec: number) => {
@@ -110,12 +155,14 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
         return;
       }
       stopPreview();
+      const token = previewTokenRef.current;
       try {
         const blob = await loadMediaBlob(origId);
         if (!blob) return;
         const ctx = getAudioContext();
         if (ctx.state === 'suspended') await ctx.resume();
-        const buf = await decodeBlobToAudioBuffer(blob);
+        const buf = await decodeMediaCached(origId, blob);
+        if (token !== previewTokenRef.current) return;
         const src = ctx.createBufferSource();
         src.buffer = buf;
         src.connect(ctx.destination);
@@ -392,6 +439,7 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
   }, [stopPlayback, stopPreview]);
 
   const togglePlay = useCallback(() => {
+    if (rollRef.current) return;
     if (isPlaying || isBuffering) {
       stopPlayback();
     } else {
@@ -425,7 +473,7 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
     [isPlaying, startPlaybackFrom, totalDurationSec]
   );
 
-  // Preview single cue with DSP
+  // Preview single cue
   const previewCue = useCallback(
     async (cueId: string, takeId?: string) => {
       const proj = projectRef.current;
@@ -433,13 +481,15 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
       if (!found) return;
       // Listening to another take must not change which take is active in the mix.
       const cue =
-        takeId && takeId !== found.activeTakeId ? { ...found, activeTakeId: takeId, trimStart: 0, trimEnd: 0 } : found;
+        takeId && takeId !== found.activeTakeId ? withTake(found, takeId) : found;
       const ch = proj.characters.find((x) => x.id === cue.characterId);
       stopPreview();
+      const token = previewTokenRef.current;
       try {
         const ctx = getAudioContext();
         if (ctx.state === 'suspended') await ctx.resume();
         const buf = await resolveCueAudio(cue, ch, proj.demoAudioEnabled, ctx.sampleRate);
+        if (token !== previewTokenRef.current) return;
         if (!buf) {
           notify('Ta kwestia nie ma jeszcze nagrania (włącz podgląd demo lub nagraj mikrofonem).', 'info');
           return;
@@ -480,5 +530,8 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
     handleScrub,
     previewCue,
     handlePlayOriginalWindow,
+    isRolling,
+    rollPicture,
+    stopRolling,
   };
 }

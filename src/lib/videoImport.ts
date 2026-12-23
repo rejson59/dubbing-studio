@@ -1,11 +1,9 @@
 import type { DubbingProject } from '../types/dubbing';
 import { computeWaveformBars, decodeBlobToAudioBuffer } from './audioEngine';
 import { saveMediaBlob } from './audioStore';
+import { PART_BYTES } from './roomFiles';
 import { getCueEffectiveDuration, uid } from './timecode';
 import { extractVideoMetadataAndThumbnails } from './videoThumbnails';
-
-/** The room accepts files up to 25 MB; bigger videos stay on this computer. */
-export const MAX_ROOM_FILE_BYTES = 24 * 1024 * 1024;
 
 export interface ImportedVideo {
   videoId: string;
@@ -28,8 +26,8 @@ export async function importVideoFile(file: File, sound?: Blob | null): Promise<
   const meta = await extractVideoMetadataAndThumbnails(file);
   let waveform: number[] | undefined;
   // Long videos (e.g. a 25-minute episode) are not decoded, to keep memory use low.
-  // Sound too big for the room would be missing for the crew; the player uses the film's own sound then.
-  if (sound ? sound.size <= MAX_ROOM_FILE_BYTES : file.size <= 120 * 1024 * 1024) {
+  // The same goes for a very big separate sound; the player uses the film's own sound then.
+  if (sound ? sound.size <= PART_BYTES : file.size <= 120 * 1024 * 1024) {
     try {
       const decoded = await decodeBlobToAudioBuffer(sound ?? file);
       if (decoded.numberOfChannels > 0 && decoded.duration > 0.1) waveform = computeWaveformBars(decoded, 160);

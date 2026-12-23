@@ -70,6 +70,8 @@ interface StageMonitorProps {
   isPlaying: boolean;
   isBuffering?: boolean;
   isRecording: boolean;
+  /** The picture runs without the original sound. */
+  silent?: boolean;
   recSec: number;
   micLevel: number;
   loopCue: boolean;
@@ -123,6 +125,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
   isPlaying,
   isBuffering = false,
   isRecording,
+  silent = false,
   recSec,
   micLevel,
   loopCue,
@@ -284,7 +287,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
     if (!activeYtId) return;
     const iframe = ytIframeRef.current;
     if (!iframe) return;
-    sendYouTubeCommand(iframe, activeYtMuted ? 'mute' : 'unMute');
+    sendYouTubeCommand(iframe, activeYtMuted || silent ? 'mute' : 'unMute');
     if (ytLastSeekRef.current < 0 || Math.abs(playheadSec - ytLastSeekRef.current) > 0.65) {
       sendYouTubeCommand(iframe, 'seekTo', [playheadSec, true]);
       ytLastSeekRef.current = playheadSec;
@@ -295,7 +298,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
     } else {
       sendYouTubeCommand(iframe, 'pauseVideo');
     }
-  }, [activeYtId, activeYtMuted, isPlaying, isBuffering, playheadSec, playbackRate]);
+  }, [activeYtId, activeYtMuted, silent, isPlaying, isBuffering, playheadSec, playbackRate]);
 
   // Keep ytLastSeekRef updated loosely while playing so we don't spam seekTo every frame
   useEffect(() => {
@@ -525,12 +528,17 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
     return () => v.removeEventListener('timeupdate', onTimeUpdate);
   }, [videoUrl, isPlaying, isNativePlayback, onNativeVideoTime]);
 
+  // A recording starts before the line: the film must go there at once, also right after another seek.
+  useEffect(() => {
+    if (silent) lastVideoSeekRef.current = -Infinity;
+  }, [silent]);
+
   // Keep <video> element smoothly synced to playheadSec without 4K keyframe seek-thrashing
   useEffect(() => {
     const v = videoRef.current;
     if (!v || !videoUrl) return;
 
-    if (useNativeVideoAudio) {
+    if (useNativeVideoAudio && !silent) {
       const shouldMute = project.originalAudio.muted || (anySolo && !project.originalAudio.solo);
       v.muted = shouldMute;
       v.volume = Math.max(0, Math.min(1, project.originalAudio.volume * project.masterGain));
@@ -602,7 +610,9 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
     isBuffering,
     playbackRate,
     videoUrl,
+    localVideoDuration, // the frame can be set only after the film has loaded
     useNativeVideoAudio,
+    silent,
     isNativePlayback,
     resolvedQuality,
     anySolo,
@@ -1211,6 +1221,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
               src={videoUrl}
               playsInline
               preload="auto"
+              data-picture
               className={`block h-full w-full will-change-transform ${(project.video.fitMode ?? 'contain') === 'cover' ? 'object-cover' : 'object-contain'}`}
             />
             {showOverlayCanvas && (

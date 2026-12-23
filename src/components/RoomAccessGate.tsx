@@ -24,6 +24,7 @@ export const RoomAccessGate: React.FC<RoomAccessGateProps> = ({ notice, onUnlock
   const [rememberDevice, setRememberDevice] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unreachable, setUnreachable] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,6 +44,7 @@ export const RoomAccessGate: React.FC<RoomAccessGateProps> = ({ notice, onUnlock
     try {
       const res = await joinPrimaryStudioRoom(cleanCode);
       if (!res.ok || !res.channel_secret || !res.room_id) {
+        setUnreachable(res.error === 'rpc_error');
         setError(res.message || 'Nieprawidłowy kod pokoju. Sprawdź kod i spróbuj ponownie.');
         return;
       }
@@ -61,6 +63,7 @@ export const RoomAccessGate: React.FC<RoomAccessGateProps> = ({ notice, onUnlock
       saveCollabSession(nextSession, rememberDevice);
       onUnlock(nextSession, res.project_json ?? null);
     } catch (err) {
+      setUnreachable(true);
       setError(err instanceof Error ? err.message : 'Nie udało się połączyć z serwerem pokoju.');
     } finally {
       setBusy(false);
@@ -164,18 +167,20 @@ export const RoomAccessGate: React.FC<RoomAccessGateProps> = ({ notice, onUnlock
             {busy ? 'Sprawdzam kod…' : 'Wejdź do Haraka Studio'}
           </button>
 
-          <div className="border-t border-overlay/[0.08] pt-4">
-            <button
-              type="button"
-              onClick={onWorkLocally}
-              className="w-full rounded-xl border border-[var(--border-strong)] px-4 py-2.5 text-sm font-semibold text-[var(--text-primary)] transition hover:bg-overlay/[0.05]"
-            >
-              Pracuj bez pokoju
-            </button>
-            <p className="mt-2 text-center text-xs leading-relaxed text-[var(--text-secondary)]">
-              Projekty zostaną tylko w tej przeglądarce. Do pokoju dołączysz później.
-            </p>
-          </div>
+          {unreachable && (
+            <div className="border-t border-overlay/[0.08] pt-4">
+              <button
+                type="button"
+                onClick={onWorkLocally}
+                className="w-full rounded-xl border border-[var(--border-strong)] px-4 py-2.5 text-sm font-semibold text-[var(--text-primary)] transition hover:bg-overlay/[0.05]"
+              >
+                Pracuj bez pokoju
+              </button>
+              <p className="mt-2 text-center text-xs leading-relaxed text-[var(--text-secondary)]">
+                Pokój teraz nie odpowiada. To, co zrobisz, wyśle się do ekipy, gdy później wejdziesz do pokoju.
+              </p>
+            </div>
+          )}
 
           <div className="pt-1 text-center">
             <a

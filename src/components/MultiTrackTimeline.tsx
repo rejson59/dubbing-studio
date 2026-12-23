@@ -1647,7 +1647,6 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                     const rawW = dur * pxPerSec;
                     const lod = getCueClipLod(rawW);
                     const w = Math.max(pxPerSec < 2 ? 3 : 6, rawW);
-                    const fxActive = cue.voiceEffects.presetId !== 'original' && !cue.voiceEffects.bypass;
                     const peerRecording = recordingCueByPeer?.[cue.id];
                     const reviewStripe =
                       cue.reviewStatus === 'approved'
@@ -1769,9 +1768,6 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                                   </span>
                                 )}
                                 {cue.locked && <Lock className="h-2.5 w-2.5 text-amber-300" />}
-                                {fxActive && (
-                                  <span className="rounded bg-black/55 px-1 text-[12px] font-bold text-[var(--text-primary)]">FX</span>
-                                )}
                                 {cue.takes.length > 0 ? (
                                   <span className="rounded bg-emerald-500/80 px-1 text-[12px] font-bold text-[#080405]">
                                     T{cue.takes.length}

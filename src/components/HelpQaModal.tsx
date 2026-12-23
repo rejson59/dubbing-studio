@@ -29,16 +29,12 @@ interface HelpQaModalProps {
 }
 
 const SAFE_AUTO_FIX_CODES = new Set([
-  'LIPSYNC_DRIFT',
-  'CLIPPING',
   'OVERLAP_SPEAKER',
   'WHITESPACE_ISSUE',
   'TOO_LONG_LINE',
 ]);
 
 const FIX_LABELS: Record<string, string> = {
-  LIPSYNC_DRIFT: 'Auto-Fit',
-  CLIPPING: 'Normalizuj',
   OVERLAP_SPEAKER: 'Rozsuń',
   WHITESPACE_ISSUE: 'Wyczyść spacje',
   TOO_LONG_LINE: 'Podziel linię',
@@ -287,7 +283,7 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
                     {safeIssues.length === 1
                       ? 'problem można naprawić automatycznie'
                       : 'problemów można naprawić automatycznie'}{' '}
-                    (Auto-Fit, normalizacja, rozsunięcie, spacje, podział długich linii — 1 krok Cofnij).
+                    (rozsunięcie, spacje, podział długich linii — 1 krok Cofnij).
                   </div>
                   <button
                     onClick={() => onFixAllSafe(safeIssues)}

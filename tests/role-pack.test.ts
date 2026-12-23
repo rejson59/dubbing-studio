@@ -61,7 +61,6 @@ describe('rolePack', () => {
         fadeInSec: 0,
         fadeOutSec: 0,
         clipGain: 1,
-        voiceEffects: {},
       } as unknown as DubbingProject['cues'][number],
       {
         id: 'c1',
@@ -77,7 +76,6 @@ describe('rolePack', () => {
         fadeInSec: 0,
         fadeOutSec: 0,
         clipGain: 1,
-        voiceEffects: {},
       } as unknown as DubbingProject['cues'][number],
     ]);
 

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef } from 'react';
 import {
   Activity,
   Check,
@@ -6,8 +6,6 @@ import {
   Mic,
   Music,
   Play,
-  RotateCcw,
-  Save,
   Scissors,
   Sliders,
   Sparkles,
@@ -16,20 +14,14 @@ import {
   Unlock,
   Upload,
   Volume2,
-  Wand2,
 } from 'lucide-react';
 import type {
   BuiltinBgmId,
   BuiltinSfxId,
   CueEmotion,
-  CustomVoicePreset,
   DubCue,
   DubbingProject,
   InspectorTab,
-  ReverbRoom,
-  VoiceEffectSettings,
-  VoiceSampleRecord,
-  VoiceFilterMode,
 } from '../types/dubbing';
 import { DUCK_PRESETS, buildDuckCurve } from '../lib/ducking';
 import { formatDb, formatLufs } from '../lib/loudness';
@@ -41,13 +33,7 @@ import {
   normalizePolishDialogueTypography,
   splitLongCueText,
 } from '../lib/scriptStats';
-import {
-  REVERB_ROOMS,
-  loadCustomVoicePresets,
-  saveCustomVoicePresets,
-} from '../lib/voicePresets';
 import { CueCommentsSection } from './CueCommentsSection';
-import { VoiceMatchSection } from './VoiceMatchSection';
 
 interface InspectorPanelProps {
   project: DubbingProject;
@@ -59,12 +45,9 @@ interface InspectorPanelProps {
   measuringLoudness: boolean;
   onMeasureLoudness: () => void;
   onUpdateCue: (cueId: string, patch: Partial<DubCue>) => void;
-  onUpdateCueFx: (cueId: string, patch: Partial<VoiceEffectSettings>) => void;
-  onApplyFxToCharacter: (charId: string, fx: VoiceEffectSettings) => void;
   onRecordCue: (cueId: string) => void;
   onUploadCueAudio: (cueId: string, file: File) => void;
   onAutoTrimCue: (cueId: string) => void;
-  onAutoFitSpeed?: (cueId: string) => void;
   onAutoMasterScene?: () => void;
   onSelectTake: (cueId: string, takeId: string) => void;
   onDeleteTake: (cueId: string, takeId: string) => void;
@@ -77,8 +60,6 @@ interface InspectorPanelProps {
   onPreviewSfx: (id: BuiltinSfxId) => void;
   onUploadSfx: (file: File) => void;
   commentAuthor?: string;
-  voiceSamples: readonly VoiceSampleRecord[];
-  loadSampleAudio: (audioId: string) => Promise<Blob | null>;
 }
 
 const EMOTIONS: Array<{ id: CueEmotion; label: string; emoji: string }> = [
@@ -126,12 +107,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   measuringLoudness,
   onMeasureLoudness,
   onUpdateCue,
-  onUpdateCueFx,
-  onApplyFxToCharacter,
   onRecordCue,
   onUploadCueAudio,
   onAutoTrimCue,
-  onAutoFitSpeed,
   onAutoMasterScene,
   onSelectTake,
   onDeleteTake,
@@ -144,15 +122,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onPreviewSfx,
   onUploadSfx,
   commentAuthor = 'Reżyser',
-  voiceSamples,
-  loadSampleAudio,
 }) => {
   const audioInputRef = useRef<HTMLInputElement | null>(null);
   const bgmInputRef = useRef<HTMLInputElement | null>(null);
   const sfxInputRef = useRef<HTMLInputElement | null>(null);
-
-  const [customPresets, setCustomPresets] = useState<CustomVoicePreset[]>(() => loadCustomVoicePresets());
-  const [newPresetName, setNewPresetName] = useState('');
 
   const charMap = useMemo(() => new Map(project.characters.map((c) => [c.id, c])), [project.characters]);
   const activeChar = selectedCue ? charMap.get(selectedCue.characterId) : undefined;
@@ -160,25 +133,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
   const tabs: Array<{ id: InspectorTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'cue', label: 'Kwestia', icon: Mic },
-    { id: 'fx', label: 'Głos', icon: Wand2 },
     { id: 'mixer', label: 'Mikser', icon: Sliders },
     { id: 'sfx', label: 'SFX', icon: Sparkles },
   ];
-
-  // SVG EQ curve preview
-  const eqPath = useMemo(() => {
-    if (!selectedCue) return '';
-    const fx = selectedCue.voiceEffects;
-    const pts = [
-      [0, 32 - fx.eqLowDb * 2.1],
-      [60, 32 - fx.eqLowDb * 2.2],
-      [115, 32 - fx.eqMidDb * 2.2],
-      [185, 32 - fx.eqHighDb * 2.2],
-      [250, 32 - fx.eqAirDb * 2.2],
-      [280, 32 - fx.eqAirDb * 2.2],
-    ];
-    return pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x},${Math.max(4, Math.min(60, y)).toFixed(1)}`).join(' ');
-  }, [selectedCue]);
 
   const duckPreviewPath = useMemo(() => {
     const curve = buildDuckCurve(
@@ -199,32 +156,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       .join(' ');
   }, [project.music]);
 
-  const savePreset = () => {
-    if (!selectedCue) return;
-    const name = newPresetName.trim() || `Brzmienie ${customPresets.length + 1}`;
-    const entry: CustomVoicePreset = {
-      id: `vp-${Date.now().toString(36)}`,
-      name: name.slice(0, 32),
-      createdAt: Date.now(),
-      effects: { ...selectedCue.voiceEffects },
-    };
-    const next = [entry, ...customPresets.filter((p) => p.name.toLowerCase() !== name.toLowerCase())].slice(0, 24);
-    setCustomPresets(next);
-    saveCustomVoicePresets(next);
-    setNewPresetName('');
-  };
-
-  const deletePreset = (id: string) => {
-    const next = customPresets.filter((p) => p.id !== id);
-    setCustomPresets(next);
-    saveCustomVoicePresets(next);
-  };
-
   return (
     <aside className="flex h-full min-h-0 flex-col bg-[var(--bg-panel)]">
       {/* macOS Icon-Only Segmented Pill Tab Control */}
       <div className="shrink-0 p-2.5 pb-2">
-        <div className="grid grid-cols-4 gap-0.5 rounded-2xl bg-overlay/[0.045] p-1 ring-1 ring-overlay/[0.06]">
+        <div className="grid grid-cols-3 gap-0.5 rounded-2xl bg-overlay/[0.045] p-1 ring-1 ring-overlay/[0.06]">
           {tabs.map((t) => {
             const Icon = t.icon;
             const active = tab === t.id;
@@ -594,19 +530,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 </div>
               </div>
 
-              {/* Review Status & Lip-Sync Auto-Fit */}
+              {/* Review Status & length */}
               <div className="space-y-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] p-2.5">
                 <div className="flex items-center justify-between text-[12px] font-semibold uppercase text-[var(--text-secondary)]">
                   <span>Status kwestii</span>
-                  {onAutoFitSpeed && selectedCue.takes.length > 0 && (
-                    <button
-                      onClick={() => onAutoFitSpeed(selectedCue.id)}
-                      className="rounded border border-overlay/35 bg-[var(--accent)]/16 px-1.5 py-0.5 text-[12px] font-bold text-[var(--text-primary)] normal-case hover:bg-[var(--text-primary)]/22"
-                      title="Dopasuj tempo dubla do długości okna bez zmiany wysokości głosu"
-                    >
-                      Auto-Fit tempo
-                    </button>
-                  )}
                 </div>
                 <div className="grid grid-cols-4 gap-1 text-[12px]">
                   {(
@@ -673,274 +600,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             </>
           ))}
 
-        {/* === TAB 2: VOICE DSP / FX === */}
-        {tab === 'fx' &&
-          (!selectedCue ? (
-            <div className="rounded-xl border border-dashed border-overlay/[0.085] p-5 text-center text-[var(--text-secondary)]">
-              Zaznacz kwestię, aby edytować łańcuch DSP i zmianę głosu.
-            </div>
-          ) : (
-            <>
-              <div className="flex items-center justify-between gap-2">
-                <button
-                  onClick={() => onUpdateCueFx(selectedCue.id, { bypass: !selectedCue.voiceEffects.bypass })}
-                  className={`rounded-lg border px-2.5 py-1 text-[12px] font-bold ${
-                    selectedCue.voiceEffects.bypass
-                      ? 'border-amber-400 bg-amber-400/20 text-amber-300'
-                      : 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
-                  }`}
-                >
-                  {selectedCue.voiceEffects.bypass ? 'A/B: DRY (Bypass)' : 'A/B: WET (DSP Włączony)'}
-                </button>
-                <button
-                  onClick={() => onApplyFxToCharacter(selectedCue.characterId, selectedCue.voiceEffects)}
-                  className="rounded-lg border border-[var(--accent)]/45 bg-[var(--accent-hover)]/12 px-2 py-1 text-[12px] font-semibold text-[var(--accent-text)] hover:bg-[var(--accent-hover)]/20"
-                  title="Zastosuj te ustawienia do wszystkich kwestii tej postaci"
-                >
-                  Cała postać
-                </button>
-              </div>
-
-              <VoiceMatchSection
-                project={project}
-                cue={selectedCue}
-                voiceSamples={voiceSamples}
-                loadSampleAudio={loadSampleAudio}
-                onChange={(fx) => onUpdateCueFx(selectedCue.id, fx)}
-              />
-
-              {/* Interactive SVG EQ Curve */}
-              <div className="rounded-xl border border-overlay/[0.06] bg-[var(--bg-card)] p-2.5">
-                <div className="mb-1 flex items-center justify-between text-[12px] font-semibold text-[var(--text-secondary)]">
-                  <span>Korektor 4-pasmowy (EQ)</span>
-                  <button
-                    onClick={() => onUpdateCueFx(selectedCue.id, { eqLowDb: 0, eqMidDb: 0, eqHighDb: 0, eqAirDb: 0 })}
-                    className="inline-flex items-center gap-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                  >
-                    <RotateCcw className="h-2.5 w-2.5" /> Reset
-                  </button>
-                </div>
-                <svg viewBox="0 0 280 64" className="mb-2 h-16 w-full rounded bg-[var(--bg-panel)]">
-                  <line x1="0" y1="32" x2="280" y2="32" stroke="var(--border-strong)" strokeDasharray="3 3" />
-                  <path d={eqPath} fill="none" stroke="var(--text-primary)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-                  <text x="10" y="58" fill="var(--text-muted)" fontSize="12">150 Hz</text>
-                  <text x="95" y="58" fill="var(--text-muted)" fontSize="12">380 Hz</text>
-                  <text x="165" y="58" fill="var(--text-muted)" fontSize="12">3.3 kHz</text>
-                  <text x="236" y="58" fill="var(--text-muted)" fontSize="12">Air</text>
-                </svg>
-                <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
-                  {[
-                    { k: 'eqLowDb' as const, label: 'Dół (150 Hz)', min: -9, max: 9 },
-                    { k: 'eqMidDb' as const, label: 'Środek (380 Hz)', min: -9, max: 9 },
-                    { k: 'eqHighDb' as const, label: 'Prezencja (3.3k)', min: -9, max: 9 },
-                    { k: 'eqAirDb' as const, label: 'Powietrze (10k)', min: -6, max: 8 },
-                  ].map((b) => (
-                    <label key={b.k}>
-                      <div className="flex justify-between text-[12px] text-[var(--text-secondary)]">
-                        <span>{b.label}</span>
-                        <span className="font-mono-tabular text-[var(--text-primary)]">
-                          {selectedCue.voiceEffects[b.k] > 0 ? '+' : ''}
-                          {selectedCue.voiceEffects[b.k].toFixed(1)} dB
-                        </span>
-                      </div>
-                      <input
-                        type="range"
-                        min={b.min}
-                        max={b.max}
-                        step={0.5}
-                        value={selectedCue.voiceEffects[b.k]}
-                        onChange={(e) => onUpdateCueFx(selectedCue.id, { [b.k]: Number(e.target.value) })}
-                        className="studio-range studio-range-cyan w-full"
-                      />
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              {/* Pitch / Speed / Gain */}
-              <div className="space-y-2 rounded-xl border border-overlay/[0.06] bg-[var(--bg-card)] p-2.5">
-                <label className="block">
-                  <div className="flex justify-between text-[12px]">
-                    <span className="text-[var(--text-secondary)]">Wysokość głosu (Pitch OLA)</span>
-                    <span className="font-mono-tabular text-[var(--text-primary)]">
-                      {selectedCue.voiceEffects.pitchSemitones > 0 ? '+' : ''}
-                      {selectedCue.voiceEffects.pitchSemitones} półt.
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={-12}
-                    max={12}
-                    step={0.5}
-                    value={selectedCue.voiceEffects.pitchSemitones}
-                    onChange={(e) => onUpdateCueFx(selectedCue.id, { pitchSemitones: Number(e.target.value) })}
-                    className="studio-range w-full"
-                  />
-                </label>
-
-                <label className="block">
-                  <div className="flex justify-between text-[12px]">
-                    <span className="text-[var(--text-secondary)]">Tempo (Speed)</span>
-                    <span className="font-mono-tabular text-[var(--text-primary)]">{selectedCue.voiceEffects.speed.toFixed(2)}×</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0.65}
-                    max={1.5}
-                    step={0.02}
-                    value={selectedCue.voiceEffects.speed}
-                    onChange={(e) => onUpdateCueFx(selectedCue.id, { speed: Number(e.target.value) })}
-                    className="studio-range w-full"
-                  />
-                </label>
-
-                <label className="block">
-                  <div className="flex justify-between text-[12px]">
-                    <span className="text-[var(--text-secondary)]">Wzmocnienie (Pre-Gain)</span>
-                    <span className="font-mono-tabular text-[var(--text-primary)]">{selectedCue.voiceEffects.gain.toFixed(2)}×</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0.2}
-                    max={2.5}
-                    step={0.05}
-                    value={selectedCue.voiceEffects.gain}
-                    onChange={(e) => onUpdateCueFx(selectedCue.id, { gain: Number(e.target.value) })}
-                    className="studio-range w-full"
-                  />
-                </label>
-              </div>
-
-              {/* Filter + Echo + Reverb */}
-              <div className="space-y-2 rounded-xl border border-overlay/[0.06] bg-[var(--bg-card)] p-2.5">
-                <div className="grid grid-cols-2 gap-2">
-                  <label>
-                    <span className="mb-1 block text-[12px] text-[var(--text-secondary)]">Filtr charakteru</span>
-                    <select
-                      value={selectedCue.voiceEffects.filterMode}
-                      onChange={(e) => onUpdateCueFx(selectedCue.id, { filterMode: e.target.value as VoiceFilterMode })}
-                      className="w-full rounded-lg border border-overlay/[0.08] bg-[var(--bg-panel)] px-2 py-1 text-[var(--text-primary)]"
-                    >
-                      <option value="none">Brak (naturalny)</option>
-                      <option value="phone">Telefon</option>
-                      <option value="megaphone">Megafon</option>
-                      <option value="radio">Radio policyjne</option>
-                      <option value="robot">Robot (Ring-Mod)</option>
-                      <option value="muffled">Za ścianą</option>
-                    </select>
-                  </label>
-                  <label>
-                    <span className="mb-1 block text-[12px] text-[var(--text-secondary)]">Przestrzeń (Reverb)</span>
-                    <select
-                      value={selectedCue.voiceEffects.reverbRoom}
-                      onChange={(e) => onUpdateCueFx(selectedCue.id, { reverbRoom: e.target.value as ReverbRoom })}
-                      className="w-full rounded-lg border border-overlay/[0.08] bg-[var(--bg-panel)] px-2 py-1 text-[var(--text-primary)]"
-                    >
-                      {(Object.keys(REVERB_ROOMS) as ReverbRoom[]).map((r) => (
-                        <option key={r} value={r}>
-                          {REVERB_ROOMS[r].label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-
-                <label className="block">
-                  <div className="flex justify-between text-[12px]">
-                    <span className="text-[var(--text-secondary)]">Pogłos (Reverb)</span>
-                    <span className="font-mono-tabular">{Math.round(selectedCue.voiceEffects.reverbAmount * 100)}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={0.85}
-                    step={0.02}
-                    value={selectedCue.voiceEffects.reverbAmount}
-                    onChange={(e) => onUpdateCueFx(selectedCue.id, { reverbAmount: Number(e.target.value) })}
-                    className="studio-range studio-range-cyan w-full"
-                  />
-                </label>
-
-                <label className="block">
-                  <div className="flex justify-between text-[12px]">
-                    <span className="text-[var(--text-secondary)]">Echo / Delay</span>
-                    <span className="font-mono-tabular">{Math.round(selectedCue.voiceEffects.echoAmount * 100)}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={0.85}
-                    step={0.02}
-                    value={selectedCue.voiceEffects.echoAmount}
-                    onChange={(e) => onUpdateCueFx(selectedCue.id, { echoAmount: Number(e.target.value) })}
-                    className="studio-range studio-range-cyan w-full"
-                  />
-                </label>
-
-                <div className="grid grid-cols-2 gap-1.5 pt-1 text-[12px]">
-                  {[
-                    { k: 'noiseGate' as const, label: 'Bramka szumów' },
-                    { k: 'deEsser' as const, label: 'De-Esser (s/sz)' },
-                    { k: 'compressor' as const, label: 'Kompresor 2×' },
-                    { k: 'normalize' as const, label: 'Wyrównanie RMS' },
-                    { k: 'subLayer' as const, label: 'Sub-oktawa (−12)' },
-                  ].map((opt) => (
-                    <label key={opt.k} className="flex cursor-pointer items-center gap-1.5 text-[var(--text-secondary)]">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(selectedCue.voiceEffects[opt.k])}
-                        onChange={(e) => onUpdateCueFx(selectedCue.id, { [opt.k]: e.target.checked })}
-                        className="accent-[var(--accent)]"
-                      />
-                      <span>{opt.label}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              {/* Custom Voice Bank */}
-              <div className="rounded-xl border border-overlay/[0.06] bg-[var(--bg-card)] p-2.5">
-                <div className="mb-1.5 text-[12px] font-semibold uppercase text-[var(--text-secondary)]">Twój bank brzmień</div>
-                <div className="flex gap-1.5">
-                  <input
-                    type="text"
-                    value={newPresetName}
-                    onChange={(e) => setNewPresetName(e.target.value)}
-                    placeholder="Nazwa (np. Szef telefon)…"
-                    className="flex-1 rounded-lg border border-overlay/[0.08] bg-[var(--bg-panel)] px-2 py-1 text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
-                  />
-                  <button
-                    onClick={savePreset}
-                    className="flex items-center gap-1 rounded-lg bg-[var(--text-primary)] px-2.5 py-1 font-bold text-[var(--bg-canvas)]"
-                  >
-                    <Save className="h-3 w-3" /> Zapisz
-                  </button>
-                </div>
-                {customPresets.length > 0 && (
-                  <div className="mt-2 space-y-1">
-                    {customPresets.map((p) => (
-                      <div key={p.id} className="flex items-center justify-between rounded-lg border border-overlay/[0.065] bg-[var(--bg-card)] px-2 py-1">
-                        <button
-                          onClick={() => onUpdateCueFx(selectedCue.id, { ...p.effects })}
-                          className="flex-1 text-left font-medium text-[var(--text-primary)] hover:text-[var(--text-primary)]"
-                        >
-                          {p.name}
-                        </button>
-                        <button
-                          onClick={() => deletePreset(p.id)}
-                          className="p-0.5 text-[var(--text-muted)] hover:text-red-400"
-                          aria-label="Usuń preset"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </>
-          ))}
-
         {/* === TAB 3: MIXER / MUSIC / LUFS === */}
         {tab === 'mixer' && (
           <>
@@ -956,7 +615,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     <button
                       onClick={onAutoMasterScene}
                       className="rounded-md bg-[var(--text-primary)] px-2 py-0.5 text-[12px] font-bold text-[var(--bg-canvas)] hover:bg-white"
-                      title="Wyrównaj głośność wszystkich aktorów, włącz kompresor/de-esser/gate i ustaw -14 LUFS"
+                      title="Wyrównaj głośność wszystkich aktorów i ustaw -14 LUFS"
                     >
                       Auto-Master
                     </button>

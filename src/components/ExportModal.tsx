@@ -534,7 +534,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                 <FileAudio className="h-4 w-4 text-[var(--accent-text)]" /> Audio Master & Stemy (WAV)
               </div>
               <p className="text-xs text-[var(--text-secondary)]">
-                Pełny miks stereo 48 kHz z DSP, duckingiem oraz normalizacją głośności BS.1770.
+                Pełny miks stereo 48 kHz z duckingiem oraz normalizacją głośności BS.1770.
               </p>
               <label className="block text-[12px]">
                 <span className="mb-1 block text-[12px] uppercase text-[var(--text-secondary)]">Docelowa głośność (LUFS)</span>

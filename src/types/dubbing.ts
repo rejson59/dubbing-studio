@@ -2,44 +2,6 @@ export type AspectRatio = '16:9' | '9:16';
 
 export type SubtitleStyle = 'classic' | 'shorts-pop' | 'bubble' | 'cinema' | 'none';
 
-/** `matched` is computed from the original voice of a character, see lib/originalVoice.ts. */
-export type VoicePresetId = 'original' | 'clean' | 'matched';
-
-export type VoiceFilterMode = 'none' | 'phone' | 'megaphone' | 'radio' | 'muffled' | 'robot';
-
-export type ReverbRoom = 'room' | 'bathroom' | 'hall' | 'cathedral' | 'flashback';
-
-export interface VoiceEffectSettings {
-  presetId: VoicePresetId;
-  pitchSemitones: number; // -12 .. +12 (time-preserving OLA)
-  speed: number;          // 0.65 .. 1.5
-  gain: number;           // 0.2 .. 2.5
-  noiseGate: boolean;
-  compressor: boolean;
-  normalize: boolean;
-  studioEnhance: boolean;
-  deEsser: boolean;
-  eqLowDb: number;        // -9 .. +9 @ 150 Hz
-  eqMidDb: number;        // -9 .. +9 @ 450 Hz
-  eqHighDb: number;       // -9 .. +9 @ 3300 Hz
-  eqAirDb: number;        // -6 .. +8 @ 9500 Hz
-  echoAmount: number;     // 0 .. 0.85
-  echoTimeSec: number;    // 0.06 .. 0.45
-  reverbAmount: number;   // 0 .. 0.85
-  reverbRoom: ReverbRoom;
-  filterMode: VoiceFilterMode;
-  subLayer: boolean;
-  bypass?: boolean;       // A/B dry compare
-  matchedTo?: string;     // name of the character the voice was fitted to
-}
-
-export interface CustomVoicePreset {
-  id: string;
-  name: string;
-  createdAt: number;
-  effects: VoiceEffectSettings;
-}
-
 export type CueEmotion =
   | 'neutral'
   | 'happy'
@@ -70,8 +32,6 @@ export interface DubCharacter {
   color: string;
   avatarEmoji: string;
   avatarUrl?: string;
-  /** Sound of this role, given to every new cue. Missing = natural voice. */
-  voiceFx?: VoiceEffectSettings;
   demoPitchHz: number;
   muted: boolean;
   solo: boolean;
@@ -92,6 +52,9 @@ export interface DubTake {
   createdAt: number;
   source: 'mic' | 'upload' | 'continuous' | 'scratchpad';
   peakDb?: number;
+  /** The part used when this take is active; the start is synchronised with the picture. */
+  trimStart?: number;
+  trimEnd?: number;
   starred?: boolean;
   restoredAt?: number;  // set when an undo brings a deleted take back
 }
@@ -117,7 +80,6 @@ export interface DubCue {
   fadeInSec: number;     // 0 .. 1.5
   fadeOutSec: number;    // 0 .. 1.5
   clipGain: number;      // 0.2 .. 2.0
-  voiceEffects: VoiceEffectSettings;
   updatedAt?: number;
 }
 
@@ -252,7 +214,7 @@ export interface ScratchpadRecording {
 }
 
 export type StudioView = 'studio' | 'booth' | 'script' | 'cast' | 'casting' | 'projects' | 'tasks' | 'discord';
-export type InspectorTab = 'cue' | 'fx' | 'mixer' | 'sfx';
+export type InspectorTab = 'cue' | 'mixer' | 'sfx';
 
 export interface VoiceFeatures {
   version: 1 | 2;
@@ -307,12 +269,9 @@ export interface VoiceMatchScore {
   brightnessScore: number;
   pitchDiffSemitones: number;
   confidence: 'high' | 'medium' | 'low';
-  matchStrategy?: 'natural' | 'with_fx';
   verdict: string;
   reasons?: string[];
   cautions?: string[];
-  /** Sound settings that bring this voice closer to the original. */
-  suggestedFx: VoiceEffectSettings;
 }
 
 export interface CollabSession {

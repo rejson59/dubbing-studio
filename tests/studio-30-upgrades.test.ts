@@ -18,7 +18,6 @@ import { buildProjectDiscordSummary } from '../src/lib/discordSummary.ts';
 import { filterShortcuts, SHORTCUTS, SHORTCUT_GROUPS } from '../src/lib/shortcuts.ts';
 import { searchCommands, STUDIO_COMMANDS } from '../src/lib/commandPalette.ts';
 import { createPawsTrailerProject } from '../src/lib/pawsOfPurityTrailerProject.ts';
-import { cloneVoicePreset } from '../src/lib/voicePresets.ts';
 import type { DubCue, DubbingProject } from '../src/types/dubbing.ts';
 
 function makeCue(partial: Partial<DubCue> & Pick<DubCue, 'id' | 'characterId' | 'text' | 'startSec'>): DubCue {
@@ -32,7 +31,6 @@ function makeCue(partial: Partial<DubCue> & Pick<DubCue, 'id' | 'characterId' | 
     fadeInSec: 0.02,
     fadeOutSec: 0.04,
     clipGain: 1,
-    voiceEffects: cloneVoicePreset('clean'),
     ...partial,
   };
 }

@@ -6,27 +6,6 @@ import { exportToAss, exportToSrt, exportToVtt, parseSrt, parseTranscriptAuto, p
 import type { DubbingProject } from '../src/types/dubbing.ts';
 
 function makeProject(overrides: Partial<DubbingProject> = {}): DubbingProject {
-  const baseFx = {
-    presetId: 'clean' as const,
-    pitchSemitones: 0,
-    speed: 1,
-    gain: 1,
-    noiseGate: true,
-    compressor: true,
-    normalize: true,
-    studioEnhance: true,
-    deEsser: true,
-    eqLowDb: 0,
-    eqMidDb: 0,
-    eqHighDb: 0,
-    eqAirDb: 0,
-    echoAmount: 0,
-    echoTimeSec: 0.19,
-    reverbAmount: 0,
-    reverbRoom: 'room' as const,
-    filterMode: 'none' as const,
-    subLayer: false,
-  };
 
   return {
     id: 'qa-p1',
@@ -101,7 +80,6 @@ function makeProject(overrides: Partial<DubbingProject> = {}): DubbingProject {
         fadeInSec: 0.02,
         fadeOutSec: 0.04,
         clipGain: 1,
-        voiceEffects: baseFx,
       },
     ],
     sfxClips: [],
@@ -140,9 +118,8 @@ describe('runProjectQa', () => {
     assert.ok(issues.some((i) => i.code === 'OVERLAP_SPEAKER'));
   });
 
-  it('batch-fixes lip-sync drift, clipping, and chained same-speaker overlaps safely', () => {
+  it('batch-fixes chained same-speaker overlaps safely', () => {
     const p = makeProject();
-    p.cues[0].voiceEffects = { ...p.cues[0].voiceEffects, normalize: false, compressor: false, speed: 1 };
     p.cues.push(
       {
         ...p.cues[0],
@@ -168,10 +145,7 @@ describe('runProjectQa', () => {
 
     const issues = runProjectQa(p);
     const res = applySafeQaFixes(p, issues);
-    assert.ok(res.fixedCount >= 4, `expected at least 4 fixes, got ${res.fixedCount}`);
-    assert.equal(res.project.cues[0].voiceEffects.normalize, true);
-    assert.equal(res.project.cues[0].voiceEffects.compressor, true);
-    assert.ok(res.project.cues[0].voiceEffects.speed > 1, 'expected speed adjusted upward');
+    assert.ok(res.fixedCount >= 2, `expected at least 2 fixes, got ${res.fixedCount}`);
     assert.ok(res.project.cues[1].startSec >= res.project.cues[0].startSec + res.project.cues[0].durationSec);
     assert.ok(res.project.cues[2].startSec >= res.project.cues[1].startSec + res.project.cues[1].durationSec);
   });

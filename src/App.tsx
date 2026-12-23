@@ -11,7 +11,6 @@ import type {
   QaIssue,
   SfxClip,
   StudioView,
-  VoiceEffectSettings,
   VoiceSampleRecord,
 } from './types/dubbing';
 import { useAdrCountIn } from './hooks/useAdrCountIn';
@@ -107,7 +106,9 @@ import { createMeetProject, isVideoFile, matchMeetClip, meetProjectIdOfYouTube, 
 import { PAWS_ROSTER } from './lib/castRoster';
 import { exportProjectArchive, importProjectArchive } from './lib/projectArchive';
 import type { ProjectRow } from './lib/projectList';
-import { importVideoFile, MAX_ROOM_FILE_BYTES, withVideo } from './lib/videoImport';
+import { importVideoFile, withVideo } from './lib/videoImport';
+import { MAX_ROOM_FILE_BYTES, PART_BYTES } from './lib/roomFiles';
+import { missingInRoom, rememberRoomProjects } from './lib/sharedProjects';
 import { useYouTubeImport } from './hooks/useYouTubeImport';
 import type { YouTubeDownload } from './lib/youtubeHelper';
 import { extractYouTubeVideoId } from './lib/youtube';
@@ -118,8 +119,7 @@ import {
 } from './lib/pawsOfPurityPilotScript';
 import { withMeetScript } from './lib/meetScripts';
 import { applySafeQaFixes, runProjectQa } from './lib/qa';
-import { characterFx, describeFx, dropOldPresets } from './lib/originalVoice';
-import { calcAutoFitSpeed, clamp, estimatePolishDuration, getCueEffectiveDuration, uid } from './lib/timecode';
+import { clamp, estimatePolishDuration, getCueEffectiveDuration, uid, withTake } from './lib/timecode';
 import type { TranscriptCue } from './lib/transcript';
 import { STUDIO_COMMANDS } from './lib/commandPalette';
 
@@ -156,7 +156,8 @@ const ACTIVE_PROJECT_KEY = 'dubbing_studio_active_project_v1';
 // Distinct role colors harmonized with Haraka Studio's crimson rose & starlight palette
 const CHAR_PALETTE = ['#f43f5e', '#f4f4f5', '#a1a1aa', '#b197fc', '#ffa94d', '#38d9a9', '#f06595', '#74c0fc'];
 
-const LOCAL_MODE_KEY = 'haraka_local_mode_v1';
+/** v2: earlier anyone could choose to work alone; now it is only for times when the room does not answer. */
+const LOCAL_MODE_KEY = 'haraka_local_mode_v2';
 
 const RESEND_HINT = 'Plik jest na tym urządzeniu. Wyślesz go ponownie w oknie pokoju: „Synchronizuj nagrania teraz”.';
 
@@ -218,6 +219,9 @@ export default function App() {
     handleScrub,
     previewCue,
     handlePlayOriginalWindow,
+    isRolling,
+    rollPicture,
+    stopRolling,
   } = usePlayback({ project, projectRef, selectedCueId, notify });
 
   // Video object URL
@@ -628,7 +632,7 @@ export default function App() {
         for (const item of [...collectProjectAudioIds(proj), ...casting]) {
           if (remoteIds.has(item.id) || uploadedMediaIdsRef.current.has(item.id)) continue;
           const blob = await loadMediaBlob(item.id).catch(() => null);
-          if (!blob || blob.size > 24 * 1024 * 1024) continue;
+          if (!blob || blob.size > MAX_ROOM_FILE_BYTES) continue;
           const res = await uploadRoomAudio(sess, item.id, blob, { kind: item.kind, label: item.label });
           if (res.ok) {
             uploadedMediaIdsRef.current.add(item.id);
@@ -660,7 +664,7 @@ export default function App() {
   const uploadAndBroadcastAudio = useCallback(
     async (audioId: string, blob: Blob, kind: RoomMediaMeta['kind'], label: string, durationSec = 0) => {
       const sess = collabSessionRef.current;
-      if (!sess || blob.size > 24 * 1024 * 1024) return;
+      if (!sess || blob.size > MAX_ROOM_FILE_BYTES) return;
       const res = await uploadRoomAudio(sess, audioId, blob, { kind, label, durationSec });
       if (res.ok) {
         uploadedMediaIdsRef.current.add(audioId);
@@ -681,8 +685,8 @@ export default function App() {
     selectedCueId,
     setSelectedCueId,
     setPlayheadSec,
-    stopPlayback,
-    playOriginalWindow: handlePlayOriginalWindow,
+    rollPicture,
+    stopRolling,
     onTakeSaved: uploadAndBroadcastAudio,
     countIn: { adrCountInEnabled, isCountingDown, cancelCountIn, startCountIn },
     notify,
@@ -805,6 +809,28 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, collabSession?.roomId, collabSession?.token, gateRetryNonce]);
 
+  /** Projects made on this device go to the crew by themselves. */
+  const sharingRef = useRef(false);
+  const shareLocalProjectsRef = useRef(async (_session: CollabSession, _roomIds: string[]) => {});
+  shareLocalProjectsRef.current = async (session, roomIds) => {
+    if (sharingRef.current) return;
+    sharingRef.current = true;
+    try {
+      const stored = (await loadAllProjects()).map((p) => (p.id === projectRef.current.id ? projectRef.current : p));
+      for (const item of missingInRoom(session.roomId, stored, roomIds)) {
+        if (!(await syncNow(item))) continue;
+        rememberRoomProjects(session.roomId, [item.id]);
+        await syncRoomMediaNow(session, item);
+        const listed = await listRoomProjects(session);
+        if (listed.ok) setRoomProjects(listed.projects);
+      }
+    } catch {
+      /* tried again with the next refresh */
+    } finally {
+      sharingRef.current = false;
+    }
+  };
+
   const refreshRoomLists = useCallback(async (sessionOverride?: CollabSession | null) => {
     const sess = sessionOverride ?? collabSessionRef.current;
     if (!sess) return;
@@ -825,6 +851,7 @@ export default function App() {
       }
       if (projRes.ok) {
         setRoomProjects(projRes.projects);
+        void shareLocalProjectsRef.current(sess, projRes.projects.map((p) => p.project_id));
       }
     } finally {
       setRoomListLoading(false);
@@ -1091,66 +1118,6 @@ export default function App() {
     [commitProject, notify]
   );
 
-  /** The sound becomes part of the role: every cue it has now and every cue added later gets it. */
-  const applyFxToCharacter = useCallback(
-    (characterId: string, fx: VoiceEffectSettings) => {
-      commitProject((prev) => ({
-        ...prev,
-        characters: prev.characters.map((c) => (c.id === characterId ? { ...c, voiceFx: { ...fx } } : c)),
-        cues: prev.cues.map((c) => (c.characterId === characterId ? { ...c, voiceEffects: { ...fx } } : c)),
-      }));
-      clearVoiceCache();
-    },
-    [commitProject]
-  );
-
-  const handleApplySuggestedFx = useCallback(
-    (characterName: string, suggestedFx: VoiceEffectSettings) => {
-      const target = projectRef.current.characters.find((c) => c.name.toLowerCase() === characterName.toLowerCase());
-      if (!target) {
-        notify(`Najpierw dodaj postać „${characterName}” do obsady (np. przyciskiem „Wrzuć najlepszą obsadę”).`, 'info');
-        return;
-      }
-      applyFxToCharacter(target.id, { ...suggestedFx, matchedTo: target.name });
-      notify(`Dopasowano głos roli „${target.name}” do oryginału: ${describeFx(suggestedFx)}.`, 'ok');
-    },
-    [applyFxToCharacter, notify]
-  );
-
-  // Ready-made effects from old templates (e.g. a radio filter for Rico) are gone.
-  useEffect(() => {
-    if (dropOldPresets(project) !== project) commitProject(dropOldPresets);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project.cues, commitProject]);
-
-  const handleAutoFitCueSpeed = useCallback(
-    (cueId: string) => {
-      const cue = projectRef.current.cues.find((c) => c.id === cueId);
-      if (!cue) return;
-      const fit = calcAutoFitSpeed(cue);
-      if (!fit) {
-        notify('Ta kwestia nie ma jeszcze dubla do dopasowania.', 'info');
-        return;
-      }
-      commitProject((prev) => ({
-        ...prev,
-        cues: prev.cues.map((c) =>
-          c.id === cueId
-            ? { ...c, voiceEffects: { ...c.voiceEffects, speed: fit.speed }, updatedAt: Date.now() }
-            : c
-        ),
-      }));
-      clearVoiceCache();
-      notify(
-        fit.clamped
-          ? `Dopasowano tempo do bezpiecznego limitu ${fit.speed.toFixed(2)}× (z ${fit.rawDurSec}s → ${fit.fittedDurSec}s).`
-          : `Idealnie dopasowano tempo ${fit.speed.toFixed(2)}× (${fit.rawDurSec}s → ${fit.fittedDurSec}s / okno ${fit.slotDurSec}s).`,
-        'ok'
-      );
-    },
-    [commitProject, notify]
-  );
-
   const handleAutoMasterScene = useCallback(() => {
     commitProject((prev) => {
       const charPeaks = new Map<string, number[]>();
@@ -1172,24 +1139,10 @@ export default function App() {
         return { ...ch, volume: Number(linear.toFixed(2)), updatedAt: Date.now() };
       });
 
-      const nextCues = prev.cues.map((c) => ({
-        ...c,
-        voiceEffects: {
-          ...c.voiceEffects,
-          noiseGate: true,
-          compressor: true,
-          deEsser: true,
-          studioEnhance: true,
-          normalize: true,
-        },
-        updatedAt: Date.now(),
-      }));
-
       return {
         ...prev,
         targetLufs: prev.targetLufs ?? -14,
         characters: nextChars,
-        cues: nextCues,
         music: {
           ...prev.music,
           duckingEnabled: prev.music.id !== 'none' ? true : prev.music.duckingEnabled,
@@ -1199,7 +1152,7 @@ export default function App() {
     });
     clearVoiceCache();
     mixCacheRef.current = null;
-    notify('Auto-Mastering gotowy: wyrównano poziomy aktorów, włączono bramkę/kompresor/de-esser i cel −14 LUFS!', 'ok');
+    notify('Auto-Mastering gotowy: wyrównano poziomy aktorów, cel −14 LUFS!', 'ok');
   }, [commitProject, notify, mixCacheRef]);
 
   const selectedCue = useMemo(
@@ -1256,18 +1209,14 @@ export default function App() {
     [commitProject]
   );
 
-  const updateCueFx = useCallback(
-    (cueId: string, patch: Partial<VoiceEffectSettings>) => {
-      const now = Date.now();
-      commitProject((prev) => ({
-        ...prev,
-        cues: prev.cues.map((c) =>
-          c.id === cueId ? { ...c, voiceEffects: { ...c.voiceEffects, ...patch }, updatedAt: now } : c
-        ),
-      }));
-      clearVoiceCache();
+  const selectTake = useCallback(
+    (cueId: string, takeId: string) => {
+      const cue = projectRef.current.cues.find((c) => c.id === cueId);
+      if (!cue) return;
+      const { activeTakeId, trimStart, trimEnd } = withTake(cue, takeId);
+      updateCue(cueId, { activeTakeId, trimStart, trimEnd });
     },
-    [commitProject]
+    [updateCue]
   );
 
   const addCueAt = useCallback(
@@ -1304,7 +1253,6 @@ export default function App() {
         fadeInSec: 0.03,
         fadeOutSec: 0.05,
         clipGain: 1,
-        voiceEffects: characterFx(char),
       };
       commitProject((prev) => ({
         ...prev,
@@ -1328,7 +1276,6 @@ export default function App() {
         takes: [],
         activeTakeId: undefined,
         locked: false,
-        voiceEffects: { ...orig.voiceEffects },
       };
       commitProject((prev) => ({ ...prev, cues: [...prev.cues, copy] }));
       setSelectedCueId(copy.id);
@@ -1425,7 +1372,6 @@ export default function App() {
       startSec: Number(playheadSec.toFixed(2)),
       durationSec: Number((getCueEffectiveDuration(cue) - splitRel).toFixed(2)),
       trimStart: cue.takes.length ? cue.trimStart + splitRel : 0,
-      voiceEffects: { ...cue.voiceEffects },
     };
 
     commitProject((prev) => ({
@@ -1465,7 +1411,6 @@ export default function App() {
         startSec: Number(timeSec.toFixed(2)),
         durationSec: Number((dur - splitRel).toFixed(2)),
         trimStart: cue.takes.length ? cue.trimStart + splitRel : 0,
-        voiceEffects: { ...cue.voiceEffects },
       };
 
       commitProject((prev) => ({
@@ -1647,7 +1592,7 @@ export default function App() {
         const onlyHere = collabSessionRef.current && file.size > MAX_ROOM_FILE_BYTES;
         notify(
           onlyHere
-            ? `Wgrano ${file.name}. Plik ma ponad 24 MB, więc zostaje tylko na tym komputerze.`
+            ? `Wgrano ${file.name}. Plik ma ponad 300 MB, więc zostaje tylko na tym komputerze.`
             : `Wgrano ${file.name} (${video.durationSec.toFixed(1)} s).`,
           onlyHere ? 'warn' : 'ok'
         );
@@ -1773,7 +1718,7 @@ export default function App() {
         setVideoUpload(null);
       }
       if (added > 0) notify(added === 1 ? 'Film jest w Projektach.' : `Filmy w Projektach: ${added}. Wybierz, od którego zaczynacie.`, 'ok');
-      if (onlyHere.length > 0) notify(`Za duże dla ekipy (ponad 24 MB), zostają tylko na tym komputerze: ${onlyHere.join(', ')}.`, 'warn');
+      if (onlyHere.length > 0) notify(`Za duże dla ekipy (ponad 300 MB), zostają tylko na tym komputerze: ${onlyHere.join(', ')}.`, 'warn');
       if (notSent.length > 0) notify(`Nie wysłano do ekipy: ${notSent.join(', ')}. Otwórz projekt, żeby spróbować ponownie.`, 'warn');
       if (failed.length > 0) notify(`Nie udało się wgrać: ${failed.join(', ')}.`, 'warn');
       if (meetClips.length > 0) {
@@ -1808,8 +1753,9 @@ export default function App() {
       if (!openProject(projectRef.current.id === saved.id ? projectRef.current : saved, { view: 'studio' })) return;
 
       if (session) {
-        // The crew gets a copy that fits in the room, under the same id.
-        const shared = film.video.size <= MAX_ROOM_FILE_BYTES ? film.video : film.roomCopy;
+        // The crew gets a light copy of a big film, under the same id.
+        const full = film.video.size <= MAX_ROOM_FILE_BYTES ? film.video : null;
+        const shared = film.video.size <= PART_BYTES ? full : (film.roomCopy ?? full);
         if (shared) void uploadAndBroadcastAudio(video.videoId, shared, 'original', video.fileName, video.durationSec);
         else notify('Film jest za duży, żeby wysłać go ekipie. Zobaczą podgląd z YouTube, a pełny plik dodadzą tym samym linkiem.', 'warn');
         if (video.soundId && film.audio) void uploadAndBroadcastAudio(video.soundId, film.audio, 'original', video.fileName, video.durationSec);
@@ -1844,14 +1790,16 @@ export default function App() {
         const isZip = file.name.toLowerCase().endsWith('.zip');
         const parsed = isZip ? (await importProjectArchive(file)).project : (JSON.parse(await file.text()) as DubbingProject);
         if (!parsed?.id || !Array.isArray(parsed.cues) || !Array.isArray(parsed.characters)) throw new Error('to nie jest kopia projektu');
-        const clean: DubbingProject = { ...parsed, id: uid('proj'), updatedAt: Date.now() };
+        const clean: DubbingProject = { ...parsed, id: uid('proj'), createdAt: Date.now(), updatedAt: Date.now() };
         await saveProject(clean);
         if (openProject(clean, { view: 'studio' })) notify(`Wczytano „${clean.title}”.`, 'ok');
+        // It is a new project, so this also sends it to the crew.
+        void refreshRoomLists();
       } catch (e) {
         notify(`Nie udało się wczytać kopii: ${e instanceof Error ? e.message : 'nieprawidłowy plik'}.`, 'warn');
       }
     },
-    [notify, openProject]
+    [notify, openProject, refreshRoomLists]
   );
 
   const handleProjectAction = useCallback(
@@ -2099,7 +2047,6 @@ export default function App() {
           fadeInSec: 0.03,
           fadeOutSec: 0.05,
           clipGain: 1,
-          voiceEffects: characterFx(ch),
         };
       });
 
@@ -2188,7 +2135,6 @@ export default function App() {
           fadeInSec: 0.02,
           fadeOutSec: 0.04,
           clipGain: 1,
-          voiceEffects: characterFx(ch),
         };
       });
 
@@ -2411,10 +2357,6 @@ export default function App() {
         case 'inspector.cue':
           setView('studio');
           setInspectorTab('cue');
-          break;
-        case 'inspector.fx':
-          setView('studio');
-          setInspectorTab('fx');
           break;
         case 'inspector.mixer':
           setView('studio');
@@ -2791,13 +2733,14 @@ export default function App() {
               videoUrl={videoUrl}
               playheadSec={playheadSec}
               totalDurationSec={totalDurationSec}
-              isPlaying={isPlaying}
+              isPlaying={isPlaying || isRolling}
+              silent={isRolling}
               isBuffering={isBuffering}
               isRecording={isRecording}
               recSec={recSec}
               micLevel={micLevel}
               loopCue={loopCue}
-              playbackRate={playbackRate}
+              playbackRate={isRolling ? 1 : playbackRate}
               selectedCue={selectedCue}
               inspectorOpen={inspectorOpen}
               onToggleInspector={() => setInspectorOpen((v) => !v)}
@@ -2888,18 +2831,6 @@ export default function App() {
                 measuringLoudness={measuringLoudness}
                 onMeasureLoudness={handleMeasureLoudness}
                 onUpdateCue={updateCue}
-                onUpdateCueFx={updateCueFx}
-                voiceSamples={voiceSamples}
-                loadSampleAudio={async (id) => {
-                  const session = collabSessionRef.current;
-                  const local = await loadMediaBlob(id).catch(() => null);
-                  if (local || !session || !(await downloadSingleRoomAudio(session, id))) return local;
-                  return loadMediaBlob(id).catch(() => null);
-                }}
-                onApplyFxToCharacter={(charId, fx) => {
-                  applyFxToCharacter(charId, fx);
-                  notify('Cała rola ma teraz to brzmienie, nowe kwestie też je dostaną.', 'ok');
-                }}
                 onRecordCue={(cueId) => toggleRecordForCue(cueId)}
                 onUploadCueAudio={async (cueId, file) => {
                   try {
@@ -2910,10 +2841,9 @@ export default function App() {
                   }
                 }}
                 onAutoTrimCue={autoTrimCue}
-                onAutoFitSpeed={handleAutoFitCueSpeed}
                 onAutoMasterScene={handleAutoMasterScene}
                 onSelectTake={(cueId, takeId) => {
-                  updateCue(cueId, { activeTakeId: takeId, trimStart: 0, trimEnd: 0 });
+                  selectTake(cueId, takeId);
                   clearVoiceCache();
                 }}
                 onDeleteTake={(cueId, takeId) => {
@@ -2922,11 +2852,8 @@ export default function App() {
                     cues: prev.cues.map((c) => {
                       if (c.id !== cueId) return c;
                       const rest = c.takes.filter((t) => t.id !== takeId);
-                      return {
-                        ...c,
-                        takes: rest,
-                        activeTakeId: c.activeTakeId === takeId ? rest[rest.length - 1]?.id : c.activeTakeId,
-                      };
+                      const next = { ...c, takes: rest };
+                      return c.activeTakeId === takeId ? withTake(next, rest[rest.length - 1]?.id) : next;
                     }),
                   }));
                 // The audio file stays: undo, snapshots and project copies may still use it.
@@ -3278,6 +3205,8 @@ export default function App() {
               videoUrl={videoUrl}
               selectedCueId={selectedCueId}
               isRecording={isRecording}
+              isRolling={isRolling}
+              playheadSec={playheadSec}
               recSec={recSec}
               micLevel={micLevel}
               peers={collabPeers}
@@ -3290,9 +3219,8 @@ export default function App() {
               onPreviewCue={previewCue}
               onPlayOriginalWindow={handlePlayOriginalWindow}
               onUpdateCue={updateCue}
-              onAutoFitSpeed={handleAutoFitCueSpeed}
               onSelectTake={(cueId, takeId) => {
-                updateCue(cueId, { activeTakeId: takeId, trimStart: 0, trimEnd: 0 });
+                selectTake(cueId, takeId);
                 clearVoiceCache();
               }}
               onDeleteTake={(cueId, takeId) => {
@@ -3301,12 +3229,8 @@ export default function App() {
                   cues: prev.cues.map((c) => {
                     if (c.id !== cueId) return c;
                     const rest = c.takes.filter((t) => t.id !== takeId);
-                    return {
-                      ...c,
-                      takes: rest,
-                      activeTakeId: c.activeTakeId === takeId ? rest[rest.length - 1]?.id : c.activeTakeId,
-                      updatedAt: Date.now(),
-                    };
+                    const next = { ...c, takes: rest, updatedAt: Date.now() };
+                    return c.activeTakeId === takeId ? withTake(next, rest[rest.length - 1]?.id) : next;
                   }),
                 }));
                 // The audio file stays: undo, snapshots and project copies may still use it.
@@ -3394,7 +3318,6 @@ export default function App() {
                 });
                 notify(`Zapisano ${Object.keys(bindings).length} ról w stałej obsadzie.`, 'ok');
               }}
-              onApplySuggestedFx={handleApplySuggestedFx}
               onNotify={notify}
             />
           </Suspense>
@@ -3620,12 +3543,7 @@ export default function App() {
             onFixIssue={(issue: QaIssue) => {
               const cueId = issue.cueId;
               if (!cueId) return;
-              if (issue.code === 'LIPSYNC_DRIFT') {
-                handleAutoFitCueSpeed(cueId);
-              } else if (issue.code === 'CLIPPING') {
-                updateCueFx(cueId, { normalize: true, compressor: true });
-                notify('Włączono normalizację i kompresor dla kwestii.', 'ok');
-              } else if (issue.code === 'TOO_LONG_LINE' || issue.code === 'WHITESPACE_ISSUE') {
+              if (issue.code === 'TOO_LONG_LINE' || issue.code === 'WHITESPACE_ISSUE') {
                 let applied = 0;
                 commitProject((prev) => {
                   const res = applySafeQaFixes(prev, [issue]);

@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { createMeetProject, matchMeetClip } from '../src/lib/meetClips';
 import { extractVoiceFeatures } from '../src/lib/voiceMatcher';
@@ -13,6 +15,16 @@ async function openRoom(page: Page): Promise<void> {
   await expect(page.getByText('Odcinek z pokoju').first()).toBeVisible();
 }
 
+/** The choice to work alone appears only when the room does not answer. */
+async function workWithoutRoom(page: Page): Promise<void> {
+  await page.goto('/?view=studio');
+  await expect(page.getByRole('button', { name: 'Pracuj bez pokoju' })).toHaveCount(0);
+  await page.getByPlaceholder(/np. Ala/).fill('Ala');
+  await page.getByPlaceholder(/HS-/).fill('HS-TEST');
+  await page.getByRole('button', { name: 'Wejdź do Haraka Studio' }).click();
+  await page.getByRole('button', { name: 'Pracuj bez pokoju' }).click({ timeout: 30_000 });
+}
+
 async function editLine(page: Page, from: string, to: string): Promise<void> {
   await nav(page, 'Scenariusz');
   await page.getByRole('button', { name: from }).click();
@@ -21,8 +33,7 @@ async function editLine(page: Page, from: string, to: string): Promise<void> {
 
 test('working without a room keeps edits after a reload', async ({ page, context }) => {
   await isolate(context);
-  await page.goto('/?view=studio');
-  await page.getByRole('button', { name: 'Pracuj bez pokoju' }).click();
+  await workWithoutRoom(page);
   await nav(page, 'Scenariusz');
   await page.getByRole('button', { name: 'Dodaj kwestię' }).first().click();
   await page.getByRole('button', { name: 'Edytuj kwestię' }).first().click();
@@ -67,8 +78,7 @@ test('an edit made offline reaches the room after the connection returns', async
 
 test('joining a room does not mix its episode with a local project', async ({ page, context }) => {
   await isolate(context);
-  await page.goto('/?view=studio');
-  await page.getByRole('button', { name: 'Pracuj bez pokoju' }).click();
+  await workWithoutRoom(page);
   await nav(page, 'Scenariusz');
   await page.getByRole('button', { name: 'Dodaj kwestię' }).first().click();
   await page.getByRole('button', { name: 'Edytuj kwestię' }).first().click();
@@ -79,9 +89,7 @@ test('joining a room does not mix its episode with a local project', async ({ pa
   const room = new FakeRoom(makeProject());
   await room.connect(context, 'Ala');
   await page.reload();
-  await expect(page.getByText('Tylko na tym urządzeniu').first()).toBeVisible();
-  expect(room.projects.has(mine.id)).toBe(false);
-  await editLine(page, 'Tylko moje', 'Wysłane do ekipy');
+  // What was made without the room goes to the crew by itself.
   await expect.poll(() => room.projects.has(mine.id), { timeout: 15_000 }).toBe(true);
   expect(saved(room).cues).toHaveLength(3);
   expect(saved(room, mine.id).cues).toHaveLength(mine.cues.length);
@@ -236,6 +244,40 @@ test('files that did not reach the room are reported until closed and sent later
   await expect.poll(() => [...room.media.keys()].map((id) => id.slice(0, 3)).sort(), { timeout: 20_000 }).toEqual(['ref', 'vid']);
 });
 
+test('a film too big for one request reaches the rest of the crew whole', async ({ browser }) => {
+  test.slow();
+  const small = readFileSync(new URL('./clip.mp4', import.meta.url));
+  // An empty box at the end makes the file bigger and changes nothing in the film.
+  const padding = Buffer.alloc(21 * 1024 * 1024);
+  padding.writeUInt32BE(padding.length, 0);
+  padding.write('free', 4);
+  const film = Buffer.concat([small, padding]);
+  const dir = mkdtempSync(join(tmpdir(), 'film-'));
+  writeFileSync(join(dir, 'Nowy odcinek.mp4'), film);
+
+  const room = new FakeRoom(makeProject());
+  const [a, b] = [await browser.newContext(), await browser.newContext()];
+  await room.connect(a, 'Ala');
+  await room.connect(b, 'Bartek');
+  const [pa, pb] = [await a.newPage(), await b.newPage()];
+  await openRoom(pa);
+  await nav(pa, 'Projekty');
+  await pa.getByLabel('Pliki wideo').setInputFiles(join(dir, 'Nowy odcinek.mp4'));
+  await expect.poll(() => [...room.media.keys()].filter((id) => /part-\d-of-2$/.test(id)).length, { timeout: 60_000 }).toBe(2);
+
+  await openRoom(pb);
+  await nav(pb, 'Projekty');
+  await list(pb).getByText('Nowy odcinek').click();
+  const size = () =>
+    pb.evaluate(async () => {
+      const src = document.querySelector('video')?.src;
+      return src ? (await (await fetch(src)).blob()).size : 0;
+    });
+  await expect.poll(size, { timeout: 60_000 }).toBe(film.length);
+  await a.close();
+  await b.close();
+});
+
 test('projects can be renamed, copied and deleted from one list', async ({ page, context }) => {
   const room = new FakeRoom(makeProject());
   await room.connect(context, 'Ala');
@@ -360,10 +402,64 @@ test('a YouTube link becomes a project with translated lines', async ({ page, co
 test('without a translator key the film is still added and the studio says what is missing', async ({ page, context }) => {
   await isolate(context);
   (await fakeHelper(context, CAPTIONS)).on = true;
-  await page.goto('/?view=studio');
-  await page.getByRole('button', { name: 'Pracuj bez pokoju' }).click();
+  await workWithoutRoom(page);
   await nav(page, 'Projekty');
   await page.getByRole('textbox', { name: 'Link do filmu na YouTube' }).fill('https://www.youtube.com/watch?v=AbCdEfGhIjk');
   await page.getByRole('button', { name: 'Dodaj film', exact: true }).click();
   await expect(page.getByText('Film jest w studiu, zostało tłumaczenie.')).toBeVisible({ timeout: 30_000 });
+});
+
+test('the film runs in silence while recording and the take starts with the picture', async ({ page, context }) => {
+  test.slow();
+  const room = new FakeRoom(makeProject());
+  await room.connect(context, 'Ala');
+  await page.addInitScript(() => {
+    const starts: number[] = [];
+    Object.assign(window, { bufferStarts: starts });
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args: Parameters<typeof start>) {
+      starts.push(performance.now());
+      return start.apply(this, args);
+    };
+  });
+  await openRoom(page);
+  await nav(page, 'Projekty');
+  await page.getByLabel('Pliki wideo').setInputFiles({
+    name: 'Meet Rico.mp4',
+    mimeType: 'video/mp4',
+    buffer: readFileSync(new URL('./speech.mp4', import.meta.url)),
+  });
+  // One film opens its project by itself.
+  await expect(page.getByRole('button', { name: /Meet Rico \(PL\) Zapisane na tym urządzeniu i w pokoju/ })).toBeVisible({ timeout: 25_000 });
+  const film = page.locator('video[data-picture]');
+  const state = () => film.evaluate((v: HTMLVideoElement) => ({ at: v.currentTime, paused: v.paused, muted: v.muted }));
+  const starts = () => page.evaluate(() => (window as unknown as { bufferStarts: number[] }).bufferStarts.length);
+  const rico = () => [...room.projects.values()].find((r) => r.project.episodeCode === 'MEET-RICO')!.project;
+  const line = rico().cues.find((c) => c.text.includes('DOBRA'))!;
+
+  for (const [view, record] of [['Kabina', /^Nagraj/], ['Studio', 'Nagraj dubel']] as const) {
+    await nav(page, view);
+    await expect(film).toHaveCount(1);
+    if (view === 'Kabina') await page.getByText(line.text).first().click();
+    await expect.poll(async () => Math.abs((await state()).at - line.startSec), { timeout: 15_000 }).toBeLessThan(0.3);
+    const before = await starts();
+    await page.getByRole('button', { name: record }).first().click();
+    const stop = page.getByRole('button', { name: /^(Zatrzymaj|Stop)/ }).first();
+    await expect(stop).toBeVisible({ timeout: 15_000 });
+    const first = await state();
+    await page.waitForTimeout(1500);
+    const later = await state();
+    expect([first.paused, later.paused, later.muted]).toEqual([false, false, true]);
+    expect(first.at).toBeGreaterThan(line.startSec - 0.7);
+    expect(later.at - first.at).toBeGreaterThan(0.9);
+    await stop.click();
+    expect(await starts()).toBe(before);
+    await expect.poll(async () => (await state()).paused).toBe(true);
+    const count = view === 'Kabina' ? 1 : 2;
+    const takes = () => rico().cues.find((c) => c.id === line.id)!.takes;
+    await expect.poll(() => takes().length, { timeout: 20_000 }).toBe(count);
+    // The count-in is 1.74 s; the film may start a moment later than the microphone.
+    expect(takes()[count - 1].trimStart).toBeGreaterThan(1.2);
+    expect(takes()[count - 1].trimStart).toBeLessThan(3);
+  }
 });

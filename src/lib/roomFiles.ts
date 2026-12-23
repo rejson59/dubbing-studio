@@ -1,0 +1,44 @@
+/** The file function takes at most 25 MB at once, so bigger films travel in parts and are put together again. */
+export const PART_BYTES = 20 * 1024 * 1024;
+/** Bigger files stay on the computer that added them: the storage is shared by everything the crew keeps. */
+export const MAX_ROOM_FILE_BYTES = 300 * 1024 * 1024;
+
+const PART = /^(.+)\.part-(\d+)-of-(\d+)$/;
+
+const partId = (id: string, index: number, count: number) => `${id}.part-${index + 1}-of-${count}`;
+
+/** One entry for a small file, several for a big one. */
+export function partsForUpload(id: string, blob: Blob, partBytes = PART_BYTES): Array<{ id: string; blob: Blob }> {
+  if (blob.size <= partBytes) return [{ id, blob }];
+  const count = Math.ceil(blob.size / partBytes);
+  return Array.from({ length: count }, (_, i) => ({ id: partId(id, i, count), blob: blob.slice(i * partBytes, (i + 1) * partBytes, blob.type) }));
+}
+
+/** Ids of all parts of a file in the right order, or null when the room has none or only some of them. */
+export function partsInRoom(id: string, roomIds: Iterable<string>): string[] | null {
+  const have = new Set(roomIds);
+  for (const other of have) {
+    const m = PART.exec(other);
+    if (m?.[1] !== id) continue;
+    const all = Array.from({ length: Number(m[3]) }, (_, i) => partId(id, i, Number(m[3])));
+    if (all.every((p) => have.has(p))) return all;
+  }
+  return null;
+}
+
+/** Shows a file sent in parts as one item. A file with missing parts is left out, so it gets sent again. */
+export function joinParts<T extends { id: string; size_bytes: number }>(items: readonly T[]): T[] {
+  const byId = new Map(items.map((m) => [m.id, m]));
+  const out: T[] = [];
+  const done = new Set<string>();
+  for (const item of items) {
+    const id = PART.exec(item.id)?.[1];
+    if (!id) out.push(item);
+    else if (!done.has(id)) {
+      done.add(id);
+      const parts = partsInRoom(id, byId.keys());
+      if (parts && !byId.has(id)) out.push({ ...item, id, size_bytes: parts.reduce((sum, p) => sum + (byId.get(p)?.size_bytes ?? 0), 0) });
+    }
+  }
+  return out;
+}

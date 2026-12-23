@@ -10,7 +10,9 @@ import {
   formatSrtTime,
   formatTimecode,
   getCueEffectiveDuration,
+  placeTakes,
   snapTime,
+  withTake,
 } from '../src/lib/timecode.ts';
 import {
   LUFS_TARGET,
@@ -27,12 +29,6 @@ import {
 } from '../src/lib/ducking.ts';
 import { STUDIO_COMMANDS, normalizePl, searchCommands } from '../src/lib/commandPalette.ts';
 import { SHORTCUTS, filterShortcuts } from '../src/lib/shortcuts.ts';
-import {
-  DEFAULT_VOICE_EFFECTS,
-  VOICE_PRESETS,
-  cloneVoicePreset,
-  normalizeVoiceEffects,
-} from '../src/lib/voicePresets.ts';
 
 describe('pluralizePl', () => {
   it('handles Polish grammatical plural rules accurately', () => {
@@ -66,7 +62,6 @@ describe('timecode helpers', () => {
         activeTakeId: 't1',
         trimStart: 0.5,
         trimEnd: 2.5,
-        voiceEffects: { speed: 1 },
       }),
       2
     );
@@ -142,16 +137,26 @@ describe('commandPalette & shortcuts', () => {
   });
 });
 
-describe('voicePresets', () => {
-  it('clamps and normalizes voice effects and forgets removed presets', () => {
-    assert.deepEqual(Object.keys(VOICE_PRESETS), ['original', 'clean']);
-    assert.equal(cloneVoicePreset('clean').pitchSemitones, 0);
-    assert.equal(normalizeVoiceEffects({ presetId: 'radio' as never }).presetId, 'clean');
+describe('placing takes', () => {
+  const cue = (id: string, startSec: number, take: number | null, characterId = 'sox') => ({
+    id, characterId, startSec, durationSec: 1, trimStart: 0, trimEnd: 0,
+    activeTakeId: take === null ? undefined : 't', takes: take === null ? [] : [{ id: 't', durationSec: take }],
+  });
 
-    const bad = normalizeVoiceEffects({ pitchSemitones: 99, speed: 0.1, eqLowDb: -40 });
-    assert.equal(bad.pitchSemitones, 12);
-    assert.equal(bad.speed, 0.65);
-    assert.equal(bad.eqLowDb, -9);
-    assert.equal(DEFAULT_VOICE_EFFECTS.reverbRoom, 'room');
+  it('moves apart only takes of one person that would overlap', () => {
+    const starts = placeTakes([cue('a', 1, 3), cue('b', 3, 1), cue('c', 10, 2), cue('d', 3, 1, 'howl'), cue('e', 11, null)]);
+    assert.deepEqual([starts.get('a'), starts.get('b'), starts.get('c'), starts.get('d'), starts.has('e')], [0.5, 3.5, 10, 3, false]);
+  });
+
+  it('never starts before the film', () => {
+    const starts = placeTakes([cue('a', 0, 4), cue('b', 1, 1)]);
+    assert.equal(starts.get('a'), 0);
+    assert.equal(starts.get('b'), 4);
+  });
+
+  it('keeps the moment of speech when a take recorded to the picture becomes active', () => {
+    const c = { ...cue('a', 1, 3), takes: [{ id: 't', durationSec: 3 }, { id: 'u', durationSec: 5, trimStart: 1.74, trimEnd: 4 }] };
+    assert.deepEqual([withTake(c, 'u').trimStart, withTake(c, 'u').trimEnd], [1.74, 4]);
+    assert.deepEqual([withTake(c, 't').trimStart, withTake(c, 't').trimEnd], [0, 0]);
   });
 });

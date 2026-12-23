@@ -83,53 +83,68 @@ export function uid(prefix = 'id'): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-/** Get effective duration of the active take (after trim & speed) or fallback slot duration. */
+/** Get effective duration of the active take (after trim) or fallback slot duration. */
 export function getCueEffectiveDuration(cue: {
   durationSec: number;
   activeTakeId?: string;
   takes: Array<{ id: string; durationSec: number }>;
   trimStart: number;
   trimEnd: number;
-  voiceEffects: { speed: number };
 }): number {
   const take = cue.takes.find((t) => t.id === cue.activeTakeId);
   if (take && take.durationSec > 0.05) {
     const start = Math.max(0, cue.trimStart);
     const end = cue.trimEnd > start ? Math.min(take.durationSec, cue.trimEnd) : take.durationSec;
-    const rawDur = Math.max(0.15, end - start);
-    const speed = clamp(cue.voiceEffects.speed || 1, 0.65, 1.5);
-    return Math.max(0.2, rawDur / speed);
+    return Math.max(0.2, end - start);
   }
   return Math.max(0.3, cue.durationSec);
 }
 
+/** Makes a take the active one. A take recorded to the picture starts where the picture reached the line. */
+export function withTake<C extends { activeTakeId?: string; trimStart: number; trimEnd: number; takes: Array<{ id: string; trimStart?: number; trimEnd?: number }> }>(
+  cue: C,
+  takeId: string | undefined
+): C {
+  const take = cue.takes.find((t) => t.id === takeId);
+  return { ...cue, activeTakeId: takeId, trimStart: take?.trimStart ?? 0, trimEnd: take?.trimEnd ?? 0 };
+}
+
 /**
- * Compute optimal time-preserving playback speed so the active take fits the target cue slot duration.
- * Clamped to natural-sounding dubbing bounds [0.78..1.38] to avoid cartoonish distortion.
+ * Where each recorded take starts in the mix. One person cannot say two lines at once, so takes that are
+ * too long for their place move apart, each as little as possible (isotonic regression). The rest stay put.
  */
-export function calcAutoFitSpeed(cue: {
-  durationSec: number;
-  activeTakeId?: string;
-  takes: Array<{ id: string; durationSec: number }>;
-  trimStart: number;
-  trimEnd: number;
-}): { speed: number; rawDurSec: number; slotDurSec: number; fittedDurSec: number; clamped: boolean } | null {
-  const take = cue.takes.find((t) => t.id === cue.activeTakeId) ?? cue.takes[cue.takes.length - 1];
-  if (!take || take.durationSec <= 0.05 || cue.durationSec <= 0.25) return null;
-  const start = Math.max(0, cue.trimStart);
-  const end = cue.trimEnd > start ? Math.min(take.durationSec, cue.trimEnd) : take.durationSec;
-  const rawDurSec = Math.max(0.15, end - start);
-  const slotDurSec = Math.max(0.25, cue.durationSec);
-  const ideal = rawDurSec / slotDurSec;
-  const speed = clamp(ideal, 0.78, 1.38);
-  const rounded = Math.round(speed * 100) / 100;
-  return {
-    speed: rounded,
-    rawDurSec: Number(rawDurSec.toFixed(2)),
-    slotDurSec: Number(slotDurSec.toFixed(2)),
-    fittedDurSec: Number((rawDurSec / rounded).toFixed(2)),
-    clamped: Math.abs(ideal - speed) > 0.015,
-  };
+export function placeTakes(
+  cues: ReadonlyArray<Parameters<typeof getCueEffectiveDuration>[0] & { id: string; characterId: string; startSec: number }>
+): Map<string, number> {
+  const byActor = new Map<string, Array<{ id: string; start: number; duration: number }>>();
+  for (const c of cues) {
+    if (!c.takes.some((t) => t.id === c.activeTakeId)) continue;
+    const list = byActor.get(c.characterId) ?? [];
+    list.push({ id: c.id, start: c.startSec, duration: getCueEffectiveDuration(c) });
+    byActor.set(c.characterId, list);
+  }
+  const out = new Map<string, number>();
+  for (const list of byActor.values()) {
+    list.sort((a, b) => a.start - b.start);
+    // Lines in one group follow each other without a break.
+    const groups: Array<{ sum: number; items: Array<{ id: string; offset: number }> }> = [];
+    let offset = 0;
+    for (const item of list) {
+      let group = { sum: item.start - offset, items: [{ id: item.id, offset }] };
+      offset += item.duration;
+      while (groups.length > 0) {
+        const last = groups[groups.length - 1];
+        if (last.sum / last.items.length <= group.sum / group.items.length + 1e-6) break;
+        groups.pop();
+        group = { sum: last.sum + group.sum, items: [...last.items, ...group.items] };
+      }
+      groups.push(group);
+    }
+    for (const g of groups) {
+      for (const item of g.items) out.set(item.id, Math.max(0, g.sum / g.items.length) + item.offset);
+    }
+  }
+  return out;
 }
 
 /** Single unified project duration formula shared between timeline UI, playback and offline export. */
@@ -143,7 +158,6 @@ export function calcProjectTotalDuration(project: {
     takes: Array<{ id: string; durationSec: number }>;
     trimStart: number;
     trimEnd: number;
-    voiceEffects: { speed: number };
   }>;
   sfxClips: Array<{ startSec: number; durationSec: number }>;
 }): number {

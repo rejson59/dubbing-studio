@@ -1,3 +1,4 @@
+import { joinParts, MAX_ROOM_FILE_BYTES, partsForUpload, partsInRoom } from './roomFiles';
 import { readableError } from './networkError.ts';
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
 import type {
@@ -130,7 +131,8 @@ export function generateRoomCode(prefix = 'HRK'): string {
 
 export function buildRoomInviteUrl(roomId: string): string {
   const url = new URL(window.location.href);
-  url.searchParams.set('room', roomId.toUpperCase());
+  if (roomId.toUpperCase() === PRIMARY_ROOM_ID) url.searchParams.delete('room');
+  else url.searchParams.set('room', roomId.toUpperCase());
   return url.toString();
 }
 
@@ -147,7 +149,8 @@ export function readRoomCodeFromUrl(): string | null {
 export function setRoomCodeInUrl(roomId: string | null): void {
   try {
     const url = new URL(window.location.href);
-    if (roomId) url.searchParams.set('room', roomId.toUpperCase());
+    // The crew's own room is the default, so the address stays short.
+    if (roomId && roomId.toUpperCase() !== PRIMARY_ROOM_ID) url.searchParams.set('room', roomId.toUpperCase());
     else url.searchParams.delete('room');
     window.history.replaceState({}, '', url.toString());
   } catch {
@@ -303,8 +306,7 @@ export interface RoomMediaMeta {
   created_at: string;
 }
 
-/** Null means the list could not be read, which is not the same as an empty room. */
-export async function listRoomMedia(roomId: string, token: string): Promise<RoomMediaMeta[] | null> {
+async function listStoredMedia(roomId: string, token: string): Promise<RoomMediaMeta[] | null> {
   const { data, error } = await getSupabase().rpc('haraka_list_media', {
     p_room_id: roomId.trim().toUpperCase(),
     p_token: token,
@@ -313,18 +315,36 @@ export async function listRoomMedia(roomId: string, token: string): Promise<Room
   return data.items as RoomMediaMeta[];
 }
 
+/** Null means the list could not be read, which is not the same as an empty room. */
+export async function listRoomMedia(roomId: string, token: string): Promise<RoomMediaMeta[] | null> {
+  const items = await listStoredMedia(roomId, token);
+  return items && joinParts(items);
+}
+
 const RETRY_DELAYS_MS = [1000, 3000];
 
-export async function uploadRoomAudio(
-  session: CollabSession,
-  audioId: string,
-  blob: Blob,
-  meta: {
-    kind: RoomMediaMeta['kind'];
-    label?: string;
-    durationSec?: number;
-  },
-): Promise<{ ok: boolean; message?: string }> {
+interface UploadMeta {
+  kind: RoomMediaMeta['kind'];
+  label?: string;
+  durationSec?: number;
+}
+
+export async function uploadRoomAudio(session: CollabSession, audioId: string, blob: Blob, meta: UploadMeta): Promise<{ ok: boolean; message?: string }> {
+  if (blob.size > MAX_ROOM_FILE_BYTES) {
+    return { ok: false, message: `Plik ma ponad ${MAX_ROOM_FILE_BYTES / 1024 / 1024} MB.` };
+  }
+  const parts = partsForUpload(audioId, blob);
+  // An upload stopped halfway goes on from the first missing part.
+  const stored = parts.length > 1 ? new Set((await listStoredMedia(session.roomId, session.token))?.map((m) => m.id)) : null;
+  for (const part of parts) {
+    if (stored?.has(part.id)) continue;
+    const res = await uploadOne(session, part.id, part.blob, meta);
+    if (!res.ok) return res;
+  }
+  return { ok: true };
+}
+
+async function uploadOne(session: CollabSession, audioId: string, blob: Blob, meta: UploadMeta): Promise<{ ok: boolean; message?: string }> {
   const mime = (blob.type || 'audio/webm').split(';')[0].trim();
   for (let attempt = 0; ; attempt += 1) {
     let message: string;
@@ -361,10 +381,21 @@ function mediaHeaders(session: CollabSession, audioId: string): Record<string, s
 }
 
 export async function downloadRoomAudio(session: CollabSession, audioId: string): Promise<Blob | null> {
+  const get = (id: string) => fetch(HARAKA_MEDIA_FUNCTION_URL, { method: 'GET', headers: mediaHeaders(session, id) });
   try {
-    const res = await fetch(HARAKA_MEDIA_FUNCTION_URL, { method: 'GET', headers: mediaHeaders(session, audioId) });
-    if (!res.ok) return null;
-    return await res.blob();
+    const res = await get(audioId);
+    if (res.ok) return await res.blob();
+    if (res.status !== 404) return null;
+    const stored = await listStoredMedia(session.roomId, session.token);
+    const parts = stored && partsInRoom(audioId, stored.map((m) => m.id));
+    if (!parts) return null;
+    const blobs: Blob[] = [];
+    for (const id of parts) {
+      const part = await get(id);
+      if (!part.ok) return null;
+      blobs.push(await part.blob());
+    }
+    return new Blob(blobs, { type: blobs[0].type });
   } catch {
     return null;
   }
