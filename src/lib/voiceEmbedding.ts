@@ -265,6 +265,11 @@ export interface LeadVoice {
   share: number;
 }
 
+/** Leaves out the parts where one of the given people speaks. */
+export function withoutVoices(windows: readonly VoiceWindow[], others: ReadonlyArray<ArrayLike<number>>): VoiceWindow[] {
+  return windows.filter((w) => others.every((o) => cosine(w.embedding, o) < SAME_VOICE));
+}
+
 /** Finds the voice heard the most, ignoring other people and music. */
 export function findLeadVoice(windows: readonly VoiceWindow[]): LeadVoice | null {
   let members: VoiceWindow[] = [];
