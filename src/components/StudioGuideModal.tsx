@@ -52,7 +52,7 @@ export const StudioGuideModal: React.FC<StudioGuideModalProps> = ({
       onClick={() => onClose(false)}
     >
       <div
-        className="animate-fade-up flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-white/[0.09] bg-[#10080b] shadow-[0_30px_90px_rgba(0,0,0,0.75)]"
+        className="animate-fade-up flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-white/[0.09] bg-[#111114] shadow-[0_30px_90px_rgba(0,0,0,0.75)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -61,10 +61,10 @@ export const StudioGuideModal: React.FC<StudioGuideModalProps> = ({
             <img
               src="./haraka-logo.jpg"
               alt="Haraka Studio"
-              className="h-8 w-8 rounded-full border border-[#f6eeee]/25 object-cover"
+              className="h-8 w-8 rounded-full border border-[#f4f4f5]/25 object-cover"
             />
             <div>
-              <h2 className="font-display text-base font-bold text-[#f6eeee]">
+              <h2 className="font-display text-base font-bold text-[#f4f4f5]">
                 Przewodnik po Haraka Studio
               </h2>
               <p className="text-[11px] text-[#b49599]">
@@ -76,14 +76,14 @@ export const StudioGuideModal: React.FC<StudioGuideModalProps> = ({
             type="button"
             onClick={() => onClose(false)}
             aria-label="Zamknij przewodnik"
-            className="rounded-lg p-1.5 text-[#a8898e] transition hover:bg-white/[0.07] hover:text-white"
+            className="rounded-lg p-1.5 text-[#9ca3af] transition hover:bg-white/[0.07] hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {/* Tabs */}
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-white/[0.06] bg-[#0c0508] px-5 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-white/[0.06] bg-[#0c0c0f] px-5 py-2.5 text-xs">
           {(
             [
               { id: 'tour', label: 'Tour krok po kroku', icon: Compass },
@@ -97,7 +97,7 @@ export const StudioGuideModal: React.FC<StudioGuideModalProps> = ({
               onClick={() => setTab(id)}
               className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-semibold transition ${
                 tab === id
-                  ? 'bg-[#f6eeee] text-[#14070a]'
+                  ? 'bg-[#f4f4f5] text-[#09090b]'
                   : 'bg-white/[0.04] text-[#cbb0b4] hover:bg-white/[0.09] hover:text-white'
               }`}
             >
@@ -113,8 +113,8 @@ export const StudioGuideModal: React.FC<StudioGuideModalProps> = ({
             <div className="space-y-4">
               {/* Step progress bar */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between text-[11px] text-[#b89a9e]">
-                  <span className="font-semibold text-[#f6eeee]">{step.badge}</span>
+                <div className="flex items-center justify-between text-[11px] text-[#a1a1aa]">
+                  <span className="font-semibold text-[#f4f4f5]">{step.badge}</span>
                   <span className="font-mono-tabular">
                     {stepIdx + 1} / {GUIDE_TOUR_STEPS.length} ({progressPct}%)
                   </span>
@@ -135,7 +135,7 @@ export const StudioGuideModal: React.FC<StudioGuideModalProps> = ({
                         idx === stepIdx
                           ? 'bg-white/[0.16] text-white ring-1 ring-white/25'
                           : idx < stepIdx
-                          ? 'bg-[#63e6be]/12 text-[#a7f3db]'
+                          ? 'bg-[#34d399]/12 text-[#a7f3db]'
                           : 'bg-white/[0.04] text-[#9b7e83] hover:bg-white/[0.08]'
                       }`}
                     >
@@ -150,7 +150,7 @@ export const StudioGuideModal: React.FC<StudioGuideModalProps> = ({
                 className="rounded-2xl border border-white/[0.08] bg-[#160b0f] p-5"
                 style={{ borderTop: `4px solid ${step.accent}` }}
               >
-                <h3 className="font-display text-xl font-bold text-[#f6eeee]">{step.title}</h3>
+                <h3 className="font-display text-xl font-bold text-[#f4f4f5]">{step.title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-[#d7bec2]">{step.summary}</p>
 
                 <ul className="mt-4 space-y-2 text-xs text-[#ecdadc]">
@@ -175,7 +175,7 @@ export const StudioGuideModal: React.FC<StudioGuideModalProps> = ({
                       onAction(step.actionTarget);
                       onClose(false);
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-[#14070a] transition hover:brightness-105"
+                    className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-[#09090b] transition hover:brightness-105"
                     style={{ backgroundColor: step.accent }}
                   >
                     <BookOpen className="h-3.5 w-3.5" />
@@ -195,7 +195,7 @@ export const StudioGuideModal: React.FC<StudioGuideModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setStepIdx((i) => Math.min(GUIDE_TOUR_STEPS.length - 1, i + 1))}
-                        className="inline-flex items-center gap-1 rounded-xl bg-[#f6eeee] px-3.5 py-2 text-xs font-bold text-[#14070a] hover:brightness-95"
+                        className="inline-flex items-center gap-1 rounded-xl bg-[#f4f4f5] px-3.5 py-2 text-xs font-bold text-[#09090b] hover:brightness-95"
                       >
                         Dalej <ArrowRight className="h-3.5 w-3.5" />
                       </button>
@@ -203,7 +203,7 @@ export const StudioGuideModal: React.FC<StudioGuideModalProps> = ({
                       <button
                         type="button"
                         onClick={() => onClose(true)}
-                        className="inline-flex items-center gap-1 rounded-xl bg-[#c93b44] px-3.5 py-2 text-xs font-bold text-white hover:brightness-110"
+                        className="inline-flex items-center gap-1 rounded-xl bg-[#e11d48] px-3.5 py-2 text-xs font-bold text-white hover:brightness-110"
                       >
                         Gotowe, zaczynam!
                       </button>
@@ -222,7 +222,7 @@ export const StudioGuideModal: React.FC<StudioGuideModalProps> = ({
                   className="rounded-2xl border border-white/[0.075] bg-[#160b0f] p-4"
                   style={{ borderTop: `3px solid ${group.accent}` }}
                 >
-                  <div className="font-display text-sm font-bold text-[#f6eeee]">{group.title}</div>
+                  <div className="font-display text-sm font-bold text-[#f4f4f5]">{group.title}</div>
                   <div className="mt-0.5 text-[11px] text-[#a7898e]">{group.subtitle}</div>
                   <ul className="mt-3 space-y-1.5 text-xs text-[#e5d0d3]">
                     {group.items.map((item) => (
@@ -249,13 +249,13 @@ export const StudioGuideModal: React.FC<StudioGuideModalProps> = ({
                     className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#160b0f] px-3.5 py-2.5 text-xs"
                   >
                     <span className="text-[#ebd8da]">{s.desc}</span>
-                    <kbd className="font-mono-tabular shrink-0 rounded border border-white/[0.12] bg-[#0a0406] px-2 py-0.5 text-[10px] font-bold text-[#f6eeee]">
+                    <kbd className="font-mono-tabular shrink-0 rounded border border-white/[0.12] bg-[#0a0406] px-2 py-0.5 text-[10px] font-bold text-[#f4f4f5]">
                       {s.keys}
                     </kbd>
                   </div>
                 ))}
               </div>
-              <div className="rounded-xl border border-[#e35b64]/30 bg-[#c93b44]/10 p-3 text-xs text-[#f5dcdc]">
+              <div className="rounded-xl border border-[#f43f5e]/30 bg-[#e11d48]/10 p-3 text-xs text-[#f5dcdc]">
                 <strong>Wskazówka:</strong> Pełną listę skrótów z wyszukiwarką oraz kontrolę jakości QA
                 otworzysz zawsze klawiszem <kbd className="rounded bg-black/45 px-1.5 py-0.5 font-mono-tabular">?</kbd>,
                 a dowolną funkcję znajdziesz pod{' '}
@@ -266,12 +266,12 @@ export const StudioGuideModal: React.FC<StudioGuideModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] bg-[#0c0508] px-5 py-3 text-[11px] text-[#a7898e]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] bg-[#0c0c0f] px-5 py-3 text-[11px] text-[#a7898e]">
           <span>Zawsze możesz wrócić tu z górnego paska (ikona Przewodnik / Narzędzia).</span>
           <button
             type="button"
             onClick={() => onClose(true)}
-            className="rounded-lg border border-white/[0.1] bg-white/[0.04] px-3 py-1 font-semibold text-[#f0dede] hover:bg-white/[0.09]"
+            className="rounded-lg border border-white/[0.1] bg-white/[0.04] px-3 py-1 font-semibold text-[#e4e4e7] hover:bg-white/[0.09]"
           >
             Rozumiem, nie pokazuj automatycznie
           </button>

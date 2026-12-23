@@ -81,23 +81,23 @@ export const StartEpisodeModal: React.FC<StartEpisodeModalProps> = ({
       role="dialog"
       aria-modal="true"
     >
-      <div className="animate-fade-up w-full max-w-xl overflow-hidden rounded-2xl border border-white/[0.09] bg-[#11080b] shadow-2xl">
+      <div className="animate-fade-up w-full max-w-xl overflow-hidden rounded-2xl border border-white/[0.09] bg-[#111114] shadow-2xl">
         <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-3.5">
           <div className="flex items-center gap-2.5">
             <div
-              className="flex h-8 w-8 items-center justify-center rounded-xl text-[#fff7f7]"
+              className="flex h-8 w-8 items-center justify-center rounded-xl text-[#ffffff]"
               style={{ backgroundColor: `${series.accentColor}33`, border: `1px solid ${series.accentColor}66` }}
             >
               <Clapperboard className="h-4 w-4" style={{ color: series.accentColor }} />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="rounded bg-[#c93b44]/25 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#ffd2d6]">
+                <span className="rounded bg-[#e11d48]/25 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#ffe4e6]">
                   {episode.code}
                 </span>
-                <h2 className="font-display text-sm font-bold text-[#f6eeee]">Rozpocznij odcinek</h2>
+                <h2 className="font-display text-sm font-bold text-[#f4f4f5]">Rozpocznij odcinek</h2>
               </div>
-              <p className="text-[11px] text-[#b39498]">
+              <p className="text-[11px] text-[#a1a1aa]">
                 {series.title} · {season.label}
                 {episode.runtimeNote ? ` · ${episode.runtimeNote}` : ''}
               </p>
@@ -106,7 +106,7 @@ export const StartEpisodeModal: React.FC<StartEpisodeModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-[#b39498] hover:bg-[#29141b] hover:text-white"
+            className="rounded-lg p-1 text-[#a1a1aa] hover:bg-[#29141b] hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
@@ -115,13 +115,13 @@ export const StartEpisodeModal: React.FC<StartEpisodeModalProps> = ({
         <div className="space-y-4 p-5 text-xs">
           {/* Nazwa projektu */}
           <label className="block">
-            <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-[#b39498]">
+            <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-[#a1a1aa]">
               Nazwa projektu odcinka
             </span>
             <input
               value={customTitle}
               onChange={(e) => setCustomTitle(e.target.value)}
-              className="w-full rounded-xl border border-white/[0.09] bg-[#0c0508] px-3 py-2 text-[#f6eeee] focus:border-[#e35b64] focus:outline-none"
+              className="w-full rounded-xl border border-white/[0.09] bg-[#0c0c0f] px-3 py-2 text-[#f4f4f5] focus:border-[#f43f5e] focus:outline-none"
             />
           </label>
 
@@ -139,7 +139,7 @@ export const StartEpisodeModal: React.FC<StartEpisodeModalProps> = ({
             }}
             className={`rounded-2xl border-2 border-dashed p-4 text-center transition ${
               dragOver
-                ? 'border-[#e35b64] bg-[#c93b44]/15'
+                ? 'border-[#f43f5e] bg-[#e11d48]/15'
                 : videoFile
                 ? 'border-emerald-500/45 bg-emerald-950/15'
                 : 'border-white/[0.12] bg-[#0d0608]'
@@ -157,7 +157,7 @@ export const StartEpisodeModal: React.FC<StartEpisodeModalProps> = ({
                 <div className="flex min-w-0 items-center gap-2.5">
                   <FileVideo className="h-6 w-6 shrink-0 text-emerald-300" />
                   <div className="min-w-0">
-                    <div className="truncate font-bold text-[#f6eeee]">{videoFile.name}</div>
+                    <div className="truncate font-bold text-[#f4f4f5]">{videoFile.name}</div>
                     <div className="text-[10px] text-emerald-200/80">
                       {(videoFile.size / (1024 * 1024)).toFixed(1)} MB — gotowy do wrzucenia lub Auto-napisów PL
                     </div>
@@ -166,24 +166,24 @@ export const StartEpisodeModal: React.FC<StartEpisodeModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setVideoFile(null)}
-                  className="rounded-lg border border-white/[0.1] px-2.5 py-1 text-[10px] font-semibold text-[#cbb0b5] hover:text-white"
+                  className="rounded-lg border border-white/[0.1] px-2.5 py-1 text-[10px] font-semibold text-[#a1a1aa] hover:text-white"
                 >
                   Usuń
                 </button>
               </div>
             ) : (
               <div className="flex flex-col items-center gap-2">
-                <Upload className="h-5 w-5 text-[#e35b64]" />
-                <div className="font-semibold text-[#f6eeee]">
+                <Upload className="h-5 w-5 text-[#f43f5e]" />
+                <div className="font-semibold text-[#f4f4f5]">
                   Opcjonalnie: upuść odcinek wideo lub audio
                 </div>
-                <p className="text-[10px] text-[#9c7e83]">
+                <p className="text-[10px] text-[#858590]">
                   MP4, MKV, WebM, MOV, MP3, WAV — możesz też wgrać plik później i zacząć od pustego szablonu.
                 </p>
                 <button
                   type="button"
                   onClick={() => fileRef.current?.click()}
-                  className="mt-1 rounded-lg border border-white/[0.12] bg-white/[0.06] px-3 py-1.5 text-[11px] font-semibold text-[#f6eeee] hover:bg-white/[0.1]"
+                  className="mt-1 rounded-lg border border-white/[0.12] bg-white/[0.06] px-3 py-1.5 text-[11px] font-semibold text-[#f4f4f5] hover:bg-white/[0.1]"
                 >
                   Wybierz plik z dysku
                 </button>
@@ -193,14 +193,14 @@ export const StartEpisodeModal: React.FC<StartEpisodeModalProps> = ({
 
           {/* Opcje startowe */}
           <div className="space-y-2 rounded-xl border border-white/[0.06] bg-[#160b0e] p-3">
-            <label className="flex cursor-pointer items-center gap-2 text-[#efe3e3]">
+            <label className="flex cursor-pointer items-center gap-2 text-[#e4e4e7]">
               <input
                 type="checkbox"
                 checked={includeCast}
                 onChange={(e) => setIncludeCast(e.target.checked)}
-                className="accent-[#c93b44]"
+                className="accent-[#e11d48]"
               />
-              <Users className="h-3.5 w-3.5 text-[#e35b64]" />
+              <Users className="h-3.5 w-3.5 text-[#f43f5e]" />
               <span>
                 Dołącz stałą obsadę serialu ({series.characters.length} postaci
                 {assignedActorsCount > 0 ? ` · ${assignedActorsCount} z przypisanym aktorem` : ''})
@@ -208,7 +208,7 @@ export const StartEpisodeModal: React.FC<StartEpisodeModalProps> = ({
             </label>
 
             {hasCloudRoom && (
-              <label className="flex cursor-pointer items-center gap-2 text-[#efe3e3]">
+              <label className="flex cursor-pointer items-center gap-2 text-[#e4e4e7]">
                 <input
                   type="checkbox"
                   checked={saveToCloud}
@@ -221,7 +221,7 @@ export const StartEpisodeModal: React.FC<StartEpisodeModalProps> = ({
             )}
 
             {myNickname && (
-              <label className="flex cursor-pointer items-center gap-2 text-[#efe3e3]">
+              <label className="flex cursor-pointer items-center gap-2 text-[#e4e4e7]">
                 <input
                   type="checkbox"
                   checked={reserveForMe}
@@ -238,7 +238,7 @@ export const StartEpisodeModal: React.FC<StartEpisodeModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-white/[0.09] px-4 py-2 font-semibold text-[#cbb0b5] hover:text-white"
+              className="rounded-xl border border-white/[0.09] px-4 py-2 font-semibold text-[#a1a1aa] hover:text-white"
             >
               Anuluj
             </button>
@@ -254,7 +254,7 @@ export const StartEpisodeModal: React.FC<StartEpisodeModalProps> = ({
                   reserveForMe,
                 })
               }
-              className="flex items-center gap-1.5 rounded-xl bg-[#f6eeee] px-4 py-2 font-bold text-[#14070a] hover:bg-white"
+              className="flex items-center gap-1.5 rounded-xl bg-[#f4f4f5] px-4 py-2 font-bold text-[#09090b] hover:bg-white"
             >
               <Plus className="h-4 w-4" />
               {videoFile ? 'Utwórz i wgraj plik' : 'Utwórz pusty szablon'}
@@ -272,7 +272,7 @@ export const StartEpisodeModal: React.FC<StartEpisodeModalProps> = ({
                   reserveForMe,
                 })
               }
-              className="flex items-center gap-1.5 rounded-xl bg-[#c93b44] px-4 py-2 font-bold text-[#fff7f7] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex items-center gap-1.5 rounded-xl bg-[#e11d48] px-4 py-2 font-bold text-[#ffffff] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
               title={videoFile ? 'Tworzy odcinek, wgrywa plik i od razu otwiera Auto-napisy PL z glosariuszem serii' : 'Najpierw wskaż plik wideo lub audio powyżej'}
             >
               <Sparkles className="h-4 w-4" />

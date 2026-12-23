@@ -36,9 +36,9 @@ interface InboxModalProps {
 }
 
 const STATUS_META: Record<ContactMessage['status'], { label: string; badge: string }> = {
-  new: { label: 'Nowe', badge: 'bg-[#e35b64]/20 text-[#ffc9ce] ring-1 ring-[#e35b64]/45' },
-  invited: { label: 'Zaproszony', badge: 'bg-[#63e6be]/15 text-[#b7f5e1] ring-1 ring-[#63e6be]/40' },
-  archived: { label: 'Archiwum', badge: 'bg-white/[0.06] text-[#9e8086] ring-1 ring-white/[0.1]' },
+  new: { label: 'Nowe', badge: 'bg-[#f43f5e]/20 text-[#ffc9ce] ring-1 ring-[#f43f5e]/45' },
+  invited: { label: 'Zaproszony', badge: 'bg-[#34d399]/15 text-[#a7f3d0] ring-1 ring-[#34d399]/40' },
+  archived: { label: 'Archiwum', badge: 'bg-white/[0.06] text-[#8b8b96] ring-1 ring-white/[0.1]' },
 };
 
 async function callInboxRpc<T>(fn: string, body: Record<string, unknown>): Promise<T> {
@@ -167,19 +167,19 @@ export const InboxModal: React.FC<InboxModalProps> = ({
       aria-label="Skrzynka zgłoszeń ze strony"
     >
       <div
-        className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-white/[0.1] bg-[#10080b] shadow-[0_28px_90px_rgba(0,0,0,0.8)]"
+        className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-white/[0.1] bg-[#111114] shadow-[0_28px_90px_rgba(0,0,0,0.8)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3 border-b border-white/[0.08] px-5 py-3.5">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#c93b44]/20 text-[#f0a8ae] ring-1 ring-[#e35b64]/35">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e11d48]/20 text-[#f0a8ae] ring-1 ring-[#f43f5e]/35">
               <Inbox className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="font-display text-sm font-bold text-[#f6eeee]">
+              <h2 className="font-display text-sm font-bold text-[#f4f4f5]">
                 Skrzynka zgłoszeń
               </h2>
-              <p className="text-[11px] text-[#a5858a]">
+              <p className="text-[11px] text-[#8e8e98]">
                 Wiadomości z formularza kontaktowego na stronie głównej
               </p>
             </div>
@@ -189,7 +189,7 @@ export const InboxModal: React.FC<InboxModalProps> = ({
               type="button"
               onClick={() => void loadMessages()}
               disabled={loading || !session}
-              className="rounded-lg p-1.5 text-[#b99ca0] transition hover:bg-white/[0.08] hover:text-white disabled:opacity-40"
+              className="rounded-lg p-1.5 text-[#a1a1aa] transition hover:bg-white/[0.08] hover:text-white disabled:opacity-40"
               title="Odśwież"
               aria-label="Odśwież zgłoszenia"
             >
@@ -198,7 +198,7 @@ export const InboxModal: React.FC<InboxModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg p-1.5 text-[#b99ca0] transition hover:bg-white/[0.08] hover:text-white"
+              className="rounded-lg p-1.5 text-[#a1a1aa] transition hover:bg-white/[0.08] hover:text-white"
               aria-label="Zamknij"
             >
               <X className="h-4 w-4" />
@@ -206,7 +206,7 @@ export const InboxModal: React.FC<InboxModalProps> = ({
           </div>
         </div>
 
-        <div className="space-y-2 border-b border-white/[0.06] bg-[#0c0508] px-5 py-2.5">
+        <div className="space-y-2 border-b border-white/[0.06] bg-[#0c0c0f] px-5 py-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
@@ -223,8 +223,8 @@ export const InboxModal: React.FC<InboxModalProps> = ({
                   onClick={() => setFilter(key)}
                   className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
                     filter === key
-                      ? 'bg-[#f6eeee] text-[#14070a]'
-                      : 'bg-white/[0.04] text-[#c3a8ad] hover:bg-white/[0.09] hover:text-white'
+                      ? 'bg-[#f4f4f5] text-[#09090b]'
+                      : 'bg-white/[0.04] text-[#a1a1aa] hover:bg-white/[0.09] hover:text-white'
                   }`}
                 >
                   {label} <span className="font-mono-tabular opacity-70">{counts[key]}</span>
@@ -251,7 +251,7 @@ export const InboxModal: React.FC<InboxModalProps> = ({
                     }}
                     className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2 py-1 text-[10px] font-semibold text-[#d9c0c4] hover:text-white"
                   >
-                    {copiedAllNew ? <Check className="h-3 w-3 text-[#63e6be]" /> : <Copy className="h-3 w-3" />}
+                    {copiedAllNew ? <Check className="h-3 w-3 text-[#34d399]" /> : <Copy className="h-3 w-3" />}
                     {copiedAllNew ? 'Skopiowano!' : 'Kopiuj nowe'}
                   </button>
                 )}
@@ -264,9 +264,9 @@ export const InboxModal: React.FC<InboxModalProps> = ({
                       'haraka-zgloszenia.csv'
                     );
                   }}
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2 py-1 text-[10px] font-semibold text-[#d9c0c4] hover:border-[#63e6be]/45 hover:text-white"
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2 py-1 text-[10px] font-semibold text-[#d9c0c4] hover:border-[#34d399]/45 hover:text-white"
                 >
-                  <FileSpreadsheet className="h-3 w-3 text-[#63e6be]" /> CSV
+                  <FileSpreadsheet className="h-3 w-3 text-[#34d399]" /> CSV
                 </button>
               </div>
             )}
@@ -279,14 +279,14 @@ export const InboxModal: React.FC<InboxModalProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Szukaj po nicku, kontakcie lub treści…"
-                  className="w-full rounded-lg border border-white/[0.08] bg-[#140a0e] py-1 pr-2.5 pl-8 text-xs text-white placeholder:text-[#74575c] focus:border-[#e35b64] focus:outline-none"
+                  className="w-full rounded-lg border border-white/[0.08] bg-[#141418] py-1 pr-2.5 pl-8 text-xs text-white placeholder:text-[#74575c] focus:border-[#f43f5e] focus:outline-none"
                 />
               </div>
               {uniqueRoles.length > 1 && (
                 <select
                   value={roleFilter}
                   onChange={(e) => setRoleFilter(e.target.value)}
-                  className="rounded-lg border border-white/[0.08] bg-[#140a0e] px-2.5 py-1 text-xs text-white"
+                  className="rounded-lg border border-white/[0.08] bg-[#141418] px-2.5 py-1 text-xs text-white"
                 >
                   <option value="all">Wszystkie role</option>
                   {uniqueRoles.map((r) => (
@@ -310,11 +310,11 @@ export const InboxModal: React.FC<InboxModalProps> = ({
               {error}
             </div>
           ) : loading && items.length === 0 ? (
-            <div className="flex items-center justify-center py-12 text-xs text-[#a5858a]">
-              <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#e35b64]" /> Ładuję zgłoszenia…
+            <div className="flex items-center justify-center py-12 text-xs text-[#8e8e98]">
+              <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#f43f5e]" /> Ładuję zgłoszenia…
             </div>
           ) : visible.length === 0 ? (
-            <div className="py-12 text-center text-xs text-[#9e8086]">
+            <div className="py-12 text-center text-xs text-[#8b8b96]">
               Brak zgłoszeń w tym filtrze.
             </div>
           ) : (
@@ -331,7 +331,7 @@ export const InboxModal: React.FC<InboxModalProps> = ({
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-display text-sm font-bold text-[#f6eeee]">
+                          <span className="font-display text-sm font-bold text-[#f4f4f5]">
                             {item.nickname}
                           </span>
                           <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${meta.badge}`}>
@@ -341,17 +341,17 @@ export const InboxModal: React.FC<InboxModalProps> = ({
                             {item.role}
                           </span>
                         </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[#b99ca0]">
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[#a1a1aa]">
                           <button
                             type="button"
                             onClick={() => void handleCopyContact(item)}
-                            className="inline-flex items-center gap-1 rounded bg-white/[0.05] px-1.5 py-0.5 font-mono-tabular text-[#f0dede] hover:bg-white/[0.1]"
+                            className="inline-flex items-center gap-1 rounded bg-white/[0.05] px-1.5 py-0.5 font-mono-tabular text-[#e4e4e7] hover:bg-white/[0.1]"
                             title="Kopiuj kontakt"
                           >
                             {copiedId === item.id ? (
-                              <Check className="h-3 w-3 text-[#63e6be]" />
+                              <Check className="h-3 w-3 text-[#34d399]" />
                             ) : (
-                              <Copy className="h-3 w-3 text-[#e35b64]" />
+                              <Copy className="h-3 w-3 text-[#f43f5e]" />
                             )}
                             {item.contact}
                           </button>
@@ -374,7 +374,7 @@ export const InboxModal: React.FC<InboxModalProps> = ({
                           title="Kopiuj gotową odpowiedź powitalną z linkiem do Discorda"
                         >
                           {copiedDmId === item.id ? (
-                            <Check className="h-3 w-3 text-[#63e6be]" />
+                            <Check className="h-3 w-3 text-[#34d399]" />
                           ) : (
                             <Copy className="h-3 w-3" />
                           )}
@@ -385,7 +385,7 @@ export const InboxModal: React.FC<InboxModalProps> = ({
                             type="button"
                             disabled={updatingId === item.id}
                             onClick={() => void handleStatus(item.id, 'invited')}
-                            className="inline-flex items-center gap-1 rounded-lg bg-[#63e6be]/14 px-2 py-1 text-[10px] font-semibold text-[#b7f5e1] ring-1 ring-[#63e6be]/30 hover:bg-[#63e6be]/24 disabled:opacity-40"
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#34d399]/14 px-2 py-1 text-[10px] font-semibold text-[#a7f3d0] ring-1 ring-[#34d399]/30 hover:bg-[#34d399]/24 disabled:opacity-40"
                             title="Oznacz jako zaproszony"
                           >
                             <UserCheck className="h-3 w-3" /> Zaproszony
@@ -396,7 +396,7 @@ export const InboxModal: React.FC<InboxModalProps> = ({
                             type="button"
                             disabled={updatingId === item.id}
                             onClick={() => void handleStatus(item.id, 'archived')}
-                            className="inline-flex items-center gap-1 rounded-lg bg-white/[0.05] px-2 py-1 text-[10px] font-medium text-[#b99ca0] hover:bg-white/[0.12] hover:text-white disabled:opacity-40"
+                            className="inline-flex items-center gap-1 rounded-lg bg-white/[0.05] px-2 py-1 text-[10px] font-medium text-[#a1a1aa] hover:bg-white/[0.12] hover:text-white disabled:opacity-40"
                             title="Archiwizuj"
                           >
                             <Archive className="h-3 w-3" /> Archiwum
@@ -414,7 +414,7 @@ export const InboxModal: React.FC<InboxModalProps> = ({
                         href={item.sample_url!}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#9af2d7] hover:underline"
+                        className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#6ee7b7] hover:underline"
                       >
                         <ExternalLink className="h-3 w-3" /> Próbka głosu
                       </a>

@@ -59,7 +59,7 @@ export const CharacterAvatar: React.FC<CharacterAvatarProps> = ({
     <div
       className={`relative shrink-0 overflow-hidden select-none ${SIZE_CLASSES[size]} ${ROUNDED_CLASSES[rounded]} ${className}`}
       style={{
-        background: `radial-gradient(circle at 30% 25%, ${color}55, #14080c 82%)`,
+        background: `radial-gradient(circle at 30% 25%, ${color}55, #141418 82%)`,
         border: `1.5px solid ${color}88`,
         boxShadow: `0 0 14px ${color}2e`,
       }}
@@ -135,9 +135,9 @@ export const CharacterPortraitBanner: React.FC<CharacterPortraitBannerProps> = (
           : undefined
       }
       title={title}
-      className={`group relative overflow-hidden select-none ${onClick ? 'cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#e35b64]' : ''} ${className}`}
+      className={`group relative overflow-hidden select-none ${onClick ? 'cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#f43f5e]' : ''} ${className}`}
       style={{
-        background: `radial-gradient(circle at 50% 25%, ${color}55, #14080c 82%)`,
+        background: `radial-gradient(circle at 50% 25%, ${color}55, #141418 82%)`,
       }}
     >
       {/* Ambient accent bar */}

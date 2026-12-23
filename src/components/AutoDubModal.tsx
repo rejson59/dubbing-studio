@@ -772,7 +772,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
         {
           speakerIndex: 0,
           label: 'Narrator',
-          color: '#f6eeee',
+          color: '#f4f4f5',
           avatarEmoji: '🎙️',
           avgPitchHz: 165,
           recommendedPreset: 'clean',
@@ -1289,7 +1289,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
         throw new Error('Nie udało się rozpoznać żadnych napisów w tym pliku.');
       }
       const uniqueSpeakers = [...new Set(parsed.cues.map((c) => c.speaker).filter((s): s is string => Boolean(s)))];
-      const palette = ['#f6eeee', '#e35b64', '#ff5b7f', '#38d9a9', '#b197fc', '#ffa94d'];
+      const palette = ['#f4f4f5', '#f43f5e', '#ff5b7f', '#38d9a9', '#b197fc', '#ffa94d'];
       const profiles: DetectedSpeakerProfile[] =
         uniqueSpeakers.length > 0
           ? uniqueSpeakers.map((name, i) => ({
@@ -1304,7 +1304,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
               {
                 speakerIndex: 0,
                 label: 'Narrator',
-                color: '#f6eeee',
+                color: '#f4f4f5',
                 avatarEmoji: '🎙️',
                 avgPitchHz: 165,
                 recommendedPreset: 'clean',
@@ -1368,11 +1368,11 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
         <div className="flex items-start justify-between gap-3 border-b border-[#2d151d] bg-[#1a0b10] px-5 py-3.5">
           <div>
             <h2 className="font-display flex items-center gap-2 text-lg font-bold text-white">
-              <Sparkles className="h-5 w-5 text-[#f6eeee]" />
+              <Sparkles className="h-5 w-5 text-[#f4f4f5]" />
               Auto-napisy i tłumaczenie PL pod dubbing
             </h2>
-            <p className="text-xs text-[#b39498]">
-              Lekki tryb chmurowy: <strong className="text-[#f6eeee]">Pula pokoju</strong> (fair-share round-robin), własny klucz <strong className="text-[#f6eeee]">Gemini / Groq (BYOK)</strong> albo tryb lokalny (Whisper + NLLB).
+            <p className="text-xs text-[#a1a1aa]">
+              Lekki tryb chmurowy: <strong className="text-[#f4f4f5]">Pula pokoju</strong> (fair-share round-robin), własny klucz <strong className="text-[#f4f4f5]">Gemini / Groq (BYOK)</strong> albo tryb lokalny (Whisper + NLLB).
             </p>
           </div>
           <button
@@ -1380,7 +1380,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
               cancelRef.current?.();
               onClose();
             }}
-            className="rounded-lg p-1.5 text-[#b39498] hover:bg-[#29141b] hover:text-white"
+            className="rounded-lg p-1.5 text-[#a1a1aa] hover:bg-[#29141b] hover:text-white"
             aria-label="Zamknij"
           >
             <X className="h-5 w-5" />
@@ -1389,15 +1389,15 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
 
         <div className="flex-1 space-y-4 overflow-y-auto p-5 text-xs">
           {/* Status skanu kontenera */}
-          <div className="rounded-xl border border-[#361a24] bg-[#180a0f] p-3.5">
+          <div className="rounded-xl border border-[#361a24] bg-[#18181d] p-3.5">
             {scanning ? (
-              <div className="flex items-center gap-2 text-[#d8c0c3]">
-                <Loader2 className="h-4 w-4 animate-spin text-[#e35b64]" />
+              <div className="flex items-center gap-2 text-[#d4d4d8]">
+                <Loader2 className="h-4 w-4 animate-spin text-[#f43f5e]" />
                 Sprawdzam, czy klip zawiera osadzone napisy…
               </div>
             ) : !hasMedia ? (
               <div className="flex items-center gap-2 text-amber-200">
-                <FileAudio className="h-4 w-4 shrink-0 text-[#f6eeee]" />
+                <FileAudio className="h-4 w-4 shrink-0 text-[#f4f4f5]" />
                 Nie wgrano jeszcze klipu wideo/audio — możesz wgrać klip w Studio albo wczytać plik .SRT/.VTT do tłumaczenia poniżej.
               </div>
             ) : scan && scan.cues.length > 0 ? (
@@ -1423,13 +1423,13 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="flex items-start gap-2.5 text-[#efe3e3]">
-                <Subtitles className="mt-0.5 h-4 w-4 shrink-0 text-[#e35b64]" />
+              <div className="flex items-start gap-2.5 text-[#e4e4e7]">
+                <Subtitles className="mt-0.5 h-4 w-4 shrink-0 text-[#f43f5e]" />
                 <div>
                   <div className="font-semibold">
                     {scan?.note || 'Brak osadzonych napisów w tym klipie.'}
                   </div>
-                  <div className="mt-0.5 text-[11px] text-[#b39498]">
+                  <div className="mt-0.5 text-[11px] text-[#a1a1aa]">
                     Użyj poniższego generatora AI z głosów postaci, aby utworzyć kwestie z czasem, mówcami i tłumaczeniem na polski.
                   </div>
                 </div>
@@ -1438,7 +1438,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
           </div>
 
           {/* Wybór silnika: Pula pokoju (fair-share) / Własny klucz (Gemini lub Groq) / Lokalny Whisper */}
-          <div className="space-y-3 rounded-xl border border-[#311720] bg-[#180a0f] p-4">
+          <div className="space-y-3 rounded-xl border border-[#311720] bg-[#18181d] p-4">
             <div className="grid gap-2 md:grid-cols-3">
               <button
                 type="button"
@@ -1446,15 +1446,15 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                 onClick={() => setEngineMode('pool')}
                 className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition ${
                   engineMode === 'pool'
-                    ? 'border-[#e35b64]/70 bg-[#c93b44]/16 text-[#fff4f4]'
-                    : 'border-white/[0.07] bg-[#12070a] text-[#b39498] hover:border-[#5a2b37] hover:text-[#efe3e3]'
+                    ? 'border-[#f43f5e]/70 bg-[#e11d48]/16 text-[#fff4f4]'
+                    : 'border-white/[0.07] bg-[#121216] text-[#a1a1aa] hover:border-[#5a2b37] hover:text-[#e4e4e7]'
                 }`}
               >
-                <Users className={`mt-0.5 h-4 w-4 shrink-0 ${engineMode === 'pool' ? 'text-[#e35b64]' : 'text-[#96777c]'}`} />
+                <Users className={`mt-0.5 h-4 w-4 shrink-0 ${engineMode === 'pool' ? 'text-[#f43f5e]' : 'text-[#7a7a85]'}`} />
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
                     Pula pokoju
-                    <span className="rounded bg-[#c93b44]/25 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#ffd2d6]">
+                    <span className="rounded bg-[#e11d48]/25 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#ffe4e6]">
                       Fair-share
                     </span>
                   </div>
@@ -1470,11 +1470,11 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                 onClick={() => setEngineMode('cloud')}
                 className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition ${
                   engineMode === 'cloud'
-                    ? 'border-[#e35b64]/70 bg-[#c93b44]/16 text-[#fff4f4]'
-                    : 'border-white/[0.07] bg-[#12070a] text-[#b39498] hover:border-[#5a2b37] hover:text-[#efe3e3]'
+                    ? 'border-[#f43f5e]/70 bg-[#e11d48]/16 text-[#fff4f4]'
+                    : 'border-white/[0.07] bg-[#121216] text-[#a1a1aa] hover:border-[#5a2b37] hover:text-[#e4e4e7]'
                 }`}
               >
-                <Cloud className={`mt-0.5 h-4 w-4 shrink-0 ${engineMode === 'cloud' ? 'text-[#e35b64]' : 'text-[#96777c]'}`} />
+                <Cloud className={`mt-0.5 h-4 w-4 shrink-0 ${engineMode === 'cloud' ? 'text-[#f43f5e]' : 'text-[#7a7a85]'}`} />
                 <div className="min-w-0">
                   <div className="text-xs font-bold">Własny klucz (BYOK)</div>
                   <div className="mt-0.5 text-[11px] opacity-80">
@@ -1489,11 +1489,11 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                 onClick={() => setEngineMode('local')}
                 className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition ${
                   engineMode === 'local'
-                    ? 'border-[#e35b64]/70 bg-[#c93b44]/16 text-[#fff4f4]'
-                    : 'border-white/[0.07] bg-[#12070a] text-[#b39498] hover:border-[#5a2b37] hover:text-[#efe3e3]'
+                    ? 'border-[#f43f5e]/70 bg-[#e11d48]/16 text-[#fff4f4]'
+                    : 'border-white/[0.07] bg-[#121216] text-[#a1a1aa] hover:border-[#5a2b37] hover:text-[#e4e4e7]'
                 }`}
               >
-                <Cpu className={`mt-0.5 h-4 w-4 shrink-0 ${engineMode === 'local' ? 'text-[#e35b64]' : 'text-[#96777c]'}`} />
+                <Cpu className={`mt-0.5 h-4 w-4 shrink-0 ${engineMode === 'local' ? 'text-[#f43f5e]' : 'text-[#7a7a85]'}`} />
                 <div className="min-w-0">
                   <div className="text-xs font-bold">Lokalnie (offline)</div>
                   <div className="mt-0.5 text-[11px] opacity-80">
@@ -1512,12 +1512,12 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                     </div>
                   ) : (
                     <>
-                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#12070a] px-3 py-2">
-                        <div className="flex items-center gap-2 text-[11px] text-[#efe3e3]">
-                          <ShieldCheck className="h-4 w-4 shrink-0 text-[#e35b64]" />
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-[#121216] px-3 py-2">
+                        <div className="flex items-center gap-2 text-[11px] text-[#e4e4e7]">
+                          <ShieldCheck className="h-4 w-4 shrink-0 text-[#f43f5e]" />
                           <span>
                             Pokój <strong>{collabSession.roomName}</strong> · aktywne klucze:{' '}
-                            <strong className="font-mono-tabular text-[#ffd2d6]">{poolStatus?.activeCount ?? 0}</strong>
+                            <strong className="font-mono-tabular text-[#ffe4e6]">{poolStatus?.activeCount ?? 0}</strong>
                             {' · '}Twój status:{' '}
                             <strong className={poolStatus?.hasOwnKey ? 'text-emerald-300' : 'text-amber-300'}>
                               {poolStatus?.hasOwnKey ? 'Odblokowane ✓' : 'Dodaj swój klucz'}
@@ -1529,7 +1529,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                             value={poolPreferred}
                             disabled={busy}
                             onChange={(e) => setPoolPreferred(e.target.value as 'auto' | TeamAiProvider)}
-                            className="rounded-lg border border-[#3c1d26] bg-[#0c0508] px-2 py-1 text-[11px] text-white"
+                            className="rounded-lg border border-[#32323b] bg-[#0c0c0f] px-2 py-1 text-[11px] text-white"
                           >
                             <option value="auto">Auto (po równo: Groq + Gemini)</option>
                             <option value="groq">Groq (fallback → Gemini)</option>
@@ -1539,7 +1539,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                             type="button"
                             disabled={poolLoading}
                             onClick={() => void refreshPoolStatus()}
-                            className="rounded-lg border border-white/[0.08] bg-[#200e14] p-1.5 text-[#d8c0c3] hover:border-[#e35b64] hover:text-white"
+                            className="rounded-lg border border-white/[0.08] bg-[#202027] p-1.5 text-[#d4d4d8] hover:border-[#f43f5e] hover:text-white"
                             title="Odśwież pulę pokoju"
                           >
                             <RefreshCw className={`h-3.5 w-3.5 ${poolLoading ? 'animate-spin' : ''}`} />
@@ -1580,20 +1580,20 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                             return (
                               <div
                                 key={k.id}
-                                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-[#12070a] px-2.5 py-1.5 text-[11px]"
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-[#121216] px-2.5 py-1.5 text-[11px]"
                               >
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="font-bold text-[#f6eeee]">
+                                  <span className="font-bold text-[#f4f4f5]">
                                     {k.ownerName}
-                                    {k.isMine && <span className="ml-1 text-[10px] font-normal text-[#e35b64]">(Ty)</span>}
+                                    {k.isMine && <span className="ml-1 text-[10px] font-normal text-[#f43f5e]">(Ty)</span>}
                                   </span>
-                                  <span className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#d8c0c3]">
+                                  <span className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#d4d4d8]">
                                     {k.provider}
                                   </span>
-                                  <span className="font-mono-tabular text-[10px] text-[#96777c]">{k.keyHint}</span>
+                                  <span className="font-mono-tabular text-[10px] text-[#7a7a85]">{k.keyHint}</span>
                                 </div>
                                 <div className="flex items-center gap-1.5">
-                                  <span className="font-mono-tabular text-[10px] text-[#b39498]">
+                                  <span className="font-mono-tabular text-[10px] text-[#a1a1aa]">
                                     Użyć: {k.usageCount}
                                   </span>
                                   {testNote && (
@@ -1612,7 +1612,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                                     type="button"
                                     disabled={testingKeyId === k.id || poolSaving}
                                     onClick={() => void handleTestPoolKey(k.id, k.provider)}
-                                    className="rounded border border-white/[0.09] bg-[#1e0e13] px-1.5 py-0.5 text-[9px] font-bold text-[#d8c0c3] hover:border-sky-400 hover:text-white disabled:opacity-45"
+                                    className="rounded border border-white/[0.09] bg-[#1e0e13] px-1.5 py-0.5 text-[9px] font-bold text-[#d4d4d8] hover:border-sky-400 hover:text-white disabled:opacity-45"
                                     title="Sprawdź połączenie i opóźnienie API"
                                   >
                                     {testingKeyId === k.id ? '…' : 'Testuj'}
@@ -1622,7 +1622,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                                       type="button"
                                       disabled={poolSaving}
                                       onClick={() => void handleDeletePoolKey(k.provider)}
-                                      className="rounded p-1 text-[#96777c] hover:bg-rose-500/20 hover:text-rose-300"
+                                      className="rounded p-1 text-[#7a7a85] hover:bg-rose-500/20 hover:text-rose-300"
                                       title="Usuń swój klucz z puli"
                                     >
                                       <Trash2 className="h-3 w-3" />
@@ -1636,19 +1636,19 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                       )}
 
                       {/* Formularz dodawania / podmiany swojego klucza w szyfrowanej puli */}
-                      <div className="rounded-xl border border-white/[0.07] bg-[#12070a] p-3">
-                        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold uppercase text-[#b39498]">
+                      <div className="rounded-xl border border-white/[0.07] bg-[#121216] p-3">
+                        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold uppercase text-[#a1a1aa]">
                           <span className="flex items-center gap-1.5">
-                            <KeyRound className="h-3 w-3 text-[#e35b64]" />
+                            <KeyRound className="h-3 w-3 text-[#f43f5e]" />
                             {poolStatus?.hasOwnKey
                               ? 'Dodaj zapasowy klucz lub podmień swój klucz'
                               : 'Dorzuć swój klucz Groq lub Gemini, aby odblokować wspólną pulę'}
                           </span>
                           <span className="flex items-center gap-2 normal-case">
-                            <a href="https://console.groq.com/keys" target="_blank" rel="noreferrer" className="text-[#e35b64] hover:underline">
+                            <a href="https://console.groq.com/keys" target="_blank" rel="noreferrer" className="text-[#f43f5e] hover:underline">
                               Groq API ↗
                             </a>
-                            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" className="text-[#e35b64] hover:underline">
+                            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" className="text-[#f43f5e] hover:underline">
                               Gemini API ↗
                             </a>
                           </span>
@@ -1658,7 +1658,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                             value={poolKeyProvider}
                             disabled={poolSaving}
                             onChange={(e) => setPoolKeyProvider(e.target.value as TeamAiProvider)}
-                            className="rounded-lg border border-[#3c1d26] bg-[#0c0508] px-2.5 py-1.5 text-xs text-white"
+                            className="rounded-lg border border-[#32323b] bg-[#0c0c0f] px-2.5 py-1.5 text-xs text-white"
                           >
                             <option value="groq">Groq (gsk_…)</option>
                             <option value="gemini">Gemini (AIza…)</option>
@@ -1671,20 +1671,20 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                             placeholder={poolKeyProvider === 'groq' ? 'gsk_…' : 'AIza…'}
                             autoComplete="off"
                             spellCheck={false}
-                            className="font-mono-tabular min-w-[180px] flex-1 rounded-lg border border-[#3c1d26] bg-[#0c0508] px-3 py-1.5 text-xs text-white placeholder:text-[#73575c] focus:border-[#e35b64] focus:outline-none"
+                            className="font-mono-tabular min-w-[180px] flex-1 rounded-lg border border-[#32323b] bg-[#0c0c0f] px-3 py-1.5 text-xs text-white placeholder:text-[#73575c] focus:border-[#f43f5e] focus:outline-none"
                           />
                           <button
                             type="button"
                             disabled={poolSaving || !poolKeyInput.trim()}
                             onClick={() => void handleSavePoolKey()}
-                            className="flex shrink-0 items-center gap-1.5 rounded-lg bg-[#c93b44] px-3 py-1.5 text-xs font-bold text-[#fff7f7] hover:brightness-110 disabled:opacity-40"
+                            className="flex shrink-0 items-center gap-1.5 rounded-lg bg-[#e11d48] px-3 py-1.5 text-xs font-bold text-[#ffffff] hover:brightness-110 disabled:opacity-40"
                           >
                             {poolSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
                             Zweryfikuj i dodaj
                           </button>
                         </div>
-                        <p className="mt-1.5 text-[10px] text-[#96777c]">
-                          Klucz jest szyfrowany <strong>AES-256-GCM</strong> w Edge Function <code className="text-[#d8c0c3]">haraka-ai</code> — inni członkowie pokoju nigdy nie widzą Twojego klucza, tylko skrót i licznik użyć. Przy limicie 429 pula sama przełącza się na następny klucz oraz automatycznie między <strong>Groq ↔ Gemini</strong>. Długie odcinki (20–60+ min) są automatycznie dzielone po pauzach na fragmenty ~4 min i scalane ze spójnymi rolami postaci.
+                        <p className="mt-1.5 text-[10px] text-[#7a7a85]">
+                          Klucz jest szyfrowany <strong>AES-256-GCM</strong> w Edge Function <code className="text-[#d4d4d8]">haraka-ai</code> — inni członkowie pokoju nigdy nie widzą Twojego klucza, tylko skrót i licznik użyć. Przy limicie 429 pula sama przełącza się na następny klucz oraz automatycznie między <strong>Groq ↔ Gemini</strong>. Długie odcinki (20–60+ min) są automatycznie dzielone po pauzach na fragmenty ~4 min i scalane ze spójnymi rolami postaci.
                         </p>
                       </div>
                     </>
@@ -1693,15 +1693,15 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
               ) : engineMode === 'cloud' ? (
                 <>
                   <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-                    <span className="text-[10px] font-semibold uppercase text-[#b39498]">Dostawca chmury:</span>
+                    <span className="text-[10px] font-semibold uppercase text-[#a1a1aa]">Dostawca chmury:</span>
                     <button
                       type="button"
                       disabled={busy}
                       onClick={() => setCloudProvider('gemini')}
                       className={`rounded-lg border px-3 py-1 text-[11px] font-bold transition ${
                         cloudProvider === 'gemini'
-                          ? 'border-[#e35b64] bg-[#c93b44]/22 text-white'
-                          : 'border-white/[0.08] bg-[#12070a] text-[#b39498] hover:text-white'
+                          ? 'border-[#f43f5e] bg-[#e11d48]/22 text-white'
+                          : 'border-white/[0.08] bg-[#121216] text-[#a1a1aa] hover:text-white'
                       }`}
                     >
                       Gemini (z mówcami)
@@ -1712,8 +1712,8 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                       onClick={() => setCloudProvider('groq')}
                       className={`rounded-lg border px-3 py-1 text-[11px] font-bold transition ${
                         cloudProvider === 'groq'
-                          ? 'border-[#e35b64] bg-[#c93b44]/22 text-white'
-                          : 'border-white/[0.08] bg-[#12070a] text-[#b39498] hover:text-white'
+                          ? 'border-[#f43f5e] bg-[#e11d48]/22 text-white'
+                          : 'border-white/[0.08] bg-[#121216] text-[#a1a1aa] hover:text-white'
                       }`}
                     >
                       Groq (Whisper v3 Turbo)
@@ -1724,15 +1724,15 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                     <>
                       <div className="sm:col-span-2">
                         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                          <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase text-[#b39498]">
-                            <KeyRound className="h-3 w-3 text-[#e35b64]" />
+                          <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase text-[#a1a1aa]">
+                            <KeyRound className="h-3 w-3 text-[#f43f5e]" />
                             Twój klucz API Google Gemini (zostaje tylko w Twojej przeglądarce)
                           </span>
                           <a
                             href="https://aistudio.google.com/apikey"
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#e35b64] hover:underline"
+                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#f43f5e] hover:underline"
                           >
                             Darmowy klucz w Google AI Studio <ExternalLink className="h-2.5 w-2.5" />
                           </a>
@@ -1747,35 +1747,35 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                               placeholder="AIza…"
                               autoComplete="off"
                               spellCheck={false}
-                              className="font-mono-tabular w-full rounded-lg border border-[#3c1d26] bg-[#0c0508] py-1.5 pr-9 pl-3 text-xs text-white placeholder:text-[#73575c] focus:border-[#e35b64] focus:outline-none"
+                              className="font-mono-tabular w-full rounded-lg border border-[#32323b] bg-[#0c0c0f] py-1.5 pr-9 pl-3 text-xs text-white placeholder:text-[#73575c] focus:border-[#f43f5e] focus:outline-none"
                             />
                             <button
                               type="button"
                               onClick={() => setShowGeminiKey((v) => !v)}
-                              className="absolute top-1/2 right-2 -translate-y-1/2 text-[#96777c] hover:text-white"
+                              className="absolute top-1/2 right-2 -translate-y-1/2 text-[#7a7a85] hover:text-white"
                               aria-label={showGeminiKey ? 'Ukryj klucz' : 'Pokaż klucz'}
                             >
                               {showGeminiKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                             </button>
                           </div>
-                          <label className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.07] bg-[#12070a] px-2.5 py-1.5 text-[11px] text-[#d8c0c3]">
+                          <label className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.07] bg-[#121216] px-2.5 py-1.5 text-[11px] text-[#d4d4d8]">
                             <input
                               type="checkbox"
                               checked={rememberGeminiKey}
                               disabled={busy}
                               onChange={(e) => setRememberGeminiKey(e.target.checked)}
-                              className="accent-[#e35b64]"
+                              className="accent-[#f43f5e]"
                             />
                             Zapamiętaj lokalnie
                           </label>
                         </div>
-                        <p className="mt-1 text-[10px] text-[#96777c]">
-                          Klucz wysyłany jest bezpośrednio do Google w nagłówku <code className="text-[#d8c0c3]">x-goog-api-key</code> — nie przechodzi przez nasz serwer ani repozytorium.
+                        <p className="mt-1 text-[10px] text-[#7a7a85]">
+                          Klucz wysyłany jest bezpośrednio do Google w nagłówku <code className="text-[#d4d4d8]">x-goog-api-key</code> — nie przechodzi przez nasz serwer ani repozytorium.
                         </p>
                       </div>
 
                       <div className="sm:col-span-2">
-                        <span className="mb-1 block text-[10px] font-semibold uppercase text-[#b39498]">Model Gemini</span>
+                        <span className="mb-1 block text-[10px] font-semibold uppercase text-[#a1a1aa]">Model Gemini</span>
                         <div className="flex flex-wrap gap-2">
                           <select
                             value={geminiModel}
@@ -1784,7 +1784,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                               setGeminiModel(e.target.value);
                               saveGeminiModel(e.target.value);
                             }}
-                            className="min-w-[220px] flex-1 rounded-lg border border-[#3c1d26] bg-[#0c0508] px-2.5 py-1.5 text-white"
+                            className="min-w-[220px] flex-1 rounded-lg border border-[#32323b] bg-[#0c0c0f] px-2.5 py-1.5 text-white"
                           >
                             {!geminiModels.some((m) => m.id === geminiModel) && (
                               <option value={geminiModel}>{geminiModel}</option>
@@ -1799,7 +1799,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                             type="button"
                             disabled={busy || loadingModels || !geminiKey.trim()}
                             onClick={() => void handleRefreshGeminiModels()}
-                            className="flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#200e14] px-3 py-1.5 text-[11px] font-semibold text-[#efe3e3] hover:border-[#e35b64] disabled:opacity-40"
+                            className="flex shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#202027] px-3 py-1.5 text-[11px] font-semibold text-[#e4e4e7] hover:border-[#f43f5e] disabled:opacity-40"
                             title="Pobiera aktualną listę modeli dostępnych dla Twojego klucza z Google AI Studio"
                           >
                             <RefreshCw className={`h-3.5 w-3.5 ${loadingModels ? 'animate-spin' : ''}`} />
@@ -1812,15 +1812,15 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                     <>
                       <div className="sm:col-span-2">
                         <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                          <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase text-[#b39498]">
-                            <KeyRound className="h-3 w-3 text-[#e35b64]" />
+                          <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase text-[#a1a1aa]">
+                            <KeyRound className="h-3 w-3 text-[#f43f5e]" />
                             Twój klucz API Groq (zostaje tylko w Twojej przeglądarce)
                           </span>
                           <a
                             href="https://console.groq.com/keys"
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#e35b64] hover:underline"
+                            className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#f43f5e] hover:underline"
                           >
                             Darmowy klucz w GroqCloud <ExternalLink className="h-2.5 w-2.5" />
                           </a>
@@ -1835,24 +1835,24 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                               placeholder="gsk_…"
                               autoComplete="off"
                               spellCheck={false}
-                              className="font-mono-tabular w-full rounded-lg border border-[#3c1d26] bg-[#0c0508] py-1.5 pr-9 pl-3 text-xs text-white placeholder:text-[#73575c] focus:border-[#e35b64] focus:outline-none"
+                              className="font-mono-tabular w-full rounded-lg border border-[#32323b] bg-[#0c0c0f] py-1.5 pr-9 pl-3 text-xs text-white placeholder:text-[#73575c] focus:border-[#f43f5e] focus:outline-none"
                             />
                             <button
                               type="button"
                               onClick={() => setShowGroqKey((v) => !v)}
-                              className="absolute top-1/2 right-2 -translate-y-1/2 text-[#96777c] hover:text-white"
+                              className="absolute top-1/2 right-2 -translate-y-1/2 text-[#7a7a85] hover:text-white"
                               aria-label={showGroqKey ? 'Ukryj klucz' : 'Pokaż klucz'}
                             >
                               {showGroqKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                             </button>
                           </div>
-                          <label className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.07] bg-[#12070a] px-2.5 py-1.5 text-[11px] text-[#d8c0c3]">
+                          <label className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.07] bg-[#121216] px-2.5 py-1.5 text-[11px] text-[#d4d4d8]">
                             <input
                               type="checkbox"
                               checked={rememberGroqKey}
                               disabled={busy}
                               onChange={(e) => setRememberGroqKey(e.target.checked)}
-                              className="accent-[#e35b64]"
+                              className="accent-[#f43f5e]"
                             />
                             Zapamiętaj lokalnie
                           </label>
@@ -1860,7 +1860,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                       </div>
 
                       <div className="sm:col-span-2">
-                        <span className="mb-1 block text-[10px] font-semibold uppercase text-[#b39498]">Model tłumaczenia Groq (do whisper-large-v3-turbo)</span>
+                        <span className="mb-1 block text-[10px] font-semibold uppercase text-[#a1a1aa]">Model tłumaczenia Groq (do whisper-large-v3-turbo)</span>
                         <select
                           value={groqChatModel}
                           disabled={busy}
@@ -1868,7 +1868,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                             setGroqChatModel(e.target.value);
                             saveGroqChatModel(e.target.value);
                           }}
-                          className="w-full rounded-lg border border-[#3c1d26] bg-[#0c0508] px-2.5 py-1.5 text-white"
+                          className="w-full rounded-lg border border-[#32323b] bg-[#0c0c0f] px-2.5 py-1.5 text-white"
                         >
                           {GROQ_CHAT_MODELS.map((m) => (
                             <option key={m.id} value={m.id}>
@@ -1883,12 +1883,12 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
               ) : (
                 <>
                   <label className="block">
-                    <span className="mb-1 block text-[10px] font-semibold uppercase text-[#b39498]">Model rozpoznawania mowy</span>
+                    <span className="mb-1 block text-[10px] font-semibold uppercase text-[#a1a1aa]">Model rozpoznawania mowy</span>
                     <select
                       value={model}
                       disabled={busy}
                       onChange={(e) => setModel(e.target.value as WhisperModelChoice)}
-                      className="w-full rounded-lg border border-[#3c1d26] bg-[#0c0508] px-2.5 py-1.5 text-white"
+                      className="w-full rounded-lg border border-[#32323b] bg-[#0c0c0f] px-2.5 py-1.5 text-white"
                     >
                       {WHISPER_MODELS.map((m) => (
                         <option key={m.id} value={m.id}>
@@ -1899,12 +1899,12 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                   </label>
 
                   <label className="block">
-                    <span className="mb-1 block text-[10px] font-semibold uppercase text-[#b39498]">Model tłumaczenia (PL)</span>
+                    <span className="mb-1 block text-[10px] font-semibold uppercase text-[#a1a1aa]">Model tłumaczenia (PL)</span>
                     <select
                       value={translationEngine}
                       disabled={busy || !autoTranslate}
                       onChange={(e) => setTranslationEngine(e.target.value as TranslationEngineChoice)}
-                      className="w-full rounded-lg border border-[#3c1d26] bg-[#0c0508] px-2.5 py-1.5 text-white disabled:opacity-45"
+                      className="w-full rounded-lg border border-[#32323b] bg-[#0c0c0f] px-2.5 py-1.5 text-white disabled:opacity-45"
                     >
                       <option value="nllb">NLLB-200 (najlepszy PL · ~895 MB)</option>
                       <option value="m2m100">M2M-100 (lżejszy · ~632 MB)</option>
@@ -1914,12 +1914,12 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
               )}
 
             <label className="block">
-              <span className="mb-1 block text-[10px] font-semibold uppercase text-[#b39498]">Język w klipie</span>
+              <span className="mb-1 block text-[10px] font-semibold uppercase text-[#a1a1aa]">Język w klipie</span>
               <select
                 value={sourceLang}
                 disabled={busy}
                 onChange={(e) => setSourceLang(e.target.value)}
-                className="w-full rounded-lg border border-[#3c1d26] bg-[#0c0508] px-2.5 py-1.5 text-white"
+                className="w-full rounded-lg border border-[#32323b] bg-[#0c0c0f] px-2.5 py-1.5 text-white"
               >
                 {SUPPORTED_SOURCE_LANGS.map((l) => (
                   <option key={l.code} value={l.code}>
@@ -1930,12 +1930,12 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
             </label>
 
             <label className="block">
-              <span className="mb-1 block text-[10px] font-semibold uppercase text-[#b39498]">Podział na głosy postaci</span>
+              <span className="mb-1 block text-[10px] font-semibold uppercase text-[#a1a1aa]">Podział na głosy postaci</span>
               <select
                 value={speakerMode}
                 disabled={busy}
                 onChange={(e) => setSpeakerMode(e.target.value === 'auto' ? 'auto' : (Number(e.target.value) as 1 | 2 | 3 | 4))}
-                className="w-full rounded-lg border border-[#3c1d26] bg-[#0c0508] px-2.5 py-1.5 text-white"
+                className="w-full rounded-lg border border-[#32323b] bg-[#0c0c0f] px-2.5 py-1.5 text-white"
               >
                 <option value="auto">Auto (po wysokości i barwie głosu)</option>
                 <option value={1}>1 postać (Narrator)</option>
@@ -1946,39 +1946,39 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
             </label>
 
             <div className="flex flex-wrap items-center gap-4 pt-1 sm:col-span-2">
-              <label className="flex cursor-pointer items-center gap-2 text-[#efe3e3]">
+              <label className="flex cursor-pointer items-center gap-2 text-[#e4e4e7]">
                 <input
                   type="checkbox"
                   checked={autoTranslate}
                   disabled={busy}
                   onChange={(e) => setAutoTranslate(e.target.checked)}
-                  className="accent-[#c93b44]"
+                  className="accent-[#e11d48]"
                 />
                 Tłumacz automatycznie na polski
               </label>
-              <label className="flex cursor-pointer items-center gap-2 text-[#efe3e3]">
+              <label className="flex cursor-pointer items-center gap-2 text-[#e4e4e7]">
                 <input
                   type="checkbox"
                   checked={adaptLength}
                   disabled={busy}
                   onChange={(e) => setAdaptLength(e.target.checked)}
-                  className="accent-[#e35b64]"
+                  className="accent-[#f43f5e]"
                 />
                 Skracaj za długie kwestie pod dubbing (≤ 21 zn./s)
               </label>
-              <label className="flex cursor-pointer items-center gap-2 text-[#efe3e3]">
+              <label className="flex cursor-pointer items-center gap-2 text-[#e4e4e7]">
                 <input
                   type="checkbox"
                   checked={keepOriginalAlt}
                   disabled={busy}
                   onChange={(e) => setKeepOriginalAlt(e.target.checked)}
-                  className="accent-[#c93b44]"
+                  className="accent-[#e11d48]"
                 />
                 Zachowaj oryginał w drugim języku
               </label>
               {engineMode === 'local' && (
                 <label
-                  className="flex cursor-pointer items-center gap-2 text-[#d8c0c3]"
+                  className="flex cursor-pointer items-center gap-2 text-[#d4d4d8]"
                   title="Domyślnie używamy stabilnego i lżejszego silnika WASM q8 (77 MB dla Whisper Base zamiast 142 MB dla q4). Włącz WebGPU, jeśli chcesz sprawdzić przyspieszenie karty graficznej."
                 >
                   <input
@@ -1986,7 +1986,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                     checked={useWebGpu}
                     disabled={busy}
                     onChange={(e) => setUseWebGpu(e.target.checked)}
-                    className="accent-[#e35b64]"
+                    className="accent-[#f43f5e]"
                   />
                   Użyj GPU (WebGPU — opcjonalne)
                 </label>
@@ -1995,17 +1995,17 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
 
             {/* Glosariusz serii dla spójnych tłumaczeń AI */}
             {autoTranslate && engineMode !== 'local' && (
-              <div className="rounded-xl border border-white/[0.07] bg-[#12070a] p-3 sm:col-span-2">
+              <div className="rounded-xl border border-white/[0.07] bg-[#121216] p-3 sm:col-span-2">
                 <button
                   type="button"
                   onClick={() => setGlossaryOpen((v) => !v)}
                   className="flex w-full items-center justify-between gap-2 text-left text-[11px]"
                 >
-                  <span className="flex items-center gap-2 font-bold text-[#f6eeee]">
-                    <Languages className="h-3.5 w-3.5 text-[#e35b64]" />
+                  <span className="flex items-center gap-2 font-bold text-[#f4f4f5]">
+                    <Languages className="h-3.5 w-3.5 text-[#f43f5e]" />
                     Glosariusz serii ({glossaryEntries.length} haseł)
                     {project.seriesTitle && (
-                      <span className="rounded bg-[#c93b44]/25 px-1.5 py-0.5 text-[9px] font-semibold text-[#ffd2d6]">
+                      <span className="rounded bg-[#e11d48]/25 px-1.5 py-0.5 text-[9px] font-semibold text-[#ffe4e6]">
                         {project.seriesTitle}
                       </span>
                     )}
@@ -2013,14 +2013,14 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                       <span className="text-[10px] font-normal text-emerald-300">{glossarySyncLabel}</span>
                     )}
                   </span>
-                  <span className="text-[10px] font-semibold text-[#b39498]">
+                  <span className="text-[10px] font-semibold text-[#a1a1aa]">
                     {glossaryOpen ? 'Zwiń ▲' : 'Edytuj ▼'}
                   </span>
                 </button>
                 {glossaryOpen && (
                   <div className="mt-2.5 space-y-2">
                     <p className="text-[10px] text-[#a88a8f]">
-                      Format: <code className="text-[#f0dcdc]">angielski = polski | notatka</code> (po jednym haśle w linii). Automatycznie wstrzykiwane do promptu tłumaczenia w <strong>Puli pokoju</strong>, <strong>Groq</strong> i <strong>Gemini</strong>.
+                      Format: <code className="text-[#e4e4e7]">angielski = polski | notatka</code> (po jednym haśle w linii). Automatycznie wstrzykiwane do promptu tłumaczenia w <strong>Puli pokoju</strong>, <strong>Groq</strong> i <strong>Gemini</strong>.
                     </p>
                     <textarea
                       value={glossaryText}
@@ -2029,14 +2029,14 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                       rows={5}
                       spellCheck={false}
                       placeholder={'Radio Demon = Radiowy Demon | pseudonim Alastora\nOverlord = Suweren'}
-                      className="font-mono-tabular w-full rounded-lg border border-[#3c1d26] bg-[#0c0508] px-3 py-2 text-[11px] text-[#f6eeee] placeholder:text-[#6b5055] focus:border-[#e35b64] focus:outline-none"
+                      className="font-mono-tabular w-full rounded-lg border border-[#32323b] bg-[#0c0c0f] px-3 py-2 text-[11px] text-[#f4f4f5] placeholder:text-[#6b5055] focus:border-[#f43f5e] focus:outline-none"
                     />
                     <div className="flex flex-wrap items-center justify-end gap-2">
                       <button
                         type="button"
                         disabled={glossarySaving}
                         onClick={() => void handleSaveGlossary(false)}
-                        className="rounded-lg border border-white/[0.1] bg-[#1b0d11] px-2.5 py-1 text-[10px] font-semibold text-[#e6d1d4] hover:border-[#e35b64]"
+                        className="rounded-lg border border-white/[0.1] bg-[#1a1a20] px-2.5 py-1 text-[10px] font-semibold text-[#e4e4e7] hover:border-[#f43f5e]"
                       >
                         Zapisz lokalnie
                       </button>
@@ -2045,7 +2045,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                           type="button"
                           disabled={glossarySaving}
                           onClick={() => void handleSaveGlossary(true)}
-                          className="flex items-center gap-1 rounded-lg bg-[#c93b44] px-3 py-1 text-[10px] font-bold text-[#fff7f7] hover:brightness-110 disabled:opacity-50"
+                          className="flex items-center gap-1 rounded-lg bg-[#e11d48] px-3 py-1 text-[10px] font-bold text-[#ffffff] hover:brightness-110 disabled:opacity-50"
                         >
                           {glossarySaving && <Loader2 className="h-3 w-3 animate-spin" />}
                           Zapisz dla całej ekipy
@@ -2069,7 +2069,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                 (engineMode === 'pool' && (!collabSession || !poolStatus?.fairShareEligible)) ||
                 (engineMode === 'cloud' && !(cloudProvider === 'groq' ? groqKey.trim() : geminiKey.trim()))
               }
-              className="flex items-center gap-2 rounded-xl bg-[#f6eeee] px-4 py-2.5 text-xs font-bold text-[#14070a] hover:brightness-105 disabled:opacity-40"
+              className="flex items-center gap-2 rounded-xl bg-[#f4f4f5] px-4 py-2.5 text-xs font-bold text-[#09090b] hover:brightness-105 disabled:opacity-40"
             >
               {busy ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -2096,19 +2096,19 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
             <button
               onClick={runOfflineVad}
               disabled={busy || !hasMedia}
-              className="flex items-center gap-1.5 rounded-xl border border-white/[0.09] bg-[#200f14] px-3 py-2.5 font-semibold text-[#efe3e3] hover:border-[#e35b64] disabled:opacity-40"
+              className="flex items-center gap-1.5 rounded-xl border border-white/[0.09] bg-[#200f14] px-3 py-2.5 font-semibold text-[#e4e4e7] hover:border-[#f43f5e] disabled:opacity-40"
               title="Działa od razu bez internetu i bez pobierania modeli AI — wyznacza czasy wypowiedzi i dzieli mówców"
             >
-              <Scissors className="h-3.5 w-3.5 text-[#e35b64]" />
+              <Scissors className="h-3.5 w-3.5 text-[#f43f5e]" />
               Tylko sloty z mowy (offline)
             </button>
 
             <button
               onClick={() => srtInputRef.current?.click()}
               disabled={busy}
-              className="flex items-center gap-1.5 rounded-xl border border-white/[0.09] bg-[#200f14] px-3 py-2.5 font-semibold text-[#efe3e3] hover:border-[#e35b64] disabled:opacity-40"
+              className="flex items-center gap-1.5 rounded-xl border border-white/[0.09] bg-[#200f14] px-3 py-2.5 font-semibold text-[#e4e4e7] hover:border-[#f43f5e] disabled:opacity-40"
             >
-              <Upload className="h-3.5 w-3.5 text-[#f6eeee]" />
+              <Upload className="h-3.5 w-3.5 text-[#f4f4f5]" />
               Wgraj .SRT / .VTT i przetłumacz
             </button>
             <input
@@ -2133,31 +2133,31 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
             )}
           </div>
 
-          <p className="text-[11px] text-[#96777c]">
+          <p className="text-[11px] text-[#7a7a85]">
             Pierwsze uruchomienie AI pobiera model jednorazowo do pamięci podręcznej przeglądarki (następne startują od razu). Przetwarzanie wideo i głosów odbywa się lokalnie na Twoim komputerze (WebGPU / WASM).
           </p>
 
           {/* Pasek postępu */}
           {progress && (
-            <div className="space-y-1.5 rounded-xl border border-[#3a1c26] bg-[#0c0508] p-3">
-              <div className="flex items-center justify-between gap-2 text-[#efe3e3]">
+            <div className="space-y-1.5 rounded-xl border border-[#3a1c26] bg-[#0c0c0f] p-3">
+              <div className="flex items-center justify-between gap-2 text-[#e4e4e7]">
                 <span className="flex items-center gap-2 font-semibold">
-                  {busy && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#f6eeee]" />}
+                  {busy && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#f4f4f5]" />}
                   {progress.stage}
                 </span>
                 <span className="flex items-center gap-2 font-mono-tabular">
                   {busy && elapsedSec > 0 && (
-                    <span className="text-[11px] font-normal text-[#b39498]">
+                    <span className="text-[11px] font-normal text-[#a1a1aa]">
                       {elapsedSec}s
                     </span>
                   )}
-                  <span className="font-bold text-[#f6eeee]">{progress.pct}%</span>
+                  <span className="font-bold text-[#f4f4f5]">{progress.pct}%</span>
                 </span>
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-[#29141b]">
-                <div className="h-full bg-[#f6eeee] transition-all" style={{ width: `${progress.pct}%` }} />
+                <div className="h-full bg-[#f4f4f5] transition-all" style={{ width: `${progress.pct}%` }} />
               </div>
-              {progress.detail && <div className="truncate text-[11px] text-[#b39498]">{progress.detail}</div>}
+              {progress.detail && <div className="truncate text-[11px] text-[#a1a1aa]">{progress.detail}</div>}
               {busy && elapsedSec >= 20 && (
                 <div className="pt-1 text-[11px] text-amber-300/90">
                   Dłuższe nagrania na CPU trwają chwilę (w przeglądarce bez COOP/COEP działa 1 wątek). Jeśli chcesz szybciej: kliknij Anuluj i wybierz <strong>Whisper Tiny (~41 MB)</strong> albo zaznacz <strong>Użyj GPU (WebGPU)</strong>.
@@ -2195,7 +2195,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                       setCloudProvider('groq');
                       setError(null);
                     }}
-                    className="rounded-lg bg-[#f6eeee] px-2.5 py-1 text-[11px] font-bold text-[#14070a] hover:brightness-105"
+                    className="rounded-lg bg-[#f4f4f5] px-2.5 py-1 text-[11px] font-bold text-[#09090b] hover:brightness-105"
                   >
                     Przełącz na Groq (Whisper v3 Turbo)
                   </button>
@@ -2216,20 +2216,20 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
 
           {/* Podgląd i edycja przed importem */}
           {previewCues.length > 0 && (
-            <div className="space-y-2.5 rounded-xl border border-[#3b1d27] bg-[#180a0f] p-4">
+            <div className="space-y-2.5 rounded-xl border border-[#3b1d27] bg-[#18181d] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-bold text-white">
                     Podgląd ({previewCues.length} kwestii)
                   </span>
-                  <span className="rounded bg-[#e35b64]/15 px-2 py-0.5 text-[10px] font-bold text-[#e35b64]">
+                  <span className="rounded bg-[#f43f5e]/15 px-2 py-0.5 text-[10px] font-bold text-[#f43f5e]">
                     {originLabel}
                   </span>
-                  <span className="rounded bg-[#271219] px-2 py-0.5 text-[10px] text-[#d8c0c3]">
+                  <span className="rounded bg-[#271219] px-2 py-0.5 text-[10px] text-[#d4d4d8]">
                     Język: {detectedLang.toUpperCase()} {autoTranslate && detectedLang !== 'pl' ? '→ PL' : ''}
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded bg-[#271219] px-2 py-0.5 text-[10px] text-[#d8c0c3]">
-                    <Users className="h-3 w-3 text-[#f6eeee]" /> {speakers.length} {speakers.length === 1 ? 'rola' : 'role'}
+                  <span className="inline-flex items-center gap-1 rounded bg-[#271219] px-2 py-0.5 text-[10px] text-[#d4d4d8]">
+                    <Users className="h-3 w-3 text-[#f4f4f5]" /> {speakers.length} {speakers.length === 1 ? 'rola' : 'role'}
                   </span>
                   {shortenedCount > 0 && (
                     <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
@@ -2248,17 +2248,17 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                     <button
                       onClick={reclusterSpeakers}
                       disabled={busy}
-                      className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#0f0609] px-2 py-1 text-[11px] font-semibold text-[#efe3e3] hover:border-[#e35b64] disabled:opacity-40"
+                      className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#0f0f12] px-2 py-1 text-[11px] font-semibold text-[#e4e4e7] hover:border-[#f43f5e] disabled:opacity-40"
                       title="Przelicza podział na postacie według aktualnie wybranej liczby mówców bez ponownego uruchamiania AI"
                     >
-                      <RefreshCw className="h-3 w-3 text-[#e35b64]" />
+                      <RefreshCw className="h-3 w-3 text-[#f43f5e]" />
                       Przelicz role
                     </button>
                   )}
                   <select
                     value={importMode}
                     onChange={(e) => setImportMode(e.target.value as 'replace' | 'append')}
-                    className="rounded-lg border border-white/[0.08] bg-[#0f0609] px-2 py-1 text-white"
+                    className="rounded-lg border border-white/[0.08] bg-[#0f0f12] px-2 py-1 text-white"
                   >
                     <option value="replace">Zastąp obecny scenariusz</option>
                     <option value="append">Dopisz na końcu osi czasu</option>
@@ -2276,7 +2276,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                       return (
                         <span
                           key={s.speakerIndex}
-                          className="inline-flex items-center gap-1 rounded-full border border-[#391c25] bg-[#12080b] px-2 py-0.5 text-[10px] text-[#d8c0c3]"
+                          className="inline-flex items-center gap-1 rounded-full border border-[#391c25] bg-[#121216] px-2 py-0.5 text-[10px] text-[#d4d4d8]"
                           style={{ borderLeft: `3px solid ${s.color}` }}
                         >
                           <span>{s.avatarEmoji}</span>
@@ -2302,21 +2302,21 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                             className="bg-transparent text-[10px] font-semibold text-white focus:outline-none"
                           >
                             {!matchedRoster && (
-                              <option value="__custom__" className="bg-[#12080b] text-white">
+                              <option value="__custom__" className="bg-[#121216] text-white">
                                 {s.label}
                               </option>
                             )}
                             {roster.map((r) => (
-                              <option key={r.key} value={r.key} className="bg-[#12080b] text-white">
+                              <option key={r.key} value={r.key} className="bg-[#121216] text-white">
                                 {r.avatarEmoji} {r.name}
                               </option>
                             ))}
                           </select>
-                          <span className="font-mono-tabular text-[#b39498]">
+                          <span className="font-mono-tabular text-[#a1a1aa]">
                             {s.avgPitchHz} Hz
                           </span>
                           {typeof s.cueCount === 'number' && (
-                            <span className="text-[#96777c]">({s.cueCount})</span>
+                            <span className="text-[#7a7a85]">({s.cueCount})</span>
                           )}
                         </span>
                       );
@@ -2345,7 +2345,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                           'ok'
                         );
                       }}
-                      className="inline-flex items-center gap-1 rounded-full border border-[#e35b64]/45 bg-[#c93b44]/18 px-2.5 py-0.5 text-[10px] font-bold text-[#ffd9dc] transition hover:bg-[#c93b44]/30"
+                      className="inline-flex items-center gap-1 rounded-full border border-[#f43f5e]/45 bg-[#e11d48]/18 px-2.5 py-0.5 text-[10px] font-bold text-[#ffe4e6] transition hover:bg-[#e11d48]/30"
                       title="Automatycznie dopasuj wykryte głosy (Mówca 1/2/…) po wysokości F0 do postaci z obsady serialu"
                     >
                       <Users className="h-3 w-3" /> Dopasuj do obsady ({(project.seriesId || 'paws-of-purity') === 'paws-of-purity' ? 'Łapy Oczyszczenia' : project.seriesId === 'helluva-boss' ? 'Piekielny Szef' : 'Hotel Hazbin'})
@@ -2363,7 +2363,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                   return (
                     <div
                       key={`${cue.start}-${idx}`}
-                      className="flex flex-col gap-1.5 rounded-lg border border-white/[0.06] bg-[#12080b] p-2.5 sm:flex-row sm:items-center"
+                      className="flex flex-col gap-1.5 rounded-lg border border-white/[0.06] bg-[#121216] p-2.5 sm:flex-row sm:items-center"
                     >
                       <div className="flex shrink-0 items-center gap-1.5 sm:w-52">
                         {hasMedia && (
@@ -2371,15 +2371,15 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                             onClick={() => playPreviewSegment(cue, idx)}
                             className={`flex h-6 w-6 shrink-0 items-center justify-center rounded border transition-colors ${
                               isPlaying
-                                ? 'border-[#e35b64] bg-[#f6eeee] text-[#14070a]'
-                                : 'border-white/[0.08] bg-[#180a0f] text-[#d8c0c3] hover:border-[#e35b64] hover:text-white'
+                                ? 'border-[#f43f5e] bg-[#f4f4f5] text-[#09090b]'
+                                : 'border-white/[0.08] bg-[#18181d] text-[#d4d4d8] hover:border-[#f43f5e] hover:text-white'
                             }`}
                             title={isPlaying ? 'Zatrzymaj odsłuch' : 'Odsłuchaj ten fragment oryginalnego głosu'}
                           >
                             {isPlaying ? <Square className="h-2.5 w-2.5 fill-current" /> : <Play className="h-2.5 w-2.5 fill-current" />}
                           </button>
                         )}
-                        <span className="font-mono-tabular text-[10px] text-[#b39498]">
+                        <span className="font-mono-tabular text-[10px] text-[#a1a1aa]">
                           {formatClock(cue.start)}–{formatClock(cue.end)}
                         </span>
                         <select
@@ -2388,8 +2388,8 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                             const nextIdx = Number(e.target.value);
                             setPreviewCues((prev) => prev.map((c, i) => (i === idx ? { ...c, speakerIndex: nextIdx } : c)));
                           }}
-                          className="min-w-0 flex-1 rounded border border-white/[0.08] bg-[#180a0f] px-1.5 py-0.5 text-[11px] font-semibold text-white"
-                          style={{ borderLeft: `3px solid ${spk?.color ?? '#f6eeee'}` }}
+                          className="min-w-0 flex-1 rounded border border-white/[0.08] bg-[#18181d] px-1.5 py-0.5 text-[11px] font-semibold text-white"
+                          style={{ borderLeft: `3px solid ${spk?.color ?? '#f4f4f5'}` }}
                         >
                           {speakers.map((s) => (
                             <option key={s.speakerIndex} value={s.speakerIndex}>
@@ -2406,10 +2406,10 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                             const val = e.target.value;
                             setPreviewCues((prev) => prev.map((c, i) => (i === idx ? { ...c, text: val } : c)));
                           }}
-                          className="w-full rounded border border-[#311720] bg-[#180a0f] px-2 py-1 text-xs text-white focus:border-[#e35b64] focus:outline-none"
+                          className="w-full rounded border border-[#311720] bg-[#18181d] px-2 py-1 text-xs text-white focus:border-[#f43f5e] focus:outline-none"
                         />
                         {cue.textAlt && (
-                          <div className="truncate px-1 text-[10px] text-[#96777c]">Oryg.: {cue.textAlt}</div>
+                          <div className="truncate px-1 text-[10px] text-[#7a7a85]">Oryg.: {cue.textAlt}</div>
                         )}
                       </div>
 
@@ -2428,7 +2428,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                         </span>
                         <button
                           onClick={() => setPreviewCues((prev) => prev.filter((_, i) => i !== idx))}
-                          className="rounded p-1 text-[#96777c] hover:bg-red-500/15 hover:text-red-400"
+                          className="rounded p-1 text-[#7a7a85] hover:bg-red-500/15 hover:text-red-400"
                           title="Usuń kwestię"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -2449,7 +2449,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
               cancelRef.current?.();
               onClose();
             }}
-            className="rounded-lg px-3 py-1.5 text-xs font-semibold text-[#b39498] hover:text-white"
+            className="rounded-lg px-3 py-1.5 text-xs font-semibold text-[#a1a1aa] hover:text-white"
           >
             Zamknij
           </button>
@@ -2465,7 +2465,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
               });
               onClose();
             }}
-            className="flex items-center gap-2 rounded-xl bg-[#c93b44] px-5 py-2 text-xs font-bold text-[#fff7f7] hover:brightness-110 disabled:opacity-40"
+            className="flex items-center gap-2 rounded-xl bg-[#e11d48] px-5 py-2 text-xs font-bold text-[#ffffff] hover:brightness-110 disabled:opacity-40"
           >
             <CheckCircle2 className="h-4 w-4" />
             Wrzuć {previewCues.length} kwestii na oś czasu

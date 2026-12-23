@@ -215,11 +215,11 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[105] flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm" role="dialog" aria-modal="true">
-      <div className="animate-fade-up flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#381b24] bg-[#0f0609] shadow-2xl">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] bg-[#16090e] px-5 py-3">
+      <div className="animate-fade-up flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#2e2e36] bg-[#0f0f12] shadow-2xl">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] bg-[#16161b] px-5 py-3">
           <div>
             <h2 className="font-display text-lg font-bold text-white">Teleprompter & Auto-Cięcie (1 Dubel)</h2>
-            <p className="text-xs text-[#b39498]">
+            <p className="text-xs text-[#a1a1aa]">
               Przeczytaj zaznaczone kwestie w jednym nagraniu z krótką pauzą między nimi — algorytm DP potnie ciszę i przypisze duble.
             </p>
           </div>
@@ -229,19 +229,19 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
               activeRec?.cancel();
               onClose();
             }}
-            className="rounded-lg p-1.5 text-[#b39498] hover:bg-[#29141b] hover:text-white"
+            className="rounded-lg p-1.5 text-[#a1a1aa] hover:bg-[#29141b] hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#271319] bg-[#10080b] px-5 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#271319] bg-[#111114] px-5 py-2.5 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={charFilter}
               disabled={recording}
               onChange={(e) => setCharFilter(e.target.value)}
-              className="rounded-lg border border-white/[0.08] bg-[#0c0508] px-2.5 py-1.5 text-white"
+              className="rounded-lg border border-white/[0.08] bg-[#0c0c0f] px-2.5 py-1.5 text-white"
             >
               <option value="all">Wszystkie postacie</option>
               {project.characters.map((c) => (
@@ -250,17 +250,17 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                 </option>
               ))}
             </select>
-            <label className="flex cursor-pointer items-center gap-1.5 text-[#d8c0c3]">
+            <label className="flex cursor-pointer items-center gap-1.5 text-[#d4d4d8]">
               <input
                 type="checkbox"
                 checked={onlyUnrecorded}
                 disabled={recording}
                 onChange={(e) => setOnlyUnrecorded(e.target.checked)}
-                className="accent-[#c93b44]"
+                className="accent-[#e11d48]"
               />
               Tylko nienagrane ({targetCues.length})
             </label>
-            <label className="flex items-center gap-1.5 text-[#b39498]">
+            <label className="flex items-center gap-1.5 text-[#a1a1aa]">
               Czcionka
               <input
                 type="range"
@@ -271,12 +271,12 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                 className="studio-range w-20"
               />
             </label>
-            <label className="flex cursor-pointer items-center gap-1.5 text-[#d8c0c3]">
+            <label className="flex cursor-pointer items-center gap-1.5 text-[#d4d4d8]">
               <input
                 type="checkbox"
                 checked={showAltText}
                 onChange={(e) => setShowAltText(e.target.checked)}
-                className="accent-[#63e6be]"
+                className="accent-[#34d399]"
               />
               Tekst {project.altLanguageCode.toUpperCase()}
             </label>
@@ -286,8 +286,8 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
               disabled={recording}
               className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
                 countdownEnabled
-                  ? 'border-[#e35b64]/60 bg-[#c93b44]/20 text-white'
-                  : 'border-white/[0.08] bg-[#0c0508] text-[#b39498] hover:text-white'
+                  ? 'border-[#f43f5e]/60 bg-[#e11d48]/20 text-white'
+                  : 'border-white/[0.08] bg-[#0c0c0f] text-[#a1a1aa] hover:text-white'
               }`}
               title="Odliczanie 3–2–1 przed startem nagrania"
             >
@@ -298,8 +298,8 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
               onClick={() => setMirrorMode((v) => !v)}
               className={`flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
                 mirrorMode
-                  ? 'border-[#63e6be]/60 bg-[#63e6be]/15 text-[#c8fff0]'
-                  : 'border-white/[0.08] bg-[#0c0508] text-[#b39498] hover:text-white'
+                  ? 'border-[#34d399]/60 bg-[#34d399]/15 text-[#c8fff0]'
+                  : 'border-white/[0.08] bg-[#0c0c0f] text-[#a1a1aa] hover:text-white'
               }`}
               title="Odbicie lustrzane pod szkło telepromptera"
             >
@@ -314,11 +314,11 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
               </div>
             )}
             {recording && (
-              <div className="font-mono-tabular flex items-center gap-2 rounded-full border border-[#c93b44]/50 bg-[#c93b44]/15 px-3 py-1 text-[#ff9f8f]">
-                <span className="h-2 w-2 rounded-full bg-[#c93b44] animate-rec" />
+              <div className="font-mono-tabular flex items-center gap-2 rounded-full border border-[#e11d48]/50 bg-[#e11d48]/15 px-3 py-1 text-[#ff9f8f]">
+                <span className="h-2 w-2 rounded-full bg-[#e11d48] animate-rec" />
                 {formatClock(elapsed)}
                 <div className="h-2 w-16 overflow-hidden rounded-full bg-black/50">
-                  <div className="h-full bg-[#f6eeee]" style={{ width: `${Math.min(100, level * 120)}%` }} />
+                  <div className="h-full bg-[#f4f4f5]" style={{ width: `${Math.min(100, level * 120)}%` }} />
                 </div>
               </div>
             )}
@@ -326,14 +326,14 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
               <button
                 onClick={handleStart}
                 disabled={targetCues.length === 0}
-                className="flex items-center gap-1.5 rounded-xl bg-[#c93b44] px-4 py-1.5 font-bold text-white hover:brightness-110 disabled:opacity-40"
+                className="flex items-center gap-1.5 rounded-xl bg-[#e11d48] px-4 py-1.5 font-bold text-white hover:brightness-110 disabled:opacity-40"
               >
                 <Circle className="h-3.5 w-3.5 fill-current" /> Nagraj ciągiem
               </button>
             ) : (
               <button
                 onClick={handleStop}
-                className="flex items-center gap-1.5 rounded-xl bg-white px-4 py-1.5 font-bold text-[#14070a]"
+                className="flex items-center gap-1.5 rounded-xl bg-white px-4 py-1.5 font-bold text-[#09090b]"
               >
                 <Square className="h-3.5 w-3.5 fill-current" /> Zakończ i potnij
               </button>
@@ -349,7 +349,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
           {!decoded ? (
             <div className={`mx-auto max-w-3xl space-y-5 ${mirrorMode ? '-scale-x-100' : ''}`}>
               {targetCues.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-[#3c1d26] p-12 text-center text-sm text-[#b39498]">
+                <div className="rounded-2xl border border-dashed border-[#32323b] p-12 text-center text-sm text-[#a1a1aa]">
                   Brak odblokowanych kwestii do nagrania dla wybranego filtra.
                 </div>
               ) : (
@@ -359,25 +359,25 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                   return (
                     <div
                       key={cue.id}
-                      className="rounded-2xl border border-white/[0.06] bg-[#180a0f] p-4"
-                      style={{ borderLeft: `5px solid ${ch?.color ?? '#f6eeee'}` }}
+                      className="rounded-2xl border border-white/[0.06] bg-[#18181d] p-4"
+                      style={{ borderLeft: `5px solid ${ch?.color ?? '#f4f4f5'}` }}
                     >
-                      <div className="mb-1 flex flex-wrap items-center gap-2 text-xs font-bold" style={{ color: ch?.color ?? '#f6eeee' }}>
+                      <div className="mb-1 flex flex-wrap items-center gap-2 text-xs font-bold" style={{ color: ch?.color ?? '#f4f4f5' }}>
                         <span>#{idx + 1}</span>
                         <span>{ch?.avatarEmoji} {ch?.name}</span>
-                        <span className="font-mono-tabular text-[10px] font-normal text-[#96777c]">{formatClock(cue.startSec)}</span>
+                        <span className="font-mono-tabular text-[10px] font-normal text-[#7a7a85]">{formatClock(cue.startSec)}</span>
                         {emo && (
-                          <span className="rounded-md border border-[#e35b64]/40 bg-[#c93b44]/18 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#ffd6da]">
+                          <span className="rounded-md border border-[#f43f5e]/40 bg-[#e11d48]/18 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#ffd6da]">
                             {emo}
                           </span>
                         )}
-                        {cue.voiceNote && <span className="font-normal italic text-[#d8c0c3]">({cue.voiceNote})</span>}
+                        {cue.voiceNote && <span className="font-normal italic text-[#d4d4d8]">({cue.voiceNote})</span>}
                       </div>
                       <p className="font-semibold leading-snug text-white" style={{ fontSize }}>
                         {cue.text}
                       </p>
                       {showAltText && cue.textAlt?.trim() && (
-                        <p className="mt-1.5 border-t border-white/[0.05] pt-1.5 text-sm italic text-[#a8898e]">
+                        <p className="mt-1.5 border-t border-white/[0.05] pt-1.5 text-sm italic text-[#9ca3af]">
                           {project.altLanguageCode.toUpperCase()}: {cue.textAlt}
                         </p>
                       )}
@@ -389,13 +389,13 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
           ) : (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="text-[#d8c0c3]">
-                  Nagrano <strong className="text-[#f6eeee]">{decoded.duration.toFixed(2)}s</strong> · Wykryto cięć dla{' '}
+                <span className="text-[#d4d4d8]">
+                  Nagrano <strong className="text-[#f4f4f5]">{decoded.duration.toFixed(2)}s</strong> · Wykryto cięć dla{' '}
                   <strong>{targetCues.length}</strong> kwestii ({rawBlob ? `${(rawBlob.size / 1024).toFixed(0)} KB` : ''})
                 </span>
                 <button
                   onClick={handleRedetect}
-                  className="flex items-center gap-1 rounded-lg border border-[#e35b64]/50 bg-[#e35b64]/12 px-3 py-1 font-semibold text-[#e35b64]"
+                  className="flex items-center gap-1 rounded-lg border border-[#f43f5e]/50 bg-[#f43f5e]/12 px-3 py-1 font-semibold text-[#f43f5e]"
                 >
                   <Scissors className="h-3.5 w-3.5" /> Przelicz automatyczne cięcia
                 </button>
@@ -413,14 +413,14 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                         y={50 - h / 2}
                         width={Math.max(1.5, 1000 / Math.max(1, peaks.length) - 1)}
                         height={h}
-                        fill="#e35b64"
+                        fill="#f43f5e"
                         opacity={0.75}
                       />
                     );
                   })}
                   {cuts.slice(1, -1).map((t, i) => {
                     const x = (t / decoded.duration) * 1000;
-                    return <line key={i} x1={x} x2={x} y1={0} y2={100} stroke="#f6eeee" strokeWidth={2.5} />;
+                    return <line key={i} x1={x} x2={x} y1={0} y2={100} stroke="#f4f4f5" strokeWidth={2.5} />;
                   })}
                 </svg>
               </div>
@@ -433,12 +433,12 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                   return (
                     <div
                       key={cue.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#331822] bg-[#180a0f] p-3"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#331822] bg-[#18181d] p-3"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="text-[11px] font-bold" style={{ color: ch?.color }}>
                           #{idx + 1} {ch?.name} ·{' '}
-                          <span className="font-mono-tabular text-[#d8c0c3]">
+                          <span className="font-mono-tabular text-[#d4d4d8]">
                             {s.toFixed(2)}s → {e.toFixed(2)}s ({(e - s).toFixed(2)}s)
                           </span>
                         </div>
@@ -449,13 +449,13 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                           <>
                             <button
                               onClick={() => adjustCut(idx, -0.15)}
-                              className="rounded border border-[#3c1d26] px-1.5 py-1 text-[10px] text-[#d8c0c3] hover:border-[#e35b64]"
+                              className="rounded border border-[#32323b] px-1.5 py-1 text-[10px] text-[#d4d4d8] hover:border-[#f43f5e]"
                             >
                               Start −0.15s
                             </button>
                             <button
                               onClick={() => adjustCut(idx, 0.15)}
-                              className="rounded border border-[#3c1d26] px-1.5 py-1 text-[10px] text-[#d8c0c3] hover:border-[#e35b64]"
+                              className="rounded border border-[#32323b] px-1.5 py-1 text-[10px] text-[#d4d4d8] hover:border-[#f43f5e]"
                             >
                               Start +0.15s
                             </button>
@@ -463,7 +463,7 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
                         )}
                         <button
                           onClick={() => playSegment(idx)}
-                          className="flex items-center gap-1 rounded-lg bg-[#e35b64]/15 px-2.5 py-1 font-semibold text-[#e35b64] hover:bg-[#e35b64]/25"
+                          className="flex items-center gap-1 rounded-lg bg-[#f43f5e]/15 px-2.5 py-1 font-semibold text-[#f43f5e] hover:bg-[#f43f5e]/25"
                         >
                           <Play className="h-3 w-3" /> Odsłuchaj
                         </button>
@@ -477,21 +477,21 @@ export const TeleprompterModal: React.FC<TeleprompterModalProps> = ({
         </div>
 
         {decoded && (
-          <div className="flex items-center justify-between border-t border-white/[0.06] bg-[#16090e] px-5 py-3">
+          <div className="flex items-center justify-between border-t border-white/[0.06] bg-[#16161b] px-5 py-3">
             <button
               onClick={() => {
                 setDecoded(null);
                 setRawBlob(null);
                 setCuts([]);
               }}
-              className="rounded-lg border border-white/[0.09] px-3 py-1.5 text-xs font-semibold text-[#d8c0c3] hover:text-white"
+              className="rounded-lg border border-white/[0.09] px-3 py-1.5 text-xs font-semibold text-[#d4d4d8] hover:text-white"
             >
               Nagraj ponownie
             </button>
             <button
               onClick={handleApply}
               disabled={applying}
-              className="flex items-center gap-2 rounded-xl bg-[#f6eeee] px-5 py-2 text-xs font-bold text-[#14070a] hover:brightness-105 disabled:opacity-50"
+              className="flex items-center gap-2 rounded-xl bg-[#f4f4f5] px-5 py-2 text-xs font-bold text-[#09090b] hover:brightness-105 disabled:opacity-50"
             >
               <CheckCircle2 className="h-4 w-4" />
               {applying ? 'Zapisywanie cięć…' : `Zapisz ${targetCues.length} dubli do kwestii`}

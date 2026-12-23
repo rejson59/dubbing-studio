@@ -159,7 +159,7 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
       id: catalog.some((s) => s.id === slug) ? `${slug}-${Date.now().toString(36).slice(-4)}` : slug,
       title,
       tagline: newSeriesTagline.trim() || 'Własny serial ekipy Haraka Studio',
-      accentColor: '#e35b64',
+      accentColor: '#f43f5e',
       badge: 'Własny',
       defaultAltLang: 'en',
       characters: [],
@@ -306,7 +306,7 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
       key: activeSeries.characters.some((c) => c.key === key) ? `${key}-${Date.now().toString(36).slice(-3)}` : key,
       name,
       role: newCharRole.trim() || 'Postać serialu',
-      color: '#e35b64',
+      color: '#f43f5e',
       avatarEmoji: newCharEmoji.trim() || '🎭',
       defaultVoicePreset: 'clean',
       demoPitchHz: 185,
@@ -337,16 +337,16 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
   return (
     <main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#0a0406]">
       {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] bg-[#12080b]/90 px-4 py-3 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] bg-[#121216]/90 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#c93b44]/20 ring-1 ring-[#e35b64]/40">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e11d48]/20 ring-1 ring-[#f43f5e]/40">
             <Clapperboard className="h-4.5 w-4.5 text-[#ff878f]" />
           </div>
           <div>
-            <h1 className="font-display text-base font-bold text-[#f6eeee]">
+            <h1 className="font-display text-base font-bold text-[#f4f4f5]">
               Seriale, Sezony &amp; Odcinki
             </h1>
-            <p className="text-[11px] text-[#b39498]">
+            <p className="text-[11px] text-[#a1a1aa]">
               Puste szablony odcinków, rezerwacje ekipy i stała obsada
               {collabSession ? ` · synchronizacja w pokoju ${collabSession.roomName || collabSession.roomId}` : ''}
             </p>
@@ -365,9 +365,9 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
           <button
             type="button"
             onClick={onOpenProjectsModal}
-            className="flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-[#1b0d11] px-3 py-1.5 font-semibold text-[#f0dcdc] hover:border-[#e35b64]"
+            className="flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-[#1a1a20] px-3 py-1.5 font-semibold text-[#e4e4e7] hover:border-[#f43f5e]"
           >
-            <FolderOpen className="h-3.5 w-3.5 text-[#e35b64]" />
+            <FolderOpen className="h-3.5 w-3.5 text-[#f43f5e]" />
             Wszystkie projekty ({localProjects.length})
           </button>
           {collabSession && (
@@ -389,44 +389,44 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
         {/* Left Sidebar: Series List */}
         <aside className="flex min-h-0 flex-col gap-2 overflow-y-auto border-b border-white/[0.06] bg-[#0e0608] p-3 lg:border-r lg:border-b-0">
           <div className="flex items-center justify-between px-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#9c7e83]">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[#858590]">
               Seriale ({catalog.length})
             </span>
             <button
               type="button"
               onClick={() => setAddingSeries((v) => !v)}
-              className="flex items-center gap-1 rounded-lg bg-white/[0.06] px-2 py-1 text-[10px] font-bold text-[#f6eeee] hover:bg-[#c93b44]"
+              className="flex items-center gap-1 rounded-lg bg-white/[0.06] px-2 py-1 text-[10px] font-bold text-[#f4f4f5] hover:bg-[#e11d48]"
             >
               <Plus className="h-3 w-3" /> Nowy serial
             </button>
           </div>
 
           {addingSeries && (
-            <div className="space-y-2 rounded-xl border border-[#e35b64]/40 bg-[#1a0b10] p-2.5 text-xs">
+            <div className="space-y-2 rounded-xl border border-[#f43f5e]/40 bg-[#1a0b10] p-2.5 text-xs">
               <input
                 value={newSeriesTitle}
                 onChange={(e) => setNewSeriesTitle(e.target.value)}
                 placeholder="Tytuł serialu…"
-                className="w-full rounded-lg border border-white/[0.1] bg-[#0c0508] px-2.5 py-1.5 text-white focus:border-[#e35b64] focus:outline-none"
+                className="w-full rounded-lg border border-white/[0.1] bg-[#0c0c0f] px-2.5 py-1.5 text-white focus:border-[#f43f5e] focus:outline-none"
               />
               <input
                 value={newSeriesTagline}
                 onChange={(e) => setNewSeriesTagline(e.target.value)}
                 placeholder="Krótki opis (opcjonalny)…"
-                className="w-full rounded-lg border border-white/[0.1] bg-[#0c0508] px-2.5 py-1.5 text-[11px] text-white focus:border-[#e35b64] focus:outline-none"
+                className="w-full rounded-lg border border-white/[0.1] bg-[#0c0c0f] px-2.5 py-1.5 text-[11px] text-white focus:border-[#f43f5e] focus:outline-none"
               />
               <div className="flex justify-end gap-1.5">
                 <button
                   type="button"
                   onClick={() => setAddingSeries(false)}
-                  className="rounded-lg px-2 py-1 text-[10px] text-[#b39498] hover:text-white"
+                  className="rounded-lg px-2 py-1 text-[10px] text-[#a1a1aa] hover:text-white"
                 >
                   Anuluj
                 </button>
                 <button
                   type="button"
                   onClick={handleAddSeries}
-                  className="rounded-lg bg-[#f6eeee] px-2.5 py-1 text-[10px] font-bold text-[#14070a]"
+                  className="rounded-lg bg-[#f4f4f5] px-2.5 py-1 text-[10px] font-bold text-[#09090b]"
                 >
                   Dodaj
                 </button>
@@ -450,8 +450,8 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                   }}
                   className={`group min-w-[200px] cursor-pointer rounded-xl border p-3 transition lg:min-w-0 ${
                     selected
-                      ? 'border-[#e35b64]/65 bg-[#200d13] shadow-[0_0_24px_-12px_rgba(227,91,100,0.65)]'
-                      : 'border-white/[0.06] bg-[#14080c] hover:border-white/[0.15]'
+                      ? 'border-white/25 bg-[#1a1a22] shadow-[0_12px_30px_-16px_rgba(0,0,0,0.7)]'
+                      : 'border-white/[0.06] bg-[#141418] hover:border-white/[0.15]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -461,7 +461,7 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                           className="h-2 w-2 shrink-0 rounded-full"
                           style={{ backgroundColor: s.accentColor }}
                         />
-                        <span className="font-display truncate text-xs font-bold text-[#f6eeee]">
+                        <span className="font-display truncate text-xs font-bold text-[#f4f4f5]">
                           {s.title}
                         </span>
                       </div>
@@ -500,7 +500,7 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
         {/* Right Area: Seasons + Episodes OR Fixed Series Cast */}
         <section className="flex min-h-0 flex-col overflow-hidden">
           {!activeSeries ? (
-            <div className="flex flex-1 items-center justify-center p-8 text-sm text-[#b39498]">
+            <div className="flex flex-1 items-center justify-center p-8 text-sm text-[#a1a1aa]">
               Wybierz lub dodaj serial po lewej stronie.
             </div>
           ) : (
@@ -509,12 +509,12 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] bg-[#13080b] px-4 py-3 sm:px-6">
                 <div>
                   <div className="flex items-center gap-2">
-                    <h2 className="font-display text-lg font-bold text-[#f6eeee]">{activeSeries.title}</h2>
-                    <span className="rounded-full border border-white/[0.1] bg-white/[0.05] px-2 py-0.5 text-[10px] font-semibold text-[#ffd2d6]">
+                    <h2 className="font-display text-lg font-bold text-[#f4f4f5]">{activeSeries.title}</h2>
+                    <span className="rounded-full border border-white/[0.1] bg-white/[0.05] px-2 py-0.5 text-[10px] font-semibold text-[#ffe4e6]">
                       {activeSeries.badge}
                     </span>
                   </div>
-                  <p className="text-[11px] text-[#b39498]">{activeSeries.tagline}</p>
+                  <p className="text-[11px] text-[#a1a1aa]">{activeSeries.tagline}</p>
                 </div>
 
                 <input
@@ -528,17 +528,17 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                   <button
                     type="button"
                     onClick={handleCopySeriesDiscord}
-                    className="flex items-center gap-1 rounded-xl border border-white/[0.1] bg-white/[0.05] px-2.5 py-1.5 text-[11px] font-semibold text-[#f0dede] hover:border-[#e35b64]/60 hover:bg-white/[0.1]"
+                    className="flex items-center gap-1 rounded-xl border border-white/[0.1] bg-white/[0.05] px-2.5 py-1.5 text-[11px] font-semibold text-[#e4e4e7] hover:border-[#f43f5e]/60 hover:bg-white/[0.1]"
                     title="Kopiuj status serialu, obsady i rezerwacji odcinków na Discorda"
                   >
-                    <Copy className="h-3.5 w-3.5 text-[#e35b64]" /> Discord
+                    <Copy className="h-3.5 w-3.5 text-[#f43f5e]" /> Discord
                   </button>
                   <div className="flex items-center gap-1 rounded-xl border border-white/[0.07] bg-[#0a0406] p-1 text-xs">
                   <button
                     type="button"
                     onClick={() => setSubTab('episodes')}
                     className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-bold transition ${
-                      subTab === 'episodes' ? 'bg-[#f6eeee] text-[#14070a]' : 'text-[#b39498] hover:text-white'
+                      subTab === 'episodes' ? 'bg-[#f4f4f5] text-[#09090b]' : 'text-[#a1a1aa] hover:text-white'
                     }`}
                   >
                     <Layers className="h-3.5 w-3.5" /> Sezony &amp; Odcinki
@@ -547,7 +547,7 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                     type="button"
                     onClick={() => setSubTab('cast')}
                     className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-bold transition ${
-                      subTab === 'cast' ? 'bg-[#f6eeee] text-[#14070a]' : 'text-[#b39498] hover:text-white'
+                      subTab === 'cast' ? 'bg-[#f4f4f5] text-[#09090b]' : 'text-[#a1a1aa] hover:text-white'
                     }`}
                   >
                     <Users className="h-3.5 w-3.5" /> Stała obsada ({activeSeries.characters.length})
@@ -569,8 +569,8 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                           onClick={() => setSelectedSeasonNum(se.seasonNumber)}
                           className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
                             active
-                              ? 'border-[#e35b64] bg-[#c93b44]/25 text-[#fff7f7]'
-                              : 'border-white/[0.08] bg-[#160a0d] text-[#cbb0b5] hover:border-white/[0.2] hover:text-white'
+                              ? 'border-[#f43f5e] bg-[#e11d48]/25 text-[#ffffff]'
+                              : 'border-white/[0.08] bg-[#160a0d] text-[#a1a1aa] hover:border-white/[0.2] hover:text-white'
                           }`}
                         >
                           {se.label}{' '}
@@ -581,7 +581,7 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setAddingSeason((v) => !v)}
-                      className="flex items-center gap-1 rounded-xl border border-dashed border-white/[0.2] px-2.5 py-1.5 text-[11px] font-semibold text-[#cbb0b5] hover:border-[#e35b64] hover:text-white"
+                      className="flex items-center gap-1 rounded-xl border border-dashed border-white/[0.2] px-2.5 py-1.5 text-[11px] font-semibold text-[#a1a1aa] hover:border-[#f43f5e] hover:text-white"
                     >
                       <Plus className="h-3 w-3" /> Sezon
                     </button>
@@ -589,32 +589,32 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onCreateBlankSeasonTemplate(activeSeries, activeSeason, seriesBindings)}
-                        className="ml-auto flex items-center gap-1 rounded-xl border border-white/[0.1] bg-[#1c0c11] px-3 py-1.5 text-[11px] font-semibold text-[#f0dcdc] hover:border-[#e35b64]"
+                        className="ml-auto flex items-center gap-1 rounded-xl border border-white/[0.1] bg-[#1b1b21] px-3 py-1.5 text-[11px] font-semibold text-[#e4e4e7] hover:border-[#f43f5e]"
                       >
-                        <Plus className="h-3.5 w-3.5 text-[#e35b64]" /> Pusty szablon sezonu
+                        <Plus className="h-3.5 w-3.5 text-[#f43f5e]" /> Pusty szablon sezonu
                       </button>
                     )}
                   </div>
 
                   {addingSeason && (
-                    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#e35b64]/35 bg-[#180a0f] p-3 text-xs">
+                    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#f43f5e]/35 bg-[#18181d] p-3 text-xs">
                       <input
                         value={newSeasonLabel}
                         onChange={(e) => setNewSeasonLabel(e.target.value)}
                         placeholder="Nazwa sezonu (np. Sezon 2, Speciale)…"
-                        className="min-w-[200px] flex-1 rounded-lg border border-white/[0.1] bg-[#0c0508] px-3 py-1.5 text-white focus:border-[#e35b64] focus:outline-none"
+                        className="min-w-[200px] flex-1 rounded-lg border border-white/[0.1] bg-[#0c0c0f] px-3 py-1.5 text-white focus:border-[#f43f5e] focus:outline-none"
                       />
                       <button
                         type="button"
                         onClick={handleAddSeason}
-                        className="rounded-lg bg-[#f6eeee] px-3 py-1.5 font-bold text-[#14070a]"
+                        className="rounded-lg bg-[#f4f4f5] px-3 py-1.5 font-bold text-[#09090b]"
                       >
                         Dodaj sezon
                       </button>
                       <button
                         type="button"
                         onClick={() => setAddingSeason(false)}
-                        className="rounded-lg px-2 py-1.5 text-[#b39498] hover:text-white"
+                        className="rounded-lg px-2 py-1.5 text-[#a1a1aa] hover:text-white"
                       >
                         Anuluj
                       </button>
@@ -624,18 +624,18 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                   {/* Search + Stage Filters + Add Episode */}
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="relative min-w-[200px] flex-1">
-                      <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#9c7e83]" />
+                      <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#858590]" />
                       <input
                         value={query}
                         onChange={(e) => setQuery(e.target.value)}
                         placeholder="Szukaj po kodzie (S01E01) lub tytule…"
-                        className="w-full rounded-xl border border-white/[0.08] bg-[#14090c] py-1.5 pr-3 pl-8 text-xs text-white placeholder:text-[#7c6166] focus:border-[#e35b64] focus:outline-none"
+                        className="w-full rounded-xl border border-white/[0.08] bg-[#141418] py-1.5 pr-3 pl-8 text-xs text-white placeholder:text-[#7c6166] focus:border-[#f43f5e] focus:outline-none"
                       />
                     </div>
                     <select
                       value={stageFilter}
                       onChange={(e) => setStageFilter(e.target.value as typeof stageFilter)}
-                      className="rounded-xl border border-white/[0.08] bg-[#14090c] px-3 py-1.5 text-xs text-[#f0dcdc]"
+                      className="rounded-xl border border-white/[0.08] bg-[#141418] px-3 py-1.5 text-xs text-[#e4e4e7]"
                     >
                       <option value="all">Wszystkie etapy</option>
                       <option value="empty">Puste</option>
@@ -648,43 +648,43 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setAddingEpisode((v) => !v)}
-                      className="flex items-center gap-1 rounded-xl bg-[#c93b44] px-3 py-1.5 text-xs font-bold text-[#fff7f7] hover:brightness-110"
+                      className="flex items-center gap-1 rounded-xl bg-[#e11d48] px-3 py-1.5 text-xs font-bold text-[#ffffff] hover:brightness-110"
                     >
                       <Plus className="h-3.5 w-3.5" /> Dodaj odcinek
                     </button>
                   </div>
 
                   {addingEpisode && activeSeason && (
-                    <div className="grid gap-2 rounded-xl border border-[#e35b64]/40 bg-[#180a0f] p-3 text-xs sm:grid-cols-5">
+                    <div className="grid gap-2 rounded-xl border border-[#f43f5e]/40 bg-[#18181d] p-3 text-xs sm:grid-cols-5">
                       <input
                         value={newEpCode}
                         onChange={(e) => setNewEpCode(e.target.value)}
                         placeholder="Kod (np. S02E01)"
-                        className="rounded-lg border border-white/[0.1] bg-[#0c0508] px-2.5 py-1.5 font-mono text-white focus:border-[#e35b64] focus:outline-none"
+                        className="rounded-lg border border-white/[0.1] bg-[#0c0c0f] px-2.5 py-1.5 font-mono text-white focus:border-[#f43f5e] focus:outline-none"
                       />
                       <input
                         value={newEpTitle}
                         onChange={(e) => setNewEpTitle(e.target.value)}
                         placeholder="Tytuł odcinka…"
-                        className="rounded-lg border border-white/[0.1] bg-[#0c0508] px-2.5 py-1.5 text-white focus:border-[#e35b64] focus:outline-none sm:col-span-2"
+                        className="rounded-lg border border-white/[0.1] bg-[#0c0c0f] px-2.5 py-1.5 text-white focus:border-[#f43f5e] focus:outline-none sm:col-span-2"
                       />
                       <input
                         value={newEpDate}
                         onChange={(e) => setNewEpDate(e.target.value)}
                         placeholder="Data (opcj.)"
-                        className="rounded-lg border border-white/[0.1] bg-[#0c0508] px-2.5 py-1.5 text-white focus:border-[#e35b64] focus:outline-none"
+                        className="rounded-lg border border-white/[0.1] bg-[#0c0c0f] px-2.5 py-1.5 text-white focus:border-[#f43f5e] focus:outline-none"
                       />
                       <div className="flex items-center gap-1.5">
                         <input
                           value={newEpRuntime}
                           onChange={(e) => setNewEpRuntime(e.target.value)}
                           placeholder="Czas"
-                          className="w-16 rounded-lg border border-white/[0.1] bg-[#0c0508] px-2 py-1.5 text-white focus:border-[#e35b64] focus:outline-none"
+                          className="w-16 rounded-lg border border-white/[0.1] bg-[#0c0c0f] px-2 py-1.5 text-white focus:border-[#f43f5e] focus:outline-none"
                         />
                         <button
                           type="button"
                           onClick={handleAddEpisode}
-                          className="flex-1 rounded-lg bg-[#f6eeee] px-2.5 py-1.5 font-bold text-[#14070a]"
+                          className="flex-1 rounded-lg bg-[#f4f4f5] px-2.5 py-1.5 font-bold text-[#09090b]"
                         >
                           Zapisz
                         </button>
@@ -698,7 +698,7 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                   )}
 
                   {filteredEpisodes.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-[#3c1d26] p-10 text-center text-xs text-[#b39498]">
+                    <div className="rounded-2xl border border-dashed border-[#32323b] p-10 text-center text-xs text-[#a1a1aa]">
                       Brak odcinków spełniających filtr. Kliknij <strong>+ Dodaj odcinek</strong>, aby utworzyć nowy pusty slot.
                     </div>
                   ) : (
@@ -722,17 +722,17 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                         return (
                           <div
                             key={ep.code}
-                            className="flex flex-col gap-3 rounded-2xl border border-white/[0.065] bg-[#14090c] p-3.5 transition hover:border-white/[0.14] md:flex-row md:items-center md:justify-between"
+                            className="flex flex-col gap-3 rounded-2xl border border-white/[0.065] bg-[#141418] p-3.5 transition hover:border-white/[0.14] md:flex-row md:items-center md:justify-between"
                           >
                             {/* Left: Code, Title, Progress Badges */}
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="rounded-md bg-[#c93b44]/25 px-2 py-0.5 font-mono text-[11px] font-bold text-[#ffd2d6]">
+                                <span className="rounded-md bg-[#e11d48]/25 px-2 py-0.5 font-mono text-[11px] font-bold text-[#ffe4e6]">
                                   {ep.code}
                                 </span>
-                                <span className="font-display text-sm font-bold text-[#f6eeee]">{ep.title}</span>
+                                <span className="font-display text-sm font-bold text-[#f4f4f5]">{ep.title}</span>
                                 {ep.youtubeId && (
-                                  <span className="rounded-full bg-[#63e6be]/15 px-2 py-0.5 font-mono-tabular text-[10px] font-semibold text-[#9cf5d8]">
+                                  <span className="rounded-full bg-[#34d399]/15 px-2 py-0.5 font-mono-tabular text-[10px] font-semibold text-[#6ee7b7]">
                                     YT
                                   </span>
                                 )}
@@ -779,7 +779,7 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                                 aria-label={`Etap produkcji ${ep.code}`}
                               >
                                 {(Object.keys(EPISODE_STAGE_META) as EpisodeProductionStage[]).map((st) => (
-                                  <option key={st} value={st} className="bg-[#12070a] text-[#f6eeee]">
+                                  <option key={st} value={st} className="bg-[#121216] text-[#f4f4f5]">
                                     {EPISODE_STAGE_META[st].label}
                                   </option>
                                 ))}
@@ -793,7 +793,7 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                                   })
                                 }
                                 placeholder="Kto robi…"
-                                className="w-24 rounded-lg border border-white/[0.08] bg-[#0c0508] px-2 py-1 text-[11px] text-[#f6eeee] placeholder:text-[#7c6166] focus:border-[#e35b64] focus:outline-none"
+                                className="w-24 rounded-lg border border-white/[0.08] bg-[#0c0c0f] px-2 py-1 text-[11px] text-[#f4f4f5] placeholder:text-[#7c6166] focus:border-[#f43f5e] focus:outline-none"
                               />
 
                               {myNick && (meta.assignee ?? '').toLowerCase() !== myNick.toLowerCase() && (
@@ -805,7 +805,7 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                                       stage: meta.stage === 'empty' ? 'translate' : meta.stage,
                                     })
                                   }
-                                  className="rounded-lg border border-white/[0.1] bg-white/[0.04] px-2 py-1 text-[10px] font-semibold text-[#e6d1d4] hover:border-[#e35b64]"
+                                  className="rounded-lg border border-white/[0.1] bg-white/[0.04] px-2 py-1 text-[10px] font-semibold text-[#e4e4e7] hover:border-[#f43f5e]"
                                   title={`Przypisz odcinek do siebie (${myNick})`}
                                 >
                                   <UserCheck className="h-3.5 w-3.5" />
@@ -819,7 +819,7 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => onOpenLocalProject(localMatch.id)}
-                                  className="flex items-center gap-1 rounded-xl bg-[#f6eeee] px-3.5 py-2 text-xs font-bold text-[#14070a] hover:bg-white"
+                                  className="flex items-center gap-1 rounded-xl bg-[#f4f4f5] px-3.5 py-2 text-xs font-bold text-[#09090b] hover:bg-white"
                                 >
                                   <FolderOpen className="h-3.5 w-3.5" /> Otwórz
                                 </button>
@@ -836,7 +836,7 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => onOpenStartEpisode(activeSeries, activeSeason, ep)}
-                                    className="flex items-center gap-1.5 rounded-xl bg-[#c93b44] px-3.5 py-2 text-xs font-bold text-[#fff7f7] hover:brightness-110"
+                                    className="flex items-center gap-1.5 rounded-xl bg-[#e11d48] px-3.5 py-2 text-xs font-bold text-[#ffffff] hover:brightness-110"
                                   >
                                     <Sparkles className="h-3.5 w-3.5" /> Rozpocznij
                                   </button>
@@ -863,29 +863,29 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                   </div>
 
                   {/* Add Character Form */}
-                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/[0.07] bg-[#160a0e] p-3 text-xs">
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/[0.07] bg-[#16161b] p-3 text-xs">
                     <input
                       value={newCharEmoji}
                       onChange={(e) => setNewCharEmoji(e.target.value)}
-                      className="w-12 rounded-lg border border-white/[0.1] bg-[#0c0508] px-2 py-1.5 text-center text-sm"
+                      className="w-12 rounded-lg border border-white/[0.1] bg-[#0c0c0f] px-2 py-1.5 text-center text-sm"
                       aria-label="Emoji postaci"
                     />
                     <input
                       value={newCharName}
                       onChange={(e) => setNewCharName(e.target.value)}
                       placeholder="Nowa postać (nazwa)…"
-                      className="min-w-[160px] flex-1 rounded-lg border border-white/[0.1] bg-[#0c0508] px-3 py-1.5 text-white focus:border-[#e35b64] focus:outline-none"
+                      className="min-w-[160px] flex-1 rounded-lg border border-white/[0.1] bg-[#0c0c0f] px-3 py-1.5 text-white focus:border-[#f43f5e] focus:outline-none"
                     />
                     <input
                       value={newCharRole}
                       onChange={(e) => setNewCharRole(e.target.value)}
                       placeholder="Rola / opis…"
-                      className="min-w-[160px] flex-1 rounded-lg border border-white/[0.1] bg-[#0c0508] px-3 py-1.5 text-white focus:border-[#e35b64] focus:outline-none"
+                      className="min-w-[160px] flex-1 rounded-lg border border-white/[0.1] bg-[#0c0c0f] px-3 py-1.5 text-white focus:border-[#f43f5e] focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={handleAddCharacterToSeries}
-                      className="flex items-center gap-1 rounded-lg bg-[#f6eeee] px-3 py-1.5 font-bold text-[#14070a]"
+                      className="flex items-center gap-1 rounded-lg bg-[#f4f4f5] px-3 py-1.5 font-bold text-[#09090b]"
                     >
                       <Plus className="h-3.5 w-3.5" /> Dodaj postać
                     </button>
@@ -894,12 +894,12 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                   {/* Cast Search */}
                   {activeSeries.characters.length > 4 && (
                     <div className="relative">
-                      <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#96777c]" />
+                      <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#7a7a85]" />
                       <input
                         value={castSearchQuery}
                         onChange={(e) => setCastSearchQuery(e.target.value)}
                         placeholder="Szukaj postaci lub aktora w obsadzie serii…"
-                        className="w-full rounded-xl border border-white/[0.08] bg-[#0c0508] py-1.5 pr-3 pl-9 text-xs text-white focus:border-[#e35b64] focus:outline-none"
+                        className="w-full rounded-xl border border-white/[0.08] bg-[#0c0c0f] py-1.5 pr-3 pl-9 text-xs text-white focus:border-[#f43f5e] focus:outline-none"
                       />
                     </div>
                   )}
@@ -918,7 +918,7 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                       return (
                         <div
                           key={ch.key}
-                          className="flex flex-col gap-2.5 rounded-xl border border-white/[0.065] bg-[#14090c] p-3"
+                          className="flex flex-col gap-2.5 rounded-xl border border-white/[0.065] bg-[#141418] p-3"
                           style={{ borderLeft: `3px solid ${ch.color}` }}
                         >
                           <div className="flex items-center justify-between gap-2">
@@ -930,7 +930,7 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                                   avatarFileInputRef.current?.click();
                                 }}
                                 title="Kliknij, aby wgrać obrazek postaci (sync z pokojem)"
-                                className="group relative shrink-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#e35b64]"
+                                className="group relative shrink-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#f43f5e]"
                               >
                                 <CharacterAvatar
                                   name={ch.name}
@@ -945,7 +945,7 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                                 </span>
                               </button>
                               <div>
-                                <div className="flex items-center gap-1.5 font-display text-sm font-bold text-[#f6eeee]">
+                                <div className="flex items-center gap-1.5 font-display text-sm font-bold text-[#f4f4f5]">
                                   <span>{ch.name}</span>
                                   <button
                                     type="button"
@@ -954,7 +954,7 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                                       setUrlDraft(binding.avatarUrl?.startsWith('https://') ? binding.avatarUrl : '');
                                     }}
                                     title="Wklej link HTTPS do obrazka postaci (sync dla całej ekipy)"
-                                    className="rounded p-0.5 text-[#8d6e74] hover:bg-white/[0.08] hover:text-[#63e6be]"
+                                    className="rounded p-0.5 text-[#8d6e74] hover:bg-white/[0.08] hover:text-[#34d399]"
                                   >
                                     <Link2 className="h-3 w-3" />
                                   </button>
@@ -996,11 +996,11 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                                   value={urlDraft}
                                   onChange={(e) => setUrlDraft(e.target.value)}
                                   placeholder="https://... (link PNG/JPG)"
-                                  className="min-w-0 flex-1 rounded-lg border border-white/[0.1] bg-[#0b0406] px-2 py-1 text-[10px] text-white placeholder:text-[#7e6066] focus:border-[#63e6be] focus:outline-none"
+                                  className="min-w-0 flex-1 rounded-lg border border-white/[0.1] bg-[#09090b] px-2 py-1 text-[10px] text-white placeholder:text-[#7e6066] focus:border-[#34d399] focus:outline-none"
                                 />
                                 <button
                                   type="submit"
-                                  className="rounded-lg bg-[#63e6be] px-2 py-1 text-[10px] font-bold text-[#091512]"
+                                  className="rounded-lg bg-[#34d399] px-2 py-1 text-[10px] font-bold text-[#091512]"
                                 >
                                   OK
                                 </button>
@@ -1012,7 +1012,7 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                                 onClick={() =>
                                   handleUpdateCastBinding(activeSeries.id, ch.key, { actorName: myNick })
                                 }
-                                className="rounded-lg border border-white/[0.1] bg-white/[0.04] px-2 py-1 text-[10px] font-semibold text-[#e6d1d4] hover:border-[#e35b64]"
+                                className="rounded-lg border border-white/[0.1] bg-white/[0.04] px-2 py-1 text-[10px] font-semibold text-[#e4e4e7] hover:border-[#f43f5e]"
                               >
                                 Przypisz mnie
                               </button>
@@ -1026,7 +1026,7 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                                 handleUpdateCastBinding(activeSeries.id, ch.key, { actorName: e.target.value })
                               }
                               placeholder="Stały aktor (nick)…"
-                              className="rounded-lg border border-white/[0.08] bg-[#0c0508] px-2.5 py-1.5 text-xs text-white placeholder:text-[#7c6166] focus:border-[#e35b64] focus:outline-none"
+                              className="rounded-lg border border-white/[0.08] bg-[#0c0c0f] px-2.5 py-1.5 text-xs text-white placeholder:text-[#7c6166] focus:border-[#f43f5e] focus:outline-none"
                             />
                             <select
                               value={binding.defaultVoicePreset ?? ch.defaultVoicePreset}
@@ -1035,7 +1035,7 @@ export const SeriesCatalogView: React.FC<SeriesCatalogViewProps> = ({
                                   defaultVoicePreset: e.target.value as VoicePresetId,
                                 })
                               }
-                              className="rounded-lg border border-white/[0.08] bg-[#0c0508] px-2 py-1.5 text-xs text-[#f0dcdc]"
+                              className="rounded-lg border border-white/[0.08] bg-[#0c0c0f] px-2 py-1.5 text-xs text-[#e4e4e7]"
                             >
                               {(Object.keys(VOICE_PRESETS) as VoicePresetId[]).map((presetId) => (
                                 <option key={presetId} value={presetId}>

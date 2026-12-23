@@ -199,23 +199,23 @@ export const MicTestWidget: React.FC = () => {
 
   const verdictStyle =
     result?.verdict === 'great'
-      ? 'border-[#63e6be]/40 bg-[#63e6be]/10 text-[#b7f5e1]'
+      ? 'border-[#34d399]/40 bg-[#34d399]/10 text-[#a7f3d0]'
       : result?.verdict === 'ok'
       ? 'border-amber-400/35 bg-amber-500/10 text-amber-100'
-      : 'border-[#e35b64]/45 bg-[#c93b44]/15 text-[#ffd2d6]';
+      : 'border-[#f43f5e]/45 bg-[#e11d48]/15 text-[#ffe4e6]';
 
   return (
     <div className="mt-6 rounded-2xl border border-white/[0.085] bg-[#11070a]/90 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#e35b64]/30 bg-[#c93b44]/15 text-[#f0a8ae]">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#f43f5e]/30 bg-[#e11d48]/15 text-[#f0a8ae]">
             <Mic className="h-4 w-4" />
           </div>
           <div>
-            <p className="font-display text-sm font-bold text-[#f6eeee]">
+            <p className="font-display text-sm font-bold text-[#f4f4f5]">
               5-sekundowy „Test mikrofalówki”
             </p>
-            <p className="text-[11px] text-[#a5858a]">
+            <p className="text-[11px] text-[#8e8e98]">
               Sprawdź mikrofon lokalnie w przeglądarce — nic nigdzie nie wysyłamy.
             </p>
           </div>
@@ -225,7 +225,7 @@ export const MicTestWidget: React.FC = () => {
           <button
             type="button"
             onClick={() => stopEarlyRef.current()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#c93b44] px-3.5 py-2 text-xs font-bold text-white transition hover:brightness-110"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#e11d48] px-3.5 py-2 text-xs font-bold text-white transition hover:brightness-110"
           >
             <Square className="h-3.5 w-3.5 fill-current" /> Zatrzymaj
           </button>
@@ -233,7 +233,7 @@ export const MicTestWidget: React.FC = () => {
           <button
             type="button"
             onClick={() => void startTest()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#f6eeee] px-3.5 py-2 text-xs font-bold text-[#14070a] transition hover:brightness-95"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#f4f4f5] px-3.5 py-2 text-xs font-bold text-[#09090b] transition hover:brightness-95"
           >
             {phase === 'done' ? <RotateCcw className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
             {phase === 'done' ? 'Powtórz test' : 'Sprawdź mikrofon'}
@@ -249,7 +249,7 @@ export const MicTestWidget: React.FC = () => {
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-white/[0.08]">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#c93b44] via-[#e35b64] to-[#63e6be] transition-all duration-75"
+              className="h-full rounded-full bg-gradient-to-r from-[#e11d48] via-[#f43f5e] to-[#34d399] transition-all duration-75"
               style={{ width: `${liveLevel}%` }}
             />
           </div>

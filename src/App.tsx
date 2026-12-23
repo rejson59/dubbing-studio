@@ -151,7 +151,7 @@ const StudioGuideModal = lazy(() => import('./components/StudioGuideModal').then
 const ACTIVE_PROJECT_KEY = 'dubbing_studio_active_project_v1';
 
 // Distinct role colors harmonized with Haraka Studio's crimson rose & starlight palette
-const CHAR_PALETTE = ['#e35b64', '#f6eeee', '#d9a0a4', '#b197fc', '#ffa94d', '#38d9a9', '#f06595', '#74c0fc'];
+const CHAR_PALETTE = ['#f43f5e', '#f4f4f5', '#a1a1aa', '#b197fc', '#ffa94d', '#38d9a9', '#f06595', '#74c0fc'];
 
 function calcTotalDuration(p: DubbingProject): number {
   return calcProjectTotalDuration(p);
@@ -2469,7 +2469,7 @@ export default function App() {
             ...p,
             markers: [
               ...p.markers,
-              { id: uid('m'), timeSec: Number(playheadSec.toFixed(2)), label: `Marker ${p.markers.length + 1}`, color: '#f6eeee' },
+              { id: uid('m'), timeSec: Number(playheadSec.toFixed(2)), label: `Marker ${p.markers.length + 1}`, color: '#f4f4f5' },
             ],
           }));
           break;
@@ -2795,7 +2795,7 @@ export default function App() {
       } else if (e.key === 'm' || e.key === 'M') {
         commitProject((p) => ({
           ...p,
-          markers: [...p.markers, { id: uid('m'), timeSec: Number(playheadSec.toFixed(2)), label: `Marker ${p.markers.length + 1}`, color: '#f6eeee' }],
+          markers: [...p.markers, { id: uid('m'), timeSec: Number(playheadSec.toFixed(2)), label: `Marker ${p.markers.length + 1}`, color: '#f4f4f5' }],
         }));
       } else if (e.key === 'ArrowLeft') {
         if (e.shiftKey) handleScrub(playheadSec - 1 / projectRef.current.fps);
@@ -2846,7 +2846,7 @@ export default function App() {
 
   if (!hydrated) {
     return (
-      <div className="flex h-screen items-center justify-center bg-[#090406] text-sm text-[#d8c0c3]">
+      <div className="flex h-screen items-center justify-center bg-[#090406] text-sm text-[#d4d4d8]">
         Ładowanie Haraka Studio…
       </div>
     );
@@ -2863,28 +2863,28 @@ export default function App() {
 
   if (gateState === 'checking') {
     return (
-      <div className="flex h-screen flex-col items-center justify-center gap-3 bg-[#070405] px-4 text-center text-[#f6eeee]">
+      <div className="flex h-screen flex-col items-center justify-center gap-3 bg-[#09090b] px-4 text-center text-[#f4f4f5]">
         <img
           src="./haraka-logo.jpg"
           alt="Haraka Studio"
-          className="h-14 w-14 rounded-full border border-[#f6eeee]/25 object-cover shadow-[0_0_24px_rgba(201,59,68,0.35)]"
+          className="h-14 w-14 rounded-full border border-[#f4f4f5]/25 object-cover shadow-[0_0_24px_rgba(0,0,0,0.55)]"
         />
-        <p className="text-sm font-medium text-[#d8c0c3]">Weryfikuję dostęp do Haraka Studio…</p>
+        <p className="text-sm font-medium text-[#d4d4d8]">Weryfikuję dostęp do Haraka Studio…</p>
       </div>
     );
   }
 
   if (gateState === 'error') {
     return (
-      <div className="flex h-screen flex-col items-center justify-center gap-4 bg-[#070405] px-4 text-center text-[#f6eeee]">
+      <div className="flex h-screen flex-col items-center justify-center gap-4 bg-[#09090b] px-4 text-center text-[#f4f4f5]">
         <img
           src="./haraka-logo.jpg"
           alt="Haraka Studio"
-          className="h-14 w-14 rounded-full border border-[#f6eeee]/25 object-cover"
+          className="h-14 w-14 rounded-full border border-[#f4f4f5]/25 object-cover"
         />
         <div className="max-w-sm space-y-1">
           <h1 className="font-display text-lg font-bold text-white">Nie udało się zweryfikować dostępu</h1>
-          <p className="text-xs text-[#b39498]">
+          <p className="text-xs text-[#a1a1aa]">
             Sprawdź połączenie z internetem i spróbuj ponownie połączyć się z pokojem Haraka Studio.
           </p>
         </div>
@@ -2895,14 +2895,14 @@ export default function App() {
               setGateState('checking');
               setGateRetryNonce((n) => n + 1);
             }}
-            className="rounded-xl bg-[#f6eeee] px-4 py-2 text-xs font-bold text-[#14070a] hover:brightness-105"
+            className="rounded-xl bg-[#f4f4f5] px-4 py-2 text-xs font-bold text-[#09090b] hover:brightness-105"
           >
             Spróbuj ponownie
           </button>
           <button
             type="button"
             onClick={handleLeaveCollab}
-            className="rounded-xl border border-[#3c1d26] bg-[#15090d] px-4 py-2 text-xs font-semibold text-[#d8c0c3] hover:text-white"
+            className="rounded-xl border border-[#32323b] bg-[#15090d] px-4 py-2 text-xs font-semibold text-[#d4d4d8] hover:text-white"
           >
             Wpisz kod ponownie
           </button>
@@ -2912,7 +2912,7 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#070405] text-[#f5efef]">
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#09090b] text-[#f4f4f5]">
       <StudioHeader
         project={project}
         view={view}
@@ -3015,7 +3015,7 @@ export default function App() {
                   ...p,
                   markers: [
                     ...p.markers,
-                    { id: uid('m'), timeSec: Number(at.toFixed(2)), label: `Marker ${p.markers.length + 1}`, color: '#f6eeee' },
+                    { id: uid('m'), timeSec: Number(at.toFixed(2)), label: `Marker ${p.markers.length + 1}`, color: '#f4f4f5' },
                   ],
                 }))
               }
@@ -3053,21 +3053,21 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMobileInspectorOpen((v) => !v)}
-              className="surface-glass absolute right-3 bottom-3 z-30 rounded-full px-3 py-1.5 text-xs font-semibold text-[#f6eeee] shadow-lg lg:hidden"
+              className="surface-glass absolute right-3 bottom-3 z-30 rounded-full px-3 py-1.5 text-xs font-semibold text-[#f4f4f5] shadow-lg lg:hidden"
             >
               {mobileInspectorOpen ? 'Ukryj panel' : 'Inspektor / DSP'}
             </button>
 
             <div
-              className={`min-h-0 overflow-hidden border-l border-white/[0.06] bg-[#0e0709] ${
+              className={`min-h-0 overflow-hidden border-l border-white/[0.06] bg-[#0f0f12] ${
                 inspectorOpen ? 'lg:block' : 'lg:hidden'
               } ${
                 mobileInspectorOpen ? 'fixed inset-x-0 top-14 bottom-0 z-40 flex flex-col' : 'hidden'
               }`}
             >
               {mobileInspectorOpen && (
-                <div className="flex shrink-0 items-center justify-between border-b border-white/[0.06] bg-[#0c0608] px-3 py-2 lg:hidden">
-                  <span className="text-xs font-bold text-[#f6eeee]">Inspektor / DSP</span>
+                <div className="flex shrink-0 items-center justify-between border-b border-white/[0.06] bg-[#0c0c0f] px-3 py-2 lg:hidden">
+                  <span className="text-xs font-bold text-[#f4f4f5]">Inspektor / DSP</span>
                   <button
                     type="button"
                     onClick={() => setMobileInspectorOpen(false)}
@@ -3156,9 +3156,9 @@ export default function App() {
             title="Przeciągnij, aby zmienić wysokość osi czasu · podwójne kliknięcie = reset"
             onPointerDown={startTimelineResize}
             onDoubleClick={() => setTimelineHeight(224)}
-            className="group relative flex h-1.5 shrink-0 cursor-ns-resize items-center justify-center border-t border-white/[0.06] bg-[#0a0507] transition hover:bg-[#c93b44]/25"
+            className="group relative flex h-1.5 shrink-0 cursor-ns-resize items-center justify-center border-t border-white/[0.06] bg-[#0a0a0c] transition hover:bg-white/[0.06]"
           >
-            <div className="h-0.5 w-10 rounded-full bg-white/[0.14] transition group-hover:w-16 group-hover:bg-[#e35b64]" />
+            <div className="h-0.5 w-8 rounded-full bg-white/[0.12] transition group-hover:w-14 group-hover:bg-white/40" />
           </div>
 
           {/* Bottom dock: Multi-Track Timeline */}
@@ -3312,7 +3312,7 @@ export default function App() {
                   ...p,
                   markers: [
                     ...p.markers,
-                    { id: uid('m'), timeSec: Number((at ?? playheadSec).toFixed(2)), label: `Marker ${p.markers.length + 1}`, color: '#f6eeee' },
+                    { id: uid('m'), timeSec: Number((at ?? playheadSec).toFixed(2)), label: `Marker ${p.markers.length + 1}`, color: '#f4f4f5' },
                   ],
                 }))
               }
@@ -3486,7 +3486,7 @@ export default function App() {
         <div className="min-h-0 flex-1 overflow-hidden">
           <Suspense
             fallback={
-              <div className="flex h-full items-center justify-center bg-[#090406] text-xs text-[#d9a0a4]">
+              <div className="flex h-full items-center justify-center bg-[#090406] text-xs text-[#a1a1aa]">
                 Ładowanie Kabiny Aktora…
               </div>
             }
@@ -3542,7 +3542,7 @@ export default function App() {
         <div className="min-h-0 flex-1 overflow-hidden">
           <Suspense
             fallback={
-              <div className="flex h-full items-center justify-center bg-[#090406] text-xs text-[#d9a0a4]">
+              <div className="flex h-full items-center justify-center bg-[#090406] text-xs text-[#a1a1aa]">
                 Ładowanie Castingu…
               </div>
             }
@@ -3593,7 +3593,7 @@ export default function App() {
         <div className="min-h-0 flex-1 overflow-hidden flex flex-col">
           <Suspense
             fallback={
-              <div className="flex h-full items-center justify-center bg-[#090406] text-xs text-[#d9a0a4]">
+              <div className="flex h-full items-center justify-center bg-[#090406] text-xs text-[#a1a1aa]">
                 Ładowanie katalogu seriali i sezonów…
               </div>
             }
@@ -4060,12 +4060,12 @@ export default function App() {
       )}
 
       {updateAvailable && (
-        <div className="fixed bottom-4 left-4 z-50 flex items-center gap-3 rounded-2xl border border-[#63e6be]/45 bg-[#0e1f1a]/95 px-4 py-2.5 text-xs text-[#d6fff0] shadow-2xl backdrop-blur">
+        <div className="fixed bottom-4 left-4 z-50 flex items-center gap-3 rounded-2xl border border-[#34d399]/45 bg-[#0e1f1a]/95 px-4 py-2.5 text-xs text-[#d6fff0] shadow-2xl backdrop-blur">
           <span>Dostępna nowa wersja <strong>Haraka Studio</strong></span>
           <button
             type="button"
             onClick={applyUpdate}
-            className="rounded-lg bg-[#63e6be] px-2.5 py-1 font-bold text-[#081611] hover:brightness-105"
+            className="rounded-lg bg-[#34d399] px-2.5 py-1 font-bold text-[#081611] hover:brightness-105"
           >
             Odśwież
           </button>

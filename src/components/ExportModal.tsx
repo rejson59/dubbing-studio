@@ -300,11 +300,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
 
   return (
     <div className="fixed inset-0 z-[105] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
-      <div className="animate-fade-up flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-white/[0.085] bg-[#11080b] shadow-2xl">
+      <div className="animate-fade-up flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-white/[0.085] bg-[#111114] shadow-2xl">
         <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-3.5">
           <div>
-            <h2 className="font-display text-lg font-bold text-[#f6eeee]">Eksport & Rendering (100% lokalnie)</h2>
-            <p className="text-xs text-[#b89a9e]">
+            <h2 className="font-display text-lg font-bold text-[#f4f4f5]">Eksport & Rendering (100% lokalnie)</h2>
+            <p className="text-xs text-[#a1a1aa]">
               {project.title} · {project.aspectRatio} · {formatClock(estDur)} · {project.cues.length} kwestii
             </p>
             <p className="mt-0.5 text-[10px] text-[#8fd9be]">
@@ -319,7 +319,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
           <button
             onClick={onClose}
             disabled={busy !== null}
-            className="rounded-lg p-1.5 text-[#b89a9e] hover:bg-white/[0.08] hover:text-white disabled:opacity-40"
+            className="rounded-lg p-1.5 text-[#a1a1aa] hover:bg-white/[0.08] hover:text-white disabled:opacity-40"
           >
             <X className="h-5 w-5" />
           </button>
@@ -375,17 +375,17 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
             </div>
 
             <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-3 text-xs">
-              <label className="flex cursor-pointer items-center gap-2 font-semibold text-[#f0dede]">
+              <label className="flex cursor-pointer items-center gap-2 font-semibold text-[#e4e4e7]">
                 <input
                   type="checkbox"
                   checked={useRange}
                   onChange={(e) => setUseRange(e.target.checked)}
-                  className="accent-[#c93b44]"
+                  className="accent-[#e11d48]"
                 />
                 Eksportuj tylko wybrany zakres czasu (s)
               </label>
               <div className="mt-2 grid grid-cols-2 gap-2">
-                <label className="flex items-center gap-1.5 text-[11px] text-[#b89a9e]">
+                <label className="flex items-center gap-1.5 text-[11px] text-[#a1a1aa]">
                   Od
                   <input
                     type="number"
@@ -394,10 +394,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                     disabled={!useRange}
                     value={rangeStart}
                     onChange={(e) => setRangeStart(e.target.value)}
-                    className="font-mono-tabular w-full rounded-lg border border-white/[0.08] bg-[#0c0508] px-2 py-1 text-white disabled:opacity-40"
+                    className="font-mono-tabular w-full rounded-lg border border-white/[0.08] bg-[#0c0c0f] px-2 py-1 text-white disabled:opacity-40"
                   />
                 </label>
-                <label className="flex items-center gap-1.5 text-[11px] text-[#b89a9e]">
+                <label className="flex items-center gap-1.5 text-[11px] text-[#a1a1aa]">
                   Do
                   <input
                     type="number"
@@ -406,7 +406,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                     disabled={!useRange}
                     value={rangeEnd}
                     onChange={(e) => setRangeEnd(e.target.value)}
-                    className="font-mono-tabular w-full rounded-lg border border-white/[0.08] bg-[#0c0508] px-2 py-1 text-white disabled:opacity-40"
+                    className="font-mono-tabular w-full rounded-lg border border-white/[0.08] bg-[#0c0c0f] px-2 py-1 text-white disabled:opacity-40"
                   />
                 </label>
               </div>
@@ -415,14 +415,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
 
           <div className="grid gap-4 md:grid-cols-2">
             {/* VIDEO */}
-            <div className="space-y-3 rounded-2xl border border-white/[0.065] bg-[#160c0f] p-4">
+            <div className="space-y-3 rounded-2xl border border-white/[0.065] bg-[#16161b] p-4">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-sm font-bold text-[#f6eeee]">
-                  <Film className="h-4 w-4 text-[#f6eeee]" /> Wideo (MP4 / WebM)
+                <div className="flex items-center gap-2 text-sm font-bold text-[#f4f4f5]">
+                  <Film className="h-4 w-4 text-[#f4f4f5]" /> Wideo (MP4 / WebM)
                 </div>
                 <span
                   className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                    webCodecsOk ? 'bg-emerald-500/20 text-emerald-300' : 'bg-[#c93b44]/20 text-[#ffd9dc]'
+                    webCodecsOk ? 'bg-emerald-500/20 text-emerald-300' : 'bg-[#e11d48]/20 text-[#ffe4e6]'
                   }`}
                 >
                   {webCodecsOk ? 'WebCodecs H.264/AAC' : 'MediaRecorder WebM'}
@@ -431,22 +431,22 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
 
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <label className="block">
-                  <span className="mb-1 block text-[10px] uppercase text-[#a8898e]">Rozdzielczość</span>
+                  <span className="mb-1 block text-[10px] uppercase text-[#9ca3af]">Rozdzielczość</span>
                   <select
                     value={resolution}
                     onChange={(e) => setResolution(e.target.value as '720p' | '1080p')}
-                    className="w-full rounded-lg border border-white/[0.08] bg-[#0c0508] px-2 py-1.5 text-white"
+                    className="w-full rounded-lg border border-white/[0.08] bg-[#0c0c0f] px-2 py-1.5 text-white"
                   >
                     <option value="720p">720p (szybko)</option>
                     <option value="1080p">1080p Full HD</option>
                   </select>
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[10px] uppercase text-[#a8898e]">Klatkaż (FPS)</span>
+                  <span className="mb-1 block text-[10px] uppercase text-[#9ca3af]">Klatkaż (FPS)</span>
                   <select
                     value={fps}
                     onChange={(e) => setFps(Number(e.target.value) as 24 | 30 | 60)}
-                    className="w-full rounded-lg border border-white/[0.08] bg-[#0c0508] px-2 py-1.5 text-white"
+                    className="w-full rounded-lg border border-white/[0.08] bg-[#0c0c0f] px-2 py-1.5 text-white"
                   >
                     <option value={24}>24 fps (kino)</option>
                     <option value={30}>30 fps</option>
@@ -456,8 +456,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
               </div>
 
               <label className="block text-xs">
-                <span className="mb-1 block text-[10px] uppercase text-[#a8898e]">Dopasowanie kadru wideo</span>
-                <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#0c0508] p-0.5 ring-1 ring-white/[0.08]">
+                <span className="mb-1 block text-[10px] uppercase text-[#9ca3af]">Dopasowanie kadru wideo</span>
+                <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#0c0c0f] p-0.5 ring-1 ring-white/[0.08]">
                   {([
                     { id: 'contain', label: 'Dopasuj (cały kadr)' },
                     { id: 'cover', label: 'Wypełnij (przytnij)' },
@@ -467,7 +467,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                       type="button"
                       onClick={() => setFitMode(m.id)}
                       className={`rounded-md py-1 text-[11px] font-semibold transition ${
-                        fitMode === m.id ? 'bg-[#f6eeee] text-[#14070a]' : 'text-[#bfa4a9] hover:text-white'
+                        fitMode === m.id ? 'bg-[#f4f4f5] text-[#09090b]' : 'text-[#a1a1aa] hover:text-white'
                       }`}
                     >
                       {m.label}
@@ -477,7 +477,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
               </label>
 
               {hasProjectRange && (
-                <div className="rounded-lg border border-[#e35b64]/40 bg-[#c93b44]/14 px-2.5 py-1.5 text-[11px] text-[#ffd9dc]">
+                <div className="rounded-lg border border-[#f43f5e]/40 bg-[#e11d48]/14 px-2.5 py-1.5 text-[11px] text-[#ffe4e6]">
                   Wykryto zakres <strong>In–Out</strong> z osi czasu: {formatClock(project.rangeInSec!)} → {formatClock(project.rangeOutSec!)} ({(project.rangeOutSec! - project.rangeInSec!).toFixed(1)} s)
                 </div>
               )}
@@ -488,7 +488,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                     type="checkbox"
                     checked={preferMp4}
                     onChange={(e) => setPreferMp4(e.target.checked)}
-                    className="accent-[#c93b44]"
+                    className="accent-[#e11d48]"
                   />
                   Preferuj MP4 (H.264/AAC, inaczej fallback WebM)
                 </label>
@@ -497,7 +497,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                     type="checkbox"
                     checked={burnSubtitles}
                     onChange={(e) => setBurnSubtitles(e.target.checked)}
-                    className="accent-[#c93b44]"
+                    className="accent-[#e11d48]"
                   />
                   Wpal napisy na obraz ({project.subtitleStyle})
                 </label>
@@ -506,7 +506,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
               <button
                 onClick={runVideoExport}
                 disabled={busy !== null}
-                className="comic-badge flex w-full items-center justify-center gap-2 rounded-xl bg-[#f6eeee] py-2.5 text-xs font-bold text-[#14070a] hover:bg-white disabled:opacity-50"
+                className="comic-badge flex w-full items-center justify-center gap-2 rounded-xl bg-[#f4f4f5] py-2.5 text-xs font-bold text-[#09090b] hover:bg-white disabled:opacity-50"
               >
                 {busy === 'video' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                 {busy === 'video' ? 'Renderowanie…' : 'Renderuj i pobierz wideo'}
@@ -514,34 +514,34 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
 
               {stage && (
                 <div className="space-y-1 rounded-xl bg-black/40 p-2.5 text-[11px]">
-                  <div className="flex items-center justify-between text-[#e6d1d4]">
+                  <div className="flex items-center justify-between text-[#e4e4e7]">
                     <span className="flex items-center gap-1.5">
                       {pct >= 100 && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />}
                       {stage}
                     </span>
-                    <span className="font-mono-tabular font-bold text-[#f6eeee]">{pct}%</span>
+                    <span className="font-mono-tabular font-bold text-[#f4f4f5]">{pct}%</span>
                   </div>
                   <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.1]">
-                    <div className="h-full bg-[#f6eeee] transition-all" style={{ width: `${pct}%` }} />
+                    <div className="h-full bg-[#f4f4f5] transition-all" style={{ width: `${pct}%` }} />
                   </div>
                 </div>
               )}
             </div>
 
             {/* AUDIO */}
-            <div className="space-y-3 rounded-2xl border border-white/[0.065] bg-[#160c0f] p-4">
-              <div className="flex items-center gap-2 text-sm font-bold text-[#f6eeee]">
-                <FileAudio className="h-4 w-4 text-[#e35b64]" /> Audio Master & Stemy (WAV)
+            <div className="space-y-3 rounded-2xl border border-white/[0.065] bg-[#16161b] p-4">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#f4f4f5]">
+                <FileAudio className="h-4 w-4 text-[#f43f5e]" /> Audio Master & Stemy (WAV)
               </div>
-              <p className="text-xs text-[#b89a9e]">
+              <p className="text-xs text-[#a1a1aa]">
                 Pełny miks stereo 48 kHz z DSP, duckingiem oraz normalizacją głośności BS.1770.
               </p>
               <label className="block text-[11px]">
-                <span className="mb-1 block text-[10px] uppercase text-[#a8898e]">Docelowa głośność (LUFS)</span>
+                <span className="mb-1 block text-[10px] uppercase text-[#9ca3af]">Docelowa głośność (LUFS)</span>
                 <select
                   value={targetLufsChoice}
                   onChange={(e) => setTargetLufsChoice(e.target.value as 'project' | '-14' | '-16' | 'none')}
-                  className="w-full rounded-lg border border-white/[0.08] bg-[#0c0508] px-2 py-1.5 text-white"
+                  className="w-full rounded-lg border border-white/[0.08] bg-[#0c0c0f] px-2 py-1.5 text-white"
                 >
                   <option value="-14">−14 LUFS (YouTube / standard)</option>
                   <option value="-16">−16 LUFS (podcast / łagodniej)</option>
@@ -551,7 +551,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
               <button
                 onClick={() => runMixWav({ kind: 'master' }, 'master', 'Master WAV')}
                 disabled={busy !== null}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#c93b44] py-2.5 text-xs font-bold text-[#fff7f7] hover:brightness-110 disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#e11d48] py-2.5 text-xs font-bold text-[#ffffff] hover:brightness-110 disabled:opacity-50"
               >
                 {busy === 'master' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                 Eksportuj Master WAV (48 kHz)
@@ -560,7 +560,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                 <button
                   onClick={runAllStemsZip}
                   disabled={busy !== null}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-[#e35b64]/45 bg-[#c93b44]/18 py-2 text-[11px] font-bold text-[#ffd9dc] hover:bg-[#c93b44]/30 disabled:opacity-50"
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-[#f43f5e]/45 bg-[#e11d48]/18 py-2 text-[11px] font-bold text-[#ffe4e6] hover:bg-[#e11d48]/30 disabled:opacity-50"
                 >
                   {busy === 'stems-zip' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Layers className="h-3.5 w-3.5 text-[#ff8f96]" />}
                   4 stemy (.ZIP)
@@ -578,23 +578,23 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
               <button
                 onClick={runAllStems}
                 disabled={busy !== null}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/[0.07] bg-white/[0.03] py-1.5 text-[11px] font-medium text-[#d8c0c3] hover:bg-white/[0.07] disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/[0.07] bg-white/[0.03] py-1.5 text-[11px] font-medium text-[#d4d4d8] hover:bg-white/[0.07] disabled:opacity-50"
               >
-                {busy === 'stems' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3 text-[#e35b64]" />}
+                {busy === 'stems' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3 text-[#f43f5e]" />}
                 Pobierz 4 stemy jako osobne pliki WAV
               </button>
               <div className="grid grid-cols-2 gap-1.5 text-[11px]">
                 <button
                   onClick={() => runMixWav({ kind: 'dub' }, 'dub', 'Głos (dubbing)')}
                   disabled={busy !== null}
-                  className="rounded-lg border border-white/[0.07] bg-white/[0.03] py-1.5 text-[#e6d1d4] hover:border-[#e35b64]"
+                  className="rounded-lg border border-white/[0.07] bg-white/[0.03] py-1.5 text-[#e4e4e7] hover:border-[#f43f5e]"
                 >
                   Tylko Dubbing
                 </button>
                 <button
                   onClick={() => runMixWav({ kind: 'original' }, 'original', 'Tło M&E')}
                   disabled={busy !== null}
-                  className="rounded-lg border border-white/[0.07] bg-white/[0.03] py-1.5 text-[#e6d1d4] hover:border-[#e35b64]"
+                  className="rounded-lg border border-white/[0.07] bg-white/[0.03] py-1.5 text-[#e4e4e7] hover:border-[#f43f5e]"
                 >
                   Tylko Oryginał / M&E
                 </button>
@@ -603,12 +603,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
               {/* Single-role export for sound editor */}
               {project.characters.length > 0 && (
                 <div className="flex items-center gap-1.5 border-t border-white/[0.06] pt-2.5 text-[11px]">
-                  <User className="h-3.5 w-3.5 shrink-0 text-[#e35b64]" />
+                  <User className="h-3.5 w-3.5 shrink-0 text-[#f43f5e]" />
                   <select
                     value={roleCharId}
                     onChange={(e) => setRoleCharId(e.target.value)}
                     aria-label="Wybierz rolę do eksportu WAV"
-                    className="min-w-0 flex-1 rounded-lg border border-white/[0.08] bg-[#0c0508] px-2 py-1.5 text-white"
+                    className="min-w-0 flex-1 rounded-lg border border-white/[0.08] bg-[#0c0c0f] px-2 py-1.5 text-white"
                   >
                     {project.characters.map((ch) => (
                       <option key={ch.id} value={ch.id}>
@@ -625,7 +625,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                       )
                     }
                     disabled={busy !== null || !roleCharId}
-                    className="shrink-0 rounded-lg bg-white/[0.08] px-2.5 py-1.5 font-semibold text-[#f6eeee] hover:bg-[#c93b44] disabled:opacity-40"
+                    className="shrink-0 rounded-lg bg-white/[0.08] px-2.5 py-1.5 font-semibold text-[#f4f4f5] hover:bg-[#e11d48] disabled:opacity-40"
                   >
                     {busy === `role-${roleSlug}` ? '…' : 'WAV roli'}
                   </button>
@@ -634,10 +634,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
             </div>
 
             {/* SUBTITLES & BACKUP */}
-            <div className="space-y-3 rounded-2xl border border-white/[0.065] bg-[#160c0f] p-4 md:col-span-2">
+            <div className="space-y-3 rounded-2xl border border-white/[0.065] bg-[#16161b] p-4 md:col-span-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-sm font-bold text-[#f6eeee]">
-                  <Subtitles className="h-4 w-4 text-[#f6eeee]" /> Napisy, Scenariusz i Backup
+                <div className="flex items-center gap-2 text-sm font-bold text-[#f4f4f5]">
+                  <Subtitles className="h-4 w-4 text-[#f4f4f5]" /> Napisy, Scenariusz i Backup
                 </div>
                 <div className="flex flex-wrap items-center gap-3 text-xs text-[#dfc8cb]">
                   <label className="flex cursor-pointer items-center gap-1.5">
@@ -645,7 +645,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                       type="checkbox"
                       checked={includeSpeaker}
                       onChange={(e) => setIncludeSpeaker(e.target.checked)}
-                      className="accent-[#c93b44]"
+                      className="accent-[#e11d48]"
                     />
                     Z nazwą postaci
                   </label>
@@ -654,7 +654,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                       type="checkbox"
                       checked={exportAltSubs}
                       onChange={(e) => setExportAltSubs(e.target.checked)}
-                      className="accent-[#e35b64]"
+                      className="accent-[#f43f5e]"
                     />
                     Drugi język ({project.altLanguageCode.toUpperCase()})
                   </label>
@@ -663,19 +663,19 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
               <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
                 <button
                   onClick={() => exportSubFile('srt')}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] py-2.5 font-semibold text-[#f6eeee] hover:border-[#e35b64]"
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] py-2.5 font-semibold text-[#f4f4f5] hover:border-[#f43f5e]"
                 >
-                  <Subtitles className="h-3.5 w-3.5 text-[#f6eeee]" /> Pobierz .SRT
+                  <Subtitles className="h-3.5 w-3.5 text-[#f4f4f5]" /> Pobierz .SRT
                 </button>
                 <button
                   onClick={() => exportSubFile('vtt')}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] py-2.5 font-semibold text-[#f6eeee] hover:border-[#e35b64]"
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] py-2.5 font-semibold text-[#f4f4f5] hover:border-[#f43f5e]"
                 >
-                  <Subtitles className="h-3.5 w-3.5 text-[#e35b64]" /> Pobierz .VTT
+                  <Subtitles className="h-3.5 w-3.5 text-[#f43f5e]" /> Pobierz .VTT
                 </button>
                 <button
                   onClick={() => exportSubFile('ass')}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-[#e35b64]/35 bg-[#c93b44]/12 py-2.5 font-semibold text-[#ffd9dc] hover:border-[#e35b64]"
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-[#f43f5e]/35 bg-[#e11d48]/12 py-2.5 font-semibold text-[#ffe4e6] hover:border-[#f43f5e]"
                   title="Napisy SubStation Alpha (.ASS) z kolorami i stylami dla każdej postaci"
                 >
                   <Subtitles className="h-3.5 w-3.5 text-[#ff8f96]" /> Pobierz .ASS
@@ -686,14 +686,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                     triggerBlobDownload(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `${slug}-scenariusz.csv`);
                     onNotify('Pobrano scenariusz .CSV (Excel / Google Sheets).', 'ok');
                   }}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] py-2.5 font-semibold text-[#f6eeee] hover:border-[#63e6be]"
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] py-2.5 font-semibold text-[#f4f4f5] hover:border-[#34d399]"
                   title="Arkusz kalkulacyjny CSV UTF-8 z BOM (Excel / Google Sheets)"
                 >
-                  <FileSpreadsheet className="h-3.5 w-3.5 text-[#63e6be]" /> Arkusz .CSV
+                  <FileSpreadsheet className="h-3.5 w-3.5 text-[#34d399]" /> Arkusz .CSV
                 </button>
                 <button
                   onClick={() => exportSubFile('txt')}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] py-2.5 font-semibold text-[#f6eeee] hover:border-emerald-400"
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] py-2.5 font-semibold text-[#f4f4f5] hover:border-emerald-400"
                 >
                   <Download className="h-3.5 w-3.5 text-emerald-400" /> Scenariusz .TXT
                 </button>
@@ -703,13 +703,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                     triggerBlobDownload(new Blob([report], { type: 'text/plain;charset=utf-8' }), `${slug}-raport-qa.txt`);
                     onNotify('Pobrano raport kontroli jakości (QA .TXT).', 'ok');
                   }}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] py-2.5 font-semibold text-[#f6eeee] hover:border-amber-400"
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] py-2.5 font-semibold text-[#f4f4f5] hover:border-amber-400"
                 >
                   <ShieldCheck className="h-3.5 w-3.5 text-amber-300" /> Raport QA
                 </button>
                 <button
                   onClick={() => exportSubFile('json')}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] py-2.5 font-semibold text-[#f6eeee] hover:border-violet-400"
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] py-2.5 font-semibold text-[#f4f4f5] hover:border-violet-400"
                 >
                   <FileCode2 className="h-3.5 w-3.5 text-violet-400" /> Kopia .JSON
                 </button>
@@ -722,7 +722,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                       onNotify('Nie udało się skopiować do schowka.', 'warn');
                     }
                   }}
-                  className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] py-2.5 font-semibold text-[#f6eeee] hover:border-[#a7b2ff]"
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.03] py-2.5 font-semibold text-[#f4f4f5] hover:border-[#a7b2ff]"
                 >
                   <Copy className="h-3.5 w-3.5 text-[#a7b2ff]" /> Status Discord
                 </button>
