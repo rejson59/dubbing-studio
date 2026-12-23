@@ -190,6 +190,24 @@ test('four Meet clips become four projects that the crew can watch', async ({ br
   await b.close();
 });
 
+test('an old Meet Rico draft gets the lines set by the film and saves them in the room', async ({ page, context }) => {
+  const fresh = createMeetProject(matchMeetClip('Meet Rico.mp4')!);
+  const starts = [2, 7.5, 11.2, 14.3, 18.8, 23.2, 28, 30.5, 32.5, 38.6, 41.8, 45.4, 48.6];
+  const old = {
+    ...fresh,
+    updatedAt: 2,
+    cues: starts.map((startSec, i) => ({ ...fresh.cues[i], id: `meet-rico-cue-${i + 1}`, startSec, text: `Stary szkic ${i + 1}`, updatedAt: 1 })),
+  };
+  const room = new FakeRoom(old);
+  await room.connect(context, 'Ala');
+  await page.goto('/?view=studio');
+  await expect.poll(() => saved(room, old.id).cues.map((c) => c.id), { timeout: 15_000 }).toEqual(fresh.cues.map((c) => c.id));
+  await page.reload();
+  await expect(page.getByText('Nie znacie się już na żartach?').first()).toBeVisible();
+  await expect(page.getByText('Stary szkic', { exact: false })).toHaveCount(0);
+  expect(saved(room, old.id).cues).toHaveLength(fresh.cues.length);
+});
+
 test('files that did not reach the room are reported until closed and sent later', async ({ page, context }) => {
   test.slow();
   const room = new FakeRoom(makeProject());

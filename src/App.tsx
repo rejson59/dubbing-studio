@@ -116,6 +116,7 @@ import {
   shouldAutoLoadPawsPilot,
   shouldAutoUpgradePawsPilotTiming,
 } from './lib/pawsOfPurityPilotScript';
+import { withMeetScript } from './lib/meetScripts';
 import { applySafeQaFixes, runProjectQa } from './lib/qa';
 import { characterFx, describeFx, dropOldPresets } from './lib/originalVoice';
 import { calcAutoFitSpeed, clamp, estimatePolishDuration, getCueEffectiveDuration, uid } from './lib/timecode';
@@ -1577,6 +1578,16 @@ export default function App() {
       'ok'
     );
   }, [project, commitProject, notify]);
+
+  // The first drafts of the "Meet ..." clips had guessed times. Replace them with lines set by the film.
+  useEffect(() => {
+    const next = withMeetScript(project);
+    if (next === project) return;
+    setProject(next);
+    setSelectedCueId(next.cues[0].id);
+    setSelectedCueIds([next.cues[0].id]);
+    notify(`Kwestie są teraz ustawione według filmu (${next.cues.length}).`, 'ok');
+  }, [project, setProject, notify]);
 
   const handleImportVideo = useCallback(
     async (file: File) => {
