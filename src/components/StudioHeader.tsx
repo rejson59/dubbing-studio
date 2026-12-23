@@ -124,21 +124,22 @@ export const StudioRail: React.FC<StudioShellProps> = ({
   return (
     <aside
       aria-label="Nawigacja główna"
-      className="studio-island relative z-50 hidden w-[74px] shrink-0 flex-col items-center justify-between py-3 md:flex"
+      className="studio-island relative z-50 hidden w-[58px] shrink-0 flex-col items-center justify-between py-3 md:flex"
     >
-      {/* Top: Brand + Primary Navigation */}
+      {/* Top: Brand + Icon-Only Primary Navigation (with hover pill tooltips) */}
       <div className="flex w-full flex-col items-center gap-3">
         <button
           onClick={() => onViewChange('studio')}
-          className="group relative flex h-10 w-10 items-center justify-center overflow-hidden rounded-2xl ring-1 ring-white/15 shadow-[0_8px_24px_-8px_rgba(99,102,241,0.7)] transition hover:scale-105"
+          className="group relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-2xl ring-1 ring-white/15 shadow-[0_8px_24px_-8px_rgba(99,102,241,0.7)] transition hover:scale-105"
           title="Haraka Studio 3.0"
+          aria-label="Haraka Studio 3.0"
         >
           <img src="./haraka-logo.jpg" alt="Haraka Studio" className="h-full w-full object-cover" />
         </button>
 
-        <div className="h-px w-8 bg-[var(--border-island)]" />
+        <div className="h-px w-6 bg-[var(--border-island)]" />
 
-        <nav className="flex w-full flex-col items-center gap-1 px-1.5" aria-label="Widoki studia">
+        <nav className="flex w-full flex-col items-center gap-1.5 px-1.5" aria-label="Widoki studia">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = view === item.id;
@@ -146,17 +147,21 @@ export const StudioRail: React.FC<StudioShellProps> = ({
               <button
                 key={item.id}
                 onClick={() => onViewChange(item.id)}
-                className={`group flex w-full flex-col items-center gap-1 rounded-2xl py-2 text-[10px] font-medium transition ${
+                className={`group relative flex h-10 w-10 items-center justify-center rounded-2xl transition ${
                   active
                     ? item.id === 'booth'
-                      ? 'bg-[#f43f5e] text-white shadow-[0_10px_24px_-8px_rgba(244,63,94,0.7)]'
-                      : 'bg-[#6366f1] text-white shadow-[0_10px_24px_-8px_rgba(99,102,241,0.75)]'
+                      ? 'bg-[#f43f5e] text-white shadow-[0_10px_24px_-8px_rgba(244,63,94,0.75)]'
+                      : 'bg-[#6366f1] text-white shadow-[0_10px_24px_-8px_rgba(99,102,241,0.8)]'
                     : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
                 }`}
                 title={item.label}
+                aria-label={item.label}
+                aria-current={active ? 'page' : undefined}
               >
-                <Icon className="h-[18px] w-[18px]" />
-                <span className="leading-none tracking-tight">{item.shortLabel}</span>
+                <Icon className="h-[19px] w-[19px]" />
+                <span className="surface-glass pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] opacity-0 shadow-xl transition duration-150 group-hover:translate-x-0.5 group-hover:opacity-100">
+                  {item.label}
+                </span>
               </button>
             );
           })}
@@ -167,26 +172,32 @@ export const StudioRail: React.FC<StudioShellProps> = ({
       <div className="flex w-full flex-col items-center gap-1.5 px-1.5">
         <button
           onClick={onOpenPalette}
-          className="flex h-9 w-9 items-center justify-center rounded-xl text-[var(--text-secondary)] transition hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+          className="group relative flex h-9 w-9 items-center justify-center rounded-xl text-[var(--text-secondary)] transition hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
           title="Paleta poleceń (Ctrl+K)"
           aria-label="Paleta poleceń"
         >
-          <Search className="h-4 w-4" />
+          <Search className="h-[18px] w-[18px]" />
+          <span className="surface-glass pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] opacity-0 shadow-xl transition duration-150 group-hover:translate-x-0.5 group-hover:opacity-100">
+            Szukaj · Ctrl+K
+          </span>
         </button>
 
         <button
           onClick={onToggleTheme}
-          className="flex h-9 w-9 items-center justify-center rounded-xl text-[var(--text-secondary)] transition hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+          className="group relative flex h-9 w-9 items-center justify-center rounded-xl text-[var(--text-secondary)] transition hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
           title={theme === 'dark' ? 'Przełącz na jasny motyw (Alabaster)' : 'Przełącz na ciemny motyw (Midnight Prism)'}
           aria-label="Zmień motyw jasny lub ciemny"
         >
-          {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          {theme === 'dark' ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
+          <span className="surface-glass pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] opacity-0 shadow-xl transition duration-150 group-hover:translate-x-0.5 group-hover:opacity-100">
+            {theme === 'dark' ? 'Jasny motyw' : 'Ciemny motyw'}
+          </span>
         </button>
 
         <div className="relative" ref={menuRef}>
           <button
             onClick={() => setMenuOpen((o) => !o)}
-            className={`relative flex h-9 w-9 items-center justify-center rounded-xl transition ${
+            className={`group relative flex h-9 w-9 items-center justify-center rounded-xl transition ${
               menuOpen
                 ? 'bg-[#6366f1]/20 text-[#818cf8]'
                 : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
@@ -196,13 +207,18 @@ export const StudioRail: React.FC<StudioShellProps> = ({
             title="Narzędzia, QA, Przewodnik"
             aria-label="Narzędzia studia"
           >
-            <SlidersHorizontal className="h-4 w-4" />
+            <SlidersHorizontal className="h-[18px] w-[18px]" />
             {(qaTotal > 0 || inboxNewCount > 0) && (
               <span
                 className={`absolute top-1.5 right-1.5 h-2 w-2 rounded-full ${
                   qaErrorCount > 0 ? 'bg-rose-500' : inboxNewCount > 0 ? 'bg-emerald-400' : 'bg-amber-400'
                 }`}
               />
+            )}
+            {!menuOpen && (
+              <span className="surface-glass pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] opacity-0 shadow-xl transition duration-150 group-hover:translate-x-0.5 group-hover:opacity-100">
+                Narzędzia
+              </span>
             )}
           </button>
 
@@ -378,7 +394,6 @@ export const StudioRail: React.FC<StudioShellProps> = ({
  */
 export const StudioTopBar: React.FC<StudioShellProps> = ({
   project,
-  view,
   onViewChange,
   theme,
   onToggleTheme,
@@ -460,38 +475,36 @@ export const StudioTopBar: React.FC<StudioShellProps> = ({
             {recorded}/{total}
           </span>
         </div>
-
-        <span className="hidden rounded-full bg-[#6366f1]/12 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#818cf8] lg:inline">
-          {NAV_ITEMS.find((n) => n.id === view)?.label ?? view}
-        </span>
       </div>
 
-      {/* Right: Mobile theme toggle, Room status, Primary Indigo Export CTA */}
-      <div className="flex shrink-0 items-center gap-2">
+      {/* Right: Mobile theme toggle, Room icon, Primary Indigo Export icon */}
+      <div className="flex shrink-0 items-center gap-1.5">
         <button
           onClick={onToggleTheme}
           className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--text-secondary)] md:hidden"
+          title={theme === 'dark' ? 'Jasny motyw' : 'Ciemny motyw'}
           aria-label="Zmień motyw"
         >
-          {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+          {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
         </button>
 
         <button
           onClick={onOpenCollab}
-          className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${
+          className={`flex h-8 items-center justify-center gap-1.5 rounded-full text-[11px] font-semibold transition ${
             collabSession
               ? collabStatus === 'connected'
-                ? 'bg-emerald-500/12 text-emerald-400 hover:bg-emerald-500/20'
+                ? 'bg-emerald-500/12 px-2.5 text-emerald-400 hover:bg-emerald-500/20'
                 : collabStatus === 'error'
-                ? 'bg-rose-500/15 text-rose-400'
-                : 'bg-amber-500/12 text-amber-400'
-              : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                ? 'bg-rose-500/15 px-2.5 text-rose-400'
+                : 'bg-amber-500/12 px-2.5 text-amber-400'
+              : 'w-8 bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
           title={
             collabSession
               ? `Pokój ${collabSession.roomId} · ${onlineCount} online${followDirector ? ' · śledzisz reżysera' : ''}`
               : 'Otwórz lub utwórz pokój współpracy'
           }
+          aria-label="Pokój współpracy"
         >
           {collabSession ? (
             <>
@@ -500,20 +513,17 @@ export const StudioTopBar: React.FC<StudioShellProps> = ({
               <span className="font-mono-tabular">{onlineCount}</span>
             </>
           ) : (
-            <>
-              <Cloud className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Pokój</span>
-            </>
+            <Cloud className="h-4 w-4" />
           )}
         </button>
 
         <button
           onClick={onOpenExport}
-          className="flex items-center gap-1.5 rounded-full bg-[#6366f1] px-4 py-1.5 text-xs font-semibold text-white shadow-[0_8px_24px_-8px_rgba(99,102,241,0.8)] transition hover:bg-[#4f46e5] active:scale-[0.98]"
+          className="flex h-8 w-8 items-center justify-center rounded-full bg-[#6366f1] text-white shadow-[0_8px_24px_-8px_rgba(99,102,241,0.8)] transition hover:bg-[#4f46e5] active:scale-[0.96]"
           title="Eksportuj WAV / Stems / MP4 / WebM / SRT (Ctrl+E)"
+          aria-label="Eksportuj projekt"
         >
-          <Download className="h-3.5 w-3.5" />
-          <span>Eksport</span>
+          <Download className="h-4 w-4" />
         </button>
       </div>
     </header>
@@ -521,14 +531,14 @@ export const StudioTopBar: React.FC<StudioShellProps> = ({
 };
 
 /**
- * Mobile bottom navigation dock (< md)
+ * Icon-only mobile bottom navigation dock (< md)
  */
 export const StudioMobileNav: React.FC<{ view: StudioView; onViewChange: (view: StudioView) => void }> = ({
   view,
   onViewChange,
 }) => (
   <nav
-    className="studio-island flex shrink-0 items-center justify-around px-1 py-1.5 md:hidden"
+    className="studio-island flex shrink-0 items-center justify-around gap-1 px-1.5 py-1.5 md:hidden"
     aria-label="Nawigacja mobilna"
   >
     {NAV_ITEMS.map((item) => {
@@ -538,12 +548,18 @@ export const StudioMobileNav: React.FC<{ view: StudioView; onViewChange: (view: 
         <button
           key={item.id}
           onClick={() => onViewChange(item.id)}
-          className={`flex flex-col items-center gap-0.5 rounded-xl px-2 py-1 text-[9px] font-medium transition ${
-            active ? 'bg-[#6366f1] text-white' : 'text-[var(--text-secondary)]'
+          title={item.label}
+          aria-label={item.label}
+          aria-current={active ? 'page' : undefined}
+          className={`flex h-9 flex-1 items-center justify-center rounded-xl transition ${
+            active
+              ? item.id === 'booth'
+                ? 'bg-[#f43f5e] text-white'
+                : 'bg-[#6366f1] text-white'
+              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
           }`}
         >
-          <Icon className="h-4 w-4" />
-          <span>{item.shortLabel}</span>
+          <Icon className="h-[18px] w-[18px]" />
         </button>
       );
     })}

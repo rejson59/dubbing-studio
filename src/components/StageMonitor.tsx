@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Film,
   Flag,
+  Hand,
   Loader2,
   Maximize2,
   Mic,
@@ -789,55 +790,48 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
           </span>
           <button
             onClick={() => fileInputRef.current?.click()}
-            className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-medium transition ${
+            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition ${
               activeYtId
                 ? 'bg-white text-[#070a11] hover:brightness-95'
-                : 'text-[#a1a1aa] hover:bg-white/[0.07] hover:text-white'
+                : 'text-[#a1a1aa] hover:bg-white/[0.08] hover:text-white'
             }`}
             title={
               videoUrl
-                ? 'Podmień lokalny plik wideo (lub przeciągnij i upuść MP4)'
+                ? 'Podmień lokalny plik wideo MP4 / WebM / MOV / MKV'
                 : activeYtId
                 ? 'Wgraj własny plik MP4 zamiast iframe z YouTube'
                 : 'Wgraj lokalny plik wideo MP4 / WebM / MOV / MKV'
             }
+            aria-label={videoUrl ? 'Zmień plik wideo' : 'Wgraj plik wideo'}
           >
-            <Upload className={`mr-1 inline h-3 w-3 ${activeYtId ? 'text-[#070a11]' : ''}`} />
-            {videoUrl ? 'Zmień MP4' : activeYtId ? 'MP4 zamiast YT' : 'Wgraj MP4'}
+            <Upload className={`h-3.5 w-3.5 ${activeYtId ? 'text-[#070a11]' : ''}`} />
           </button>
           {!videoUrl && (
             <button
               onClick={() => setYtPickerOpen((o) => !o)}
-              className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-medium ring-1 transition ${
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ring-1 transition ${
                 activeYtId
                   ? 'bg-[#34d399]/15 text-[#6ee7b7] ring-[#34d399]/40'
                   : 'bg-white/[0.05] text-[#e4e4e7] ring-white/[0.08] hover:bg-white/[0.1]'
               }`}
-              title="Osadź wyciszony film/zwiastun z YouTube jako podgląd do dubbingu"
+              title={activeYtId ? 'Zmień osadzony film z YouTube' : 'Osadź wyciszony film/zwiastun z YouTube'}
+              aria-label={activeYtId ? 'Zmień film z YouTube' : 'Osadź film z YouTube'}
             >
-              <Youtube className="mr-1 inline h-3 w-3 text-[#ff5b7f]" />
-              {activeYtId ? 'Zmień YT' : 'Link YT'}
+              <Youtube className="h-3.5 w-3.5 text-[#ff5b7f]" />
             </button>
           )}
           {activeYtId && (
             <button
               onClick={handleToggleYtMute}
-              className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold ring-1 transition ${
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ring-1 transition ${
                 activeYtMuted
                   ? 'bg-emerald-500/15 text-emerald-200 ring-emerald-400/40'
                   : 'bg-amber-500/20 text-amber-200 ring-amber-400/45'
               }`}
-              title="Przełącz wyciszenie oryginalnego dźwięku YouTube"
+              title={activeYtMuted ? 'YouTube wyciszony — kliknij, aby włączyć dźwięk' : 'YouTube gra — kliknij, aby wyciszyć'}
+              aria-label="Przełącz wyciszenie dźwięku YouTube"
             >
-              {activeYtMuted ? (
-                <>
-                  <VolumeX className="mr-1 inline h-3 w-3" /> YT wyc.
-                </>
-              ) : (
-                <>
-                  <Volume2 className="mr-1 inline h-3 w-3" /> YT gra
-                </>
-              )}
+              {activeYtMuted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
             </button>
           )}
           <input
@@ -857,43 +851,46 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
           {onAddTappedCue && (
             <button
               onClick={() => setTapperOpen((v) => !v)}
-              className={`hidden shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold ring-1 transition sm:inline-flex ${
+              className={`hidden h-7 shrink-0 items-center justify-center gap-1 rounded-full px-2 text-[10px] font-semibold ring-1 transition sm:inline-flex ${
                 tapperOpen
-                  ? 'bg-[#e11d48] text-white ring-[#f43f5e]'
+                  ? 'bg-[#6366f1] text-white ring-[#818cf8]'
                   : 'bg-white/[0.05] text-[#e4e4e7] ring-white/[0.08] hover:bg-white/[0.1]'
               }`}
               title="Ręcznie stukaj kwestie (klawisz T) w trakcie oglądania wideo"
+              aria-label="Ręczne stukanie kwestii"
             >
-              Stukaj{tapCount > 0 ? ` (${tapCount})` : ''}
+              <Hand className="h-3.5 w-3.5" />
+              {tapCount > 0 && <span className="font-mono-tabular">{tapCount}</span>}
             </button>
           )}
           <button
             onClick={onOpenAutoDub}
-            className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold ring-1 transition ${
+            className={`flex h-7 shrink-0 items-center justify-center gap-1 rounded-full px-2 text-[10px] font-semibold ring-1 transition ${
               pendingSubtitleCount > 0
                 ? 'bg-emerald-500/20 text-emerald-200 ring-emerald-400/50 hover:bg-emerald-500/30'
-                : 'bg-[#e11d48]/18 text-[#ffe4e6] ring-[#f43f5e]/35 hover:bg-[#e11d48]/28'
+                : 'bg-[#6366f1]/18 text-[#c7d2fe] ring-[#6366f1]/40 hover:bg-[#6366f1]/30'
             }`}
-            title="Wykryj napisy lub wygeneruj je z głosów postaci i przetłumacz na polski"
+            title="Auto-napisy PL: wykryj napisy lub wygeneruj z głosów postaci"
+            aria-label="Auto-napisy PL"
           >
-            <Sparkles className="mr-1 inline h-3 w-3" />
-            {pendingSubtitleCount > 0 ? `Napisy (+${pendingSubtitleCount})` : 'Auto-napisy PL'}
+            <Sparkles className="h-3.5 w-3.5" />
+            {pendingSubtitleCount > 0 && <span className="font-mono-tabular">+{pendingSubtitleCount}</span>}
           </button>
 
           {/* Compact View Options Popover (EN, quality, YT A/B, remove video, aspect, subtitles, ADR, safe zones) */}
           <div className="relative" ref={viewMenuRef}>
             <button
               onClick={() => setViewMenuOpen((o) => !o)}
-              className={`flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-medium ring-1 transition ${
+              className={`flex h-7 items-center gap-1 rounded-full px-2.5 text-[10px] font-medium ring-1 transition ${
                 viewMenuOpen
                   ? 'bg-white/[0.1] text-[#f4f4f5] ring-white/20'
                   : 'bg-white/[0.04] text-[#a1a1aa] ring-white/[0.07] hover:bg-white/[0.08] hover:text-white'
               }`}
               title="Opcje podglądu: proporcje, styl napisów, ADR, strefy"
+              aria-label="Opcje podglądu"
             >
-              <SlidersHorizontal className="h-3 w-3 text-[#f43f5e]" />
-              <span className="hidden sm:inline">Widok</span>
-              <span className="font-mono-tabular text-[9px] text-[#858590]">{project.aspectRatio}</span>
+              <SlidersHorizontal className="h-3 w-3 text-[#818cf8]" />
+              <span className="font-mono-tabular text-[9px] text-[#a1a1aa]">{project.aspectRatio}</span>
             </button>
 
             {viewMenuOpen && (
@@ -1678,23 +1675,21 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
 
           <button
             onClick={onToggleRecord}
-            className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${
+            className={`flex h-8 items-center justify-center rounded-full text-[11px] font-semibold transition ${
               isRecording
-                ? 'bg-[#f43f5e] text-white shadow-[0_0_22px_rgba(244,63,94,0.55)]'
-                : 'bg-[#f43f5e]/15 text-[#fda4af] hover:bg-[#f43f5e]/25'
+                ? 'gap-1.5 bg-[#f43f5e] px-3 text-white shadow-[0_0_22px_rgba(244,63,94,0.55)]'
+                : 'w-8 bg-[#f43f5e]/15 text-[#fda4af] hover:bg-[#f43f5e]/28'
             }`}
-            title="Nagraj dubel do aktywnej kwestii (R)"
+            title={isRecording ? 'Zatrzymaj nagrywanie (R)' : 'Nagraj dubel do aktywnej kwestii (R)'}
+            aria-label={isRecording ? 'Zatrzymaj nagrywanie' : 'Nagraj dubel'}
           >
             {isRecording ? (
               <>
                 <Square className="h-3 w-3 fill-current" />
-                <span>{recSec.toFixed(1)}s</span>
+                <span className="font-mono-tabular">{recSec.toFixed(1)}s</span>
               </>
             ) : (
-              <>
-                <span className="h-2 w-2 rounded-full bg-[#f43f5e]" />
-                <span>REC</span>
-              </>
+              <span className="h-2.5 w-2.5 rounded-full bg-[#f43f5e]" />
             )}
           </button>
 

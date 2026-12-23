@@ -666,40 +666,45 @@ export const BoothView: React.FC<BoothViewProps> = ({
                   </div>
                 )}
 
-                {/* Big Tactile Actions */}
-                <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                {/* Big Tactile Icon-First Actions */}
+                <div className="mt-5 flex items-center justify-center gap-4">
                   <button
                     onClick={handlePlayOrig}
-                    className="flex items-center gap-2 rounded-2xl border border-[#44222b] bg-[#1d0e12] px-4 py-3 text-sm font-semibold text-[#f4f4f5] hover:border-[#f4f4f5]/50"
+                    title="Odsłuchaj oryginał (O)"
+                    aria-label="Odsłuchaj oryginał"
+                    className="flex h-12 w-12 items-center justify-center rounded-full border border-white/[0.1] bg-[#151b2a] text-[#c4cbe0] transition hover:border-[#6366f1]/60 hover:bg-white/[0.08] hover:text-white active:scale-95"
                   >
-                    <Volume2 className="h-4 w-4 text-[#a1a1aa]" /> Oryginał
+                    <Volume2 className="h-5 w-5" />
                   </button>
 
                   <button
                     onClick={() => onToggleRecord(activeCue.id)}
-                    className={`comic-badge flex min-w-44 items-center justify-center gap-2.5 rounded-2xl px-7 py-3.5 text-base font-bold transition active:scale-95 ${
+                    title={isRecording ? 'Zatrzymaj nagrywanie (R)' : 'Nagraj kwestię (R)'}
+                    aria-label={isRecording ? 'Zatrzymaj nagrywanie' : 'Nagraj kwestię'}
+                    className={`flex h-16 items-center justify-center rounded-full text-base font-bold transition active:scale-95 ${
                       isRecording
-                        ? 'bg-[#f4f4f5] text-[#070a11]'
-                        : 'bg-gradient-to-r from-[#9e2b33] via-[#e11d48] to-[#e05259] text-white hover:brightness-110'
+                        ? 'gap-2.5 bg-[#f43f5e] px-6 text-white shadow-[0_0_32px_rgba(244,63,94,0.6)]'
+                        : 'w-16 bg-gradient-to-br from-[#f43f5e] to-[#be123c] text-white shadow-[0_14px_34px_-10px_rgba(244,63,94,0.85)] hover:scale-105'
                     }`}
                   >
                     {isRecording ? (
                       <>
-                        <Square className="h-5 w-5 fill-current" /> Stop ({recSec.toFixed(1)}s)
+                        <Square className="h-5 w-5 fill-current" />
+                        <span className="font-mono-tabular">{recSec.toFixed(1)}s</span>
                       </>
                     ) : (
-                      <>
-                        <Mic className="h-5 w-5" /> Nagraj (R)
-                      </>
+                      <Mic className="h-7 w-7" />
                     )}
                   </button>
 
                   <button
                     onClick={() => onPreviewCue(activeCue.id)}
                     disabled={activeCue.takes.length === 0}
-                    className="flex items-center gap-2 rounded-2xl border border-[#44222b] bg-[#1d0e12] px-4 py-3 text-sm font-semibold text-[#f4f4f5] hover:border-[#f43f5e] disabled:opacity-40"
+                    title="Odsłuchaj swój dubel"
+                    aria-label="Odsłuchaj dubel"
+                    className="flex h-12 w-12 items-center justify-center rounded-full border border-white/[0.1] bg-[#151b2a] text-[#818cf8] transition hover:border-[#6366f1] hover:bg-[#6366f1]/15 hover:text-white active:scale-95 disabled:opacity-35"
                   >
-                    <Play className="h-4 w-4 text-[#f43f5e]" /> Odsłuchaj dubel
+                    <Play className="ml-0.5 h-5 w-5 fill-current" />
                   </button>
                 </div>
 
