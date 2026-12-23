@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Bot,
   Archive,
   Camera,
   Check,
@@ -35,9 +36,12 @@ import {
   SERIES_CATALOG,
 } from '../lib/seriesCatalog';
 import {
+  createPawsShortProject,
   createPawsTrailerProject,
   PAWS_TRAILER_PROJECT_ID,
+  PAWS_WARMUP_SHORTS,
 } from '../lib/pawsOfPurityTrailerProject';
+import { DiscordBotModal } from './DiscordBotModal';
 import {
   cleanupOrphanedMedia,
   deleteSnapshotById,
@@ -86,6 +90,7 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
   onNotify,
 }) => {
   const [tab, setTab] = useState<'projects' | 'cloud' | 'series' | 'snapshots'>('projects');
+  const [discordBotOpen, setDiscordBotOpen] = useState(false);
   const [cloudProjects, setCloudProjects] = useState<RoomProjectSummary[]>([]);
   const [cloudLoading, setCloudLoading] = useState(false);
   const [cloudBusyId, setCloudBusyId] = useState<string | null>(null);
@@ -288,6 +293,78 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
                   {archiveNotice}
                 </div>
               )}
+
+              <div className="space-y-2.5 rounded-xl border border-[#63e6be]/30 bg-[#63e6be]/8 px-3.5 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#e6fff6]">
+                      Rozgrzewka przed pilotem — krótkie klipy SleepyKats (~1 min)
+                    </p>
+                    <p className="text-[11px] text-[#a7d9c8]">
+                      Przetestujcie dubbing i obsadę na krótkich klipach YouTube (wyciszony podgląd), zanim wejdziecie w 25-minutowego pilota.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDiscordBotOpen(true)}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#5865F2]/45 bg-[#5865F2]/20 px-2.5 py-1.5 text-[11px] font-bold text-[#dce0ff] hover:bg-[#5865F2]/30"
+                  >
+                    <Bot className="h-3.5 w-3.5" /> Bot Discord
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                  {PAWS_WARMUP_SHORTS.map((short) => {
+                    const existingShort = projects.find(
+                      (p) =>
+                        p.id === short.projectId ||
+                        (p.seriesId === 'paws-of-purity' &&
+                          (p.episodeCode ?? '').toUpperCase() === short.episodeCode)
+                    );
+                    return (
+                      <button
+                        key={short.episodeCode}
+                        type="button"
+                        onClick={() => {
+                          if (existingShort) {
+                            onSelectProject(existingShort.id);
+                            onClose();
+                            return;
+                          }
+                          const created = createPawsShortProject(short.episodeCode);
+                          if (onCreateFromTemplate) {
+                            onCreateFromTemplate(created);
+                          } else {
+                            onImportProjectJson(created);
+                          }
+                          onClose();
+                        }}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.08] bg-[#0e1915]/80 px-2.5 py-2 text-left transition hover:border-[#63e6be]/60 hover:bg-[#132620]"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate text-[11px] font-bold text-[#e6fff6]">
+                              {short.shortLabel}
+                            </span>
+                            <span className="rounded bg-[#63e6be]/20 px-1 py-0.5 font-mono-tabular text-[9px] font-bold text-[#9cf5d8]">
+                              {short.runtimeLabel}
+                            </span>
+                            {short.hasStarterScript && (
+                              <span className="rounded bg-amber-400/20 px-1 py-0.5 text-[9px] font-bold text-amber-200">
+                                PL/EN
+                              </span>
+                            )}
+                          </div>
+                          <p className="truncate text-[10px] text-[#9ec9bb]">{short.castHint}</p>
+                        </div>
+                        <span className="shrink-0 rounded bg-[#63e6be] px-2 py-1 text-[10px] font-bold text-[#071f17]">
+                          {existingShort ? 'Otwórz' : 'Start'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#63e6be]/30 bg-[#63e6be]/8 px-3.5 py-2.5">
                 <div className="min-w-0">
@@ -881,6 +958,12 @@ export const ProjectsModal: React.FC<ProjectsModalProps> = ({
           )}
         </div>
       </div>
+      <DiscordBotModal
+        open={discordBotOpen}
+        currentProject={currentProject}
+        onClose={() => setDiscordBotOpen(false)}
+        onNotify={onNotify}
+      />
     </div>
   );
 };

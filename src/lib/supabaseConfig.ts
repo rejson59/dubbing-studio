@@ -11,5 +11,6 @@ export const SUPABASE_URL = (env.VITE_SUPABASE_URL || DEFAULT_SUPABASE_URL).repl
 export const SUPABASE_ANON_KEY = env.VITE_SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY;
 export const HARAKA_MEDIA_FUNCTION_URL = `${SUPABASE_URL}/functions/v1/haraka-media`;
 export const HARAKA_AI_FUNCTION_URL = `${SUPABASE_URL}/functions/v1/haraka-ai`;
+export const HARAKA_DISCORD_BOT_FUNCTION_URL = `${SUPABASE_URL}/functions/v1/haraka-discord-bot`;
 
 export const IS_SUPABASE_CONFIGURED = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);

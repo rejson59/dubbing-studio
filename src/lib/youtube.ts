@@ -10,6 +10,42 @@ export interface YouTubePreset {
 
 export const PAWS_OF_PURITY_YOUTUBE_PRESETS: YouTubePreset[] = [
   {
+    id: 'CoR7eEG5EUg',
+    label: 'Meet Ivy... — Test dubbingu (~1 min)',
+    shortLabel: 'Meet Ivy',
+    episodeCode: 'MEET-IVY',
+  },
+  {
+    id: 'cB9ZIQB3QNs',
+    label: 'Meet Mal... — Test dubbingu (~1 min)',
+    shortLabel: 'Meet Mal',
+    episodeCode: 'MEET-MAL',
+  },
+  {
+    id: 'U6z_6Totfps',
+    label: 'Meet Sox! — Test dubbingu (~1 min)',
+    shortLabel: 'Meet Sox',
+    episodeCode: 'MEET-SOX',
+  },
+  {
+    id: 'RPJgTE521w0',
+    label: 'Meet Rico — Test dubbingu (~1 min)',
+    shortLabel: 'Meet Rico',
+    episodeCode: 'MEET-RICO',
+  },
+  {
+    id: 'RM95fUuOVic',
+    label: 'Broadcast of November 2nd, 2014',
+    shortLabel: 'Broadcast',
+    episodeCode: 'BROADCAST',
+  },
+  {
+    id: 'P3NqwaP9l-0',
+    label: 'The Interrogation (kontynuacja Meet Rico)',
+    shortLabel: 'Interrogation',
+    episodeCode: 'INTERROGATION',
+  },
+  {
     id: 'utFLIzgzaZo',
     label: 'Łapy Oczyszczenia — Finałowy zwiastun',
     shortLabel: 'Zwiastun YT',

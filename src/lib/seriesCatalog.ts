@@ -91,6 +91,22 @@ export const SERIES_CATALOG: SeriesCatalogEntry[] = [
     characters: PAWS_CHARACTERS,
     seasons: [
       {
+        seasonNumber: 99,
+        label: 'Krótkie klipy „Meet” & teasery (~1 min)',
+        note: 'Oficjalne krótkie klipy z kanału SleepyKats — idealne na szybki test dubbingu i obsady przed całym 25-minutowym pilotem',
+        episodes: [
+          { code: 'MEET-IVY', number: 1, title: 'Meet Ivy... (test dubbingu)', airDate: '2026-03-21', runtimeNote: '~1 min', status: 'released', youtubeId: 'CoR7eEG5EUg' },
+          { code: 'MEET-MAL', number: 2, title: 'Meet Mal... (test dubbingu)', airDate: '2026-04-11', runtimeNote: '~1 min', status: 'released', youtubeId: 'cB9ZIQB3QNs' },
+          { code: 'MEET-SOX', number: 3, title: 'Meet Sox! (test dubbingu)', airDate: '2026-03-29', runtimeNote: '~1 min', status: 'released', youtubeId: 'U6z_6Totfps' },
+          { code: 'MEET-RICO', number: 4, title: 'Meet Rico (test dubbingu)', airDate: '2026-03-21', runtimeNote: '~1 min', status: 'released', youtubeId: 'RPJgTE521w0' },
+          { code: 'BROADCAST', number: 5, title: 'Broadcast of November 2nd, 2014', airDate: '2026-03-24', status: 'released', youtubeId: 'RM95fUuOVic' },
+          { code: 'INTERROGATION', number: 6, title: 'The Interrogation (kontynuacja Meet Rico)', airDate: '2026-04-28', status: 'released', youtubeId: 'P3NqwaP9l-0' },
+          { code: 'ORPHANAGE', number: 7, title: 'Welcome to the Orphanage', status: 'released', youtubeId: '_pvvQ8-JWGA' },
+          { code: 'BETTER', number: 8, title: 'You Could Be Better', status: 'released', youtubeId: 'tpGdEMd5gCE' },
+          { code: 'ATTITUDE', number: 9, title: 'Change Your Attitude', status: 'released', youtubeId: '2avx8PoWbSU' },
+        ],
+      },
+      {
         seasonNumber: 0,
         label: 'Zwiastun & Czołówka (YT)',
         note: 'Wyciszony podgląd YouTube wbudowany prosto w studio — gotowy do podkładania głosów bez pobierania MP4',
