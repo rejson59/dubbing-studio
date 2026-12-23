@@ -30,6 +30,8 @@ Pliki do `20261222142539` włącznie są kopią migracji zapisanych w bazie. Jed
 | `haraka-discord-bot` | tak | `DISCORD_PUBLIC_KEY`, `DISCORD_GUILD_ID` |
 | `haraka-ai` | **jeszcze nie** | `HARAKA_AI_ENCRYPTION_SECRET` |
 
+`haraka-media` celowo nie importuje bibliotek: wersja z `supabase-js` pobieranym z adresu URL nie startowała po wdrożeniu (`BOOT_ERROR`), a przeglądarka pokazywała tylko „Failed to fetch”. Po każdym wdrożeniu funkcji wywołaj ją raz: odpowiedź 401 znaczy, że działa, 503 `BOOT_ERROR`, że nie wstała.
+
 Kod `haraka-ai` trzeba pobrać z Supabase: `supabase functions download haraka-ai --project-ref <ref>`.
 
 `DISCORD_GUILD_ID` to identyfikator serwera ekipy. Bez niego `/zgloszenia` odmawia dostępu każdemu.

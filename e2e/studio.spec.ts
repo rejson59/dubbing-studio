@@ -190,6 +190,34 @@ test('four Meet clips become four projects that the crew can watch', async ({ br
   await b.close();
 });
 
+test('files that did not reach the room are reported until closed and sent later', async ({ page, context }) => {
+  test.slow();
+  const room = new FakeRoom(makeProject());
+  room.mediaDown = true;
+  await room.connect(context, 'Ala');
+  await openRoom(page);
+  await nav(page, 'Projekty');
+  await page.getByLabel('Pliki wideo').setInputFiles({
+    name: 'Meet Rico.mp4',
+    mimeType: 'video/mp4',
+    buffer: readFileSync(new URL('./speech.mp4', import.meta.url)),
+  });
+  const problem = page.getByRole('alert').filter({ hasText: 'Nie wysłano „Rico” do pokoju. Brak połączenia z serwerem.' });
+  await expect(problem).toBeVisible({ timeout: 60_000 });
+  await page.waitForTimeout(7000);
+  await expect(problem).toBeVisible();
+  await expect(page.getByText('Failed to fetch')).toHaveCount(0);
+  await expect.poll(() => room.voices.size).toBe(1);
+  expect(room.media.size).toBe(0);
+  await problem.getByRole('button', { name: 'Zamknij komunikat' }).click();
+  await expect(problem).toHaveCount(0);
+
+  room.mediaDown = false;
+  await page.reload();
+  // The film of the open project and the voice sample from Casting.
+  await expect.poll(() => [...room.media.keys()].map((id) => id.slice(0, 3)).sort(), { timeout: 20_000 }).toEqual(['ref', 'vid']);
+});
+
 test('projects can be renamed, copied and deleted from one list', async ({ page, context }) => {
   const room = new FakeRoom(makeProject());
   await room.connect(context, 'Ala');

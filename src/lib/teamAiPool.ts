@@ -7,6 +7,7 @@
  * least-used / least-recently-used round-robin with automatic 429 failover.
  */
 
+import { readableError } from './networkError.ts';
 import type { CollabSession } from '../types/dubbing.ts';
 import { HARAKA_AI_FUNCTION_URL } from './supabaseConfig.ts';
 import { normalizeGeminiAutoDubPayload, type GeminiAutoDubResult } from './geminiAutoDub.ts';
@@ -91,8 +92,18 @@ export function maskApiKeyHint(key: string): string {
   return `${k.slice(0, 4)}…${k.slice(-4)}`;
 }
 
+async function callFunction(init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(HARAKA_AI_FUNCTION_URL, init);
+  } catch (e) {
+    // Cancelling is not an error to translate; callers check its name.
+    if (e instanceof TypeError) throw new Error(readableError(e.message), { cause: e });
+    throw e;
+  }
+}
+
 async function callPoolJson<T>(body: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(HARAKA_AI_FUNCTION_URL, {
+  const res = await callFunction({
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -198,7 +209,7 @@ export async function runTeamPoolDub(params: {
   const safeName = buildGroqSafeAudioFilename(safeMime, params.fileName);
   form.append('audio', new Blob([params.audioBytes as unknown as BlobPart], { type: safeMime }), safeName);
 
-  const res = await fetch(HARAKA_AI_FUNCTION_URL, {
+  const res = await callFunction({
     method: 'POST',
     body: form,
     signal: params.signal,

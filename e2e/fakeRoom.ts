@@ -16,6 +16,8 @@ export class FakeRoom {
   readonly versions: Array<{ id: number; project_id: string; project: DubbingProject; updated_by: string }> = [];
   /** Files sent to the room. */
   readonly media = new Map<string, Buffer>();
+  /** The file function does not start: even the preflight fails, as in December 2026. */
+  mediaDown = false;
   /** Rows of the voice sample table, by id. */
   readonly voices = new Map<string, Record<string, unknown>>();
   offline = false;
@@ -116,6 +118,7 @@ export class FakeRoom {
       return route.fulfill({ json: this.rpc(name, request.postDataJSON() ?? {}), headers });
     });
     await context.route(/\/functions\/v1\/haraka-media/, async (route) => {
+      if (this.mediaDown) return route.abort('failed');
       const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
       const request = route.request();
       if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });

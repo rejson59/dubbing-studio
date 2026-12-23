@@ -1,3 +1,4 @@
+import { readableError } from './networkError.ts';
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
 import type {
   CollabPeer,
@@ -231,7 +232,7 @@ export async function createCollabRoom(
     p_project_json: serializeProjectForCloud(initialProject),
     p_created_by: nickname.trim(),
   });
-  if (error) return { ok: false, error: 'rpc_error', message: error.message };
+  if (error) return { ok: false, error: 'rpc_error', message: readableError(error.message) };
   return data as RoomRpcResult;
 }
 
@@ -240,7 +241,7 @@ export async function joinCollabRoom(roomId: string, pin: string): Promise<RoomR
     p_room_id: roomId.trim().toUpperCase(),
     p_pin: pin.trim(),
   });
-  if (error) return { ok: false, error: 'rpc_error', message: error.message };
+  if (error) return { ok: false, error: 'rpc_error', message: readableError(error.message) };
   return data as RoomRpcResult;
 }
 
@@ -258,7 +259,7 @@ export async function rotateRoomAccessCode(
     p_token: token,
     p_new_pin: newCode.trim().toUpperCase(),
   });
-  if (error) return { ok: false, error: 'rpc_error', message: error.message };
+  if (error) return { ok: false, error: 'rpc_error', message: readableError(error.message) };
   return data as RoomRpcResult;
 }
 
@@ -267,7 +268,7 @@ export async function fetchCollabRoom(roomId: string, token: string): Promise<Ro
     p_room_id: roomId.trim().toUpperCase(),
     p_token: token,
   });
-  if (error) return { ok: false, error: 'rpc_error', message: error.message };
+  if (error) return { ok: false, error: 'rpc_error', message: readableError(error.message) };
   return data as RoomRpcResult;
 }
 
@@ -287,7 +288,7 @@ export async function saveCollabRoomProject(
     p_updated_by: updatedBy.trim(),
     p_name: roomName ?? null,
   });
-  if (error) return { ok: false, error: 'rpc_error', message: error.message };
+  if (error) return { ok: false, error: 'rpc_error', message: readableError(error.message) };
   return data as RoomRpcResult;
 }
 
@@ -302,14 +303,17 @@ export interface RoomMediaMeta {
   created_at: string;
 }
 
-export async function listRoomMedia(roomId: string, token: string): Promise<RoomMediaMeta[]> {
+/** Null means the list could not be read, which is not the same as an empty room. */
+export async function listRoomMedia(roomId: string, token: string): Promise<RoomMediaMeta[] | null> {
   const { data, error } = await getSupabase().rpc('haraka_list_media', {
     p_room_id: roomId.trim().toUpperCase(),
     p_token: token,
   });
-  if (error || !data?.ok || !Array.isArray(data.items)) return [];
+  if (error || !data?.ok || !Array.isArray(data.items)) return null;
   return data.items as RoomMediaMeta[];
 }
+
+const RETRY_DELAYS_MS = [1000, 3000];
 
 export async function uploadRoomAudio(
   session: CollabSession,
@@ -321,30 +325,33 @@ export async function uploadRoomAudio(
     durationSec?: number;
   },
 ): Promise<{ ok: boolean; message?: string }> {
-  try {
-    const mime = (blob.type || 'audio/webm').split(';')[0].trim();
-    const res = await fetch(HARAKA_MEDIA_FUNCTION_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': mime || 'application/octet-stream',
-        'x-room-id': session.roomId,
-        'x-room-token': session.token,
-        'x-audio-id': audioId,
-        'x-kind': meta.kind,
-        'x-mime-type': mime || 'audio/webm',
-        'x-label': encodeURIComponent(meta.label || ''),
-        'x-uploader': encodeURIComponent(session.nickname || ''),
-        'x-duration': String(meta.durationSec || 0),
-      },
-      body: blob,
-    });
-    const payload = await res.json().catch(() => ({}));
-    if (!res.ok || !payload?.ok) {
-      return { ok: false, message: payload?.message || `Błąd wysyłki audio (${res.status}).` };
+  const mime = (blob.type || 'audio/webm').split(';')[0].trim();
+  for (let attempt = 0; ; attempt += 1) {
+    let message: string;
+    try {
+      const res = await fetch(HARAKA_MEDIA_FUNCTION_URL, {
+        method: 'POST',
+        headers: {
+          ...mediaHeaders(session, audioId),
+          'Content-Type': mime || 'application/octet-stream',
+          'x-kind': meta.kind,
+          'x-mime-type': mime || 'audio/webm',
+          'x-label': encodeURIComponent(meta.label || ''),
+          'x-uploader': encodeURIComponent(session.nickname || ''),
+          'x-duration': String(meta.durationSec || 0),
+        },
+        body: blob,
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (res.ok && payload?.ok) return { ok: true };
+      message = payload?.message || `Błąd serwera plików (${res.status}).`;
+      // The server refused this file; sending it again changes nothing.
+      if (res.status < 500 && res.status !== 429) return { ok: false, message };
+    } catch (e) {
+      message = `${readableError(e instanceof Error ? e.message : 'Failed to fetch')}.`;
     }
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : 'Błąd sieci przy wysyłaniu audio.' };
+    if (attempt >= RETRY_DELAYS_MS.length) return { ok: false, message };
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[attempt]));
   }
 }
 
@@ -624,7 +631,7 @@ export async function listRoomProjects(session: CollabSession): Promise<{
     p_room_id: session.roomId.trim().toUpperCase(),
     p_token: session.token,
   });
-  if (error) return { ok: false, projects: [], error: error.message };
+  if (error) return { ok: false, projects: [], error: readableError(error.message) };
   const payload = data as { ok?: boolean; projects?: RoomProjectSummary[]; message?: string };
   if (!payload?.ok) return { ok: false, projects: [], error: payload?.message ?? 'Nie udało się pobrać listy odcinków.' };
   return { ok: true, projects: Array.isArray(payload.projects) ? payload.projects : [] };
@@ -646,7 +653,7 @@ export async function fetchRoomProject(
     p_token: session.token,
     p_project_id: projectId,
   });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: readableError(error.message) };
   const payload = data as {
     ok?: boolean;
     project_json?: DubbingProject;
@@ -677,7 +684,7 @@ export async function fetchRoomProjectForSync(
     p_token: session.token,
     p_project_id: projectId,
   });
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(readableError(error.message));
   const payload = data as { ok?: boolean; error?: string; message?: string; version?: number; project_json?: DubbingProject };
   if (payload?.ok && payload.project_json) return { project: payload.project_json, version: payload.version };
   if (payload?.error === 'not_found') return {};
@@ -697,7 +704,7 @@ export async function saveRoomProjectToLibrary(
     p_expected_version: expectedVersion,
     p_updated_by: session.nickname.trim(),
   });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: readableError(error.message) };
   const payload = data as {
     ok?: boolean;
     version?: number;
@@ -728,7 +735,7 @@ export async function deleteRoomProject(
     p_token: session.token,
     p_project_id: projectId,
   });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: readableError(error.message) };
   const payload = data as { ok?: boolean; message?: string };
   if (!payload?.ok) return { ok: false, error: payload?.message ?? 'Nie udało się usunąć odcinka.' };
   return { ok: true };
@@ -743,7 +750,7 @@ export async function listRoomGlossaries(session: CollabSession): Promise<{
     p_room_id: session.roomId.trim().toUpperCase(),
     p_token: session.token,
   });
-  if (error) return { ok: false, glossaries: [], error: error.message };
+  if (error) return { ok: false, glossaries: [], error: readableError(error.message) };
   const payload = data as { ok?: boolean; glossaries?: RoomGlossaryRecord[]; message?: string };
   if (!payload?.ok) return { ok: false, glossaries: [], error: payload?.message ?? 'Błąd pobierania glosariusza.' };
   return { ok: true, glossaries: Array.isArray(payload.glossaries) ? payload.glossaries : [] };
@@ -761,7 +768,7 @@ export async function saveRoomGlossary(
     p_entries_json: entries.slice(0, 250),
     p_updated_by: session.nickname.trim(),
   });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: readableError(error.message) };
   const payload = data as { ok?: boolean; message?: string };
   if (!payload?.ok) return { ok: false, error: payload?.message ?? 'Nie udało się zapisać glosariusza.' };
   return { ok: true };
@@ -795,7 +802,7 @@ export async function fetchRoomCatalogState(session: CollabSession): Promise<{
     p_room_id: session.roomId.trim().toUpperCase(),
     p_token: session.token,
   });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: readableError(error.message) };
   const payload = data as {
     ok?: boolean;
     custom_series_json?: unknown[];
@@ -830,7 +837,7 @@ export async function saveRoomCatalogState(
     p_episode_meta_json: state.episodeMeta,
     p_updated_by: session.nickname.trim(),
   });
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: readableError(error.message) };
   const payload = data as { ok?: boolean; message?: string };
   if (!payload?.ok) return { ok: false, error: payload?.message ?? 'Nie udało się zapisać katalogu seriali.' };
   return { ok: true };
@@ -858,7 +865,7 @@ export async function listRoomProjectVersions(
   });
   if (error) {
     // PGRST202: the function is missing because the migration has not been applied yet.
-    return { ok: false, error: error.code === 'PGRST202' ? 'serwer nie ma jeszcze włączonej historii.' : error.message };
+    return { ok: false, error: error.code === 'PGRST202' ? 'serwer nie ma jeszcze włączonej historii.' : readableError(error.message) };
   }
   const payload = data as { ok?: boolean; versions?: RoomProjectVersion[]; message?: string };
   if (!payload?.ok) return { ok: false, error: payload?.message ?? 'nie udało się pobrać listy.' };
@@ -872,7 +879,7 @@ export async function fetchRoomProjectVersion(session: CollabSession, projectId:
     p_project_id: projectId,
     p_version_id: versionId,
   });
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(readableError(error.message));
   const payload = data as { ok?: boolean; project_json?: DubbingProject; message?: string };
   if (!payload?.ok || !payload.project_json) throw new Error(payload?.message ?? 'Nie udało się pobrać wersji.');
   return payload.project_json;
