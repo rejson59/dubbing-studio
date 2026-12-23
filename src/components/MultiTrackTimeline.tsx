@@ -715,36 +715,36 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
 
           <button
             onClick={() => onAddCueAtPlayhead()}
-            className="flex shrink-0 items-center gap-1 rounded-full bg-[#6366f1] px-3 py-1 font-semibold text-white shadow-[0_6px_16px_-6px_rgba(99,102,241,0.8)] transition hover:bg-[#4f46e5]"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#6366f1] text-white shadow-[0_6px_16px_-6px_rgba(99,102,241,0.8)] transition hover:bg-[#4f46e5]"
             title="Dodaj nową kwestię na kursorze (N)"
+            aria-label="Dodaj nową kwestię"
           >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Kwestia</span>
+            <Plus className="h-4 w-4" />
           </button>
 
           <button
             onClick={onSplitCueAtPlayhead}
             disabled={!canSplitNow}
-            className="flex shrink-0 items-center gap-1 rounded-lg border border-white/[0.08] bg-[#151b29] px-2 py-1 text-[#e4e4e7] hover:border-[#818cf8]/60 disabled:opacity-35"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#151b29] text-[#e4e4e7] hover:border-[#818cf8]/60 disabled:opacity-35"
             title="Podziel kwestię na kursorze (Ctrl+B / S)"
+            aria-label="Podziel kwestię"
           >
             <Scissors className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">Podziel</span>
           </button>
 
           {onToggleRazorMode && (
             <button
               onClick={onToggleRazorMode}
-              className={`flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 font-semibold transition ${
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border font-semibold transition ${
                 razorMode
                   ? 'border-amber-300 bg-amber-400 text-[#070a11]'
                   : 'border-white/[0.08] bg-[#151b29] text-[#d4d4d8] hover:border-amber-300/60 hover:text-white'
               }`}
               title="Tryb Żyletki (C): kliknij bezpośrednio w dowolne miejsce kwestii, aby ją przeciąć"
               aria-label="Tryb Żyletki"
+              aria-pressed={razorMode}
             >
-              <span className="text-[11px] leading-none">✂</span>
-              <span className="hidden xl:inline">{razorMode ? 'Żyletka' : 'Żyletka'}</span>
+              <span className="text-[12px] leading-none">✂</span>
             </button>
           )}
 
@@ -773,14 +773,14 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
             aria-label="Filtruj role na osi czasu"
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
-            className={`max-w-[130px] rounded-md border px-2 py-1 text-[11px] font-medium focus:outline-none ${
+            className={`max-w-[116px] rounded-md border px-2 py-1 text-[11px] font-medium focus:outline-none ${
               roleFilter === 'all'
                 ? 'border-white/[0.08] bg-[#151b29] text-[#d4d4d8]'
-                : 'border-[#818cf8]/55 bg-[#e11d48]/22 text-[#ffe4e6]'
+                : 'border-[#818cf8]/55 bg-[#6366f1]/22 text-white'
             }`}
             title="Pokaż tylko ścieżkę wybranej roli"
           >
-            <option value="all">Wszystkie role</option>
+            <option value="all">Role</option>
             {project.characters.map((ch) => (
               <option key={ch.id} value={ch.id}>
                 {ch.avatarEmoji} {ch.name}
@@ -794,18 +794,18 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
             onChange={(e) =>
               setStatusFilter(e.target.value as 'all' | 'todo' | 'recorded' | 'retake' | 'approved')
             }
-            className={`hidden max-w-[126px] rounded-md border px-2 py-1 text-[11px] font-medium focus:outline-none md:block ${
+            className={`hidden max-w-[100px] rounded-md border px-2 py-1 text-[11px] font-medium focus:outline-none md:block ${
               statusFilter === 'all'
                 ? 'border-white/[0.08] bg-[#151b29] text-[#d4d4d8]'
                 : 'border-[#34d399]/45 bg-[#34d399]/14 text-[#a7f3d0]'
             }`}
             title="Wyróżnij kwestie według statusu"
           >
-            <option value="all">Status: wszystkie</option>
-            <option value="todo">Tylko puste</option>
-            <option value="recorded">Tylko nagrane</option>
-            <option value="retake">Do poprawki</option>
-            <option value="approved">Zaakceptowane</option>
+            <option value="all">Status</option>
+            <option value="todo">○ Puste</option>
+            <option value="recorded">● Nagrane</option>
+            <option value="retake">↻ Poprawka</option>
+            <option value="approved">✓ OK</option>
           </select>
 
           {unrecordedCount > 0 && (
@@ -813,7 +813,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
               <button
                 type="button"
                 onClick={() => handleJumpUnrecorded(-1)}
-                className="px-1.5 py-1 text-[10px] font-semibold text-[#d4d4d8] transition hover:bg-[#e11d48]/22 hover:text-white"
+                className="px-1.5 py-1 text-[10px] font-semibold text-[#d4d4d8] transition hover:bg-[#6366f1]/22 hover:text-white"
                 title="Poprzednia nienagrana kwestia"
                 aria-label="Poprzednia nienagrana kwestia"
               >
@@ -822,11 +822,12 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
               <button
                 type="button"
                 onClick={() => handleJumpUnrecorded(1)}
-                className="flex items-center gap-1 border-l border-white/[0.08] px-2 py-1 text-[10px] font-semibold text-[#e4e4e7] transition hover:bg-[#e11d48]/22 hover:text-white"
-                title="Następna nienagrana kwestia (Shift+N)"
+                className="flex items-center gap-1 border-l border-white/[0.08] px-1.5 py-1 text-[10px] font-semibold text-[#e4e4e7] transition hover:bg-[#6366f1]/22 hover:text-white"
+                title={`Następna nienagrana kwestia (Shift+N) · pozostało: ${unrecordedCount}`}
+                aria-label={`Następna nienagrana kwestia (${unrecordedCount})`}
               >
-                <span>Pusta</span>
-                <span className="font-mono-tabular text-[9px] text-[#a1a1aa]">{unrecordedCount}</span>
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                <span className="font-mono-tabular text-[9px] text-[#d4d4d8]">{unrecordedCount}</span>
                 <SkipForward className="h-3 w-3 text-[#818cf8]" />
               </button>
             </div>
@@ -847,16 +848,15 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
             <button
               type="button"
               onClick={() => setMoreToolsOpen((o) => !o)}
-              className={`flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 font-medium transition ${
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border font-medium transition ${
                 moreToolsOpen || showSfxAndMusic || hasRange
-                  ? 'border-[#818cf8]/50 bg-[#e11d48]/18 text-[#ffe4e6]'
+                  ? 'border-[#818cf8]/50 bg-[#6366f1]/22 text-white'
                   : 'border-white/[0.08] bg-[#151b29] text-[#d4d4d8] hover:text-white'
               }`}
               title="Więcej narzędzi osi czasu: Snap, Śledź, Kopiuj/Wklej, In/Out, SFX/Muzyka, Skrypt PL"
               aria-label="Więcej narzędzi osi czasu"
             >
               <MoreHorizontal className="h-3.5 w-3.5" />
-              <span className="hidden xl:inline">Więcej</span>
             </button>
 
             {moreToolsOpen && (
@@ -1047,15 +1047,17 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
           </button>
           <button
             onClick={handleFit}
-            className="flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#151b29] px-2 py-1 text-[10px] font-semibold text-[#d4d4d8] hover:text-white"
+            className="flex h-7 w-7 items-center justify-center rounded-md border border-white/[0.08] bg-[#151b29] text-[#d4d4d8] hover:text-white"
             title="Dopasuj cały film / odcinek do szerokości ekranu"
             aria-label="Dopasuj cały projekt"
           >
-            <Maximize className="h-3 w-3" />
-            <span className="hidden md:inline">Dopasuj</span>
+            <Maximize className="h-3.5 w-3.5" />
           </button>
-          <span className="font-mono-tabular hidden text-[10px] text-[#7a7a85] sm:inline">
-            {formatZoom(pxPerSec)} px/s
+          <span
+            className="font-mono-tabular hidden text-[10px] text-[#7a7a85] sm:inline"
+            title="Aktualna skala osi czasu (piksele na sekundę)"
+          >
+            {formatZoom(pxPerSec)}×
           </span>
         </div>
       </div>

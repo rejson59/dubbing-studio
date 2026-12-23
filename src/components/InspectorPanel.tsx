@@ -219,7 +219,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
   return (
     <aside className="flex h-full min-h-0 flex-col bg-[#0e121c]">
-      {/* macOS Segmented Pill Tab Control */}
+      {/* macOS Icon-Only Segmented Pill Tab Control */}
       <div className="shrink-0 p-2.5 pb-2">
         <div className="grid grid-cols-4 gap-0.5 rounded-full bg-white/[0.045] p-1 ring-1 ring-white/[0.06]">
           {tabs.map((t) => {
@@ -229,14 +229,16 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               <button
                 key={t.id}
                 onClick={() => onTabChange(t.id)}
-                className={`flex items-center justify-center gap-1 rounded-full py-1.5 text-[11px] font-medium transition ${
+                title={t.label}
+                aria-label={t.label}
+                aria-pressed={active}
+                className={`flex items-center justify-center rounded-full py-1.5 transition ${
                   active
-                    ? 'bg-[#6366f1] font-semibold text-white shadow-[0_4px_14px_-4px_rgba(99,102,241,0.75)]'
-                    : 'text-[#98a2b8] hover:text-white'
+                    ? 'bg-[#6366f1] text-white shadow-[0_4px_14px_-4px_rgba(99,102,241,0.75)]'
+                    : 'text-[#98a2b8] hover:bg-white/[0.05] hover:text-white'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{t.label}</span>
+                <Icon className="h-4 w-4" />
               </button>
             );
           })}
@@ -266,50 +268,49 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 </div>
                 <button
                   onClick={() => onUpdateCue(selectedCue.id, { locked: !selectedCue.locked })}
-                  className={`rounded-lg border px-2 py-1 text-[10px] font-semibold ${
+                  title={selectedCue.locked ? 'Kwestia zablokowana — kliknij, aby odblokować' : 'Zablokuj kwestię przed przypadkową edycją'}
+                  aria-label={selectedCue.locked ? 'Odblokuj kwestię' : 'Zablokuj kwestię'}
+                  className={`flex h-7 w-7 items-center justify-center rounded-full border transition ${
                     selectedCue.locked
                       ? 'border-amber-400/50 bg-amber-400/15 text-amber-300'
-                      : 'border-[#283247] text-[#a1a1aa] hover:text-white'
+                      : 'border-[#283247] text-[#a1a1aa] hover:bg-white/[0.06] hover:text-white'
                   }`}
                 >
-                  {selectedCue.locked ? (
-                    <>
-                      <Lock className="mr-1 inline h-3 w-3" /> Zablokowana
-                    </>
-                  ) : (
-                    <>
-                      <Unlock className="mr-1 inline h-3 w-3" /> Odblokowana
-                    </>
-                  )}
+                  {selectedCue.locked ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
                 </button>
               </div>
 
-              {/* Record + Import + Preview */}
+              {/* Icon-Only Quick Action Strip: Record / Preview / Upload */}
               <div className="grid grid-cols-3 gap-1.5">
                 <button
                   onClick={() => onRecordCue(selectedCue.id)}
                   disabled={selectedCue.locked}
-                  className={`flex items-center justify-center gap-1 rounded-xl px-2 py-2 font-bold transition disabled:opacity-40 ${
+                  title={isRecording ? 'Zatrzymaj nagrywanie (R)' : 'Nagraj dubel (R)'}
+                  aria-label={isRecording ? 'Zatrzymaj nagrywanie' : 'Nagraj dubel'}
+                  className={`flex h-9 items-center justify-center rounded-xl transition disabled:opacity-40 ${
                     isRecording
-                      ? 'bg-[#e11d48] text-white'
-                      : 'bg-[#e11d48]/15 text-[#fecdd3] border border-[#e11d48]/50 hover:bg-[#e11d48]/25'
+                      ? 'bg-[#e11d48] text-white shadow-[0_0_20px_rgba(244,63,94,0.45)]'
+                      : 'border border-[#e11d48]/50 bg-[#e11d48]/15 text-[#fecdd3] hover:bg-[#e11d48]/28'
                   }`}
                 >
-                  <Mic className="h-3.5 w-3.5" />
-                  {isRecording ? 'Stop' : 'Nagraj'}
+                  <Mic className="h-4 w-4" />
                 </button>
                 <button
                   onClick={() => onPreviewCue(selectedCue.id)}
-                  className="flex items-center justify-center gap-1 rounded-xl border border-white/[0.08] bg-[#151b29] px-2 py-2 font-semibold text-[#e4e4e7] hover:border-[#818cf8]/60"
+                  title="Odsłuchaj aktywną kwestię"
+                  aria-label="Odsłuchaj kwestię"
+                  className="flex h-9 items-center justify-center rounded-xl border border-white/[0.08] bg-[#151b29] text-[#818cf8] transition hover:border-[#818cf8]/60 hover:bg-white/[0.07]"
                 >
-                  <Play className="h-3.5 w-3.5 text-[#818cf8]" /> Odsłuchaj
+                  <Play className="h-4 w-4 fill-current" />
                 </button>
                 <button
                   onClick={() => audioInputRef.current?.click()}
                   disabled={selectedCue.locked}
-                  className="flex items-center justify-center gap-1 rounded-xl border border-white/[0.08] bg-[#151b29] px-2 py-2 font-semibold text-[#e4e4e7] hover:border-[#818cf8]/60 disabled:opacity-40"
+                  title="Wgraj plik audio jako dubel"
+                  aria-label="Wgraj plik audio"
+                  className="flex h-9 items-center justify-center rounded-xl border border-white/[0.08] bg-[#151b29] text-[#e4e4e7] transition hover:border-[#818cf8]/60 hover:bg-white/[0.07] disabled:opacity-40"
                 >
-                  <Upload className="h-3.5 w-3.5 text-[#f4f4f5]" /> Plik
+                  <Upload className="h-4 w-4" />
                 </button>
                 <input
                   ref={audioInputRef}
@@ -328,7 +329,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               <details open className="group rounded-xl border border-white/[0.06] bg-[#151b2a] p-2.5">
                 <summary className="mb-1.5 flex cursor-pointer list-none items-center justify-between">
                   <span className="text-[11px] font-semibold text-[#d4d4d8]">
-                    Duble / Takes ({selectedCue.takes.length})
+                    Duble ({selectedCue.takes.length})
                   </span>
                   {activeTake && (
                     <button
@@ -337,9 +338,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         e.preventDefault();
                         onAutoTrimCue(selectedCue.id);
                       }}
-                      className="rounded border border-[#818cf8]/40 bg-[#818cf8]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#818cf8] hover:bg-[#818cf8]/20"
+                      title="Auto-trim ciszy na początku i końcu dubla"
+                      aria-label="Auto-trim ciszy"
+                      className="flex h-6 w-6 items-center justify-center rounded-full border border-[#818cf8]/40 bg-[#818cf8]/12 text-[#818cf8] transition hover:bg-[#818cf8]/25"
                     >
-                      Auto-trim ciszy
+                      <Scissors className="h-3 w-3" />
                     </button>
                   )}
                 </summary>
