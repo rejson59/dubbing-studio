@@ -31,7 +31,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import type { CueReviewStatus, DubCharacter, DubCue, DubbingProject, SfxClip, VoicePresetId } from '../types/dubbing';
+import type { CueReviewStatus, DubCharacter, DubCue, DubbingProject, SfxClip } from '../types/dubbing';
 import { buildDuckCurve } from '../lib/ducking';
 import { downloadRolePack } from '../lib/rolePack';
 import {
@@ -56,7 +56,6 @@ import {
   layoutTimelineMarkers,
   selectCuesInBox,
 } from '../lib/timelineActions';
-import { VOICE_PRESETS } from '../lib/voicePresets';
 
 interface MultiTrackTimelineProps {
   project: DubbingProject;
@@ -81,7 +80,6 @@ interface MultiTrackTimelineProps {
   loopRange?: boolean;
   onToggleLoopRange?: () => void;
   onBatchMoveToCharacter?: (cueIds: string[], characterId: string) => void;
-  onBatchApplyPreset?: (cueIds: string[], presetId: VoicePresetId) => void;
   onBatchSelectCues?: (cueIds: string[]) => void;
   onResolveOverlaps?: (characterId?: string) => void;
   canUndo?: boolean;
@@ -162,7 +160,6 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
   loopRange = false,
   onToggleLoopRange,
   onBatchMoveToCharacter,
-  onBatchApplyPreset,
   onBatchSelectCues,
   onResolveOverlaps,
   canUndo = false,
@@ -1084,26 +1081,6 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                 {project.characters.map((ch) => (
                   <option key={ch.id} value={ch.id}>
                     {ch.avatarEmoji} {ch.name}
-                  </option>
-                ))}
-              </select>
-            )}
-            {onBatchApplyPreset && (
-              <select
-                defaultValue=""
-                onChange={(e) => {
-                  const pid = e.target.value as VoicePresetId;
-                  if (!pid) return;
-                  onBatchApplyPreset(Array.from(activeSelectionSet), pid);
-                  e.target.value = '';
-                }}
-                aria-label="Zmień preset głosu dla zaznaczonych kwestii"
-                className="rounded-md border border-overlay/15 bg-[var(--bg-panel)] px-1.5 py-0.5 text-[12px] font-semibold text-[var(--text-primary)]"
-              >
-                <option value="">Preset głosu…</option>
-                {(Object.keys(VOICE_PRESETS) as VoicePresetId[]).map((pid) => (
-                  <option key={pid} value={pid}>
-                    {VOICE_PRESETS[pid].label}
                   </option>
                 ))}
               </select>

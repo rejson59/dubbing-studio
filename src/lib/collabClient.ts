@@ -778,7 +778,7 @@ export async function saveRoomGlossary(
 
 export interface RoomCatalogStatePayload {
   customSeries: unknown[];
-  castBindings: Record<string, Record<string, { actorName: string; defaultVoicePreset?: string }>>;
+  castBindings: Record<string, Record<string, { actorName: string }>>;
   episodeMeta: Record<
     string,
     {

@@ -9,6 +9,8 @@ export const MAX_ROOM_FILE_BYTES = 24 * 1024 * 1024;
 
 export interface ImportedVideo {
   videoId: string;
+  /** Set when the sound is kept in a file of its own. */
+  soundId?: string;
   fileName: string;
   durationSec: number;
   width: number;
@@ -18,14 +20,18 @@ export interface ImportedVideo {
   waveform?: number[];
 }
 
-/** Checks the file first and stores it only when the browser can open it. */
-export async function importVideoFile(file: File): Promise<ImportedVideo> {
+/**
+ * Checks the file first and stores it only when the browser can open it.
+ * `sound` is the audio of the same film in a separate file, for films too big to decode whole.
+ */
+export async function importVideoFile(file: File, sound?: Blob | null): Promise<ImportedVideo> {
   const meta = await extractVideoMetadataAndThumbnails(file);
   let waveform: number[] | undefined;
   // Long videos (e.g. a 25-minute episode) are not decoded, to keep memory use low.
-  if (file.size <= 120 * 1024 * 1024) {
+  // Sound too big for the room would be missing for the crew; the player uses the film's own sound then.
+  if (sound ? sound.size <= MAX_ROOM_FILE_BYTES : file.size <= 120 * 1024 * 1024) {
     try {
-      const decoded = await decodeBlobToAudioBuffer(file);
+      const decoded = await decodeBlobToAudioBuffer(sound ?? file);
       if (decoded.numberOfChannels > 0 && decoded.duration > 0.1) waveform = computeWaveformBars(decoded, 160);
     } catch {
       /* unusual audio codec */
@@ -33,7 +39,12 @@ export async function importVideoFile(file: File): Promise<ImportedVideo> {
   }
   const videoId = uid('vid');
   await saveMediaBlob(videoId, file);
-  return { videoId, fileName: file.name, ...meta, waveform };
+  let soundId: string | undefined;
+  if (sound && waveform) {
+    soundId = uid('orig');
+    await saveMediaBlob(soundId, sound);
+  }
+  return { videoId, soundId, fileName: file.name, ...meta, waveform };
 }
 
 export function withVideo(project: DubbingProject, v: ImportedVideo): DubbingProject {
@@ -58,7 +69,7 @@ export function withVideo(project: DubbingProject, v: ImportedVideo): DubbingPro
     },
     originalAudio: {
       ...project.originalAudio,
-      audioId: v.waveform ? v.videoId : undefined,
+      audioId: v.waveform ? (v.soundId ?? v.videoId) : undefined,
       waveform: v.waveform,
       durationSec: v.durationSec,
     },

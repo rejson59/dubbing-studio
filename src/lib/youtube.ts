@@ -1,4 +1,4 @@
-import type { DubCue, VoicePresetId } from '../types/dubbing.ts';
+import type { DubCue } from '../types/dubbing.ts';
 import { cloneVoicePreset } from './voicePresets.ts';
 
 export interface YouTubePreset {
@@ -218,7 +218,6 @@ export function createTappedCue(params: {
   startSec: number;
   endSec: number;
   text?: string;
-  presetId?: VoicePresetId;
 }): DubCue {
   const safeStart = Math.max(0, Number(params.startSec.toFixed(2)));
   const rawDur = params.endSec - safeStart;
@@ -237,7 +236,7 @@ export function createTappedCue(params: {
     fadeInSec: 0.02,
     fadeOutSec: 0.02,
     clipGain: 1,
-    voiceEffects: cloneVoicePreset(params.presetId ?? 'clean'),
+    voiceEffects: cloneVoicePreset('clean'),
     reviewStatus: 'todo',
     comments: [],
     updatedAt: Date.now(),

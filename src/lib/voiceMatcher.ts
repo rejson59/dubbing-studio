@@ -1,4 +1,5 @@
-import type { VoiceFeatures, VoiceMatchScore, VoicePresetId } from '../types/dubbing';
+import type { VoiceFeatures, VoiceMatchScore } from '../types/dubbing';
+import { matchToOriginal } from './originalVoice.ts';
 import { averageEmbedding, cosine } from './voiceEmbedding.ts';
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -684,20 +685,6 @@ function pickVerdict(overall: number): string {
   return 'Inny głos';
 }
 
-function pickSuggestedPreset(
-  basePitchDiffSemi: number,
-  centroidDiffHz: number,
-  fallbackPreset: VoicePresetId = 'studio_pro',
-): VoicePresetId {
-  if (Math.abs(basePitchDiffSemi) >= 5.5) {
-    return basePitchDiffSemi < 0 ? 'boss' : 'high';
-  }
-  if (basePitchDiffSemi <= -3) return 'boss';
-  if (basePitchDiffSemi >= 3) return 'buddy';
-  if (centroidDiffHz > 500) return 'studio_pro';
-  return fallbackPreset;
-}
-
 export interface MatchOptions {
   strategy?: 'natural' | 'with_fx';
 }
@@ -712,7 +699,6 @@ export const SCORE_WEIGHTS = { timbre: 0.5, pitch: 0.35, brightness: 0.15 };
 export function compareVoiceFeatures(
   candidate: VoiceFeatures,
   reference: VoiceFeatures,
-  defaultPreset: VoicePresetId = 'studio_pro',
   options?: MatchOptions,
 ): VoiceMatchScore | null {
   if (!candidate.voiceprint?.length || candidate.voiceprint.length !== reference.voiceprint?.length) return null;
@@ -740,7 +726,6 @@ export function compareVoiceFeatures(
   const seconds = Math.min(candidate.voicedDurationSec, reference.voicedDurationSec);
   const confidence = seconds >= 6 ? 'high' : seconds >= 2.5 ? 'medium' : 'low';
 
-  const centroidDiff = reference.spectralCentroidHz - candidate.spectralCentroidHz;
   const hz = `${Math.round(candidate.f0MedianHz)} i ${Math.round(reference.f0MedianHz)} Hz`;
   const semitones = absPitch.toFixed(1).replace('.', ',');
   const reasons: string[] = [];
@@ -763,12 +748,7 @@ export function compareVoiceFeatures(
     verdict: pickVerdict(overall),
     reasons,
     cautions,
-    suggestedFx: {
-      pitchSemitones: clamp(Math.round(pitchDiff * 2) / 2, -8, 8),
-      eqLowDb: clamp(Math.round((-centroidDiff / 650) * 2) / 2, -3.5, 4),
-      eqHighDb: clamp(Math.round((centroidDiff / 480) * 2) / 2, -4, 4.5),
-      presetId: pickSuggestedPreset(pitchDiff, centroidDiff, defaultPreset),
-    },
+    suggestedFx: matchToOriginal(candidate, reference),
   };
 }
 

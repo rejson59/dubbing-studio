@@ -5,6 +5,7 @@
  *   (Note: llama-3.3-70b-versatile / llama-3.1-8b-instant were retired for free tier in Aug 2026.)
  */
 
+import { buildDubbingContext, buildDubbingItems, buildDubbingRules, type DubLine, type TranslatedLine } from './dubbingPrompt.ts';
 import type { DetectedSpeakerProfile } from './speakerDiarization.ts';
 import {
   adaptPolishForDubbing,
@@ -143,7 +144,6 @@ export function normalizeGroqWhisperSegments(
       avatarEmoji: '🎙️',
       avgPitchHz: 180,
       cueCount: cues.length,
-      recommendedPreset: 'clean',
     },
   ];
 
@@ -157,7 +157,8 @@ export function normalizeGroqWhisperSegments(
 export async function runGroqTranslateCues(params: {
   apiKey: string;
   model: string;
-  cues: Array<{ start: number; end: number; text: string }>;
+  cues: DubLine[];
+  previous?: TranslatedLine[];
   sourceLang: string;
   adaptLength: boolean;
   glossaryPrompt?: string;
@@ -168,11 +169,6 @@ export async function runGroqTranslateCues(params: {
   const models = [params.model.trim() || DEFAULT_GROQ_CHAT_MODEL, 'openai/gpt-oss-20b'].filter(
     (m, i, a) => m && a.indexOf(m) === i
   );
-  const numbered = params.cues.map((c, idx) => ({
-    id: idx,
-    durSec: Number(Math.max(0.4, c.end - c.start).toFixed(2)),
-    text: c.text,
-  }));
   const glossaryBlock = params.glossaryPrompt?.trim()
     ? `Follow this series glossary strictly for names and recurring terms:\n${params.glossaryPrompt.trim().slice(0, 2200)}`
     : '';
@@ -184,21 +180,20 @@ export async function runGroqTranslateCues(params: {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
       body: JSON.stringify({
         model,
-        temperature: 0.25,
+        temperature: 0.4,
         response_format: { type: 'json_object' },
         messages: [
           {
             role: 'system',
             content:
-              'You are a Polish dubbing script translator. Return ONLY valid JSON: {"translations":["..."]}. Preserve exact item count and order.',
+              `${buildDubbingRules(params.sourceLang, params.adaptLength)}\nReturn ONLY valid JSON: {"translations":["..."]}.`,
           },
           {
             role: 'user',
             content: [
-              `Translate from "${params.sourceLang || 'auto'}" into natural spoken Polish for dubbing.`,
-              params.adaptLength ? 'Fit each line into durSec (<= 20 chars/sec).' : 'Keep translations faithful.',
               glossaryBlock,
-              JSON.stringify(numbered),
+              buildDubbingContext(params.previous ?? []),
+              buildDubbingItems(params.cues, params.adaptLength),
             ]
               .filter(Boolean)
               .join('\n'),

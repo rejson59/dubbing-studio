@@ -28,8 +28,8 @@ import type {
   InspectorTab,
   ReverbRoom,
   VoiceEffectSettings,
+  VoiceSampleRecord,
   VoiceFilterMode,
-  VoicePresetId,
 } from '../types/dubbing';
 import { DUCK_PRESETS, buildDuckCurve } from '../lib/ducking';
 import { formatDb, formatLufs } from '../lib/loudness';
@@ -43,12 +43,11 @@ import {
 } from '../lib/scriptStats';
 import {
   REVERB_ROOMS,
-  VOICE_PRESETS,
-  cloneVoicePreset,
   loadCustomVoicePresets,
   saveCustomVoicePresets,
 } from '../lib/voicePresets';
 import { CueCommentsSection } from './CueCommentsSection';
+import { VoiceMatchSection } from './VoiceMatchSection';
 
 interface InspectorPanelProps {
   project: DubbingProject;
@@ -78,6 +77,8 @@ interface InspectorPanelProps {
   onPreviewSfx: (id: BuiltinSfxId) => void;
   onUploadSfx: (file: File) => void;
   commentAuthor?: string;
+  voiceSamples: readonly VoiceSampleRecord[];
+  loadSampleAudio: (audioId: string) => Promise<Blob | null>;
 }
 
 const EMOTIONS: Array<{ id: CueEmotion; label: string; emoji: string }> = [
@@ -143,6 +144,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onPreviewSfx,
   onUploadSfx,
   commentAuthor = 'Reżyser',
+  voiceSamples,
+  loadSampleAudio,
 }) => {
   const audioInputRef = useRef<HTMLInputElement | null>(null);
   const bgmInputRef = useRef<HTMLInputElement | null>(null);
@@ -698,30 +701,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 </button>
               </div>
 
-              {/* Built-in Preset Grid */}
-              <div>
-                <div className="mb-1.5 text-[12px] font-semibold uppercase text-[var(--text-secondary)]">Presety głosu (17)</div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {(Object.keys(VOICE_PRESETS) as VoicePresetId[]).map((id) => {
-                    const p = VOICE_PRESETS[id];
-                    const active = selectedCue.voiceEffects.presetId === id;
-                    return (
-                      <button
-                        key={id}
-                        onClick={() => onUpdateCueFx(selectedCue.id, cloneVoicePreset(id))}
-                        className={`rounded-lg border px-2 py-1.5 text-left text-[12px] font-semibold transition ${
-                          active
-                            ? 'border-[var(--accent)] bg-[var(--text-primary)]/16 text-[var(--text-primary)]'
-                            : 'border-overlay/[0.065] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
-                        }`}
-                        title={p.desc}
-                      >
-                        {p.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              <VoiceMatchSection
+                project={project}
+                cue={selectedCue}
+                voiceSamples={voiceSamples}
+                loadSampleAudio={loadSampleAudio}
+                onChange={(fx) => onUpdateCueFx(selectedCue.id, fx)}
+              />
 
               {/* Interactive SVG EQ Curve */}
               <div className="rounded-xl border border-overlay/[0.06] bg-[var(--bg-card)] p-2.5">

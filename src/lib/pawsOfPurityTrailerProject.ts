@@ -290,7 +290,7 @@ function buildStarterCues(code: PawsShortCode, project: DubbingProject): DubCue[
       fadeInSec: 0.02,
       fadeOutSec: 0.02,
       clipGain: 1,
-      voiceEffects: cloneVoicePreset(ch?.defaultVoicePreset ?? 'clean'),
+      voiceEffects: cloneVoicePreset('clean'),
       reviewStatus: 'todo',
       comments: [],
       updatedAt: now,

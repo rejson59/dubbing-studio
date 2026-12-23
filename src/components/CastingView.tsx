@@ -64,7 +64,7 @@ import {
 import { meetClipOfProject } from '../lib/meetClips';
 import { cutLeadVoice, measureBlob, measureMono, toWav } from '../lib/voiceMeasure';
 import { decodeBlobToAudioBuffer, getAudioContext, processVoiceBuffer, triggerBlobDownload } from '../lib/audioEngine';
-import { cloneVoicePreset } from '../lib/voicePresets';
+import { describeFx } from '../lib/originalVoice';
 import { startMicSession, type ActiveMicSession } from '../lib/micRecorder';
 import { loadMediaBlob, saveMediaBlob } from '../lib/audioStore';
 import { downloadRoomAudio } from '../lib/collabClient';
@@ -85,14 +85,13 @@ interface CastingViewProps {
       color: string;
       avatarEmoji: string;
       avatarUrl?: string;
-      defaultVoicePreset: CharacterTemplate['defaultVoicePreset'];
       actorName: string;
       suggestedPitchHz: number;
     }>,
   ) => void;
   onSaveCastBindingsToSeries?: (
     seriesId: string,
-    bindings: Record<string, { actorName: string; defaultVoicePreset: CharacterTemplate['defaultVoicePreset'] }>,
+    bindings: Record<string, { actorName: string }>,
   ) => void;
   onApplySuggestedFx?: (
     characterName: string,
@@ -210,7 +209,6 @@ export const CastingView: React.FC<CastingViewProps> = ({
           avatarEmoji: '🎭',
           voiceArchetype: 'Profil na podstawie wgranej próbki',
           auditionLinePl: GENERAL_AUDITION_LINES_PL[0],
-          defaultVoicePreset: 'studio_pro',
           expectedF0Hz: [110, 260],
         });
       }
@@ -250,7 +248,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
       matrix[person.id] = {};
       for (const ch of allCharacters) {
         const ref = refByCharKey.get(ch.key);
-        const score = ref && compareVoiceFeatures(person.features, ref.features, ch.defaultVoicePreset, { strategy: matchStrategy });
+        const score = ref && compareVoiceFeatures(person.features, ref.features, { strategy: matchStrategy });
         if (score) matrix[person.id][ch.key] = score;
       }
     }
@@ -381,16 +379,9 @@ export const CastingView: React.FC<CastingViewProps> = ({
       const ctx = getAudioContext();
       if (ctx.state === 'suspended') await ctx.resume();
       const rawBuf = await decodeBlobToAudioBuffer(blob);
-      const base = cloneVoicePreset(fx.presetId);
       const processed = await processVoiceBuffer(
         rawBuf,
-        {
-          ...base,
-          pitchSemitones: fx.pitchSemitones,
-          eqLowDb: fx.eqLowDb,
-          eqHighDb: fx.eqHighDb,
-          bypass: false,
-        },
+        fx,
         0,
         0,
         0.01,
@@ -402,10 +393,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
       src.connect(ctx.destination);
       playSrcRef.current = src;
       src.start();
-      onNotify(
-        `Odsłuch z FX: preset ${fx.presetId}, pitch ${fx.pitchSemitones > 0 ? '+' : ''}${fx.pitchSemitones} st, EQ ${fx.eqLowDb}/${fx.eqHighDb} dB.`,
-        'info'
-      );
+      onNotify(`Odsłuch po dopasowaniu: ${describeFx(fx)}.`, 'info');
     } catch (e) {
       onNotify(e instanceof Error ? e.message : 'Błąd przetwarzania próbki z FX.', 'warn');
     }
@@ -625,7 +613,6 @@ export const CastingView: React.FC<CastingViewProps> = ({
         avatarEmoji: '🎭',
         voiceArchetype: 'Wgraj próbkę referencyjną, aby obliczyć dopasowanie %',
         auditionLinePl: GENERAL_AUDITION_LINES_PL[0],
-        defaultVoicePreset: 'studio_pro',
         expectedF0Hz: [120, 240],
       },
     ]);
@@ -638,16 +625,14 @@ export const CastingView: React.FC<CastingViewProps> = ({
       `# 🎙️ Karta obsady — ${project.title}`,
       collabSession ? `> Pokój: **${collabSession.roomId}**` : '> Tryb lokalny',
       '',
-      '| Postać | Głos (kandydat) | Dopasowanie | Sugerowany FX | Pitch / EQ |',
-      '| --- | --- | :---: | --- | --- |',
+      '| Postać | Głos (kandydat) | Dopasowanie | Dopasowanie do oryginału |',
+      '| --- | --- | :---: | --- |',
     ];
     for (const a of bestAssignments) {
       const tpl = allCharacters.find((c) => c.key === a.characterKey);
       const fx = a.score.suggestedFx;
-      const pitchStr = `${fx.pitchSemitones > 0 ? '+' : ''}${fx.pitchSemitones} st`;
-      const eqStr = `L${fx.eqLowDb >= 0 ? '+' : ''}${fx.eqLowDb} H${fx.eqHighDb >= 0 ? '+' : ''}${fx.eqHighDb}`;
       lines.push(
-        `| ${tpl?.avatarEmoji ?? '🎭'} **${tpl?.name ?? a.characterKey}** | ${a.collaboratorName} | **${a.score.overall}%** | \`${fx.presetId}\` | ${pitchStr} / ${eqStr} |`
+        `| ${tpl?.avatarEmoji ?? '🎭'} **${tpl?.name ?? a.characterKey}** | ${a.collaboratorName} | **${a.score.overall}%** | ${describeFx(fx)} |`
       );
     }
     return lines.join('\n');
@@ -662,7 +647,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
     const body = bestAssignments.map((a) => {
       const tpl = allCharacters.find((c) => c.key === a.characterKey);
       const fx = a.score.suggestedFx;
-      return `• ${tpl?.avatarEmoji ?? '🎭'} **${tpl?.name ?? a.characterKey}** → ${a.collaboratorName} (**${a.score.overall}%**, FX: \`${fx.presetId}\`, ${fx.pitchSemitones > 0 ? '+' : ''}${fx.pitchSemitones} st)`;
+      return `• ${tpl?.avatarEmoji ?? '🎭'} **${tpl?.name ?? a.characterKey}** → ${a.collaboratorName} (**${a.score.overall}%**, ${describeFx(fx)})`;
     });
     const text = [header, ...body].join('\n');
     try {
@@ -734,7 +719,6 @@ export const CastingView: React.FC<CastingViewProps> = ({
         color: tpl.color,
         avatarEmoji: tpl.avatarEmoji,
         avatarUrl: customAvatars[tpl.key] ?? tpl.avatarUrl,
-        defaultVoicePreset: a.score.suggestedFx.presetId,
         actorName: a.collaboratorName,
         suggestedPitchHz: Math.round(ref?.features.f0MedianHz ?? col?.features.f0MedianHz ?? 165),
       };
@@ -744,11 +728,10 @@ export const CastingView: React.FC<CastingViewProps> = ({
 
   const handleSaveToSeriesCast = () => {
     if (!onSaveCastBindingsToSeries || bestAssignments.length === 0) return;
-    const bindings: Record<string, { actorName: string; defaultVoicePreset: CharacterTemplate['defaultVoicePreset'] }> = {};
+    const bindings: Record<string, { actorName: string }> = {};
     for (const a of bestAssignments) {
       bindings[a.characterKey] = {
         actorName: a.collaboratorName,
-        defaultVoicePreset: a.score.suggestedFx.presetId,
       };
     }
     onSaveCastBindingsToSeries(selectedSeriesId, bindings);
@@ -1295,23 +1278,9 @@ export const CastingView: React.FC<CastingViewProps> = ({
 
                   {/* Suggested FX */}
                   <div className="rounded-xl border border-overlay/[0.08] bg-[var(--bg-elevated)] p-3 text-[12px]">
-                    <div className="mb-1 font-bold text-[var(--text-primary)]">Sugerowana korekta w inspektorze DSP</div>
+                    <div className="mb-1 font-bold text-[var(--text-primary)]">Co zbliży ten głos do oryginału</div>
                     <div className="text-[var(--text-secondary)]">
-                      Preset: <strong className="text-[var(--text-primary)]">{activeScore.suggestedFx.presetId}</strong> · Pitch:{' '}
-                      <strong className="text-[var(--text-primary)]">
-                        {activeScore.suggestedFx.pitchSemitones > 0 ? '+' : ''}
-                        {activeScore.suggestedFx.pitchSemitones} st
-                      </strong>{' '}
-                      · EQ Low:{' '}
-                      <strong className="text-[var(--text-primary)]">
-                        {activeScore.suggestedFx.eqLowDb > 0 ? '+' : ''}
-                        {activeScore.suggestedFx.eqLowDb} dB
-                      </strong>{' '}
-                      · EQ High:{' '}
-                      <strong className="text-[var(--text-primary)]">
-                        {activeScore.suggestedFx.eqHighDb > 0 ? '+' : ''}
-                        {activeScore.suggestedFx.eqHighDb} dB
-                      </strong>
+                      {describeFx(activeScore.suggestedFx)}
                     </div>
                   </div>
 
@@ -1326,9 +1295,9 @@ export const CastingView: React.FC<CastingViewProps> = ({
                     <button
                       onClick={() => playSampleWithFx(activeCollab, activeScore.suggestedFx)}
                       className="flex items-center justify-center gap-1.5 rounded-xl border border-[var(--accent)]/55 bg-[var(--accent)]/18 py-2 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent)]/30"
-                      title="Odsłuchaj próbkę kandydata z nałożonym sugerowanym pitch, EQ i presetem DSP"
+                      title="Odsłuchaj próbkę kandydata dopasowaną do oryginału"
                     >
-                      <Wand2 className="h-3.5 w-3.5 text-[var(--accent-text)]" /> Kandydat + FX
+                      <Wand2 className="h-3.5 w-3.5 text-[var(--accent-text)]" /> Kandydat dopasowany
                     </button>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
@@ -1357,9 +1326,9 @@ export const CastingView: React.FC<CastingViewProps> = ({
                       <button
                         onClick={() => onApplySuggestedFx(activeChar.name, activeScore.suggestedFx)}
                         className="flex items-center justify-center gap-1.5 rounded-xl bg-[var(--text-primary)] py-2 text-xs font-bold text-[var(--bg-canvas)] hover:bg-white"
-                        title="Ustaw sugerowany preset, pitch i EQ dla tej postaci w projekcie"
+                        title="Ustaw to brzmienie wszystkim kwestiom tej postaci"
                       >
-                        Zastosuj FX do roli
+                        Ustaw dla całej roli
                       </button>
                     )}
                   </div>
@@ -1814,7 +1783,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
                             {a.collaboratorName} → {a.characterName}
                           </div>
                           <div className="text-[12px] text-[var(--text-secondary)]">
-                            {a.score.verdict} · Preset: <span className="text-[var(--text-primary)]">{a.score.suggestedFx.presetId}</span>
+                            {a.score.verdict} · {describeFx(a.score.suggestedFx)}
                           </div>
                         </div>
                       </div>
@@ -1886,7 +1855,6 @@ export const CastingView: React.FC<CastingViewProps> = ({
                         <div className="mt-2 flex flex-wrap gap-3 text-[12px] text-[var(--text-secondary)]">
                           <span>Wysokość: <strong className="text-[var(--text-primary)]">{item.score.pitchScore ?? '—'}%</strong></span>
                           <span>Barwa: <strong className="text-[var(--text-primary)]">{item.score.timbreScore ?? '—'}%</strong></span>
-                          <span>FX: <code className="text-[var(--accent-ink)]">{item.score.suggestedFx.presetId}</code></span>
                         </div>
                       </div>
                     ))}
@@ -1954,15 +1922,6 @@ export const CastingView: React.FC<CastingViewProps> = ({
                   </p>
                   <div className="mt-2.5 rounded-xl border border-overlay/[0.08] bg-[var(--bg-panel)] px-3.5 py-2.5 text-xs italic text-[var(--text-primary)]">
                     „{inspectedChar.auditionLinePl}”
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between rounded-xl bg-[var(--bg-panel)] px-3 py-2 text-[12px]">
-                    <span className="text-[var(--text-secondary)]">Domyślny preset FX</span>
-                    <span className="font-mono-tabular font-bold text-[var(--accent-ink)]">
-                      {inspectedChar.defaultVoicePreset}
-                    </span>
                   </div>
                 </div>
 

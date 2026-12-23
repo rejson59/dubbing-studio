@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { createMeetProject, matchMeetClip } from '../src/lib/meetClips';
 import { extractVoiceFeatures } from '../src/lib/voiceMatcher';
 import { FakeRoom, isolate, makeProject, storedProjects } from './fakeRoom';
@@ -279,4 +279,73 @@ test('casting compares the crew with the original voice from a Meet clip', async
   expect(score('Zgodna')).toBeGreaterThan(75);
   expect(score('Zgodna')).toBeGreaterThan(score('Inna') + 15);
   await expect(page.getByRole('button', { name: /^\d+%$/ })).toHaveCount(2);
+});
+
+/** The helper program on the computer, with a real film from the disk. */
+async function fakeHelper(context: BrowserContext, subtitles: unknown): Promise<{ on: boolean; deleted: boolean }> {
+  const state = { on: false, deleted: false };
+  const film = readFileSync('e2e/speech.mp4');
+  await context.route('http://127.0.0.1:47811/**', async (route) => {
+    if (!state.on) return route.abort('connectionrefused');
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    const method = route.request().method();
+    if (method === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    if (method === 'DELETE') state.deleted = true;
+    if (route.request().url().endsWith('/video')) return route.fulfill({ body: film, contentType: 'video/mp4', headers });
+    return route.fulfill({
+      headers,
+      json: { id: 'j1', stage: 'done', percent: 100, error: null, info: { title: 'Fajna animacja', author: 'Kanał', language: 'en' }, subtitles, files: { video: film.length } },
+    });
+  });
+  return state;
+}
+
+const CAPTIONS = {
+  language: 'en',
+  automatic: false,
+  json3: {
+    events: [
+      { tStartMs: 1000, dDurationMs: 2000, segs: [{ utf8: 'RICO: Hello there.' }] },
+      { tStartMs: 4000, dDurationMs: 2000, segs: [{ utf8: 'IVY: Go away!' }] },
+    ],
+  },
+};
+
+test('a YouTube link becomes a project with translated lines', async ({ page, context }) => {
+  const room = new FakeRoom(makeProject());
+  await room.connect(context, 'Ala');
+  const helper = await fakeHelper(context, CAPTIONS);
+  await context.addInitScript(() => localStorage.setItem('haraka_gemini_api_key_v1', 'test-key'));
+  await context.route(/generativelanguage\.googleapis\.com/, (route) =>
+    route.fulfill({ json: { candidates: [{ content: { parts: [{ text: JSON.stringify({ translations: ['No cześć.', 'Idź stąd!'] }) }] } }] } })
+  );
+  await openRoom(page);
+  await nav(page, 'Projekty');
+  const link = page.getByRole('textbox', { name: 'Link do filmu na YouTube' });
+  await link.fill('https://youtu.be/AbCdEfGhIjk?si=x');
+  await page.getByRole('button', { name: 'Dodaj film', exact: true }).click();
+  await expect(page.getByText('Uruchom pomocnika.')).toBeVisible();
+
+  helper.on = true;
+  await page.getByRole('button', { name: 'Dodaj film', exact: true }).click();
+  const added = () => [...room.projects.values()].map((r) => r.project).find((p) => p.title === 'Fajna animacja');
+  await expect.poll(() => added()?.cues.map((c) => [c.startSec, c.text, c.textAlt]), { timeout: 30_000 }).toEqual([
+    [1, 'No cześć.', 'Hello there.'],
+    [4, 'Idź stąd!', 'Go away!'],
+  ]);
+  expect(added()!.characters).toHaveLength(2);
+  expect(added()!.video.youtubeId).toBe('AbCdEfGhIjk');
+  await expect.poll(() => room.media.has(added()!.video.videoId!)).toBe(true);
+  await expect.poll(() => helper.deleted).toBe(true);
+});
+
+test('without a translator key the film is still added and the studio says what is missing', async ({ page, context }) => {
+  await isolate(context);
+  (await fakeHelper(context, CAPTIONS)).on = true;
+  await page.goto('/?view=studio');
+  await page.getByRole('button', { name: 'Pracuj bez pokoju' }).click();
+  await nav(page, 'Projekty');
+  await page.getByRole('textbox', { name: 'Link do filmu na YouTube' }).fill('https://www.youtube.com/watch?v=AbCdEfGhIjk');
+  await page.getByRole('button', { name: 'Dodaj film', exact: true }).click();
+  await expect(page.getByText('Film jest w studiu, zostało tłumaczenie.')).toBeVisible({ timeout: 30_000 });
 });

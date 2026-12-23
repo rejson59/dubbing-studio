@@ -84,6 +84,7 @@ import {
   type TeamAiProvider,
   type TeamPoolStatus,
 } from '../lib/teamAiPool';
+import { POOL_DUBBING_HINT, translateInParts, type DubLine } from '../lib/dubbingPrompt';
 import {
   estimateMonoWavBytes,
   mergeChunkedDubCues,
@@ -127,6 +128,8 @@ interface AutoDubModalProps {
   collabSession?: CollabSession | null;
   initialFile?: File | null;
   initialScan?: EmbeddedSubtitleResult | null;
+  /** Run and apply by itself, e.g. for a film added from a YouTube link. Stops when it needs a person. */
+  auto?: boolean;
   onClose: () => void;
   onApply: (payload: AutoDubApplyPayload) => void;
   onNotify: (text: string, tone?: 'ok' | 'warn' | 'info') => void;
@@ -144,6 +147,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
   collabSession = null,
   initialFile,
   initialScan,
+  auto = false,
   onClose,
   onApply,
   onNotify,
@@ -581,6 +585,21 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
         : detectTextLanguage(joinedSample);
     setDetectedLang(langCode);
 
+    const profileOf = new Map(detectedProfiles.map((p) => [p.speakerIndex, p]));
+    const lines: DubLine[] = resolved.map((r) => {
+      const who = profileOf.get(r.speakerIndex);
+      return {
+        start: r.start,
+        end: r.end,
+        text: r.text,
+        ...(who && detectedProfiles.length > 1
+          ? { speaker: `${who.label}${who.avgPitchHz ? ` (${who.avgPitchHz < 155 ? 'niski' : who.avgPitchHz > 200 ? 'wysoki' : 'średni'} głos)` : ''}` }
+          : {}),
+      };
+    });
+    const showPart = (done: number, total: number) =>
+      setProgress((p) => ({ stage: p?.stage ?? 'Tłumaczenie…', pct: 40 + Math.round((done / total) * 55), detail: `${done} z ${total} kwestii` }));
+
     let plTexts = resolved.map((r) => r.text);
     let translationFailedMsg: string | null = null;
     if (autoTranslate && langCode !== 'pl') {
@@ -598,19 +617,26 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
               pct: 45,
               detail: `${resolved.length} kwestii · round-robin (Groq / Gemini)`,
             });
-            const tr = await runTeamPoolTranslate({
-              session: collabSession,
-              provider: poolPreferred,
-              allowFallback: true,
-              cues: resolved.map((r) => ({ start: r.start, end: r.end, text: r.text })),
-              sourceLang: langCode,
-              adaptLength,
-              geminiModel,
-              groqChatModel,
-              glossaryPrompt,
-              signal: ac.signal,
-            });
-            plTexts = tr.translations;
+            let tr!: Awaited<ReturnType<typeof runTeamPoolTranslate>>;
+            plTexts = await translateInParts(
+              lines,
+              async (part) => {
+                tr = await runTeamPoolTranslate({
+                  session: collabSession,
+                  provider: poolPreferred,
+                  allowFallback: true,
+                  cues: part.map(({ start, end, text }) => ({ start, end, text })),
+                  sourceLang: langCode,
+                  adaptLength,
+                  geminiModel,
+                  groqChatModel,
+                  glossaryPrompt: `${POOL_DUBBING_HINT}\n${glossaryPrompt ?? ''}`,
+                  signal: ac.signal,
+                });
+                return tr.translations;
+              },
+              showPart
+            );
             if (tr.fallbackFrom) {
               setFallbackNotice(
                 `Automatyczny fallback w puli: ${tr.fallbackFrom.toUpperCase()} → ${tr.providerUsed.toUpperCase()} (${tr.ownerLabel})`
@@ -640,17 +666,26 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
               pct: 40,
               detail: `${resolved.length} kwestii · bez obciążania laptopa`,
             });
-            const tr = await runGroqTranslateCues({
-              apiKey: groqKey,
-              model: groqChatModel,
-              cues: resolved.map((r) => ({ start: r.start, end: r.end, text: r.text })),
-              sourceLang: langCode,
-              adaptLength,
-              glossaryPrompt,
-              signal: ac.signal,
-            });
-            plTexts = tr.translations;
-            setProgress({ stage: 'Gotowe tłumaczenie PL!', pct: 95, detail: tr.modelUsed });
+            let modelUsed = groqChatModel;
+            plTexts = await translateInParts(
+              lines,
+              async (part, previous) => {
+                const tr = await runGroqTranslateCues({
+                  apiKey: groqKey,
+                  model: groqChatModel,
+                  cues: part,
+                  previous,
+                  sourceLang: langCode,
+                  adaptLength,
+                  glossaryPrompt,
+                  signal: ac.signal,
+                });
+                modelUsed = tr.modelUsed;
+                return tr.translations;
+              },
+              showPart
+            );
+            setProgress({ stage: 'Gotowe tłumaczenie PL!', pct: 95, detail: modelUsed });
           } catch (err) {
             if ((err as Error)?.name === 'AbortError') throw err;
             translationFailedMsg = err instanceof Error ? err.message : String(err);
@@ -666,15 +701,21 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
             pct: 40,
             detail: `${resolved.length} kwestii · bez obciążania laptopa`,
           });
-          plTexts = await runGeminiTranslateCues({
-            apiKey: geminiKey,
-            model: geminiModel,
-            cues: resolved.map((r) => ({ start: r.start, end: r.end, text: r.text })),
-            sourceLang: langCode,
-            adaptLength,
-            glossaryPrompt,
-            signal: ac.signal,
-          });
+          plTexts = await translateInParts(
+            lines,
+            (part, previous) =>
+              runGeminiTranslateCues({
+                apiKey: geminiKey,
+                model: geminiModel,
+                cues: part,
+                previous,
+                sourceLang: langCode,
+                adaptLength,
+                glossaryPrompt,
+                signal: ac.signal,
+              }),
+            showPart
+          );
           setProgress({ stage: 'Gotowe tłumaczenie PL!', pct: 95, detail: geminiModel });
         } catch (err) {
           if ((err as Error)?.name === 'AbortError') throw err;
@@ -775,12 +816,25 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
           color: '#f4f4f5',
           avatarEmoji: '🎙️',
           avgPitchHz: 165,
-          recommendedPreset: 'clean',
         },
       ];
 
+      const names = [...new Set(scan.cues.map((c) => c.speaker).filter((n): n is string => Boolean(n)))];
+      const signed = names.length > 0 && scan.cues.filter((c) => c.speaker).length >= scan.cues.length * 0.6;
+      if (signed) {
+        const palette = ['#f4f4f5', '#f43f5e', '#38d9a9', '#b197fc', '#ffa94d', '#74c0fc'];
+        profiles = [...names, ...(scan.cues.every((c) => c.speaker) ? [] : ['Inny głos'])].map((label, i) => ({
+          speakerIndex: i,
+          label,
+          color: palette[i % palette.length],
+          avatarEmoji: '🎙️',
+          avgPitchHz: 0,
+        }));
+        assigned = scan.cues.map((c) => ({ start: c.start, end: c.end, text: c.text, speakerIndex: c.speaker ? names.indexOf(c.speaker) : names.length, pitchHz: undefined }));
+      }
+
       // Jeśli klip ma też audio i użytkownik chce wykryć mówców — dopasujemy po F0!
-      if (hasMedia && speakerMode !== 1) {
+      if (!signed && hasMedia && speakerMode !== 1) {
         try {
           const audio16k = await loadWorkingAudio16k();
           const diarized = assignSpeakersByVoice(audio16k, 16000, scan.cues, speakerMode);
@@ -799,7 +853,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
 
       const trkLang = scan.tracks.find((t) => t.id === scan.selectedTrackId)?.language;
       const lang = sourceLang !== 'auto' ? sourceLang : trkLang && trkLang !== 'und' ? trkLang : 'auto';
-      await translateAndPrepare(assigned, profiles, lang, `Osadzone napisy (${scan.container.toUpperCase()})`);
+      await translateAndPrepare(assigned, profiles, lang, scan.note ?? `Osadzone napisy (${scan.container.toUpperCase()})`);
     } catch (e) {
       if ((e as Error)?.name !== 'AbortError') {
         setError(e instanceof Error ? e.message : 'Błąd przetwarzania osadzonych napisów.');
@@ -1298,7 +1352,6 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
               color: palette[i % palette.length],
               avatarEmoji: '🎙️',
               avgPitchHz: 140 + (i % 5) * 35,
-              recommendedPreset: 'clean',
             }))
           : [
               {
@@ -1307,7 +1360,6 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                 color: '#f4f4f5',
                 avatarEmoji: '🎙️',
                 avgPitchHz: 165,
-                recommendedPreset: 'clean',
               },
             ];
       const spkIdx = new Map(uniqueSpeakers.map((n, i) => [n, i]));
@@ -1352,6 +1404,51 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
     }
   };
 
+  // Automatic run: pick a translator, work, put the lines on the timeline. Any problem leaves the window open.
+  const [autoStep, setAutoStep] = useState<'pick' | 'ready' | 'running' | 'off'>(auto ? 'pick' : 'off');
+  const [needsKey, setNeedsKey] = useState(false);
+  useEffect(() => {
+    if (autoStep !== 'pick') return;
+    let alive = true;
+    void (async () => {
+      const captionLang = initialScan?.tracks[0]?.language;
+      let found = captionLang === 'pl';
+      if (!found && (geminiKey.trim() || groqKey.trim())) {
+        setEngineMode('cloud');
+        setCloudProvider(geminiKey.trim() ? 'gemini' : 'groq');
+        found = true;
+      }
+      if (!found && collabSession) {
+        const status = await fetchTeamPoolStatus(collabSession).catch(() => null);
+        if (!alive) return;
+        if (status?.fairShareEligible) {
+          setPoolStatus(status);
+          setEngineMode('pool');
+          found = true;
+        }
+      }
+      if (!alive) return;
+      setNeedsKey(!found);
+      setAutoStep(found ? 'ready' : 'off');
+    })();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStep]);
+  useEffect(() => {
+    if (autoStep === 'ready' && !scanning) {
+      setAutoStep('running');
+      void (scan && scan.cues.length > 0 ? runFromEmbedded() : runFromVoicesAi());
+    } else if (autoStep === 'running' && !busy) {
+      setAutoStep('off');
+      if (error || previewCues.length === 0) return;
+      onApply({ cues: previewCues, speakers, sourceLang: detectedLang, mode: 'replace' });
+      onClose();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStep, scanning, busy]);
+
   const shortenedCount = useMemo(() => previewCues.filter((c) => c.shortened).length, [previewCues]);
   const fastCount = useMemo(() => previewCues.filter((c) => c.tooFast).length, [previewCues]);
 
@@ -1388,6 +1485,13 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto p-5 text-xs">
+          {needsKey && previewCues.length === 0 && (
+            <div role="status" className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-sm text-[var(--text-primary)]">
+              Film jest w studiu, zostało tłumaczenie. Dodaj poniżej darmowy klucz Gemini lub Groq (tylko za pierwszym razem) i kliknij{' '}
+              {scan && scan.cues.length > 0 ? '„Przetłumacz wykryte na PL”' : 'przycisk rozpoznawania mowy'}. Następne filmy przetłumaczą się już same.
+            </div>
+          )}
+
           {/* Status skanu kontenera */}
           <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-3.5">
             {scanning ? (
@@ -1406,7 +1510,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                   <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-400" />
                   <div>
                     <div className="font-bold">
-                      Wykryto osadzone napisy ({scan.cues.length} kwestii · {scan.container.toUpperCase()})
+                      {scan.note ?? 'Wykryto osadzone napisy'} ({scan.cues.length} kwestii)
                     </div>
                     <div className="text-[12px] text-emerald-300/80">
                       Ścieżki: {scan.tracks.map((t) => `${t.language.toUpperCase()} (${t.codec})`).join(', ')}
@@ -2339,14 +2443,14 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                           })
                         );
                         onNotify(
-                          `Dopasowano ${mapped.size} mówców po wysokości głosu (F0) do obsady (${project.seriesId === 'helluva-boss' ? 'Piekielny Szef' : 'Łapy Oczyszczenia'}).`,
+                          `Dopasowano ${mapped.size} mówców po wysokości głosu (F0) do obsady (Łapy Oczyszczenia).`,
                           'ok'
                         );
                       }}
                       className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/45 bg-[var(--accent)]/18 px-2.5 py-0.5 text-[12px] font-bold text-[var(--accent-ink)] transition hover:bg-[var(--accent)]/30"
                       title="Automatycznie dopasuj wykryte głosy (Mówca 1/2/…) po wysokości F0 do postaci z obsady serialu"
                     >
-                      <Users className="h-3 w-3" /> Dopasuj do obsady ({project.seriesId === 'helluva-boss' ? 'Piekielny Szef' : 'Łapy Oczyszczenia'})
+                      <Users className="h-3 w-3" /> Dopasuj do obsady (Łapy Oczyszczenia)
                     </button>
                   </div>
                 </div>

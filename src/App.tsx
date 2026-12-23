@@ -12,7 +12,6 @@ import type {
   SfxClip,
   StudioView,
   VoiceEffectSettings,
-  VoicePresetId,
   VoiceSampleRecord,
 } from './types/dubbing';
 import { useAdrCountIn } from './hooks/useAdrCountIn';
@@ -104,18 +103,21 @@ import {
 import type { ActiveMicSession } from './lib/micRecorder';
 import { buildRestoredProject } from './lib/projectDiff';
 import type { ProjectAction } from './components/ProjectsView';
-import { createMeetProject, isVideoFile, matchMeetClip, type MeetClip, titleFromFileName } from './lib/meetClips';
+import { createMeetProject, isVideoFile, matchMeetClip, meetProjectIdOfYouTube, type MeetClip, titleFromFileName } from './lib/meetClips';
 import { PAWS_ROSTER } from './lib/castRoster';
 import { exportProjectArchive, importProjectArchive } from './lib/projectArchive';
 import type { ProjectRow } from './lib/projectList';
 import { importVideoFile, MAX_ROOM_FILE_BYTES, withVideo } from './lib/videoImport';
+import { useYouTubeImport } from './hooks/useYouTubeImport';
+import type { YouTubeDownload } from './lib/youtubeHelper';
+import { extractYouTubeVideoId } from './lib/youtube';
 import {
   applyPawsOfPurityPilotScript,
   shouldAutoLoadPawsPilot,
   shouldAutoUpgradePawsPilotTiming,
 } from './lib/pawsOfPurityPilotScript';
 import { applySafeQaFixes, runProjectQa } from './lib/qa';
-import { cloneVoicePreset } from './lib/voicePresets';
+import { characterFx, describeFx, dropOldPresets } from './lib/originalVoice';
 import { calcAutoFitSpeed, clamp, estimatePolishDuration, getCueEffectiveDuration, uid } from './lib/timecode';
 import type { TranscriptCue } from './lib/transcript';
 import { STUDIO_COMMANDS } from './lib/commandPalette';
@@ -139,7 +141,7 @@ const BoothView = lazy(() => import('./components/BoothView').then((m) => ({ def
 const TasksView = lazy(() => import('./components/TasksView').then((m) => ({ default: m.TasksView })));
 const HistoryModal = lazy(() => import('./components/HistoryModal').then((m) => ({ default: m.HistoryModal })));
 const CastingView = lazy(() => import('./components/CastingView').then((m) => ({ default: m.CastingView })));
-const DiscordBotModal = lazy(() => import('./components/DiscordBotModal').then((m) => ({ default: m.DiscordBotModal })));
+const DiscordView = lazy(() => import('./components/DiscordView').then((m) => ({ default: m.DiscordView })));
 const CollabModal = lazy(() => import('./components/CollabModal').then((m) => ({ default: m.CollabModal })));
 const TeleprompterModal = lazy(() => import('./components/TeleprompterModal').then((m) => ({ default: m.TeleprompterModal })));
 const ScratchpadModal = lazy(() => import('./components/ScratchpadModal').then((m) => ({ default: m.ScratchpadModal })));
@@ -226,7 +228,6 @@ export default function App() {
   const [measuringLoudness, setMeasuringLoudness] = useState(false);
 
   // Modals
-  const [discordBotOpen, setDiscordBotOpen] = useState(false);
   const [videoUpload, setVideoUpload] = useState<{ done: number; total: number; name: string } | null>(null);
   /** Grows when files arrive from the room, so the player looks for the video again. */
   const [mediaRevision, setMediaRevision] = useState(0);
@@ -271,6 +272,7 @@ export default function App() {
   }, [theme]);
   const toggleTheme = useCallback(() => setTheme((t) => (t === 'dark' ? 'light' : 'dark')), []);
   const [autoDubOpen, setAutoDubOpen] = useState(false);
+  const [autoDubAuto, setAutoDubAuto] = useState(false);
   const [autoDubFile, setAutoDubFile] = useState<File | null>(null);
   const [autoDubScan, setAutoDubScan] = useState<EmbeddedSubtitleResult | null>(null);
   const [clipboardCue, setClipboardCue] = useState<CueClipboardPayload | null>(null);
@@ -1041,7 +1043,6 @@ export default function App() {
         color: string;
         avatarEmoji: string;
         avatarUrl?: string;
-        defaultVoicePreset: VoicePresetId;
         actorName: string;
         suggestedPitchHz: number;
       }>
@@ -1058,7 +1059,6 @@ export default function App() {
               avatarEmoji: a.avatarEmoji,
               avatarUrl: a.avatarUrl ?? nextChars[existingIdx].avatarUrl,
               actorName: a.actorName || nextChars[existingIdx].actorName,
-              defaultVoicePreset: a.defaultVoicePreset,
               demoPitchHz: a.suggestedPitchHz,
             };
           } else {
@@ -1070,7 +1070,6 @@ export default function App() {
               avatarEmoji: a.avatarEmoji,
               avatarUrl: a.avatarUrl,
               actorName: a.actorName,
-              defaultVoicePreset: a.defaultVoicePreset,
               demoPitchHz: a.suggestedPitchHz,
               muted: false,
               solo: false,
@@ -1088,40 +1087,37 @@ export default function App() {
     [commitProject, notify]
   );
 
+  /** The sound becomes part of the role: every cue it has now and every cue added later gets it. */
+  const applyFxToCharacter = useCallback(
+    (characterId: string, fx: VoiceEffectSettings) => {
+      commitProject((prev) => ({
+        ...prev,
+        characters: prev.characters.map((c) => (c.id === characterId ? { ...c, voiceFx: { ...fx } } : c)),
+        cues: prev.cues.map((c) => (c.characterId === characterId ? { ...c, voiceEffects: { ...fx } } : c)),
+      }));
+      clearVoiceCache();
+    },
+    [commitProject]
+  );
+
   const handleApplySuggestedFx = useCallback(
-    (
-      characterName: string,
-      suggestedFx: { pitchSemitones: number; eqLowDb: number; eqHighDb: number; presetId: VoicePresetId }
-    ) => {
-      const target = projectRef.current.characters.find(
-        (c) => c.name.toLowerCase() === characterName.toLowerCase()
-      );
+    (characterName: string, suggestedFx: VoiceEffectSettings) => {
+      const target = projectRef.current.characters.find((c) => c.name.toLowerCase() === characterName.toLowerCase());
       if (!target) {
         notify(`Najpierw dodaj postać „${characterName}” do obsady (np. przyciskiem „Wrzuć najlepszą obsadę”).`, 'info');
         return;
       }
-      const nextFx: VoiceEffectSettings = {
-        ...cloneVoicePreset(suggestedFx.presetId),
-        pitchSemitones: suggestedFx.pitchSemitones,
-        eqLowDb: suggestedFx.eqLowDb,
-        eqHighDb: suggestedFx.eqHighDb,
-      };
-      commitProject((prev) => ({
-        ...prev,
-        characters: prev.characters.map((ch) =>
-          ch.id === target.id
-            ? { ...ch, defaultVoicePreset: suggestedFx.presetId, updatedAt: Date.now() }
-            : ch
-        ),
-        cues: prev.cues.map((q) =>
-          q.characterId === target.id ? { ...q, voiceEffects: { ...nextFx }, updatedAt: Date.now() } : q
-        ),
-      }));
-      clearVoiceCache();
-      notify(`Zastosowano sugerowane FX do roli „${target.name}” (${suggestedFx.presetId}, ${suggestedFx.pitchSemitones > 0 ? '+' : ''}${suggestedFx.pitchSemitones} st).`, 'ok');
+      applyFxToCharacter(target.id, { ...suggestedFx, matchedTo: target.name });
+      notify(`Dopasowano głos roli „${target.name}” do oryginału: ${describeFx(suggestedFx)}.`, 'ok');
     },
-    [commitProject, notify]
+    [applyFxToCharacter, notify]
   );
+
+  // Ready-made effects from old templates (e.g. a radio filter for Rico) are gone.
+  useEffect(() => {
+    if (dropOldPresets(project) !== project) commitProject(dropOldPresets);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.cues, commitProject]);
 
   const handleAutoFitCueSpeed = useCallback(
     (cueId: string) => {
@@ -1283,7 +1279,6 @@ export default function App() {
         role: 'Głos główny',
         color: CHAR_PALETTE[0],
         avatarEmoji: '🎙️',
-        defaultVoicePreset: 'clean',
         demoPitchHz: 165,
         muted: false,
         solo: false,
@@ -1305,7 +1300,7 @@ export default function App() {
         fadeInSec: 0.03,
         fadeOutSec: 0.05,
         clipGain: 1,
-        voiceEffects: cloneVoicePreset(char.defaultVoicePreset),
+        voiceEffects: characterFx(char),
       };
       commitProject((prev) => ({
         ...prev,
@@ -1776,6 +1771,59 @@ export default function App() {
     [roomProjects, catalogState.castBindings, loadLatestProject, changeProject, refreshRoomLists, notify, openProject, stopPlayback, mixCacheRef, captureOriginalVoices]
   );
 
+  /** A film from a link becomes a project of its own, and its lines are translated and laid out by themselves. */
+  const addYouTubeFilm = useCallback(
+    async (youtubeId: string | null, film: Pick<YouTubeDownload, 'title' | 'video' | 'roomCopy' | 'audio' | 'captions'>) => {
+      if (activeMicRef.current) throw new Error('Najpierw zakończ nagrywanie, potem dodaj film.');
+      const session = collabSessionRef.current;
+      // The same link again joins the project it already has.
+      const meetId = youtubeId ? meetProjectIdOfYouTube(youtubeId) : undefined;
+      const known = youtubeId
+        ? (projects.find((p) => p.video.youtubeId === youtubeId)?.id ?? roomProjects.find((r) => r.project_id === meetId)?.project_id)
+        : undefined;
+      const base = known ? await loadLatestProject(known) : createBlankProject(film.title);
+      const video = await importVideoFile(film.video, film.audio);
+      if (projectRef.current.id === base.id) {
+        stopPlayback();
+        mixCacheRef.current = null;
+        clearVoiceCache();
+      }
+      const saved = await changeProject(base, (p) =>
+        withVideo(youtubeId ? { ...p, video: { ...p.video, youtubeId, youtubeTitle: film.title, youtubeMuted: true } } : p, video)
+      );
+      if (!openProject(projectRef.current.id === saved.id ? projectRef.current : saved, { view: 'studio' })) return;
+
+      if (session) {
+        // The crew gets a copy that fits in the room, under the same id.
+        const shared = film.video.size <= MAX_ROOM_FILE_BYTES ? film.video : film.roomCopy;
+        if (shared) void uploadAndBroadcastAudio(video.videoId, shared, 'original', video.fileName, video.durationSec);
+        else notify('Film jest za duży, żeby wysłać go ekipie. Zobaczą podgląd z YouTube, a pełny plik dodadzą tym samym linkiem.', 'warn');
+        if (video.soundId && film.audio) void uploadAndBroadcastAudio(video.soundId, film.audio, 'original', video.fileName, video.durationSec);
+        void refreshRoomLists(session);
+      }
+      if (saved.cues.length > 0) {
+        notify('Film jest w projekcie. Kwestie zostały bez zmian.', 'ok');
+        return;
+      }
+      setAutoDubFile(film.audio ? new File([film.audio], 'dzwiek.m4a', { type: 'audio/mp4' }) : film.video);
+      setAutoDubScan(
+        film.captions
+          ? {
+              container: 'mp4',
+              tracks: [{ id: 'youtube', language: film.captions.language, codec: 'YouTube', format: 'unknown', extractable: true, cueCount: film.captions.cues.length }],
+              selectedTrackId: 'youtube',
+              cues: film.captions.cues,
+              note: film.captions.automatic ? 'Automatyczna transkrypcja z YouTube' : 'Napisy z YouTube',
+            }
+          : null
+      );
+      setAutoDubAuto(true);
+      setAutoDubOpen(true);
+    },
+    [projects, roomProjects, loadLatestProject, changeProject, openProject, stopPlayback, mixCacheRef, uploadAndBroadcastAudio, refreshRoomLists, notify]
+  );
+  const youtube = useYouTubeImport(addYouTubeFilm);
+
   const handleImportBackup = useCallback(
     async (file: File) => {
       try {
@@ -1994,7 +2042,6 @@ export default function App() {
               role: 'Postać z importu',
               color: CHAR_PALETTE[chars.length % CHAR_PALETTE.length],
               avatarEmoji: '🎙️',
-              defaultVoicePreset: 'clean',
               demoPitchHz: 140 + (chars.length % 5) * 35,
               muted: false,
               solo: false,
@@ -2013,7 +2060,6 @@ export default function App() {
             role: 'Głos główny',
             color: CHAR_PALETTE[0],
             avatarEmoji: '🎙️',
-            defaultVoicePreset: 'clean',
             demoPitchHz: 165,
             muted: false,
             solo: false,
@@ -2039,7 +2085,7 @@ export default function App() {
           fadeInSec: 0.03,
           fadeOutSec: 0.05,
           clipGain: 1,
-          voiceEffects: cloneVoicePreset(ch.defaultVoicePreset),
+          voiceEffects: characterFx(ch),
         };
       });
 
@@ -2080,7 +2126,6 @@ export default function App() {
             role: spk.avgPitchHz ? `Głos ~${spk.avgPitchHz} Hz` : 'Rola dubbingowa',
             color: spk.color,
             avatarEmoji: spk.avatarEmoji,
-            defaultVoicePreset: spk.recommendedPreset,
             demoPitchHz: spk.avgPitchHz || 165,
             muted: false,
             solo: false,
@@ -2100,7 +2145,6 @@ export default function App() {
           role: 'Głos główny',
           color: CHAR_PALETTE[0],
           avatarEmoji: '🎙️',
-          defaultVoicePreset: 'clean',
           demoPitchHz: 165,
           muted: false,
           solo: false,
@@ -2130,7 +2174,7 @@ export default function App() {
           fadeInSec: 0.02,
           fadeOutSec: 0.04,
           clipGain: 1,
-          voiceEffects: cloneVoicePreset(ch.defaultVoicePreset),
+          voiceEffects: characterFx(ch),
         };
       });
 
@@ -2188,7 +2232,6 @@ export default function App() {
         [historyOpen, () => setHistoryOpen(false)],
         [helpOpen, () => setHelpOpen(false)],
         [inboxOpen, () => setInboxOpen(false)],
-        [discordBotOpen, () => setDiscordBotOpen(false)],
         [collabOpen, () => setCollabOpen(false)],
         [mobileInspectorOpen, () => setMobileInspectorOpen(false)],
       ];
@@ -2196,7 +2239,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [historyOpen, helpOpen, inboxOpen, discordBotOpen, collabOpen, mobileInspectorOpen]);
+  }, [historyOpen, helpOpen, inboxOpen, collabOpen, mobileInspectorOpen]);
 
   const handlePaletteCommand = useCallback(
     (cmdId: string) => {
@@ -2368,7 +2411,7 @@ export default function App() {
           setInspectorTab('sfx');
           break;
         case 'project.discordBot':
-          setDiscordBotOpen(true);
+          setView('discord');
           break;
         case 'project.projects':
           setView('projects');
@@ -2671,7 +2714,7 @@ export default function App() {
     onRedo: handleRedo,
     onOpenCollab: () => setCollabOpen(true),
     onOpenProjects: () => setView('projects'),
-    onOpenDiscordBot: () => setDiscordBotOpen(true),
+    onOpenDiscordBot: () => setView('discord'),
     onCopyProjectDiscord: async () => {
       const text = buildProjectDiscordSummary(project);
       try {
@@ -2832,13 +2875,16 @@ export default function App() {
                 onMeasureLoudness={handleMeasureLoudness}
                 onUpdateCue={updateCue}
                 onUpdateCueFx={updateCueFx}
+                voiceSamples={voiceSamples}
+                loadSampleAudio={async (id) => {
+                  const session = collabSessionRef.current;
+                  const local = await loadMediaBlob(id).catch(() => null);
+                  if (local || !session || !(await downloadSingleRoomAudio(session, id))) return local;
+                  return loadMediaBlob(id).catch(() => null);
+                }}
                 onApplyFxToCharacter={(charId, fx) => {
-                  commitProject((prev) => ({
-                    ...prev,
-                    cues: prev.cues.map((c) => (c.characterId === charId ? { ...c, voiceEffects: { ...fx } } : c)),
-                  }));
-                  clearVoiceCache();
-                  notify('Zastosowano preset DSP do wszystkich kwestii tej postaci.', 'ok');
+                  applyFxToCharacter(charId, fx);
+                  notify('Cała rola ma teraz to brzmienie, nowe kwestie też je dostaną.', 'ok');
                 }}
                 onRecordCue={(cueId) => toggleRecordForCue(cueId)}
                 onUploadCueAudio={async (cueId, file) => {
@@ -2995,17 +3041,6 @@ export default function App() {
                   cues: moveCuesToCharacter(p.cues, ids, characterId),
                 }));
                 notify(`Przeniesiono ${ids.length} kwestii na postać „${target?.name ?? '?'}”.`, 'ok');
-              }}
-              onBatchApplyPreset={(ids, presetId) => {
-                const set = new Set(ids);
-                const nextFx = cloneVoicePreset(presetId);
-                commitProject((p) => ({
-                  ...p,
-                  cues: p.cues.map((c) =>
-                    set.has(c.id) && !c.locked ? { ...c, voiceEffects: { ...nextFx } } : c
-                  ),
-                }));
-                notify(`Zastosowano preset głosu do ${ids.length} kwestii.`, 'ok');
               }}
               onBatchSelectCues={(ids) => {
                 setSelectedCueIds(ids);
@@ -3183,7 +3218,6 @@ export default function App() {
                 role: 'Rola epizodyczna',
                 color: CHAR_PALETTE[idx % CHAR_PALETTE.length],
                 avatarEmoji: '🎭',
-                defaultVoicePreset: 'clean',
                 demoPitchHz: 130 + (idx % 5) * 40,
                 muted: false,
                 solo: false,
@@ -3208,14 +3242,6 @@ export default function App() {
                 cues: p.cues.map((q) => (q.characterId === charId ? { ...q, characterId: fallback.id } : q)),
               }));
               notify('Usunięto postać i przeniesiono jej kwestie.', 'info');
-            }}
-            onApplyPresetToCharCues={(charId: string, presetId: VoicePresetId) => {
-              commitProject((p) => ({
-                ...p,
-                cues: p.cues.map((q) => (q.characterId === charId ? { ...q, voiceEffects: cloneVoicePreset(presetId) } : q)),
-              }));
-              clearVoiceCache();
-              notify('Zastosowano preset do wszystkich kwestii postaci.', 'ok');
             }}
             onJumpToNextUnrecorded={(charId) => jumpNextUnrecorded(charId)}
             onOpenCasting={() => setView('casting')}
@@ -3371,6 +3397,18 @@ export default function App() {
               inRoom={Boolean(collabSession)}
               loading={roomListLoading}
               upload={videoUpload}
+              youtube={{
+                progress: youtube.progress,
+                error: youtube.error,
+                helper: youtube.helper,
+                onStart: youtube.start,
+                onCancel: youtube.cancel,
+                onFile: (file, link) => {
+                  addYouTubeFilm(extractYouTubeVideoId(link), { title: titleFromFileName(file.name), video: file, roomCopy: null, audio: null, captions: null }).catch((e) =>
+                    notify(e instanceof Error ? e.message : 'Nie udało się dodać filmu.', 'warn')
+                  );
+                },
+              }}
               onUploadVideos={(files) => void handleUploadVideos(files)}
               onCreate={() => {
                 const day = new Date().toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' });
@@ -3392,6 +3430,14 @@ export default function App() {
         </div>
       )}
 
+      {view === 'discord' && (
+        <div className="studio-island min-h-0 flex-1 overflow-hidden">
+          <Suspense fallback={<p className="p-6 text-sm text-[var(--text-secondary)]">Ładowanie…</p>}>
+            <DiscordView currentProject={project} onNotify={notify} />
+          </Suspense>
+        </div>
+      )}
+
       {/* Mobile Bottom Dock (< md) */}
       <StudioMobileNav view={view} onViewChange={setView} />
       </div>
@@ -3404,12 +3450,6 @@ export default function App() {
             onClose={() => setHistoryOpen(false)}
             onRestore={handleRestoreVersion}
           />
-        </Suspense>
-      )}
-
-      {discordBotOpen && (
-        <Suspense fallback={null}>
-          <DiscordBotModal open currentProject={project} onClose={() => setDiscordBotOpen(false)} onNotify={notify} />
         </Suspense>
       )}
 
@@ -3521,7 +3561,11 @@ export default function App() {
             collabSession={collabSession}
             initialFile={autoDubFile}
             initialScan={autoDubScan}
-            onClose={() => setAutoDubOpen(false)}
+            auto={autoDubAuto}
+            onClose={() => {
+              setAutoDubOpen(false);
+              setAutoDubAuto(false);
+            }}
             onApply={handleApplyAutoDub}
             onNotify={notify}
           />

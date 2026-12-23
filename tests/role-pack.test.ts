@@ -11,7 +11,6 @@ const baseChar: DubCharacter = {
   id: 'mylo',
   name: 'Mylo Weathers',
   role: 'Główna',
-  defaultVoicePreset: 'clean',
   demoPitchHz: 150,
   pan: 0,
   color: '#e35b64',

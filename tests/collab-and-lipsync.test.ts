@@ -42,7 +42,6 @@ function makeProj(overrides: Partial<DubbingProject> = {}): DubbingProject {
         role: '',
         color: '#ff334b',
         avatarEmoji: '📻',
-        defaultVoicePreset: 'radio',
         demoPitchHz: 165,
         muted: false,
         solo: false,
@@ -69,7 +68,7 @@ function makeProj(overrides: Partial<DubbingProject> = {}): DubbingProject {
         fadeOutSec: 0.04,
         clipGain: 1,
         voiceEffects: {
-          presetId: 'radio',
+          presetId: 'original',
           pitchSemitones: 0,
           speed: 1,
           gain: 1,
@@ -106,7 +105,7 @@ function makeProj(overrides: Partial<DubbingProject> = {}): DubbingProject {
         fadeOutSec: 0.04,
         clipGain: 1,
         voiceEffects: {
-          presetId: 'radio',
+          presetId: 'original',
           pitchSemitones: 0,
           speed: 1,
           gain: 1,

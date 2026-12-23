@@ -22,7 +22,7 @@ Wspólne, przeglądarkowe studio dubbingowe z pokojami na żywo (link + PIN), wi
   - Monitor wideo z filmstripem, napisami, bezpiecznymi kadrami (`9:16` / `16:9`), ADR Streamerem i pętlą kwestii.
   - Wielościeżkowa oś czasu (drag-and-drop, trim, fade, split, lock, markery, SFX, muzyka z krzywą duckingu).
   - Nagrywanie z mikrofonu z VU-metrem, auto-przycinaniem ciszy, Teleprompterem (1 ciągłe nagranie → auto-cięcie) i bankiem Scratchpad.
-  - Silnik Web Audio DSP: 17 presetów, noise gate, kompresor, de-esser, 4-pasmowy EQ, pitch shift (OLA), echo, pogłos (5 pomieszczeń), filtry, vocal-cut (M&E), normalizacja BS.1770 LUFS.
+  - Silnik Web Audio DSP: dopasowanie głosu aktora do zmierzonego oryginału postaci, noise gate, kompresor, de-esser, 4-pasmowy EQ, pitch shift (OLA), echo, pogłos (5 pomieszczeń), filtry, vocal-cut (M&E), normalizacja BS.1770 LUFS.
   - **Auto-Dub AI**: wykrywanie osadzonych napisów (`MP4/MOV`, `MKV/WebM`), lokalny Whisper (`wasm`+`q8`), diaryzacja po F0 oraz tłumaczenie PL (`NLLB-200` / `M2M-100`).
   - Eksport: **MP4 (H.264/AAC via WebCodecs)** / **WebM**, **Master WAV 48 kHz** + stemy, **SRT/VTT/TXT** i `.dubbing.json`.
 - **Tryb lokalny**: przycisk „Pracuj bez pokoju” na ekranie wejścia. Projekty zostają wtedy tylko w przeglądarce (IndexedDB `dubbing-studio-db-v1`).
@@ -57,3 +57,11 @@ Aplikacja korzysta z odizolowanych zasobów z prefiksem **`haraka_`** w projekci
 ## Wdrożenie (GitHub Pages)
 
 Workflow `.github/workflows/pages.yml` po merge do gałęzi `main` uruchamia typecheck, testy, build i publikuje `dist/` pod adresem `https://rejson59.github.io/haraka-studio/`.
+
+## Film z YouTube
+
+W „Projektach” wystarczy wkleić link. Studio pobiera film w wybranej jakości i transkrypcję z czasami, tłumaczy ją pod dubbing (Gemini, Groq albo pula ekipy) i układa kwestie na osi. Gdy film nie ma napisów, rozpoznaje mowę.
+
+YouTube odrzuca pobieranie z serwerów, więc robi to pomocnik na komputerze użytkownika: `public/pomocnik/` (Deno, yt-dlp i ffmpeg). Słucha tylko na `127.0.0.1:47811` i odpowiada tylko stronom studia (`STUDIO_ORIGINS`). `Haraka-Pomocnik.bat` pobiera kod pomocnika z produkcji, więc po zmianie adresu studia trzeba poprawić oba pliki. Do pokoju idzie film do 24 MB, a przy większym jego mniejsza kopia.
+
+Dodawajcie tylko filmy, do których macie zgodę twórcy albo które robicie na własny użytek.

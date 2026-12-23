@@ -1,23 +1,6 @@
 const CUSTOM_AVATAR_STORAGE_KEY = 'haraka_character_avatars_v1';
 
 const NAME_TO_KEY_ALIASES: Record<string, string> = {
-  'blitzø': 'blitzo',
-  'blitzo': 'blitzo',
-  'blitz': 'blitzo',
-  'moxxie': 'moxxie',
-  'millie': 'millie',
-  'loona': 'loona',
-  'stolas': 'stolas',
-  'octavia': 'octavia',
-  'fizzarolli': 'fizzarolli',
-  'fizz': 'fizzarolli',
-  'verosika mayday': 'verosika',
-  'verosika': 'verosika',
-  'striker': 'striker',
-  'stella': 'stella',
-  'asmodeus (ozzie)': 'asmodeus',
-  'asmodeus': 'asmodeus',
-  'ozzie': 'asmodeus',
   'mylo weathers': 'mylo',
   'mylo': 'mylo',
   'sox': 'sox',

@@ -4,7 +4,7 @@
  * optionally pre-seed the series' character cast.
  */
 
-import type { DubCharacter, DubbingProject, VoicePresetId } from '../types/dubbing.ts';
+import type { DubCharacter, DubbingProject } from '../types/dubbing.ts';
 
 export interface SeriesCharacterSeed {
   key: string;
@@ -12,7 +12,6 @@ export interface SeriesCharacterSeed {
   role: string;
   color: string;
   avatarEmoji: string;
-  defaultVoicePreset: VoicePresetId;
   demoPitchHz: number;
 }
 
@@ -44,29 +43,15 @@ export interface SeriesCatalogEntry {
   seasons: SeriesSeasonEntry[];
 }
 
-const HELLUVA_CHARACTERS: SeriesCharacterSeed[] = [
-  { key: 'blitzo', name: 'Blitzø', role: 'Szef I.M.P. · Główny bohater', color: '#e35b64', avatarEmoji: '🦎', defaultVoicePreset: 'buddy', demoPitchHz: 170 },
-  { key: 'moxxie', name: 'Moxxie', role: 'Specjalista od broni · Analityk I.M.P.', color: '#f06595', avatarEmoji: '🎯', defaultVoicePreset: 'clean', demoPitchHz: 185 },
-  { key: 'millie', name: 'Millie', role: 'Wojowniczka I.M.P. · Serce zespołu', color: '#ff8787', avatarEmoji: '🪓', defaultVoicePreset: 'studio_pro', demoPitchHz: 235 },
-  { key: 'loona', name: 'Loona', role: 'Recepcjonistka I.M.P. · Hellhound', color: '#b197fc', avatarEmoji: '🐺', defaultVoicePreset: 'clean', demoPitchHz: 195 },
-  { key: 'stolas', name: 'Stolas', role: 'Książę Goetia · Ojciec Octavii', color: '#74c0fc', avatarEmoji: '🦉', defaultVoicePreset: 'studio_pro', demoPitchHz: 150 },
-  { key: 'octavia', name: 'Octavia', role: 'Córka Stolasa', color: '#d0bfff', avatarEmoji: '🌙', defaultVoicePreset: 'clean', demoPitchHz: 225 },
-  { key: 'fizzarolli', name: 'Fizzarolli', role: 'Gwiazda estrady · Przyjaciel Blitzø', color: '#63e6be', avatarEmoji: '🤡', defaultVoicePreset: 'buddy', demoPitchHz: 195 },
-  { key: 'verosika', name: 'Verosika Mayday', role: 'Gwiazda pop · Rywalka Blitzø', color: '#faa2c1', avatarEmoji: '💋', defaultVoicePreset: 'studio_pro', demoPitchHz: 230 },
-  { key: 'striker', name: 'Striker', role: 'Najemnik · Kowboj', color: '#ffa94d', avatarEmoji: '🐍', defaultVoicePreset: 'boss', demoPitchHz: 120 },
-  { key: 'stella', name: 'Stella', role: 'Żona Stolasa · Arystokratka Goetia', color: '#f8f0fc', avatarEmoji: '🦢', defaultVoicePreset: 'clean', demoPitchHz: 245 },
-  { key: 'asmodeus', name: 'Asmodeus (Ozzie)', role: 'Władca Kręgu Pożądania', color: '#a5d8ff', avatarEmoji: '🔥', defaultVoicePreset: 'boss', demoPitchHz: 112 },
-];
-
 const PAWS_CHARACTERS: SeriesCharacterSeed[] = [
-  { key: 'mylo', name: 'Mylo Weathers', role: 'Uczestnik programu Czysta Karta', color: '#e35b64', avatarEmoji: '🐱', defaultVoicePreset: 'clean', demoPitchHz: 195 },
-  { key: 'sox', name: 'Sox', role: 'Uczestnik programu Czysta Karta', color: '#ffa94d', avatarEmoji: '🧦', defaultVoicePreset: 'buddy', demoPitchHz: 185 },
-  { key: 'ivy', name: 'Ivy Evergreen', role: 'Uczestniczka programu Czysta Karta', color: '#63e6be', avatarEmoji: '🌿', defaultVoicePreset: 'clean', demoPitchHz: 240 },
-  { key: 'malachi', name: 'Malachi (Mal)', role: 'Jeden z pierwszych · Szuka Shiloh', color: '#74c0fc', avatarEmoji: '🐾', defaultVoicePreset: 'studio_pro', demoPitchHz: 165 },
-  { key: 'shiloh', name: 'Shiloh', role: 'Zaginiony przyjaciel Malachiego', color: '#d0bfff', avatarEmoji: '✨', defaultVoicePreset: 'clean', demoPitchHz: 210 },
-  { key: 'sonya', name: 'Sonya', role: 'Postać w placówce', color: '#faa2c1', avatarEmoji: '🎀', defaultVoicePreset: 'clean', demoPitchHz: 235 },
-  { key: 'rico', name: 'Rico', role: 'Antagonista · Prawa ręka Pana Howla', color: '#ff6b6b', avatarEmoji: '🦝', defaultVoicePreset: 'radio', demoPitchHz: 160 },
-  { key: 'mr-howl', name: 'Pan Howl (Mr. Howl)', role: 'Nadzorca programu Czysta Karta', color: '#d8c0c3', avatarEmoji: '👁️', defaultVoicePreset: 'boss', demoPitchHz: 115 },
+  { key: 'mylo', name: 'Mylo Weathers', role: 'Uczestnik programu Czysta Karta', color: '#e35b64', avatarEmoji: '🐱', demoPitchHz: 195 },
+  { key: 'sox', name: 'Sox', role: 'Uczestnik programu Czysta Karta', color: '#ffa94d', avatarEmoji: '🧦', demoPitchHz: 185 },
+  { key: 'ivy', name: 'Ivy Evergreen', role: 'Uczestniczka programu Czysta Karta', color: '#63e6be', avatarEmoji: '🌿', demoPitchHz: 240 },
+  { key: 'malachi', name: 'Malachi (Mal)', role: 'Jeden z pierwszych · Szuka Shiloh', color: '#74c0fc', avatarEmoji: '🐾', demoPitchHz: 165 },
+  { key: 'shiloh', name: 'Shiloh', role: 'Zaginiony przyjaciel Malachiego', color: '#d0bfff', avatarEmoji: '✨', demoPitchHz: 210 },
+  { key: 'sonya', name: 'Sonya', role: 'Postać w placówce', color: '#faa2c1', avatarEmoji: '🎀', demoPitchHz: 235 },
+  { key: 'rico', name: 'Rico', role: 'Antagonista · Prawa ręka Pana Howla', color: '#ff6b6b', avatarEmoji: '🦝', demoPitchHz: 160 },
+  { key: 'mr-howl', name: 'Pan Howl (Mr. Howl)', role: 'Nadzorca programu Czysta Karta', color: '#d8c0c3', avatarEmoji: '👁️', demoPitchHz: 115 },
 ];
 
 export const SERIES_CATALOG: SeriesCatalogEntry[] = [
@@ -115,96 +100,6 @@ export const SERIES_CATALOG: SeriesCatalogEntry[] = [
       },
     ],
   },
-  {
-    id: 'helluva-boss',
-    title: 'Piekielny Szef',
-    tagline: 'Helluva Boss · Piloty, Sezony 1–3 (Cz. 1) oraz 14 krótkich odcinków',
-    accentColor: '#c93b44',
-    badge: 'S1–S3 + Shorts',
-    defaultAltLang: 'en',
-    characters: HELLUVA_CHARACTERS,
-    seasons: [
-      {
-        seasonNumber: 1,
-        label: 'Sezon 1',
-        note: '8 odcinków (2020–2023)',
-        episodes: [
-          { code: 'S01E01', number: 1, title: 'Murder Family', airDate: '2020-10-31', status: 'released' },
-          { code: 'S01E02', number: 2, title: 'Loo Loo Land', airDate: '2020-12-09', status: 'released' },
-          { code: 'S01E03', number: 3, title: 'Spring Broken', airDate: '2021-01-31', status: 'released' },
-          { code: 'S01E04', number: 4, title: 'C.H.E.R.U.B', airDate: '2021-03-14', status: 'released' },
-          { code: 'S01E05', number: 5, title: 'The Harvest Moon Festival', airDate: '2021-05-01', status: 'released' },
-          { code: 'S01E06', number: 6, title: 'Truth Seekers', airDate: '2021-08-21', status: 'released' },
-          { code: 'S01E07', number: 7, title: "OZZIE'S", airDate: '2021-10-31', status: 'released' },
-          { code: 'S01E08', number: 8, title: 'QUEEN BEE', airDate: '2023-06-24', status: 'released' },
-        ],
-      },
-      {
-        seasonNumber: 2,
-        label: 'Sezon 2',
-        note: '12 odcinków (2022–2024)',
-        episodes: [
-          { code: 'S02E01', number: 1, title: 'The Circus', airDate: '2022-07-30', status: 'released' },
-          { code: 'S02E02', number: 2, title: 'Seeing Stars', airDate: '2022-10-19', status: 'released' },
-          { code: 'S02E03', number: 3, title: 'Exes and Oohs', airDate: '2023-03-11', status: 'released' },
-          { code: 'S02E04', number: 4, title: 'Western Energy', airDate: '2023-05-20', status: 'released' },
-          { code: 'S02E05', number: 5, title: 'Unhappy Campers', airDate: '2023-07-08', status: 'released' },
-          { code: 'S02E06', number: 6, title: 'Oops', airDate: '2023-09-09', status: 'released' },
-          { code: 'S02E07', number: 7, title: "Mammon's Magnificent Musical Mid-Season Special (ft. Fizzarolli)", airDate: '2023-10-29', status: 'released' },
-          { code: 'S02E08', number: 8, title: 'The Full Moon', airDate: '2024-05-31', status: 'released' },
-          { code: 'S02E09', number: 9, title: 'Apology Tour', airDate: '2024-06-22', status: 'released' },
-          { code: 'S02E10', number: 10, title: 'Ghostfuckers', airDate: '2024-10-31', status: 'released' },
-          { code: 'S02E11', number: 11, title: 'Mastermind', airDate: '2024-11-29', status: 'released' },
-          { code: 'S02E12', number: 12, title: 'Sinsmas', airDate: '2024-12-21', status: 'released' },
-        ],
-      },
-      {
-        seasonNumber: 3,
-        label: 'Sezon 3',
-        note: 'Część 1 wydana (7 odcinków, paź 2026) · Cz. 2 zapowiedziana na 2027',
-        episodes: [
-          { code: 'S03E01', number: 1, title: 'Turtle Emoji', airDate: '2026-10-14', status: 'released' },
-          { code: 'S03E02', number: 2, title: 'Bad Reputation', airDate: '2026-10-14', status: 'released' },
-          { code: 'S03E03', number: 3, title: 'Gimpy Gimpy', airDate: '2026-10-14', status: 'released' },
-          { code: 'S03E04', number: 4, title: 'A Trial of Errors', airDate: '2026-10-21', status: 'released' },
-          { code: 'S03E05', number: 5, title: 'The Auction', airDate: '2026-10-21', status: 'released' },
-          { code: 'S03E06', number: 6, title: 'Return to Loo Loo Land', airDate: '2026-10-28', status: 'released' },
-          { code: 'S03E07', number: 7, title: 'YES/NO', airDate: '2026-10-28', status: 'released' },
-          { code: 'S03E08', number: 8, title: 'Część 2 — Odcinek 8 (TBA 2027)', status: 'upcoming' },
-        ],
-      },
-      {
-        seasonNumber: 0,
-        label: 'Piloty',
-        note: 'Oryginalny pilot (2019) i odnowiony Mission: Zero (2025)',
-        episodes: [
-          { code: 'Pilot', number: 0, title: 'Pilot', airDate: '2019-11-25', status: 'released' },
-          { code: 'S00E02', number: 1, title: 'Mission: Zero', airDate: '2025-09-10', status: 'released' },
-        ],
-      },
-      {
-        seasonNumber: 99,
-        label: 'Shorts',
-        note: '14 krótkometrażowych Helluva Shorts (2024–2026)',
-        episodes: [
-          { code: 'SH01', number: 1, title: "Hell's Belles", status: 'released' },
-          { code: 'SH02', number: 2, title: 'Mission: Antarctica', status: 'released' },
-          { code: 'SH03', number: 3, title: 'Mission: Weeaboo-boo', status: 'released' },
-          { code: 'SH04', number: 4, title: 'Mission: Chupacabras', airDate: '2024-09-29', status: 'released' },
-          { code: 'SH05', number: 5, title: 'Mission: Orphan Time', airDate: '2025-06-28', status: 'released' },
-          { code: 'SH06', number: 6, title: 'Mission: Bad Drivezo', airDate: '2025-08-02', status: 'released' },
-          { code: 'SH07', number: 7, title: 'Mission: Whacked Off', airDate: '2025-09-06', status: 'released' },
-          { code: 'SH08', number: 8, title: 'Mission: Big Boss', airDate: '2026-02-07', status: 'released' },
-          { code: 'SH09', number: 9, title: 'Mission: Bigfoot', airDate: '2026-03-07', status: 'released' },
-          { code: 'SH10', number: 10, title: "Mission: It's Chaz Funeral", airDate: '2026-04-01', status: 'released' },
-          { code: 'SH11', number: 11, title: "Barbie's Bad Day", airDate: '2026-04-25', status: 'released' },
-          { code: 'SH12', number: 12, title: 'IMP Training Video', airDate: '2026-06-13', status: 'released' },
-          { code: 'SH13', number: 13, title: 'Mission: Book Report', airDate: '2026-07-11', status: 'released' },
-          { code: 'SH14', number: 14, title: 'The Princess & the Pupper', airDate: '2026-10-03', status: 'released' },
-        ],
-      },
-    ],
-  },
 ];
 
 function buildCharacters(seeds: readonly SeriesCharacterSeed[]): DubCharacter[] {
@@ -214,7 +109,6 @@ function buildCharacters(seeds: readonly SeriesCharacterSeed[]): DubCharacter[] 
     role: c.role,
     color: c.color,
     avatarEmoji: c.avatarEmoji,
-    defaultVoicePreset: c.defaultVoicePreset,
     demoPitchHz: c.demoPitchHz,
     muted: false,
     solo: false,
@@ -354,7 +248,6 @@ export interface EpisodeTeamMeta {
 
 export interface SeriesCastBinding {
   actorName: string;
-  defaultVoicePreset?: VoicePresetId;
   avatarUrl?: string;
 }
 
@@ -391,7 +284,6 @@ export function applyCastBindingsToCharacters(
     return {
       ...ch,
       ...(binding.actorName?.trim() ? { actorName: binding.actorName.trim() } : {}),
-      ...(binding.defaultVoicePreset ? { defaultVoicePreset: binding.defaultVoicePreset } : {}),
       ...(binding.avatarUrl ? { avatarUrl: binding.avatarUrl } : {}),
     };
   });

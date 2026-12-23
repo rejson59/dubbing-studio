@@ -5,6 +5,7 @@ import type { RoomProjectSummary } from '../lib/collabClient';
 import { PLURAL, withCountPl } from '../lib/pluralizePl';
 import { buildProjectRows, type ProjectRow } from '../lib/projectList';
 import type { DubbingProject } from '../types/dubbing';
+import { YouTubeImportCard, type YouTubeImportCardProps } from './YouTubeImportCard';
 
 export type ProjectAction = 'open' | 'duplicate' | 'backup' | 'history' | 'share' | 'delete';
 
@@ -16,6 +17,7 @@ interface ProjectsViewProps {
   loading: boolean;
   /** Videos being added right now. */
   upload: { done: number; total: number; name: string } | null;
+  youtube: Omit<YouTubeImportCardProps, 'busy'>;
   onUploadVideos: (files: File[]) => void;
   onCreate: () => void;
   onImportBackup: (file: File) => void;
@@ -172,6 +174,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   inRoom,
   loading,
   upload,
+  youtube,
   onUploadVideos,
   onCreate,
   onImportBackup,
@@ -233,6 +236,8 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
             if (file) onImportBackup(file);
           }}
         />
+
+        <YouTubeImportCard {...youtube} busy={Boolean(upload)} />
 
         <section
           aria-label="Wgrywanie filmów"

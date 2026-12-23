@@ -12,8 +12,7 @@ import {
   VolumeX,
   Wand2,
 } from 'lucide-react';
-import type { DubCharacter, DubbingProject, VoicePresetId } from '../types/dubbing';
-import { VOICE_PRESETS, cloneVoicePreset } from '../lib/voicePresets';
+import type { DubCharacter, DubbingProject } from '../types/dubbing';
 import { renderDemoBabble, getAudioContext } from '../lib/audioEngine';
 import { formatClock, getCueEffectiveDuration } from '../lib/timecode';
 import { compressAvatarFileToDataUrl, loadCustomAvatarMap, saveCustomAvatar } from '../lib/avatarStore';
@@ -26,7 +25,6 @@ interface CastViewProps {
   onAddCharacter: () => void;
   onUpdateCharacter: (charId: string, patch: Partial<DubCharacter>) => void;
   onDeleteCharacter: (charId: string) => void;
-  onApplyPresetToCharCues: (charId: string, presetId: VoicePresetId) => void;
   onJumpToNextUnrecorded: (charId: string) => void;
   onOpenCasting?: () => void;
   syncedAvatars?: Record<string, string>;
@@ -40,7 +38,6 @@ export const CastView: React.FC<CastViewProps> = ({
   onAddCharacter,
   onUpdateCharacter,
   onDeleteCharacter,
-  onApplyPresetToCharCues,
   onJumpToNextUnrecorded,
   onOpenCasting,
   syncedAvatars,
@@ -328,22 +325,6 @@ export const CastView: React.FC<CastViewProps> = ({
                   ))}
                 </div>
 
-                {/* Default voice preset */}
-                <label className="block text-xs">
-                  <span className="mb-1 block text-[12px] font-semibold uppercase text-[var(--text-secondary)]">Domyślny preset głosu</span>
-                  <select
-                    value={ch.defaultVoicePreset}
-                    onChange={(e) => onUpdateCharacter(ch.id, { defaultVoicePreset: e.target.value as VoicePresetId })}
-                    className="w-full rounded-lg border border-overlay/[0.08] bg-[var(--bg-panel)] px-2 py-1.5 text-[var(--text-primary)]"
-                  >
-                    {(Object.keys(VOICE_PRESETS) as VoicePresetId[]).map((id) => (
-                      <option key={id} value={id}>
-                        {VOICE_PRESETS[id].label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
                 <div className="grid grid-cols-2 gap-3 text-[12px]">
                   <label>
                     <div className="flex justify-between text-[var(--text-secondary)]">
@@ -380,23 +361,13 @@ export const CastView: React.FC<CastViewProps> = ({
                 </div>
 
                 {/* Actions */}
-                <div className="grid grid-cols-4 gap-1.5 pt-1 text-[12px]">
+                <div className="grid grid-cols-3 gap-1.5 pt-1 text-[12px]">
                   <button
                     onClick={() => auditionVoice(ch)}
                     className="flex items-center justify-center gap-1 rounded-lg border border-overlay/[0.08] bg-[var(--bg-elevated)] py-1.5 font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]"
                     title="Odsłuchaj próbkę syntezatora dla tej postaci"
                   >
                     <Volume2 className="h-3.5 w-3.5 text-[var(--accent-text)]" /> Test
-                  </button>
-                  <button
-                    onClick={() => {
-                      cloneVoicePreset(ch.defaultVoicePreset);
-                      onApplyPresetToCharCues(ch.id, ch.defaultVoicePreset);
-                    }}
-                    className="flex items-center justify-center gap-1 rounded-lg border border-overlay/[0.08] bg-[var(--bg-elevated)] py-1.5 font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]"
-                    title="Zastosuj preset do wszystkich kwestii tej postaci"
-                  >
-                    <Wand2 className="h-3.5 w-3.5 text-[var(--text-primary)]" /> Preset
                   </button>
                   <button
                     onClick={() => downloadRolePack(project, ch)}
