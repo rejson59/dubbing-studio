@@ -6,12 +6,15 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  Film,
   GitCompareArrows,
   ImagePlus,
+  Loader2,
   Maximize2,
   Mic,
   Play,
   Plus,
+  RefreshCw,
   Search,
   Sparkles,
   Square,
@@ -55,6 +58,12 @@ import {
   computeBestCastAssignment,
   extractVoiceFeaturesFromAudioBuffer,
 } from '../lib/voiceMatcher';
+import {
+  decodeMediaBlobToMono16k,
+  extractCharacterRefsFromMono16k,
+  selectCleanReferenceCues,
+} from '../lib/castingRefExtractor';
+import { encodePcm16MonoWav } from '../lib/geminiAutoDub';
 import { decodeBlobToAudioBuffer, getAudioContext, processVoiceBuffer, triggerBlobDownload } from '../lib/audioEngine';
 import { cloneVoicePreset } from '../lib/voicePresets';
 import { startMicSession, type ActiveMicSession } from '../lib/micRecorder';
@@ -162,6 +171,8 @@ export const CastingView: React.FC<CastingViewProps> = ({
   const [recSec, setRecSec] = useState(0);
   const [micLevel, setMicLevel] = useState(0);
   const [busyAnalysis, setBusyAnalysis] = useState(false);
+  const [mp4ExtractStatus, setMp4ExtractStatus] = useState<string | null>(null);
+  const mp4FileRef = useRef<HTMLInputElement | null>(null);
   const micRef = useRef<ActiveMicSession | null>(null);
   const timerRef = useRef<number | null>(null);
   const playSrcRef = useRef<AudioBufferSourceNode | null>(null);
@@ -217,7 +228,16 @@ export const CastingView: React.FC<CastingViewProps> = ({
   const refByCharKey = useMemo(() => {
     const map = new Map<string, VoiceSampleRecord>();
     for (const s of samples) {
-      if (s.kind === 'character_ref' && s.characterKey && !map.has(s.characterKey)) {
+      if (s.kind !== 'character_ref' || !s.characterKey) continue;
+      const prev = map.get(s.characterKey);
+      if (!prev) {
+        map.set(s.characterKey, s);
+        continue;
+      }
+      // Prefer v2 engine profiles, then newer sample timestamps
+      const prevVer = prev.features.version ?? 1;
+      const curVer = s.features.version ?? 1;
+      if (curVer > prevVer || (curVer === prevVer && s.createdAt > prev.createdAt)) {
         map.set(s.characterKey, s);
       }
     }
@@ -232,12 +252,27 @@ export const CastingView: React.FC<CastingViewProps> = ({
       for (const ch of allCharacters) {
         const ref = refByCharKey.get(ch.key);
         matrix[col.id][ch.key] = ref
-          ? compareVoiceFeatures(col.features, ref.features, ch.defaultVoicePreset)
+          ? compareVoiceFeatures(col.features, ref.features, ch.defaultVoicePreset, { strategy: matchStrategy })
           : compareAgainstProfile(col.features, ch, { strategy: matchStrategy });
       }
     }
     return matrix;
   }, [collaboratorSamples, allCharacters, refByCharKey, matchStrategy]);
+
+  const cleanScriptSelections = useMemo(
+    () => selectCleanReferenceCues(project, allCharacters),
+    [project, allCharacters],
+  );
+
+  const legacyV1Count = useMemo(
+    () => samples.filter((s) => (s.features.version ?? 1) < 2 && Boolean(s.audioId)).length,
+    [samples],
+  );
+
+  const v2RefCount = useMemo(
+    () => allCharacters.filter((ch) => (refByCharKey.get(ch.key)?.features.version ?? 0) >= 2).length,
+    [allCharacters, refByCharKey],
+  );
 
   const charactersWithRefs = useMemo(
     () => allCharacters.filter((ch) => refByCharKey.has(ch.key)),
@@ -471,6 +506,125 @@ export const CastingView: React.FC<CastingViewProps> = ({
     pendingUploadRef.current = null;
     if (!file || !target) return;
     await analyzeAndSaveBlob(file, target, file.name);
+  };
+
+  const extractRefsFromMediaBlob = async (blob: Blob, sourceLabel: string) => {
+    if (cleanScriptSelections.length === 0) {
+      onNotify('W tym projekcie nie znaleziono czystych kwestii pasujących do postaci wybranego serialu.', 'warn');
+      return;
+    }
+    setBusyAnalysis(true);
+    setMp4ExtractStatus(`Dekodowanie audio z ${sourceLabel}…`);
+    try {
+      const { mono, sampleRate } = await decodeMediaBlobToMono16k(blob);
+      const extracted = extractCharacterRefsFromMono16k(mono, sampleRate, project, allCharacters, {
+        maxCuesPerChar: 8,
+        onProgress: (name, idx, total) => setMp4ExtractStatus(`Wycinanie głosu: ${name} (${idx}/${total})…`),
+      });
+      if (extracted.length === 0) {
+        onNotify('Nie udało się wyodrębnić wystarczająco czystych kwestii z pliku wideo.', 'warn');
+        return;
+      }
+
+      for (let i = 0; i < extracted.length; i++) {
+        const item = extracted[i];
+        setMp4ExtractStatus(`Zapisywanie referencji: ${item.characterName} (${i + 1}/${extracted.length})…`);
+        // Remove previous reference(s) for this character to avoid stale v1 duplicates
+        const existingRefs = samples.filter((s) => s.kind === 'character_ref' && s.characterKey === item.characterKey);
+        for (const old of existingRefs) {
+          await onDeleteSample(old.id).catch(() => {});
+        }
+        const wavBytes = encodePcm16MonoWav(item.mono16k, sampleRate);
+        const wavBlob = new Blob([wavBytes.buffer as ArrayBuffer], { type: 'audio/wav' });
+        const audioId = `ref_${uid('a')}`;
+        const sample: VoiceSampleRecord = {
+          id: uid('vs'),
+          roomId: collabSession?.roomId,
+          kind: 'character_ref',
+          subjectName: item.characterName,
+          characterKey: item.characterKey,
+          audioId,
+          mimeType: 'audio/wav',
+          durationSec: item.durationSec,
+          features: item.features,
+          waveform: item.waveform,
+          uploadedBy: collabSession?.nickname || defaultNickname || 'Studio',
+          notes: `Auto z MP4 (${item.usedCues} kwestii${item.rejectedCues > 0 ? `, odrz. ${item.rejectedCues}` : ''}, jakość ${Math.round(item.sampleQuality * 100)}%)`,
+          createdAt: Date.now(),
+        };
+        await onSaveSample(sample, wavBlob);
+      }
+
+      onNotify(
+        `Gotowe! Wycięto referencje v2 dla ${extracted.length} postaci z ${sourceLabel} (tryb audio-do-audio aktywny).`,
+        'ok',
+      );
+    } catch (e) {
+      onNotify(e instanceof Error ? e.message : 'Nie udało się odczytać ścieżki audio z pliku MP4.', 'warn');
+    } finally {
+      setMp4ExtractStatus(null);
+      setBusyAnalysis(false);
+    }
+  };
+
+  const handleExtractRefsFromProjectMp4 = async () => {
+    if (cleanScriptSelections.length === 0) {
+      onNotify('Otwórz projekt z kwestiami (np. Łapy Oczyszczenia — Pilot), aby wyciąć głosy postaci z MP4.', 'info');
+      return;
+    }
+    const candidateId = project.originalAudio.audioId || project.video.videoId;
+    if (candidateId) {
+      setMp4ExtractStatus('Szukanie wgranego pliku MP4/audio w pamięci lokalnej…');
+      const storedBlob = await loadMediaBlob(candidateId).catch(() => null);
+      if (storedBlob) {
+        const label = project.video.fileName || 'wgranego MP4';
+        await extractRefsFromMediaBlob(storedBlob, label);
+        return;
+      }
+      setMp4ExtractStatus(null);
+    }
+    mp4FileRef.current?.click();
+  };
+
+  const handleMp4FilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    await extractRefsFromMediaBlob(file, file.name);
+  };
+
+  const handleUpgradeLegacySamples = async () => {
+    const legacy = samples.filter((s) => (s.features.version ?? 1) < 2 && Boolean(s.audioId));
+    if (legacy.length === 0) return;
+    setBusyAnalysis(true);
+    let upgraded = 0;
+    try {
+      for (let i = 0; i < legacy.length; i++) {
+        const s = legacy[i];
+        setMp4ExtractStatus(`Przeliczanie próbki v2: ${s.subjectName} (${i + 1}/${legacy.length})…`);
+        let blob = await loadMediaBlob(s.audioId!).catch(() => null);
+        if (!blob && collabSession && s.audioId) {
+          blob = await downloadRoomAudio(collabSession, s.audioId).catch(() => null);
+          if (blob) await saveMediaBlob(s.audioId, blob).catch(() => {});
+        }
+        if (!blob) continue;
+        const decoded = await decodeBlobToAudioBuffer(blob);
+        const { features, waveform } = extractVoiceFeaturesFromAudioBuffer(decoded);
+        await onSaveSample({ ...s, features, waveform, createdAt: Date.now() }, blob);
+        upgraded += 1;
+      }
+      onNotify(
+        upgraded > 0
+          ? `Przeliczono ${upgraded} próbek nowym silnikiem akustycznym v2 (YIN + voiced-only MFCC)!`
+          : 'Nie znaleziono plików audio do przeliczenia.',
+        upgraded > 0 ? 'ok' : 'warn',
+      );
+    } catch (e) {
+      onNotify(e instanceof Error ? e.message : 'Błąd przeliczania próbek.', 'warn');
+    } finally {
+      setMp4ExtractStatus(null);
+      setBusyAnalysis(false);
+    }
   };
 
   const handleAddCustomChar = () => {
@@ -757,6 +911,64 @@ export const CastingView: React.FC<CastingViewProps> = ({
               </button>
             </div>
           </div>
+
+          {/* MP4 Auto-Reference Extraction & v2 Engine Bar */}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#e35b64]/28 bg-[#16090e]/90 px-3.5 py-2.5 text-[11px]">
+            <div className="flex min-w-0 items-center gap-2 text-[#e6d0d3]">
+              <Film className="h-4 w-4 shrink-0 text-[#e35b64]" />
+              <div className="min-w-0">
+                <div className="font-bold text-[#f6eeee]">
+                  Silnik Casting v2 (YIN + voiced-only MFCC)
+                  {v2RefCount > 0 && (
+                    <span className="ml-2 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] text-emerald-300">
+                      {v2RefCount}/{allCharacters.length} referencji v2
+                    </span>
+                  )}
+                </div>
+                <div className="text-[10px] text-[#b39498]">
+                  {cleanScriptSelections.length > 0
+                    ? `Gotowe do wycięcia z MP4 po kwestiach projektu: ${cleanScriptSelections.length} postaci (uśrednia do 8 najczystszych zdań bez nakładek).`
+                    : 'Aby wyciąć czyste referencje z MP4, otwórz projekt z rozpisanymi kwestiami (np. Łapy Oczyszczenia — Pilot).'}
+                </div>
+              </div>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+              {legacyV1Count > 0 && (
+                <button
+                  type="button"
+                  disabled={busyAnalysis}
+                  onClick={() => void handleUpgradeLegacySamples()}
+                  className="flex items-center gap-1 rounded-lg border border-amber-400/40 bg-amber-950/35 px-2.5 py-1.5 text-[11px] font-bold text-amber-200 hover:bg-amber-950/60 disabled:opacity-45"
+                  title="Przelicza starsze próbki v1 nowym algorytmem v2"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" /> Przelicz v1→v2 ({legacyV1Count})
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={busyAnalysis || cleanScriptSelections.length === 0}
+                onClick={() => void handleExtractRefsFromProjectMp4()}
+                className="flex items-center gap-1.5 rounded-lg bg-[#c93b44] px-3 py-1.5 text-[11px] font-bold text-[#fff7f7] transition hover:brightness-110 disabled:opacity-40"
+                title="Wycina po 6–8 czystych kwestii każdej postaci z wgranego MP4 (lub wskazanego pliku z dysku)"
+              >
+                {mp4ExtractStatus ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Film className="h-3.5 w-3.5" />}
+                {v2RefCount > 0 ? 'Odśwież głosy z MP4' : 'Wytnij głosy z MP4'}
+              </button>
+              <input
+                ref={mp4FileRef}
+                type="file"
+                accept="video/*,audio/*"
+                className="hidden"
+                onChange={(e) => void handleMp4FilePicked(e)}
+              />
+            </div>
+          </div>
+          {mp4ExtractStatus && (
+            <div className="mt-2 flex items-center gap-2 rounded-lg border border-[#e35b64]/35 bg-[#c93b44]/12 px-3 py-1.5 text-[11px] text-[#ffd6d9]">
+              <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0 text-[#e35b64]" />
+              <span>{mp4ExtractStatus}</span>
+            </div>
+          )}
         </div>
 
         {/* Recording Live Bar */}
@@ -1034,10 +1246,18 @@ export const CastingView: React.FC<CastingViewProps> = ({
                   />
                   <div className="space-y-4 p-4">
 
-                  {activeScore.mode === 'profile' && (
+                  {activeScore.mode === 'profile' ? (
                     <div className="rounded-xl border border-[#e35b64]/35 bg-[#c93b44]/12 p-2.5 text-[11px] text-[#f3d4d7]">
                       Analiza <strong>bez próbki postaci</strong> ({activeScore.matchStrategy === 'with_fx' ? 'tryb Z korektą FX ±4 st' : 'tryb Naturalny głos'}).
                       Porównuje rejestr P10–P90, jasność, chrypę, ekspresję i tempo mowy.
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-2.5 text-[11px] text-emerald-100">
+                      Tryb <strong>audio-do-audio (v2)</strong> · {activeScore.matchStrategy === 'with_fx' ? 'Z korektą FX (±4 st)' : 'Naturalny głos'} · pewność:{' '}
+                      <strong>{activeScore.confidence === 'high' ? 'wysoka' : activeScore.confidence === 'medium' ? 'średnia' : 'niska'}</strong>
+                      {activeChar && (refByCharKey.get(activeChar.key)?.features.segmentCount ?? 0) >= 2 && (
+                        <> · uśrednione z <strong>{refByCharKey.get(activeChar.key)?.features.segmentCount}</strong> czystych kwestii</>
+                      )}
                     </div>
                   )}
 

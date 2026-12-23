@@ -265,7 +265,7 @@ export type StudioView = 'studio' | 'booth' | 'script' | 'cast' | 'casting' | 's
 export type InspectorTab = 'cue' | 'fx' | 'mixer' | 'sfx';
 
 export interface VoiceFeatures {
-  version: 1;
+  version: 1 | 2;
   f0MedianHz: number;
   f0P10Hz: number;
   f0P90Hz: number;
@@ -276,6 +276,12 @@ export interface VoiceFeatures {
   totalDurationSec: number;
   logMel12: number[];
   mfcc12: number[];
+  /** Optional v2 fields for channel-robust & multi-segment matching (backward-compatible with v1). */
+  mfccStd12?: number[];
+  logMelDb12?: number[];
+  spectralFlatness?: number;
+  sampleQuality?: number;
+  segmentCount?: number;
   spectralCentroidHz: number;
   spectralRolloffHz: number;
   zcr: number;
