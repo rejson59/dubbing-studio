@@ -1,19 +1,14 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  aggregateVoiceFeatures,
-  compareVoiceFeatures,
-  computeBestCastAssignment,
   extractVoiceFeatures,
 } from '../src/lib/voiceMatcher.ts';
 import {
-  extractCharacterRefsFromMono16k,
   selectCleanReferenceCues,
 } from '../src/lib/castingRefExtractor.ts';
 import { buildPawsOfPurityPilotData } from '../src/lib/pawsOfPurityPilotScript.ts';
 import { PAWS_ROSTER } from '../src/lib/castRoster.ts';
-import { cloneVoicePreset } from '../src/lib/voicePresets.ts';
-import type { DubCue, DubbingProject, VoiceMatchScore } from '../src/types/dubbing.ts';
+import type { DubbingProject } from '../src/types/dubbing.ts';
 
 function synthVoice(opts: {
   f0Hz: number;
@@ -60,9 +55,6 @@ function synthVoice(opts: {
   return out;
 }
 
-/** Made-up voiceprints: the same direction means the same voice. */
-const voiceprint = (angle: number) => Array.from({ length: 256 }, (_, i) => (i === 0 ? Math.cos(angle) : i === 1 ? Math.sin(angle) : 0));
-
 describe('Casting v2 acoustic engine (YIN + voiced-only MFCC + channel robustness)', () => {
   it('tracks F0 accurately even with background noise and sub-bass hum', () => {
     const sr = 16000;
@@ -96,113 +88,10 @@ describe('Casting v2 acoustic engine (YIN + voiced-only MFCC + channel robustnes
     }
   });
 
-  it('extracts multi-segment MP4 references, drops bad outlier cues, and casts 3 actors 100% accurately', () => {
-    const sr = 16000;
-    const totalSec = 80;
-    const episodeMono = new Float32Array(sr * totalSec);
-
-    const writeSeg = (startSec: number, pcm: Float32Array) => {
-      const idx = Math.floor(startSec * sr);
-      episodeMono.set(pcm.subarray(0, Math.min(pcm.length, episodeMono.length - idx)), idx);
-    };
-
-    const chars = [
-      { id: 'c-howl', name: 'Mr. Howl', role: 'Nadzorca', color: '#d8c0c3', avatarEmoji: '👁️', demoPitchHz: 110, muted: false, solo: false, volume: 1, pan: 0, armed: false },
-      { id: 'c-mylo', name: 'Mylo Weathers', role: 'Bohater', color: '#e35b64', avatarEmoji: '🐱', demoPitchHz: 192, muted: false, solo: false, volume: 1, pan: 0, armed: false },
-      { id: 'c-ivy', name: 'Ivy Evergreen', role: 'Bohaterka', color: '#63e6be', avatarEmoji: '🌿', demoPitchHz: 268, muted: false, solo: false, volume: 1, pan: 0, armed: false },
-    ];
-
-    const mkCue = (id: string, characterId: string, startSec: number, dur: number, text: string): DubCue => ({
-      id,
-      characterId,
-      text,
-      startSec,
-      durationSec: dur,
-      pauseAfterSec: 0.2,
-      emotion: 'neutral',
-      takes: [],
-      trimStart: 0,
-      trimEnd: 0,
-      fadeInSec: 0.02,
-      fadeOutSec: 0.04,
-      clipGain: 1,
-      voiceEffects: cloneVoicePreset('clean'),
-    });
-
-    const cues: DubCue[] = [
-      // Mr. Howl (108 Hz) + 1 intentionally corrupted/wrong-pitch outlier cue
-      mkCue('h1', 'c-howl', 2, 3.0, 'Witajcie w programie Clean Slate moi drodzy.'),
-      mkCue('h2', 'c-howl', 20, 3.0, 'Wszystko co było wcześniej przestaje mieć znaczenie.'),
-      mkCue('h3', 'c-howl', 40, 3.0, 'Zasady są bardzo proste i należy ich przestrzegać.'),
-      // Mylo (192 Hz)
-      mkCue('m1', 'c-mylo', 8, 3.0, 'Nie wiem czy naprawdę dam radę zacząć od nowa.'),
-      mkCue('m2', 'c-mylo', 28, 3.0, 'Ale muszę spróbować zanim będzie za późno.'),
-      mkCue('m3', 'c-mylo', 48, 3.0, 'Trzymajmy się razem i nie dajmy się rozdzielić.'),
-      // Ivy (268 Hz)
-      mkCue('i1', 'c-ivy', 14, 3.0, 'Spokojnie trzymaj się blisko przy wyjściu.'),
-      mkCue('i2', 'c-ivy', 34, 3.0, 'Razem znajdziemy drogę z tego dziwnego budynku.'),
-      mkCue('i3', 'c-ivy', 56, 3.0, 'Chyba widzę światło na końcu korytarza.'),
-    ];
-
-    writeSeg(2, synthVoice({ f0Hz: 108, durationSec: 3.0, brightness: 0.36 }));
-    writeSeg(20, synthVoice({ f0Hz: 110, durationSec: 3.0, brightness: 0.38 }));
-    // Outlier cue (wrong speaker pitched at 285 Hz) — must be rejected by median F0 outlier filter!
-    writeSeg(40, synthVoice({ f0Hz: 285, durationSec: 3.0, brightness: 0.85 }));
-
-    writeSeg(8, synthVoice({ f0Hz: 192, durationSec: 3.0, brightness: 0.62 }));
-    writeSeg(28, synthVoice({ f0Hz: 196, durationSec: 3.0, brightness: 0.64 }));
-    writeSeg(48, synthVoice({ f0Hz: 188, durationSec: 3.0, brightness: 0.61 }));
-
-    writeSeg(14, synthVoice({ f0Hz: 268, durationSec: 3.0, brightness: 0.78 }));
-    writeSeg(34, synthVoice({ f0Hz: 264, durationSec: 3.0, brightness: 0.76 }));
-    writeSeg(56, synthVoice({ f0Hz: 272, durationSec: 3.0, brightness: 0.80 }));
-
-    const refs = extractCharacterRefsFromMono16k(
-      episodeMono,
-      sr,
-      { characters: chars, cues } as Pick<DubbingProject, 'characters' | 'cues'>,
-      PAWS_ROSTER,
-    );
-
-    assert.equal(refs.length, 3);
-    const refByKey = new Map(refs.map((r) => [r.characterKey, r]));
-    const howlRef = refByKey.get('mr-howl')!;
-    assert.ok(Math.abs(howlRef.features.f0MedianHz - 109) < 12, `Howl ref F0 should ignore 285 Hz outlier, got ${howlRef.features.f0MedianHz}`);
-    assert.equal(howlRef.rejectedCues, 1, 'Should reject the 285 Hz outlier cue');
-    assert.equal(howlRef.features.segmentCount, 2);
-
-    // Audition 3 actors with slightly different pitch/EQ than the original MP4
-    const actors = [
-      { id: 'a1', name: 'Kuba', feat: extractVoiceFeatures(synthVoice({ f0Hz: 112, brightness: 0.40, tiltHighBoost: 0.2 }), sr) },
-      { id: 'a2', name: 'Bartek', feat: extractVoiceFeatures(synthVoice({ f0Hz: 190, brightness: 0.60, tiltHighBoost: 0.2 }), sr) },
-      { id: 'a3', name: 'Ania', feat: extractVoiceFeatures(synthVoice({ f0Hz: 265, brightness: 0.76, tiltHighBoost: 0.2 }), sr) },
-    ];
-
-    const matrix: Record<string, Record<string, VoiceMatchScore>> = {};
-    const angles: Record<string, number> = { a1: 0.3, 'mr-howl': 0, a2: 0.9, mylo: 0.7, a3: 1.5, ivy: 1.3 };
-    for (const actor of actors) {
-      matrix[actor.id] = {};
-      for (const r of refs) {
-        matrix[actor.id][r.characterKey] = compareVoiceFeatures(
-          { ...actor.feat, voiceprint: voiceprint(angles[actor.id]) },
-          { ...r.features, voiceprint: voiceprint(angles[r.characterKey]) },
-        )!;
-      }
-    }
-
-    const best = computeBestCastAssignment(
-      actors.map((a) => ({ id: a.id, name: a.name })),
-      refs.map((r) => ({ key: r.characterKey, name: r.characterName })),
-      matrix,
-    );
-    const assigned = new Map(best.map((b) => [b.collaboratorName, b.characterKey]));
-    assert.equal(assigned.get('Kuba'), 'mr-howl');
-    assert.equal(assigned.get('Bartek'), 'mylo');
-    assert.equal(assigned.get('Ania'), 'ivy');
-
-    // Aggregate helper preserves segmentCount
-    const agg = aggregateVoiceFeatures([refByKey.get('mylo')!.features, refByKey.get('mylo')!.features]);
-    assert.equal(agg.version, 2);
-    assert.equal(agg.segmentCount, 2);
+  it('does not take songs as the voice of a character', () => {
+    const data = buildPawsOfPurityPilotData();
+    const selections = selectCleanReferenceCues(data as unknown as DubbingProject, PAWS_ROSTER, { maxCuesPerChar: 100 });
+    assert.ok(selections.some((s) => s.characterKey === 'malachi'));
+    assert.ok(selections.every((s) => s.cues.every((c) => c.voiceNote !== 'Śpiew')));
   });
 });

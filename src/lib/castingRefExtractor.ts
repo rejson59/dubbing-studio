@@ -1,24 +1,12 @@
-import type { CueEmotion, DubCue, DubbingProject, VoiceFeatures } from '../types/dubbing';
+import type { CueEmotion, DubCue, DubbingProject } from '../types/dubbing';
 import { inferCharacterKey } from './avatarStore.ts';
 import type { CharacterTemplate } from './castRoster.ts';
-import { aggregateVoiceFeatures, computeBarsFromMono, downsampleMono16k, extractVoiceFeatures } from './voiceMatcher.ts';
+import { downsampleMono16k } from './voiceMatcher.ts';
 
 export interface CleanCueSelection {
   characterKey: string;
   characterName: string;
   cues: DubCue[];
-}
-
-export interface ExtractedCharacterRef {
-  characterKey: string;
-  characterName: string;
-  mono16k: Float32Array;
-  durationSec: number;
-  features: VoiceFeatures;
-  waveform: number[];
-  usedCues: number;
-  rejectedCues: number;
-  sampleQuality: number;
 }
 
 const CALM_EMOTIONS = new Set<CueEmotion>(['neutral', 'serious', 'sad', 'happy', 'sarcastic']);
@@ -104,6 +92,8 @@ export function selectCleanReferenceCues(
     const key = inferCharacterKey(ch.name);
     if (!key || !rosterByKey.has(key)) continue;
     if (hasOverlapWithOther(i)) continue;
+    // A singer may be somebody else, and singing sounds nothing like the character speaking.
+    if (/śpiew|piosenk|sing|song/i.test(cue.voiceNote ?? '')) continue;
 
     const words = cue.text.trim().split(/\s+/).filter(Boolean).length;
     if (words < 2 && cue.durationSec < 1.8) continue;
@@ -147,134 +137,6 @@ export function selectCleanReferenceCues(
   }
 
   return selections;
-}
-
-function median(vals: number[]): number {
-  if (vals.length === 0) return 0;
-  const s = [...vals].sort((a, b) => a - b);
-  const m = Math.floor(s.length / 2);
-  return s.length % 2 === 1 ? s[m] : (s[m - 1] + s[m]) / 2;
-}
-
-/**
- * Concatenates clean mono segments with short fade edges and gaps for smooth audition playback.
- */
-function concatSegmentsWithFades(segments: Float32Array[], sampleRate: number, maxTotalSec = 18): Float32Array {
-  const maxSamples = Math.floor(maxTotalSec * sampleRate);
-  const gapSamples = Math.floor(0.06 * sampleRate);
-  const fadeSamples = Math.floor(0.014 * sampleRate);
-
-  const pieces: Float32Array[] = [];
-  let total = 0;
-
-  for (const seg of segments) {
-    if (total >= maxSamples) break;
-    const room = maxSamples - total;
-    const take = Math.min(seg.length, room);
-    if (take < Math.floor(0.25 * sampleRate)) continue;
-    const copy = seg.slice(0, take);
-    const f = Math.min(fadeSamples, Math.floor(copy.length / 4));
-    for (let i = 0; i < f; i++) {
-      const gain = i / Math.max(1, f);
-      copy[i] *= gain;
-      copy[copy.length - 1 - i] *= gain;
-    }
-    pieces.push(copy);
-    total += take + gapSamples;
-  }
-
-  if (pieces.length === 0) return new Float32Array(0);
-  const outLen = pieces.reduce((s, p) => s + p.length, 0) + Math.max(0, pieces.length - 1) * gapSamples;
-  const out = new Float32Array(outLen);
-  let pos = 0;
-  for (let i = 0; i < pieces.length; i++) {
-    out.set(pieces[i], pos);
-    pos += pieces[i].length + gapSamples;
-  }
-
-  // Peak normalize playback clip to ~-1.5 dBFS
-  let peak = 0;
-  for (let i = 0; i < out.length; i++) {
-    const a = Math.abs(out[i]);
-    if (a > peak) peak = a;
-  }
-  if (peak > 1e-4) {
-    const gain = 0.84 / peak;
-    for (let i = 0; i < out.length; i++) out[i] *= gain;
-  }
-  return out;
-}
-
-/**
- * Extracts multi-segment, outlier-filtered, median-aggregated reference voice profiles
- * for every matching character in `roster` directly from a mono 16 kHz episode track.
- */
-export function extractCharacterRefsFromMono16k(
-  mono16k: Float32Array,
-  sampleRate: number,
-  project: Pick<DubbingProject, 'characters' | 'cues'>,
-  roster: readonly CharacterTemplate[],
-  options?: {
-    onProgress?: (characterName: string, index: number, total: number) => void;
-    maxCuesPerChar?: number;
-  },
-): ExtractedCharacterRef[] {
-  const selections = selectCleanReferenceCues(project, roster, {
-    maxCuesPerChar: options?.maxCuesPerChar ?? 8,
-  });
-  const results: ExtractedCharacterRef[] = [];
-
-  for (let i = 0; i < selections.length; i++) {
-    const sel = selections[i];
-    options?.onProgress?.(sel.characterName, i + 1, selections.length);
-
-    const segs: Array<{ pcm: Float32Array; feat: VoiceFeatures }> = [];
-    for (const cue of sel.cues) {
-      const startIdx = Math.max(0, Math.floor(cue.startSec * sampleRate));
-      const endIdx = Math.min(mono16k.length, Math.floor((cue.startSec + cue.durationSec) * sampleRate));
-      if (endIdx - startIdx < Math.floor(0.6 * sampleRate)) continue;
-
-      const pcm = mono16k.subarray(startIdx, endIdx);
-      const feat = extractVoiceFeatures(pcm, sampleRate);
-      segs.push({ pcm, feat });
-    }
-
-    if (segs.length === 0) continue;
-
-    // 1) Filter out silent / pure-music segments (keep at least best 1 segment if all noisy)
-    const cleanVoiceSegs = segs.filter((s) => s.feat.voicedDurationSec >= 0.4 && s.feat.voicedRatio >= 0.18);
-    let kept = cleanVoiceSegs.length > 0 ? cleanVoiceSegs : [segs.sort((a, b) => b.feat.voicedDurationSec - a.feat.voicedDurationSec)[0]];
-
-    // 2) Reject F0 outliers > 7 semitones away from the speaker's median F0 (catches misattributed cues/screams)
-    if (kept.length >= 3) {
-      const medF0 = median(kept.map((s) => s.feat.f0MedianHz));
-      const pitchConsistent = kept.filter(
-        (s) => Math.abs(12 * Math.log2(Math.max(40, s.feat.f0MedianHz) / Math.max(40, medF0))) <= 7.0,
-      );
-      if (pitchConsistent.length >= 2) kept = pitchConsistent;
-    }
-
-    // Sort kept segments by cleanliness quality
-    kept.sort((a, b) => (b.feat.sampleQuality ?? 0) - (a.feat.sampleQuality ?? 0));
-
-    const aggregated = aggregateVoiceFeatures(kept.map((s) => s.feat));
-    const combinedPcm = concatSegmentsWithFades(kept.map((s) => s.pcm), sampleRate, 18);
-    const durationSec = Number((combinedPcm.length / Math.max(1, sampleRate)).toFixed(2));
-
-    results.push({
-      characterKey: sel.characterKey,
-      characterName: sel.characterName,
-      mono16k: combinedPcm,
-      durationSec,
-      features: aggregated,
-      waveform: computeBarsFromMono(combinedPcm, 64),
-      usedCues: kept.length,
-      rejectedCues: segs.length - kept.length,
-      sampleQuality: aggregated.sampleQuality ?? 0.5,
-    });
-  }
-
-  return results;
 }
 
 /**

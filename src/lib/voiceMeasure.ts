@@ -1,7 +1,8 @@
 import type { VoiceFeatures } from '../types/dubbing';
-import { decodeMediaBlobToMono16k } from './castingRefExtractor';
+import { decodeMediaBlobToMono16k, type CleanCueSelection } from './castingRefExtractor';
 import { encodePcm16MonoWav } from './geminiAutoDub';
 import { joinSpans } from './leadSpans';
+import { checkClips, joinVoiceClips, levelVoice } from './referenceVoices';
 import { VOICE_RATE } from './voiceEmbedding';
 import { computeBarsFromMono, extractVoiceFeatures } from './voiceMatcher';
 import type { VoiceJob, VoiceReply, VoiceResult } from './voiceWorker';
@@ -35,11 +36,11 @@ function getWorker(): Worker {
   return worker;
 }
 
-function run(task: VoiceJob['task'], samples: Float32Array, onProgress?: Progress): Promise<VoiceResult | null> {
+function run(task: VoiceJob['task'], samples: Float32Array, onProgress?: Progress, extra: Pick<VoiceJob, 'lines' | 'others'> = {}): Promise<VoiceResult | null> {
   return new Promise((resolve, reject) => {
     const id = nextId++;
     waiting.set(id, { resolve, reject, onProgress });
-    const job: VoiceJob = { id, task, samples, modelUrl: new URL('voice-model.bin', document.baseURI).href };
+    const job: VoiceJob = { ...extra, id, task, samples, modelUrl: new URL('voice-model.bin', document.baseURI).href };
     getWorker().postMessage(job);
   });
 }
@@ -69,19 +70,57 @@ export async function measureBlob(blob: Blob, onProgress?: Progress): Promise<Me
 /** Longer clips are measured from their first minutes only. */
 const MAX_CLIP_SEC = 300;
 
-/** Cuts the most heard voice out of a clip about one character. */
-export async function cutLeadVoice(blob: Blob, onProgress?: Progress): Promise<(MeasuredVoice & { wav: Blob }) | null> {
+export type CutVoice = MeasuredVoice & { wav: Blob };
+
+/** Less voice than this says too little about a person. */
+const MIN_VOICE_SEC = 3;
+
+/** Cuts the most heard voice out of a clip about one character. `others`: voiceprints of characters we already know. */
+export async function cutLeadVoice(blob: Blob, onProgress?: Progress, others: number[][] = []): Promise<CutVoice | null> {
   const { mono } = await decodeMediaBlobToMono16k(blob);
   const clip = mono.subarray(0, MAX_CLIP_SEC * VOICE_RATE);
-  const lead = await run('lead', clip.slice(), onProgress);
+  const lead = await run('lead', clip.slice(), onProgress, { others });
   if (!lead) return null;
-  const voice = joinSpans(clip, VOICE_RATE, lead.spans, 30);
-  return {
-    features: { ...extractVoiceFeatures(voice, VOICE_RATE), voiceprint: lead.voiceprint },
-    waveform: computeBarsFromMono(voice, 64),
-    durationSec: Number((voice.length / VOICE_RATE).toFixed(2)),
-    wav: toWav(voice),
-  };
+  const voice = levelVoice(joinSpans(clip, VOICE_RATE, lead.spans, 30));
+  const features = { ...extractVoiceFeatures(voice, VOICE_RATE), voiceprint: lead.voiceprint };
+  if (features.voicedDurationSec < MIN_VOICE_SEC) return null;
+  return { features, waveform: computeBarsFromMono(voice, 64), durationSec: Number((voice.length / VOICE_RATE).toFixed(2)), wav: toWav(voice) };
+}
+
+export interface ScriptVoice extends CutVoice {
+  characterKey: string;
+  characterName: string;
+  usedLines: number;
+}
+
+/**
+ * Cuts the original voice of every character that speaks in the script.
+ * Each line is compared with the others first, so a line of somebody else does not get into the sample.
+ */
+export async function cutScriptVoices(
+  blob: Blob,
+  selections: readonly CleanCueSelection[],
+  known: Readonly<Record<string, number[]>> = {},
+  onProgress?: Progress
+): Promise<ScriptVoice[]> {
+  const { mono } = await decodeMediaBlobToMono16k(blob);
+  const lines = selections.flatMap((s) => s.cues.map((c) => ({ key: s.characterKey, from: c.startSec, to: c.startSec + c.durationSec })));
+  const usable = lines.filter((l) => l.to * VOICE_RATE <= mono.length);
+  const measured = await run('lines', mono, onProgress, { lines: usable.map((l) => [l.from, l.to]) });
+  const { checks } = checkClips(usable.map((l, i) => ({ key: l.key, windows: measured?.lines?.[i] ?? [] })), known);
+  const out: ScriptVoice[] = [];
+  for (const { characterKey, characterName } of selections) {
+    const good = usable
+      .map((line, i) => ({ line, check: checks[i] }))
+      .filter(({ line, check }) => line.key === characterKey && check.ok)
+      .sort((a, b) => b.check.own - a.check.own);
+    const voice = joinVoiceClips(good.map(({ line }) => mono.slice(Math.round(line.from * VOICE_RATE), Math.round(line.to * VOICE_RATE))));
+    if (voice.length < MIN_VOICE_SEC * VOICE_RATE) continue;
+    const result = await measureMono(voice);
+    if (result.features.voicedDurationSec < MIN_VOICE_SEC / 2) continue;
+    out.push({ ...result, wav: toWav(voice), characterKey, characterName, usedLines: good.length });
+  }
+  return out;
 }
 
 export function toWav(mono: Float32Array): Blob {

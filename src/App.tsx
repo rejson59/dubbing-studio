@@ -985,7 +985,10 @@ export default function App() {
         // A sample someone chose by hand is better than an automatic cut.
         if (current && !current.notes?.startsWith('Auto')) continue;
         try {
-          const voice = await cutLeadVoice(file);
+          const others = voiceSamplesRef.current.flatMap((s) =>
+            s.kind === 'character_ref' && s.characterKey !== clip.characterKey && s.features.voiceprint ? [s.features.voiceprint] : []
+          );
+          const voice = await cutLeadVoice(file, undefined, others);
           if (!voice) throw new Error('brak wyraźnego głosu');
           const { wav, ...measured } = voice;
           const session = collabSessionRef.current;

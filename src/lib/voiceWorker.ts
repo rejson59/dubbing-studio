@@ -1,8 +1,16 @@
-import { averageEmbedding, dropSilence, embedWindows, findLeadVoice, parseVoiceModel, type VoiceModel } from './voiceEmbedding.ts';
+import { averageEmbedding, dropSilence, embedWindows, findLeadVoice, parseVoiceModel, VOICE_RATE, withoutVoices, type VoiceModel } from './voiceEmbedding.ts';
 
-export type VoiceJob = { id: number; task: 'voice' | 'lead'; modelUrl: string; samples: Float32Array };
-/** `spans`: where the lead voice speaks, in seconds, most typical first. */
-export type VoiceResult = { voiceprint: number[]; spans: Array<[number, number]> };
+/** `lines`: only these parts, each measured separately. `others`: voiceprints of people who are not the lead. */
+export type VoiceJob = {
+  id: number;
+  task: 'voice' | 'lead' | 'lines';
+  modelUrl: string;
+  samples: Float32Array;
+  lines?: Array<[number, number]>;
+  others?: number[][];
+};
+/** `spans`: where the lead voice speaks, in seconds, most typical first. `lines`: voiceprints of each asked part. */
+export type VoiceResult = { voiceprint: number[]; spans: Array<[number, number]>; lines?: number[][][] };
 export type VoiceReply = { id: number } & ({ progress: number } | { result: VoiceResult | null } | { error: string });
 
 let model: Promise<VoiceModel> | null = null;
@@ -34,7 +42,19 @@ self.onmessage = async ({ data }: MessageEvent<VoiceJob>) => {
       reply({ result: { voiceprint: round(averageEmbedding(windows.map((w) => w.embedding))), spans: [] } });
       return;
     }
-    const lead = findLeadVoice(embedWindows(loaded, data.samples, { skipQuiet: true, onProgress }));
+    if (data.task === 'lines') {
+      const spans = data.lines ?? [];
+      const lines = spans.map(([from, to], i) => {
+        const part = data.samples.subarray(Math.round(from * VOICE_RATE), Math.round(to * VOICE_RATE));
+        const windows = embedWindows(loaded, part).map((w) => round(w.embedding));
+        onProgress(i + 1, spans.length);
+        return windows;
+      });
+      reply({ result: { voiceprint: [], spans: [], lines } });
+      return;
+    }
+    const windows = embedWindows(loaded, data.samples, { skipQuiet: true, onProgress });
+    const lead = findLeadVoice(withoutVoices(windows, data.others ?? []));
     // Only the middle of each window: its edges may already hold someone else.
     const spans = lead?.windows.map((w): [number, number] => [w.startSec + 0.4, w.endSec - 0.4]) ?? [];
     reply({ result: lead && { voiceprint: round(lead.embedding), spans } });

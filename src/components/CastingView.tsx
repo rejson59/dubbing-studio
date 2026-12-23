@@ -56,13 +56,10 @@ import {
   computeBestCastAssignment,
   SCORE_WEIGHTS,
 } from '../lib/voiceMatcher';
-import {
-  decodeMediaBlobToMono16k,
-  extractCharacterRefsFromMono16k,
-  selectCleanReferenceCues,
-} from '../lib/castingRefExtractor';
+import { selectCleanReferenceCues } from '../lib/castingRefExtractor';
 import { meetClipOfProject } from '../lib/meetClips';
-import { cutLeadVoice, measureBlob, measureMono, toWav } from '../lib/voiceMeasure';
+import { cutLeadVoice, cutScriptVoices, measureBlob } from '../lib/voiceMeasure';
+import { levelBuffer } from '../lib/referenceVoices';
 import { decodeBlobToAudioBuffer, getAudioContext, processVoiceBuffer, triggerBlobDownload } from '../lib/audioEngine';
 import { describeFx } from '../lib/originalVoice';
 import { startMicSession, type ActiveMicSession } from '../lib/micRecorder';
@@ -256,7 +253,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
   }, [people, allCharacters, refByCharKey, matchStrategy]);
 
   const cleanScriptSelections = useMemo(
-    () => selectCleanReferenceCues(project, allCharacters),
+    () => selectCleanReferenceCues(project, allCharacters, { maxCuesPerChar: 16 }),
     [project, allCharacters],
   );
 
@@ -355,7 +352,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
       if (ctx.state === 'suspended') await ctx.resume();
       const buf = await decodeBlobToAudioBuffer(blob);
       const src = ctx.createBufferSource();
-      src.buffer = buf;
+      src.buffer = levelBuffer(buf);
       src.connect(ctx.destination);
       playSrcRef.current = src;
       src.start();
@@ -389,7 +386,7 @@ export const CastingView: React.FC<CastingViewProps> = ({
         1
       );
       const src = ctx.createBufferSource();
-      src.buffer = processed;
+      src.buffer = levelBuffer(processed);
       src.connect(ctx.destination);
       playSrcRef.current = src;
       src.start();
@@ -540,36 +537,32 @@ export const CastingView: React.FC<CastingViewProps> = ({
     setBusyAnalysis(true);
     setMp4ExtractStatus(`Czytam dźwięk: ${sourceLabel}`);
     try {
-      if (meetClip) {
-        const name = allCharacters.find((c) => c.key === meetClip.characterKey)?.name ?? meetClip.characterKey;
-        const voice = await cutLeadVoice(blob, (p) => setMp4ExtractStatus(`Szukam głosu: ${name} (${Math.round(p * 100)}%)`));
-        if (!voice) {
-          onNotify('W tym filmie nie udało się znaleźć wyraźnego głosu. Wgraj czysty fragment ręcznie.', 'warn');
+      const known: Record<string, number[]> = {};
+      for (const [key, ref] of refByCharKey) if (ref.features.voiceprint) known[key] = ref.features.voiceprint;
+
+      if (cleanScriptSelections.length > 0) {
+        // Old automatic samples may hold the wrong person, so only the lines of this film are compared.
+        const voices = await cutScriptVoices(blob, cleanScriptSelections, {}, (p) => setMp4ExtractStatus(`Sprawdzam, kto mówi: ${Math.round(p * 100)}%`));
+        if (voices.length > 0) {
+          for (const { characterKey, characterName, usedLines, wav, ...measured } of voices) {
+            await saveReference(characterKey, characterName, measured, wav, `Auto z filmu ${sourceLabel}, kwestie: ${usedLines}`);
+          }
+          onNotify(`Oryginalne głosy gotowe: ${voices.map((v) => v.characterName).join(', ')}. Odsłuchaj je, zanim obsadzicie role.`, 'ok');
           return;
         }
-        const { wav, ...measured } = voice;
-        await saveReference(meetClip.characterKey, name, measured, wav, `Auto z filmu ${sourceLabel}`);
-        onNotify(`Oryginalny głos gotowy: ${name}. Odsłuchaj go, zanim obsadzicie rolę.`, 'ok');
-        return;
       }
-      const { mono, sampleRate } = await decodeMediaBlobToMono16k(blob);
-      const extracted = extractCharacterRefsFromMono16k(mono, sampleRate, project, allCharacters, { maxCuesPerChar: 8 });
-      if (extracted.length === 0) {
-        onNotify('Nie udało się wyciąć wystarczająco czystych kwestii z tego pliku.', 'warn');
-        return;
+      if (meetClip) {
+        const name = allCharacters.find((c) => c.key === meetClip.characterKey)?.name ?? meetClip.characterKey;
+        const others = Object.entries(known).flatMap(([key, voice]) => (key === meetClip.characterKey ? [] : [voice]));
+        const voice = await cutLeadVoice(blob, (p) => setMp4ExtractStatus(`Szukam głosu: ${name} (${Math.round(p * 100)}%)`), others);
+        if (voice) {
+          const { wav, ...measured } = voice;
+          await saveReference(meetClip.characterKey, name, measured, wav, `Auto z filmu ${sourceLabel}`);
+          onNotify(`Oryginalny głos gotowy: ${name}. Odsłuchaj go, zanim obsadzicie rolę.`, 'ok');
+          return;
+        }
       }
-      for (const [i, item] of extracted.entries()) {
-        const step = `${item.characterName} (${i + 1} z ${extracted.length})`;
-        const measured = await measureMono(item.mono16k, (p) => setMp4ExtractStatus(`Mierzę głos: ${step}, ${Math.round(p * 100)}%`));
-        await saveReference(
-          item.characterKey,
-          item.characterName,
-          { ...measured, features: { ...item.features, voiceprint: measured.features.voiceprint } },
-          toWav(item.mono16k),
-          `Auto z filmu ${sourceLabel}, kwestie: ${item.usedCues}`,
-        );
-      }
-      onNotify(`Oryginalne głosy gotowe: ${extracted.length}. Odsłuchaj je, zanim obsadzicie role.`, 'ok');
+      onNotify('W tym filmie jest za mało czystego głosu na dobrą próbkę. Wgraj czysty fragment ręcznie.', 'warn');
     } catch (e) {
       onNotify(e instanceof Error ? e.message : 'Nie udało się odczytać dźwięku z tego pliku.', 'warn');
     } finally {
@@ -879,10 +872,10 @@ export const CastingView: React.FC<CastingViewProps> = ({
               <div className="min-w-0">
                 <div className="font-bold text-[var(--text-primary)]">Oryginalne głosy z filmu: {project.title}</div>
                 <div className="text-[var(--text-secondary)]">
-                  {meetClip
-                    ? 'Wycinamy głos, którego w tym filmie słychać najwięcej.'
-                    : cleanScriptSelections.length > 0
-                      ? `Wycinamy głosy według scenariusza. Postacie z czystymi kwestiami: ${cleanScriptSelections.length}.`
+                  {cleanScriptSelections.length > 0
+                    ? `Wycinamy głosy według scenariusza i sprawdzamy, czy w każdej kwestii mówi właściwa postać. Postacie: ${cleanScriptSelections.length}.`
+                    : meetClip
+                      ? 'Wycinamy głos, którego w tym filmie słychać najwięcej, z pominięciem postaci, które już znamy.'
                       : 'Ten projekt nie ma jeszcze kwestii. Otwórz film „Meet” albo projekt ze scenariuszem.'}
                 </div>
               </div>
