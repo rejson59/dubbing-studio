@@ -1,6 +1,5 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import { createBlankProject } from '../src/lib/demoProject';
-import { cloneVoicePreset } from '../src/lib/voicePresets';
 import type { DubCharacter, DubCue, DubbingProject } from '../src/types/dubbing';
 
 const ROOM = 'TEST-ROOM';
@@ -184,7 +183,6 @@ export function makeProject(): DubbingProject {
     fadeInSec: 0,
     fadeOutSec: 0,
     clipGain: 1,
-    voiceEffects: cloneVoicePreset('clean'),
     updatedAt: at,
   });
   return {

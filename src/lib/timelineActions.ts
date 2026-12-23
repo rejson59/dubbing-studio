@@ -11,7 +11,6 @@ export interface CueClipboardPayload {
   fadeInSec: number;
   fadeOutSec: number;
   clipGain: number;
-  voiceEffects: DubCue['voiceEffects'];
 }
 
 export function getEffectiveDurationLocal(cue: DubCue): number {
@@ -19,8 +18,7 @@ export function getEffectiveDurationLocal(cue: DubCue): number {
   if (take && take.durationSec > 0) {
     const start = Math.max(0, cue.trimStart || 0);
     const end = cue.trimEnd && cue.trimEnd > start ? cue.trimEnd : take.durationSec;
-    const speed = cue.voiceEffects?.speed && cue.voiceEffects.speed > 0.2 ? cue.voiceEffects.speed : 1;
-    return Math.max(0.25, (end - start) / speed);
+    return Math.max(0.25, end - start);
   }
   return Math.max(0.25, cue.durationSec || 2);
 }
@@ -68,7 +66,6 @@ export function cloneCueForClipboard(cue: DubCue): CueClipboardPayload {
     fadeInSec: cue.fadeInSec,
     fadeOutSec: cue.fadeOutSec,
     clipGain: cue.clipGain,
-    voiceEffects: { ...cue.voiceEffects },
   };
 }
 
@@ -99,7 +96,6 @@ export function instantiatePastedCue(
     fadeInSec: clip.fadeInSec,
     fadeOutSec: clip.fadeOutSec,
     clipGain: clip.clipGain,
-    voiceEffects: { ...clip.voiceEffects },
     locked: false,
   };
 }
@@ -520,7 +516,7 @@ export function computeAudioMixSignature(project: DubbingProject): string {
     .filter((c) => c.takes.length > 0 || project.demoAudioEnabled)
     .map(
       (c) =>
-        `${c.id}:${c.characterId}:${c.activeTakeId ?? ''}:${c.startSec}:${c.durationSec}:${c.trimStart}:${c.trimEnd}:${c.clipGain}:${c.fadeInSec}:${c.fadeOutSec}:${c.voiceEffects.presetId}:${c.voiceEffects.speed}:${c.voiceEffects.pitchSemitones}:${c.voiceEffects.gain}`
+        `${c.id}:${c.characterId}:${c.activeTakeId ?? ''}:${c.startSec}:${c.durationSec}:${c.trimStart}:${c.trimEnd}:${c.clipGain}:${c.fadeInSec}:${c.fadeOutSec}`
     )
     .join(';');
   const charsSig = project.characters

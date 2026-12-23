@@ -1,5 +1,4 @@
 import type { VoiceFeatures, VoiceMatchScore } from '../types/dubbing';
-import { matchToOriginal } from './originalVoice.ts';
 import { averageEmbedding, cosine } from './voiceEmbedding.ts';
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -685,10 +684,6 @@ function pickVerdict(overall: number): string {
   return 'Inny głos';
 }
 
-export interface MatchOptions {
-  strategy?: 'natural' | 'with_fx';
-}
-
 /** How much each part counts towards the final score. */
 export const SCORE_WEIGHTS = { timbre: 0.5, pitch: 0.35, brightness: 0.15 };
 
@@ -699,15 +694,11 @@ export const SCORE_WEIGHTS = { timbre: 0.5, pitch: 0.35, brightness: 0.15 };
 export function compareVoiceFeatures(
   candidate: VoiceFeatures,
   reference: VoiceFeatures,
-  options?: MatchOptions,
 ): VoiceMatchScore | null {
   if (!candidate.voiceprint?.length || candidate.voiceprint.length !== reference.voiceprint?.length) return null;
-  const strategy = options?.strategy ?? 'natural';
   const pitchDiff = 12 * Math.log2(Math.max(40, reference.f0MedianHz) / Math.max(40, candidate.f0MedianHz));
   const absPitch = Math.abs(pitchDiff);
-  // The studio can shift a voice by about 3 semitones before it sounds processed.
-  const pitchGap = strategy === 'with_fx' ? Math.max(0, absPitch - 3.2) : absPitch;
-  const pitchScore = 100 * Math.exp(-(pitchGap * pitchGap) / 36);
+  const pitchScore = 100 * Math.exp(-(absPitch * absPitch) / 36);
 
   // On real recordings strangers land near 0.5 and the same person near 0.86.
   const timbreScore = clamp((cosine(candidate.voiceprint, reference.voiceprint) - 0.3) * 200, 0, 100);
@@ -731,7 +722,6 @@ export function compareVoiceFeatures(
   const reasons: string[] = [];
   const cautions: string[] = [];
   if (absPitch <= 1.8) reasons.push(`Ta sama wysokość głosu co w oryginale (${hz}).`);
-  else if (strategy === 'with_fx' && absPitch <= 4.8) reasons.push(`Wysokość da się wyrównać efektem (różnica ${semitones} półtonu).`);
   else if (absPitch >= 4) cautions.push(`Głos ${pitchDiff > 0 ? 'niższy' : 'wyższy'} od oryginału o ${semitones} półtonu (${hz}).`);
   if (timbreScore >= 65) reasons.push('Barwa bliska oryginałowi.');
   else if (timbreScore < 35) cautions.push('Barwa wyraźnie inna niż w oryginale.');
@@ -744,11 +734,9 @@ export function compareVoiceFeatures(
     brightnessScore: Math.round(brightnessScore),
     pitchDiffSemitones: Number(pitchDiff.toFixed(1)),
     confidence,
-    matchStrategy: strategy,
     verdict: pickVerdict(overall),
     reasons,
     cautions,
-    suggestedFx: matchToOriginal(candidate, reference),
   };
 }
 

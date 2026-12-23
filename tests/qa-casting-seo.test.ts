@@ -10,7 +10,6 @@ import {
   filterCastingCharacters,
 } from '../src/lib/castingTools.ts';
 import { createPawsTrailerProject } from '../src/lib/pawsOfPurityTrailerProject.ts';
-import { cloneVoicePreset } from '../src/lib/voicePresets.ts';
 import type { DubCue, DubbingProject, VoiceMatchScore } from '../src/types/dubbing.ts';
 
 function cue(partial: Partial<DubCue> & Pick<DubCue, 'id' | 'characterId' | 'text' | 'startSec' | 'durationSec'>): DubCue {
@@ -23,7 +22,6 @@ function cue(partial: Partial<DubCue> & Pick<DubCue, 'id' | 'characterId' | 'tex
     fadeInSec: 0.02,
     fadeOutSec: 0.04,
     clipGain: 1,
-    voiceEffects: cloneVoicePreset('clean'),
     ...partial,
   };
 }
@@ -37,7 +35,6 @@ function makeScore(overall: number, pitchScore: number, timbreScore: number): Vo
     pitchDiffSemitones: 0,
     confidence: 'high',
     verdict: '',
-    suggestedFx: cloneVoicePreset('clean'),
     reasons: ['Zgodny rejestr głosowy', 'Podobna jasność barwy'],
     cautions: [],
   };

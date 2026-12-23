@@ -7,11 +7,13 @@ import {
   computeWaveformBars,
   decodeBlobToAudioBuffer,
   detectSpeechBounds,
+  sliceAudioBuffer,
 } from '../lib/audioEngine';
 import { loadAllProjects, saveMediaBlob, saveProject } from '../lib/audioStore';
 import { startMicSession, type ActiveMicSession } from '../lib/micRecorder';
 import { stampProjectChanges } from '../lib/projectChanges';
 import { uid } from '../lib/timecode';
+import { COUNT_IN_SEC } from './useAdrCountIn';
 
 type Notify = (text: string, tone?: 'ok' | 'warn' | 'info') => void;
 
@@ -24,8 +26,8 @@ interface Options {
   selectedCueId: string | null;
   setSelectedCueId: (id: string | null) => void;
   setPlayheadSec: (sec: number) => void;
-  stopPlayback: () => void;
-  playOriginalWindow: (startSec: number, endSec: number) => Promise<void>;
+  rollPicture: (fromSec: number) => void;
+  stopRolling: () => void;
   onTakeSaved: (audioId: string, blob: Blob, kind: 'take', label: string, durationSec: number) => Promise<void>;
   countIn: {
     adrCountInEnabled: boolean;
@@ -46,8 +48,8 @@ export function useRecording({
   selectedCueId,
   setSelectedCueId,
   setPlayheadSec,
-  stopPlayback,
-  playOriginalWindow,
+  rollPicture,
+  stopRolling,
   onTakeSaved,
   countIn: { adrCountInEnabled, isCountingDown, cancelCountIn, startCountIn },
   notify,
@@ -57,6 +59,7 @@ export function useRecording({
   const [recSec, setRecSec] = useState(0);
   const [micLevel, setMicLevel] = useState(0);
   const micStartingRef = useRef(false);
+  const cueAtRef = useRef<() => number>(() => 0);
   const recTimerRef = useRef<number | null>(null);
 
   // Append Take helper
@@ -66,20 +69,27 @@ export function useRecording({
       blob: Blob,
       source: 'mic' | 'upload' | 'continuous' | 'scratchpad',
       customLabel?: string,
-      autoTrim = false
+      autoTrim = false,
+      /** Second of the recording at which the picture reached the start of the line. */
+      cueAtSec = 0
     ) => {
       const targetProjectId = projectRef.current.id;
       const decoded = await decodeBlobToAudioBuffer(blob);
       const audioId = uid('take-aud');
       await saveMediaBlob(audioId, blob);
 
-      let trimStart = 0;
+      let trimStart = Math.max(0, Math.min(cueAtSec, decoded.duration - 0.2));
       let trimEnd = 0;
       if (autoTrim) {
-        const b = detectSpeechBounds(decoded);
-        trimStart = b.trimStart;
-        trimEnd = b.trimEnd;
+        // The count-in before the line is not searched, except for an actor who came in a moment early.
+        const from = Math.max(0, trimStart - 0.3);
+        const b = detectSpeechBounds(sliceAudioBuffer(decoded, from));
+        if (cueAtSec === 0) trimStart = b.trimStart;
+        else if (b.trimStart > 0) trimStart = Math.min(trimStart, from + b.trimStart);
+        trimEnd = b.trimEnd > 0 ? from + b.trimEnd : 0;
       }
+      trimStart = Number(trimStart.toFixed(3));
+      trimEnd = Number(trimEnd.toFixed(3));
 
       const waveform = computeWaveformBars(decoded, 64);
       let peak = 0;
@@ -104,6 +114,8 @@ export function useRecording({
             waveform,
             createdAt: Date.now(),
             source,
+            trimStart,
+            trimEnd,
             peakDb: Number(peakDb.toFixed(1)),
           };
           return {
@@ -140,6 +152,9 @@ export function useRecording({
       // Cancel pending count-in if user presses Record again while counting down
       if (isCountingDown()) {
         cancelCountIn();
+        stopRolling();
+        activeMicRef.current?.cancel();
+        activeMicRef.current = null;
         notify('Anulowano odliczanie ADR.', 'info');
         return;
       }
@@ -148,10 +163,14 @@ export function useRecording({
         const session = activeMicRef.current;
         const targetId = recCueIdRef.current;
         if (recTimerRef.current) window.clearInterval(recTimerRef.current);
+        const cueAtSec = cueAtRef.current();
+        stopRolling();
         setIsRecording(false);
         setMicLevel(0);
         activeMicRef.current = null;
         recCueIdRef.current = null;
+        const recorded = projectRef.current.cues.find((c) => c.id === targetId);
+        if (recorded) setPlayheadSec(recorded.startSec);
         if (!session || !targetId) return;
         try {
           const blob = await session.stop();
@@ -162,8 +181,8 @@ export function useRecording({
               return true;
             }
           })();
-          await attachTakeToCue(targetId, blob, 'mic', undefined, autoTrim);
-          notify('Zapisano nowy dubel i dopasowano ciszę!', 'ok');
+          await attachTakeToCue(targetId, blob, 'mic', undefined, autoTrim, cueAtSec);
+          notify('Zapisano dubel, zsynchronizowany z obrazem.', 'ok');
         } catch (e) {
           notify(e instanceof Error ? e.message : 'Błąd zapisu nagrania.', 'warn');
         }
@@ -181,44 +200,51 @@ export function useRecording({
         return;
       }
 
-      stopPlayback();
+      // A second click while the browser asks for the microphone must not open a second session.
+      if (micStartingRef.current || activeMicRef.current) return;
+      micStartingRef.current = true;
       setSelectedCueId(id);
       setPlayheadSec(cue.startSec);
 
-      const beginCapture = async () => {
-        // A second click while the browser asks for the microphone must not open a second session.
-        if (micStartingRef.current || activeMicRef.current) return;
-        micStartingRef.current = true;
-        try {
-          const session = await startMicSession((lv) => setMicLevel(lv));
-          activeMicRef.current = session;
-          recCueIdRef.current = id;
-          setIsRecording(true);
-          setRecSec(0);
-          const t0 = performance.now();
-          recTimerRef.current = window.setInterval(() => {
-            setRecSec((performance.now() - t0) / 1000);
-          }, 80);
-        } catch (e) {
-          notify(e instanceof Error ? e.message : 'Brak dostępu do mikrofonu.', 'warn');
-        } finally {
-          micStartingRef.current = false;
-        }
-      };
-
-      if (adrCountInEnabled) {
-        // Optional subtle pre-roll of original audio before cue entry
-        if (projectRef.current.originalAudio.audioId && cue.startSec > 0.3) {
-          const preStart = Math.max(0, cue.startSec - 1.6);
-          void playOriginalWindow(preStart, cue.startSec);
-        }
-        startCountIn(() => {
-          void beginCapture();
-        });
+      let session: ActiveMicSession;
+      try {
+        session = await startMicSession((lv) => setMicLevel(lv));
+      } catch (e) {
+        notify(e instanceof Error ? e.message : 'Brak dostępu do mikrofonu.', 'warn');
         return;
+      } finally {
+        micStartingRef.current = false;
       }
+      activeMicRef.current = session;
+      recCueIdRef.current = id;
 
-      await beginCapture();
+      // The picture starts during the count-in, so the actor sees the moment coming.
+      const leadSec = adrCountInEnabled ? COUNT_IN_SEC : 0;
+      const cueAtMs = performance.now() + leadSec * 1000;
+      const seen: number[] = [];
+      cueAtRef.current = () => {
+        // The film starts with a small delay, so its own clock is better than ours.
+        const sorted = [...seen].sort((a, b) => a - b);
+        const at = sorted.length > 0 ? sorted[sorted.length >> 1] : cueAtMs;
+        return Math.max(0.001, (at - session.startedAt()) / 1000);
+      };
+      rollPicture(cue.startSec - leadSec);
+
+      const beginCapture = () => {
+        setIsRecording(true);
+        setRecSec(0);
+        const t0 = performance.now();
+        recTimerRef.current = window.setInterval(() => {
+          const now = performance.now();
+          setRecSec((now - t0) / 1000);
+          const film = document.querySelector<HTMLVideoElement>('video[data-picture]');
+          if (film && !film.paused && !film.seeking && !film.ended && film.readyState >= 3) {
+            seen.push(now - (film.currentTime - cue.startSec) * 1000);
+          }
+        }, 80);
+      };
+      if (leadSec > 0) startCountIn(beginCapture);
+      else beginCapture();
     },
     [
       isRecording,
@@ -227,9 +253,9 @@ export function useRecording({
       isCountingDown,
       cancelCountIn,
       startCountIn,
-      stopPlayback,
+      rollPicture,
+      stopRolling,
       attachTakeToCue,
-      playOriginalWindow,
       notify,
     ]
   );

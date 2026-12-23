@@ -1,5 +1,5 @@
 import type { DubbingProject, QaIssue } from '../types/dubbing';
-import { calcAutoFitSpeed, computeCps, getCueEffectiveDuration, HIGH_CPS_THRESHOLD } from './timecode.ts';
+import { computeCps, getCueEffectiveDuration, HIGH_CPS_THRESHOLD } from './timecode.ts';
 import {
   hasWhitespaceIssue,
   isLongSubtitleLine,
@@ -123,7 +123,7 @@ export function runProjectQa(project: DubbingProject): QaIssue[] {
           id: `drift-${cue.id}`,
           severity: 'warn',
           code: 'LIPSYNC_DRIFT',
-          message: `Rozjazd lip-sync w kwestii #${i + 1}: dubel (${dur.toFixed(1)}s) jest o ${Math.round((ratio - 1) * 100)}% dłuższy od okna (${cue.durationSec.toFixed(1)}s) — użyj Auto-Fit.`,
+          message: `Rozjazd lip-sync w kwestii #${i + 1}: dubel (${dur.toFixed(1)}s) jest o ${Math.round((ratio - 1) * 100)}% dłuższy od okna (${cue.durationSec.toFixed(1)}s) — powiedz szybciej albo skróć tekst.`,
           cueId: cue.id,
           timeSec: cue.startSec,
         });
@@ -192,17 +192,13 @@ export function applySafeQaFixes(
   project: DubbingProject,
   issues: readonly QaIssue[]
 ): { project: DubbingProject; fixedCount: number } {
-  const driftIds = new Set<string>();
-  const clippingIds = new Set<string>();
   const overlapIds = new Set<string>();
   const wsIds = new Set<string>();
   const longIds = new Set<string>();
 
   for (const issue of issues) {
     if (!issue.cueId) continue;
-    if (issue.code === 'LIPSYNC_DRIFT') driftIds.add(issue.cueId);
-    else if (issue.code === 'CLIPPING') clippingIds.add(issue.cueId);
-    else if (issue.code === 'OVERLAP_SPEAKER') overlapIds.add(issue.cueId);
+    if (issue.code === 'OVERLAP_SPEAKER') overlapIds.add(issue.cueId);
     else if (issue.code === 'WHITESPACE_ISSUE') wsIds.add(issue.cueId);
     else if (issue.code === 'TOO_LONG_LINE') longIds.add(issue.cueId);
   }
@@ -224,17 +220,6 @@ export function applySafeQaFixes(
         next = { ...next, text: wrapped, updatedAt: now };
         fixedCount += 1;
       }
-    }
-    if (driftIds.has(c.id)) {
-      const fit = calcAutoFitSpeed(c);
-      if (fit && Math.abs(fit.speed - c.voiceEffects.speed) >= 0.01) {
-        next = { ...next, voiceEffects: { ...next.voiceEffects, speed: fit.speed }, updatedAt: now };
-        fixedCount += 1;
-      }
-    }
-    if (clippingIds.has(c.id) && (!next.voiceEffects.normalize || !next.voiceEffects.compressor)) {
-      next = { ...next, voiceEffects: { ...next.voiceEffects, normalize: true, compressor: true }, updatedAt: now };
-      fixedCount += 1;
     }
     return next;
   });

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getAudioContext } from '../lib/audioEngine';
 
+const STEP_MS = 580;
+export const COUNT_IN_SEC = (3 * STEP_MS) / 1000;
+
 const ADR_COUNTIN_KEY = 'haraka_adr_countin_v1';
 
 export function useAdrCountIn() {
@@ -75,10 +78,10 @@ export function useAdrCountIn() {
             timerRef.current = null;
           }
           setAdrCountdown(null);
-          playAdrBeep(1180, 0.11, 0.16);
+          // Silence on "zero": a beep here would be recorded together with the first word.
           onDone();
         }
-      }, 580);
+      }, STEP_MS);
     },
     [cancelCountIn, playAdrBeep]
   );

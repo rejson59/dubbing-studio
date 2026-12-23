@@ -7,7 +7,6 @@
  */
 
 import type { CueEmotion, DubCharacter, DubCue, DubbingProject, TimelineMarker } from '../types/dubbing.ts';
-import { cloneVoicePreset } from './voicePresets.ts';
 
 export const PAWS_PILOT_SCRIPT_REVISION = 'srt-593-v2';
 
@@ -524,7 +523,6 @@ export function buildPawsOfPurityPilotData(): {
       takes: [],
       reviewStatus: 'todo',
       comments: [],
-      voiceEffects: cloneVoicePreset('clean'),
       updatedAt: now,
     };
   });

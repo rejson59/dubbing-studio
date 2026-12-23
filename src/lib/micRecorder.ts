@@ -3,6 +3,8 @@ import { getAudioContext, getStudioMicConstraints, getStudioRecorderConfig, RAW_
 export interface ActiveMicSession {
   stop: () => Promise<Blob>;
   cancel: () => void;
+  /** `performance.now()` of the first recorded sound. */
+  startedAt: () => number;
 }
 
 export async function startMicSession(
@@ -75,6 +77,10 @@ export async function startMicSession(
     sourceNode = null;
   };
 
+  let startedAt = performance.now();
+  recorder.onstart = () => {
+    startedAt = performance.now();
+  };
   try {
     recorder.start(120);
   } catch (e) {
@@ -83,6 +89,7 @@ export async function startMicSession(
   }
 
   return {
+    startedAt: () => startedAt,
     stop: () =>
       new Promise<Blob>((resolve, reject) => {
         recorder.onstop = () => {

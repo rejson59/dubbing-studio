@@ -1,5 +1,4 @@
 import type { DubbingProject } from '../types/dubbing';
-import { cloneVoicePreset } from './voicePresets.ts';
 
 export function createDemoProject(): DubbingProject {
   const now = Date.now();
@@ -128,7 +127,6 @@ export function createDemoProject(): DubbingProject {
         fadeInSec: 0.01,
         fadeOutSec: 0.02,
         clipGain: 1,
-        voiceEffects: cloneVoicePreset('clean'),
       },
       {
         id: 'c2',
@@ -146,7 +144,6 @@ export function createDemoProject(): DubbingProject {
         fadeInSec: 0.01,
         fadeOutSec: 0.02,
         clipGain: 1,
-        voiceEffects: cloneVoicePreset('clean'),
       },
       {
         id: 'c3',
@@ -164,7 +161,6 @@ export function createDemoProject(): DubbingProject {
         fadeInSec: 0.01,
         fadeOutSec: 0.02,
         clipGain: 1,
-        voiceEffects: cloneVoicePreset('clean'),
       },
       {
         id: 'c4',
@@ -182,7 +178,6 @@ export function createDemoProject(): DubbingProject {
         fadeInSec: 0.01,
         fadeOutSec: 0.02,
         clipGain: 1,
-        voiceEffects: cloneVoicePreset('clean'),
       },
       {
         id: 'c5',
@@ -200,7 +195,6 @@ export function createDemoProject(): DubbingProject {
         fadeInSec: 0.01,
         fadeOutSec: 0.02,
         clipGain: 1,
-        voiceEffects: cloneVoicePreset('clean'),
       },
       {
         id: 'c6',
@@ -218,7 +212,6 @@ export function createDemoProject(): DubbingProject {
         fadeInSec: 0.01,
         fadeOutSec: 0.02,
         clipGain: 1,
-        voiceEffects: cloneVoicePreset('clean'),
       },
       {
         id: 'c7',
@@ -236,7 +229,6 @@ export function createDemoProject(): DubbingProject {
         fadeInSec: 0.01,
         fadeOutSec: 0.02,
         clipGain: 1,
-        voiceEffects: cloneVoicePreset('clean'),
       },
       {
         id: 'c8',
@@ -254,7 +246,6 @@ export function createDemoProject(): DubbingProject {
         fadeInSec: 0.01,
         fadeOutSec: 0.02,
         clipGain: 1,
-        voiceEffects: cloneVoicePreset('clean'),
       },
     ],
     sfxClips: [

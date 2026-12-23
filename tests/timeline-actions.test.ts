@@ -23,7 +23,6 @@ import {
   selectCuesInBox,
   suggestRosterMappingForSpeakers,
 } from '../src/lib/timelineActions.ts';
-import { cloneVoicePreset } from '../src/lib/voicePresets.ts';
 import type { DubCue } from '../src/types/dubbing.ts';
 
 function makeCue(id: string, characterId: string, startSec: number, durationSec: number, text = id, locked = false): DubCue {
@@ -42,7 +41,6 @@ function makeCue(id: string, characterId: string, startSec: number, durationSec:
     fadeOutSec: 0.05,
     clipGain: 1,
     locked,
-    voiceEffects: cloneVoicePreset('clean'),
   };
 }
 

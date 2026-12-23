@@ -106,7 +106,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                 runItem(filtered[activeIdx]);
               }
             }}
-            placeholder="Wpisz polecenie (np. przewodnik, zwiastun, eksport, srt, dsp)…"
+            placeholder="Wpisz polecenie (np. przewodnik, zwiastun, eksport, srt)…"
             className="w-full bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
           />
           <kbd className="rounded border border-overlay/[0.1] bg-overlay/[0.05] px-1.5 py-0.5 text-[12px] text-[var(--text-secondary)]">

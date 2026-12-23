@@ -60,7 +60,7 @@ describe('SleepyKats short warmup clips (Paws of Purity)', () => {
 
     const mal = createPawsShortProject('MEET-MAL');
     assert.equal(mal.video.youtubeId, 'cB9ZIQB3QNs');
-    assert.equal(mal.cues.length, 0);
+    assert.equal(mal.cues.length, 14);
 
     const sox = createPawsShortProject('MEET-SOX');
     assert.equal(sox.video.youtubeId, 'U6z_6Totfps');

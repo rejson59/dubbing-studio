@@ -11,7 +11,6 @@ import {
   PAWS_ROSTER,
   getCastingRosterForSeries,
 } from '../src/lib/castRoster.ts';
-import { cloneVoicePreset } from '../src/lib/voicePresets.ts';
 import { getBuiltinCharacterPortraitUrl, inferCharacterKey } from '../src/lib/avatarStore.ts';
 
 /**
@@ -79,13 +78,7 @@ describe('voiceMatcher feature extraction & comparison', () => {
 
     assert.ok(same.overall >= 90, `same voice: ${same.overall}%`);
     assert.ok(other.overall < 40, `different voice: ${other.overall}%`);
-    assert.equal(other.suggestedFx.pitchSemitones, 4, 'raises the low voice as far as it sounds natural');
     assert.ok(other.cautions!.length > 0);
-
-    const lower = voice(160, 0.72, 0.5, 0.3);
-    const natural = compareVoiceFeatures(lower, original, { strategy: 'natural' })!;
-    const withFx = compareVoiceFeatures(lower, original, { strategy: 'with_fx' })!;
-    assert.ok(withFx.overall > natural.overall);
   });
 
   it('has no score when either recording was not measured', () => {
@@ -103,7 +96,6 @@ describe('voiceMatcher feature extraction & comparison', () => {
       pitchDiffSemitones: 0,
       confidence: 'high' as const,
       verdict: 'test',
-      suggestedFx: cloneVoicePreset('clean'),
     });
 
     const collaborators = [

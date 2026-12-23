@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { mergeProjectsSmart } from '../src/lib/projectMerge.ts';
-import { calcAutoFitSpeed, calcProjectProgress, calcProjectTotalDuration } from '../src/lib/timecode.ts';
+import { calcProjectProgress, calcProjectTotalDuration } from '../src/lib/timecode.ts';
 import type { DubbingProject } from '../src/types/dubbing.ts';
 
 function makeProj(overrides: Partial<DubbingProject> = {}): DubbingProject {
@@ -67,27 +67,6 @@ function makeProj(overrides: Partial<DubbingProject> = {}): DubbingProject {
         fadeInSec: 0.02,
         fadeOutSec: 0.04,
         clipGain: 1,
-        voiceEffects: {
-          presetId: 'original',
-          pitchSemitones: 0,
-          speed: 1,
-          gain: 1,
-          noiseGate: true,
-          compressor: true,
-          normalize: true,
-          studioEnhance: true,
-          deEsser: true,
-          eqLowDb: 0,
-          eqMidDb: 0,
-          eqHighDb: 0,
-          eqAirDb: 0,
-          echoAmount: 0,
-          echoTimeSec: 0.19,
-          reverbAmount: 0,
-          reverbRoom: 'room',
-          filterMode: 'radio',
-          subLayer: false,
-        },
         updatedAt: 100,
       },
       {
@@ -104,27 +83,6 @@ function makeProj(overrides: Partial<DubbingProject> = {}): DubbingProject {
         fadeInSec: 0.02,
         fadeOutSec: 0.04,
         clipGain: 1,
-        voiceEffects: {
-          presetId: 'original',
-          pitchSemitones: 0,
-          speed: 1,
-          gain: 1,
-          noiseGate: true,
-          compressor: true,
-          normalize: true,
-          studioEnhance: true,
-          deEsser: true,
-          eqLowDb: 0,
-          eqMidDb: 0,
-          eqHighDb: 0,
-          eqAirDb: 0,
-          echoAmount: 0,
-          echoTimeSec: 0.19,
-          reverbAmount: 0,
-          reverbRoom: 'room',
-          filterMode: 'radio',
-          subLayer: false,
-        },
         updatedAt: 100,
       },
     ],
@@ -238,31 +196,7 @@ describe('calcProjectProgress', () => {
   });
 });
 
-describe('lip-sync & unified project duration', () => {
-  it('calculates safe auto-fit speed within natural bounds', () => {
-    const fit = calcAutoFitSpeed({
-      durationSec: 2.0,
-      activeTakeId: 't1',
-      takes: [{ id: 't1', durationSec: 2.4 }],
-      trimStart: 0,
-      trimEnd: 0,
-    });
-    assert.ok(fit);
-    assert.equal(fit.speed, 1.2);
-    assert.equal(fit.clamped, false);
-
-    const clamped = calcAutoFitSpeed({
-      durationSec: 1.0,
-      activeTakeId: 't1',
-      takes: [{ id: 't1', durationSec: 3.0 }],
-      trimStart: 0,
-      trimEnd: 0,
-    });
-    assert.ok(clamped);
-    assert.equal(clamped.speed, 1.38);
-    assert.equal(clamped.clamped, true);
-  });
-
+describe('unified project duration', () => {
   it('extends unified project duration to fit longer active takes', () => {
     const p = makeProj({ durationSec: 8, video: {} });
     p.cues[1] = {
@@ -272,7 +206,6 @@ describe('lip-sync & unified project duration', () => {
       activeTakeId: 't-long',
       takes: [{ id: 't-long', label: 'Long', audioId: 'ax', durationSec: 5.0, waveform: [], createdAt: 1, source: 'mic' }],
     };
-    const total = calcProjectTotalDuration(p);
-    assert.equal(total, 13.0);
+    assert.equal(calcProjectTotalDuration(p), 13.0);
   });
 });

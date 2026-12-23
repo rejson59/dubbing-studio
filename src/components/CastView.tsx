@@ -125,7 +125,7 @@ export const CastView: React.FC<CastViewProps> = ({
           <div>
             <h2 className="font-display text-2xl font-bold text-[var(--text-primary)]">Obsada i Role Głosowe</h2>
             <p className="text-sm text-[var(--text-secondary)]">
-              Każda postać ma własną ścieżkę na osi czasu, kolor, panoramę stereo i domyślny preset efektów DSP.
+              Każda postać ma własną ścieżkę na osi czasu, kolor, głośność i panoramę stereo.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

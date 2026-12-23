@@ -1,4 +1,3 @@
-import { describeFx } from './originalVoice.ts';
 import type { VoiceMatchScore, VoiceSampleRecord } from '../types/dubbing.ts';
 import { aggregateVoiceFeatures } from './voiceMatcher.ts';
 
@@ -82,7 +81,6 @@ export function exportCastingToCsv(
     'Postać',
     'Aktor / Współpracownik',
     'Dopasowanie (%)',
-    'Dopasowanie do oryginału',
     'Uzasadnienie',
   ].join(';');
 
@@ -94,7 +92,6 @@ export function exportCastingToCsv(
       escapeCsvCell(ch?.name ?? a.characterName),
       escapeCsvCell(a.collaboratorName),
       escapeCsvCell(a.score.overall),
-      escapeCsvCell(describeFx(a.score.suggestedFx)),
       escapeCsvCell(reason),
     ].join(';');
   });

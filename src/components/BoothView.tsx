@@ -8,12 +8,10 @@ import {
   Copy,
   Download,
   Film,
-  Gauge,
   Maximize2,
   Mic,
   Minimize2,
   Play,
-  RotateCcw,
   Search,
   Square,
   Star,
@@ -26,7 +24,7 @@ import type {
   DubCue,
   DubbingProject,
 } from '../types/dubbing';
-import { calcAutoFitSpeed, formatClock, getCueEffectiveDuration } from '../lib/timecode';
+import { formatClock, getCueEffectiveDuration } from '../lib/timecode';
 import { downloadRolePack, EMOTION_LABELS_PL } from '../lib/rolePack';
 import { calcRemainingBoothTime } from '../lib/studioGuide';
 import { useMediaQuery } from '../hooks/useMediaQuery';
@@ -39,6 +37,9 @@ interface BoothViewProps {
   videoUrl: string | null;
   selectedCueId: string | null;
   isRecording: boolean;
+  /** The picture runs without sound: the count-in and the recording. */
+  isRolling: boolean;
+  playheadSec: number;
   recSec: number;
   micLevel: number;
   peers: CollabPeer[];
@@ -51,7 +52,6 @@ interface BoothViewProps {
   onPreviewCue: (cueId: string) => void;
   onPlayOriginalWindow: (startSec: number, endSec: number) => void;
   onUpdateCue: (cueId: string, patch: Partial<DubCue>) => void;
-  onAutoFitSpeed: (cueId: string) => void;
   onSelectTake: (cueId: string, takeId: string) => void;
   onDeleteTake: (cueId: string, takeId: string) => void;
   onImportVideo: (file: File) => void;
@@ -70,6 +70,8 @@ export const BoothView: React.FC<BoothViewProps> = ({
   videoUrl,
   selectedCueId,
   isRecording,
+  isRolling,
+  playheadSec,
   recSec,
   micLevel,
   peers,
@@ -82,7 +84,6 @@ export const BoothView: React.FC<BoothViewProps> = ({
   onPreviewCue,
   onPlayOriginalWindow,
   onUpdateCue,
-  onAutoFitSpeed,
   onSelectTake,
   onDeleteTake,
   onImportVideo,
@@ -103,6 +104,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
   });
   const isPhone = useMediaQuery('(max-width: 767px)');
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const origTimerRef = useRef<number | undefined>(undefined);
   const ytRef = useRef<HTMLIFrameElement | null>(null);
   const [ytMuted, setYtMuted] = useState(true);
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -169,7 +171,6 @@ export const BoothView: React.FC<BoothViewProps> = ({
     ? peers.find((p) => p.recordingCueId === activeCue.id)
     : undefined;
 
-  const fit = activeCue ? calcAutoFitSpeed(activeCue) : null;
   const effDur = activeCue ? getCueEffectiveDuration(activeCue) : 0;
   const diffSec = activeCue ? effDur - activeCue.durationSec : 0;
 
@@ -216,9 +217,8 @@ export const BoothView: React.FC<BoothViewProps> = ({
     if (videoUrl || !project.video.youtubeId || !activeCue) return;
     sendYouTubeCommand(ytRef.current, ytMuted ? 'mute' : 'unMute');
     sendYouTubeCommand(ytRef.current, 'seekTo', [activeCue.startSec, true]);
-    if (isRecording) sendYouTubeCommand(ytRef.current, 'playVideo');
-    else sendYouTubeCommand(ytRef.current, 'pauseVideo');
-  }, [videoUrl, project.video.youtubeId, activeCue?.id, activeCue?.startSec, isRecording, ytMuted]);
+    sendYouTubeCommand(ytRef.current, 'pauseVideo');
+  }, [videoUrl, project.video.youtubeId, activeCue?.id, activeCue?.startSec, ytMuted]);
 
   // Seek preview video gently when active cue changes
   React.useEffect(() => {
@@ -230,6 +230,36 @@ export const BoothView: React.FC<BoothViewProps> = ({
       /* ignore */
     }
   }, [activeCue?.id, activeCue?.startSec, videoUrl]);
+
+  // The actor watches the scene while speaking. No sound, or the microphone would record the original too.
+  const playheadRef = useRef(playheadSec);
+  playheadRef.current = playheadSec;
+  const cueStartRef = useRef(0);
+  cueStartRef.current = Math.max(0, activeCue?.startSec ?? 0);
+  useEffect(() => {
+    if (!isRolling) return;
+    window.clearTimeout(origTimerRef.current);
+    const v = videoRef.current;
+    const yt = ytRef.current;
+    if (v) {
+      v.muted = true;
+      v.currentTime = playheadRef.current;
+      void v.play().catch(() => {});
+    } else if (yt) {
+      sendYouTubeCommand(yt, 'mute');
+      sendYouTubeCommand(yt, 'seekTo', [playheadRef.current, true]);
+      sendYouTubeCommand(yt, 'playVideo');
+    }
+    return () => {
+      if (v) {
+        v.pause();
+        v.currentTime = cueStartRef.current;
+      } else if (yt) {
+        sendYouTubeCommand(yt, 'pauseVideo');
+        sendYouTubeCommand(yt, 'seekTo', [cueStartRef.current, true]);
+      }
+    };
+  }, [isRolling]);
 
   const jumpStep = (delta: number) => {
     if (filteredCues.length === 0) return;
@@ -243,7 +273,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
   };
 
   const handlePlayOrig = () => {
-    if (!activeCue) return;
+    if (!activeCue || isRolling || adrCountdown) return;
     if (videoRef.current && videoUrl) {
       const v = videoRef.current;
       try {
@@ -251,7 +281,8 @@ export const BoothView: React.FC<BoothViewProps> = ({
         v.currentTime = Math.max(0, activeCue.startSec);
         void v.play();
         const endMs = Math.max(600, activeCue.durationSec * 1000);
-        window.setTimeout(() => {
+        window.clearTimeout(origTimerRef.current);
+        origTimerRef.current = window.setTimeout(() => {
           if (!v.paused) v.pause();
         }, endMs);
       } catch {
@@ -298,6 +329,8 @@ export const BoothView: React.FC<BoothViewProps> = ({
                     ref={videoRef}
                     src={videoUrl}
                     playsInline
+                    preload="auto"
+                    data-picture
                     className="max-h-60 w-full bg-black object-contain sm:max-h-72"
                   />
                 ) : project.video.youtubeId ? (
@@ -751,7 +784,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                   </button>
                 </div>
 
-                {/* Lip-sync timing helper + Auto-Fit */}
+                {/* Length of the take next to the length of the line */}
                 {activeCue.takes.length > 0 && (
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-panel)] px-3.5 py-2.5 text-xs">
                     <div className="flex items-center gap-2">
@@ -775,15 +808,6 @@ export const BoothView: React.FC<BoothViewProps> = ({
                           : `${diffSec.toFixed(2)}s za krótkie`}
                       </span>
                     </div>
-                    {fit && Math.abs(fit.speed - activeCue.voiceEffects.speed) >= 0.03 && (
-                      <button
-                        onClick={() => onAutoFitSpeed(activeCue.id)}
-                        className="flex items-center gap-1 rounded-lg bg-[var(--text-primary)] px-2.5 py-1 text-[12px] font-bold text-[var(--bg-canvas)] hover:brightness-95"
-                        title="Dopasuj tempo dubla do długości oryginalnej kwestii bez zmiany wysokości głosu"
-                      >
-                        <Gauge className="h-3 w-3" /> Auto-Fit ({fit.speed.toFixed(2)}×)
-                      </button>
-                    )}
                   </div>
                 )}
 
@@ -824,18 +848,6 @@ export const BoothView: React.FC<BoothViewProps> = ({
               <div className="rounded-2xl border border-overlay/[0.065] bg-[var(--bg-panel)] p-3.5">
                 <div className="mb-2 flex items-center justify-between text-xs font-bold text-[var(--text-primary)]">
                   <span>Duble tej kwestii ({activeCue.takes.length})</span>
-                  {activeCue.voiceEffects.speed !== 1 && (
-                    <button
-                      onClick={() =>
-                        onUpdateCue(activeCue.id, {
-                          voiceEffects: { ...activeCue.voiceEffects, speed: 1 },
-                        })
-                      }
-                      className="flex items-center gap-1 text-[12px] font-normal text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    >
-                      <RotateCcw className="h-3 w-3" /> Reset {activeCue.voiceEffects.speed.toFixed(2)}×
-                    </button>
-                  )}
                 </div>
                 {activeCue.takes.length === 0 ? (
                   <p className="py-3 text-center text-[12px] text-[var(--text-muted)]">

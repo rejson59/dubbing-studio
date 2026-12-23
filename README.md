@@ -1,6 +1,6 @@
 # Haraka Studio
 
-Wspólne, przeglądarkowe studio dubbingowe z pokojami na żywo (link + PIN), wielościeżkową osią czasu, DSP, Auto-Dub AI oraz castingiem, który porównuje głosy ekipy z oryginałem.
+Wspólne, przeglądarkowe studio dubbingowe z pokojami na żywo (link + PIN), wielościeżkową osią czasu, Auto-Dub AI oraz castingiem, który porównuje głosy ekipy z oryginałem.
 
 **Aplikacja:** https://harakastudio.vercel.app (studio: `/studio`)
 **Kopia na GitHub Pages:** https://rejson59.github.io/haraka-studio/
@@ -22,7 +22,8 @@ Wspólne, przeglądarkowe studio dubbingowe z pokojami na żywo (link + PIN), wi
   - Monitor wideo z filmstripem, napisami, bezpiecznymi kadrami (`9:16` / `16:9`), ADR Streamerem i pętlą kwestii.
   - Wielościeżkowa oś czasu (drag-and-drop, trim, fade, split, lock, markery, SFX, muzyka z krzywą duckingu).
   - Nagrywanie z mikrofonu z VU-metrem, auto-przycinaniem ciszy, Teleprompterem (1 ciągłe nagranie → auto-cięcie) i bankiem Scratchpad.
-  - Silnik Web Audio DSP: dopasowanie głosu aktora do zmierzonego oryginału postaci, noise gate, kompresor, de-esser, 4-pasmowy EQ, pitch shift (OLA), echo, pogłos (5 pomieszczeń), filtry, vocal-cut (M&E), normalizacja BS.1770 LUFS.
+  - Głosy aktorów brzmią tak, jak je nagrano: bez efektów i bez zmiany tempa. Podczas nagrywania film odtwarza się bez dźwięku, a dubel zachowuje moment wypowiedzi względem obrazu. Zbyt długie duble tej samej postaci rozsuwają się w miksie.
+  - Vocal-cut (M&E) oryginalnej ścieżki i normalizacja głośności całego miksu BS.1770 LUFS.
   - **Auto-Dub AI**: wykrywanie osadzonych napisów (`MP4/MOV`, `MKV/WebM`), lokalny Whisper (`wasm`+`q8`), diaryzacja po F0 oraz tłumaczenie PL (`NLLB-200` / `M2M-100`).
   - Eksport: **MP4 (H.264/AAC via WebCodecs)** / **WebM**, **Master WAV 48 kHz** + stemy, **SRT/VTT/TXT** i `.dubbing.json`.
 - **Tryb lokalny**: przycisk „Pracuj bez pokoju” na ekranie wejścia. Projekty zostają wtedy tylko w przeglądarce (IndexedDB `dubbing-studio-db-v1`).

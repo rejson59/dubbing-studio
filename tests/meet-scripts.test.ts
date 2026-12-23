@@ -6,7 +6,7 @@ import { stampProjectChanges } from '../src/lib/projectChanges.ts';
 import { mergeProjectsSmart } from '../src/lib/projectMerge.ts';
 import type { DubbingProject } from '../src/types/dubbing.ts';
 
-const LENGTH = { 'MEET-IVY': 57.4, 'MEET-RICO': 53.66, 'MEET-SOX': 58.28 } as const;
+const LENGTH = { 'MEET-IVY': 57.4, 'MEET-MAL': 58.5, 'MEET-RICO': 53.66, 'MEET-SOX': 58.28 } as const;
 
 function oldIvy(): DubbingProject {
   const p = createPawsShortProject('MEET-IVY');

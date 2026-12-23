@@ -408,3 +408,58 @@ test('without a translator key the film is still added and the studio says what 
   await page.getByRole('button', { name: 'Dodaj film', exact: true }).click();
   await expect(page.getByText('Film jest w studiu, zostało tłumaczenie.')).toBeVisible({ timeout: 30_000 });
 });
+
+test('the film runs in silence while recording and the take starts with the picture', async ({ page, context }) => {
+  test.slow();
+  const room = new FakeRoom(makeProject());
+  await room.connect(context, 'Ala');
+  await page.addInitScript(() => {
+    const starts: number[] = [];
+    Object.assign(window, { bufferStarts: starts });
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args: Parameters<typeof start>) {
+      starts.push(performance.now());
+      return start.apply(this, args);
+    };
+  });
+  await openRoom(page);
+  await nav(page, 'Projekty');
+  await page.getByLabel('Pliki wideo').setInputFiles({
+    name: 'Meet Rico.mp4',
+    mimeType: 'video/mp4',
+    buffer: readFileSync(new URL('./speech.mp4', import.meta.url)),
+  });
+  // One film opens its project by itself.
+  await expect(page.getByRole('button', { name: /Meet Rico \(PL\) Zapisane na tym urządzeniu i w pokoju/ })).toBeVisible({ timeout: 25_000 });
+  const film = page.locator('video[data-picture]');
+  const state = () => film.evaluate((v: HTMLVideoElement) => ({ at: v.currentTime, paused: v.paused, muted: v.muted }));
+  const starts = () => page.evaluate(() => (window as unknown as { bufferStarts: number[] }).bufferStarts.length);
+  const rico = () => [...room.projects.values()].find((r) => r.project.episodeCode === 'MEET-RICO')!.project;
+  const line = rico().cues.find((c) => c.text.includes('DOBRA'))!;
+
+  for (const [view, record] of [['Kabina', /^Nagraj/], ['Studio', 'Nagraj dubel']] as const) {
+    await nav(page, view);
+    await expect(film).toHaveCount(1);
+    if (view === 'Kabina') await page.getByText(line.text).first().click();
+    await expect.poll(async () => Math.abs((await state()).at - line.startSec), { timeout: 15_000 }).toBeLessThan(0.3);
+    const before = await starts();
+    await page.getByRole('button', { name: record }).first().click();
+    const stop = page.getByRole('button', { name: /^(Zatrzymaj|Stop)/ }).first();
+    await expect(stop).toBeVisible({ timeout: 15_000 });
+    const first = await state();
+    await page.waitForTimeout(1500);
+    const later = await state();
+    expect([first.paused, later.paused, later.muted]).toEqual([false, false, true]);
+    expect(first.at).toBeGreaterThan(line.startSec - 0.7);
+    expect(later.at - first.at).toBeGreaterThan(0.9);
+    await stop.click();
+    expect(await starts()).toBe(before);
+    await expect.poll(async () => (await state()).paused).toBe(true);
+    const count = view === 'Kabina' ? 1 : 2;
+    const takes = () => rico().cues.find((c) => c.id === line.id)!.takes;
+    await expect.poll(() => takes().length, { timeout: 20_000 }).toBe(count);
+    // The count-in is 1.74 s; the film may start a moment later than the microphone.
+    expect(takes()[count - 1].trimStart).toBeGreaterThan(1.2);
+    expect(takes()[count - 1].trimStart).toBeLessThan(3);
+  }
+});
