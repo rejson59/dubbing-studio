@@ -3185,7 +3185,7 @@ export default function App() {
             onDoubleClick={() => setTimelineHeight(224)}
             className="group relative flex h-2.5 shrink-0 cursor-ns-resize items-center justify-center"
           >
-            <div className="h-1 w-12 rounded-full bg-white/[0.12] transition group-hover:w-20 group-hover:bg-[#6366f1]" />
+            <div className="h-1 w-12 rounded-full bg-white/[0.12] transition group-hover:w-20 group-hover:bg-[#b6434c]" />
           </div>
 
           {/* Bottom Bento Island: Multi-Track Timeline */}

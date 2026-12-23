@@ -287,7 +287,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
   });
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto bg-[#070a11] bg-studio-dots p-4 sm:p-6">
+    <div className="flex h-full flex-col overflow-y-auto bg-[#080405] bg-studio-dots p-4 sm:p-6">
       <input
         ref={fileRef}
         type="file"
@@ -302,7 +302,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
 
       <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4">
         {/* Top role selector bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.065] bg-[#0e121c]/95 px-4 py-3 shadow-lg">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.065] bg-[#120b0d]/95 px-4 py-3 shadow-lg">
           <div className="flex flex-wrap items-center gap-2.5">
             <img
               src="./haraka-logo.jpg"
@@ -321,7 +321,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
             <select
               value={roleFilter}
               onChange={(e) => setRoleFilter(e.target.value)}
-              className="rounded-xl border border-white/[0.075] bg-[#171e2d] px-3 py-1.5 font-semibold text-[#f4f4f5] focus:border-[#f43f5e] focus:outline-none"
+              className="rounded-xl border border-white/[0.075] bg-[#201418] px-3 py-1.5 font-semibold text-[#f4f4f5] focus:border-[#f43f5e] focus:outline-none"
             >
               <option value="all">Wszystkie role ({project.cues.length})</option>
               {project.characters.map((ch) => (
@@ -334,7 +334,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-              className="rounded-xl border border-white/[0.075] bg-[#171e2d] px-3 py-1.5 text-[#e4e4e7] focus:border-[#f43f5e] focus:outline-none"
+              className="rounded-xl border border-white/[0.075] bg-[#201418] px-3 py-1.5 text-[#e4e4e7] focus:border-[#f43f5e] focus:outline-none"
             >
               <option value="all">Wszystkie statusy</option>
               <option value="todo">Do nagrania</option>
@@ -351,7 +351,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                 className={`rounded-xl border px-3 py-1.5 text-[11px] font-semibold transition ${
                   adrCountInEnabled
                     ? 'border-[#f43f5e]/50 bg-[#e11d48]/20 text-[#ffe4e6]'
-                    : 'border-white/[0.075] bg-[#171e2d] text-[#9ca3af] hover:text-white'
+                    : 'border-white/[0.075] bg-[#201418] text-[#9ca3af] hover:text-white'
                 }`}
                 title="Odliczanie 3-2-1 przed startem mikrofonu"
               >
@@ -365,7 +365,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
               className={`rounded-xl border px-3 py-1.5 text-[11px] font-semibold transition ${
                 autoAdvance
                   ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200'
-                  : 'border-white/[0.075] bg-[#171e2d] text-[#9ca3af] hover:text-white'
+                  : 'border-white/[0.075] bg-[#201418] text-[#9ca3af] hover:text-white'
               }`}
               title="Automatycznie przeskakuj do kolejnej kwestii do nagrania lub poprawki po zapisie/zatwierdzeniu"
             >
@@ -392,7 +392,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
         </div>
 
         {!activeCue ? (
-          <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-[#44212b] bg-[#0e121c]/80 p-12 text-center">
+          <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-[#44212b] bg-[#120b0d]/80 p-12 text-center">
             <Mic className="mb-3 h-10 w-10 text-[#e11d48]" />
             <h3 className="font-display text-lg font-bold text-[#f4f4f5]">Brak kwestii do wyświetlenia</h3>
             <p className="mt-1 max-w-md text-xs text-[#b8979c]">
@@ -441,7 +441,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                       className={`absolute top-2.5 right-2.5 rounded-full px-2.5 py-1 text-[10px] font-bold backdrop-blur ring-1 transition ${
                         ytMuted
                           ? 'bg-black/75 text-[#6ee7b7] ring-[#34d399]/45'
-                          : 'bg-amber-400 text-[#070a11] ring-amber-200'
+                          : 'bg-amber-400 text-[#080405] ring-amber-200'
                       }`}
                     >
                       {ytMuted ? 'YT wyciszony' : 'YT gra'}
@@ -502,7 +502,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
 
               {/* Big Script Prompt Card */}
               <div
-                className="rounded-2xl border border-white/[0.075] bg-[#0e121c] p-5 shadow-xl"
+                className="rounded-2xl border border-white/[0.075] bg-[#120b0d] p-5 shadow-xl"
                 style={{ borderTop: `4px solid ${activeChar?.color ?? '#e11d48'}` }}
               >
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -634,7 +634,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                 {(activeCue.voiceNote || activeCue.collabNote) && (
                   <div className="mt-3 grid gap-2 sm:grid-cols-2">
                     {activeCue.voiceNote && (
-                      <div className="rounded-xl border border-white/[0.07] bg-[#151b2a] px-3 py-2 text-xs text-[#e8c6c9]">
+                      <div className="rounded-xl border border-white/[0.07] bg-[#1c1215] px-3 py-2 text-xs text-[#e8c6c9]">
                         <span className="font-bold text-[#f43f5e]">Wskazówka aktorska: </span>
                         {activeCue.voiceNote}
                       </div>
@@ -672,7 +672,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                     onClick={handlePlayOrig}
                     title="Odsłuchaj oryginał (O)"
                     aria-label="Odsłuchaj oryginał"
-                    className="flex h-12 w-12 items-center justify-center rounded-full border border-white/[0.1] bg-[#151b2a] text-[#c4cbe0] transition hover:border-[#6366f1]/60 hover:bg-white/[0.08] hover:text-white active:scale-95"
+                    className="flex h-12 w-12 items-center justify-center rounded-full border border-white/[0.1] bg-[#1c1215] text-[#c4cbe0] transition hover:border-[#b6434c]/60 hover:bg-white/[0.08] hover:text-white active:scale-95"
                   >
                     <Volume2 className="h-5 w-5" />
                   </button>
@@ -702,7 +702,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                     disabled={activeCue.takes.length === 0}
                     title="Odsłuchaj swój dubel"
                     aria-label="Odsłuchaj dubel"
-                    className="flex h-12 w-12 items-center justify-center rounded-full border border-white/[0.1] bg-[#151b2a] text-[#818cf8] transition hover:border-[#6366f1] hover:bg-[#6366f1]/15 hover:text-white active:scale-95 disabled:opacity-35"
+                    className="flex h-12 w-12 items-center justify-center rounded-full border border-white/[0.1] bg-[#1c1215] text-[#dc717a] transition hover:border-[#b6434c] hover:bg-[#b6434c]/15 hover:text-white active:scale-95 disabled:opacity-35"
                   >
                     <Play className="ml-0.5 h-5 w-5 fill-current" />
                   </button>
@@ -735,7 +735,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                     {fit && Math.abs(fit.speed - activeCue.voiceEffects.speed) >= 0.03 && (
                       <button
                         onClick={() => onAutoFitSpeed(activeCue.id)}
-                        className="flex items-center gap-1 rounded-lg bg-[#f4f4f5] px-2.5 py-1 text-[11px] font-bold text-[#070a11] hover:brightness-95"
+                        className="flex items-center gap-1 rounded-lg bg-[#f4f4f5] px-2.5 py-1 text-[11px] font-bold text-[#080405] hover:brightness-95"
                         title="Dopasuj tempo dubla do długości oryginalnej kwestii bez zmiany wysokości głosu"
                       >
                         <Gauge className="h-3 w-3" /> Auto-Fit ({fit.speed.toFixed(2)}×)
@@ -778,7 +778,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
             {/* Right sidebar: Takes & Line Queue */}
             {!focusMode && <aside className="flex flex-col gap-3">
               {/* Takes for active cue */}
-              <div className="rounded-2xl border border-white/[0.065] bg-[#0e121c] p-3.5">
+              <div className="rounded-2xl border border-white/[0.065] bg-[#120b0d] p-3.5">
                 <div className="mb-2 flex items-center justify-between text-xs font-bold text-[#f4f4f5]">
                   <span>Duble tej kwestii ({activeCue.takes.length})</span>
                   {activeCue.voiceEffects.speed !== 1 && (
@@ -822,7 +822,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                               }}
                               className={`rounded-lg px-2 py-1 font-bold transition ${
                                 isAct
-                                  ? 'bg-[#f4f4f5] text-[#070a11]'
+                                  ? 'bg-[#f4f4f5] text-[#080405]'
                                   : 'text-[#d9b4b8] hover:bg-white/[0.08] hover:text-white'
                               }`}
                               title={`Porównaj A/B: ${t.label}`}
@@ -905,7 +905,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                     value={queueQuery}
                     onChange={(e) => setQueueQuery(e.target.value)}
                     placeholder="Szukaj kwestii w kolejce…"
-                    className="w-full rounded-lg border border-white/[0.08] bg-[#0c1019] py-1 pr-2.5 pl-7 text-[11px] text-white placeholder:text-[#74575c] focus:border-[#f43f5e] focus:outline-none"
+                    className="w-full rounded-lg border border-white/[0.08] bg-[#0f080a] py-1 pr-2.5 pl-7 text-[11px] text-white placeholder:text-[#74575c] focus:border-[#f43f5e] focus:outline-none"
                   />
                 </div>
                 <div className="space-y-1">
