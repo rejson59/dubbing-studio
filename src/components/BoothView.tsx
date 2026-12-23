@@ -29,6 +29,8 @@ import type {
 import { calcAutoFitSpeed, formatClock, getCueEffectiveDuration } from '../lib/timecode';
 import { downloadRolePack, EMOTION_LABELS_PL } from '../lib/rolePack';
 import { calcRemainingBoothTime } from '../lib/studioGuide';
+import { useMediaQuery } from '../hooks/useMediaQuery';
+import { BoothMobile } from './BoothMobile';
 import { CueCommentsSection } from './CueCommentsSection';
 import { buildYouTubeEmbedUrl, sendYouTubeCommand } from '../lib/youtube';
 
@@ -53,10 +55,11 @@ interface BoothViewProps {
   onSelectTake: (cueId: string, takeId: string) => void;
   onDeleteTake: (cueId: string, takeId: string) => void;
   onImportVideo: (file: File) => void;
+  onExit: () => void;
 }
 
 const STATUS_META: Record<CueReviewStatus, { label: string; cls: string }> = {
-  todo: { label: 'Do nagrania', cls: 'border-[#4a2630] bg-[#1f0e13] text-[#d9b4b8]' },
+  todo: { label: 'Do nagrania', cls: 'border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-secondary)]' },
   review: { label: 'Do sprawdzenia', cls: 'border-amber-500/45 bg-amber-500/15 text-amber-200' },
   retake: { label: 'Do poprawki', cls: 'border-rose-500/55 bg-rose-500/18 text-rose-200' },
   approved: { label: 'Zatwierdzone', cls: 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200' },
@@ -83,9 +86,10 @@ export const BoothView: React.FC<BoothViewProps> = ({
   onSelectTake,
   onDeleteTake,
   onImportVideo,
+  onExit,
 }) => {
   const [roleFilter, setRoleFilter] = useState<string>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'todo' | 'retake' | 'review' | 'approved' | 'comments'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'todo' | 'retake' | 'review' | 'approved' | 'comments'>('all');
   const [queueQuery, setQueueQuery] = useState('');
   const [focusMode, setFocusMode] = useState(false);
   const [promptSizePx, setPromptSizePx] = useState<number>(24);
@@ -97,6 +101,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
       return true;
     }
   });
+  const isPhone = useMediaQuery('(max-width: 767px)');
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const ytRef = useRef<HTMLIFrameElement | null>(null);
   const [ytMuted, setYtMuted] = useState(true);
@@ -127,6 +132,8 @@ export const BoothView: React.FC<BoothViewProps> = ({
         if (statusFilter === 'all') return true;
         if (statusFilter === 'comments') return c.comments?.some((cm) => !cm.resolved) ?? false;
         const st: CueReviewStatus = c.reviewStatus ?? (c.takes.length > 0 ? 'review' : 'todo');
+        // The open cue stays in the list right after recording, until the actor moves on.
+        if (statusFilter === 'pending') return st === 'todo' || st === 'retake' || c.id === selectedCueId;
         return st === statusFilter;
       })
       .filter((c) => {
@@ -134,7 +141,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
         const chName = charMap.get(c.characterId)?.name ?? '';
         return `${c.text} ${c.textAlt ?? ''} ${c.voiceNote ?? ''} ${chName}`.toLocaleLowerCase('pl-PL').includes(q);
       });
-  }, [project.cues, roleFilter, statusFilter, queueQuery, charMap]);
+  }, [project.cues, roleFilter, statusFilter, queueQuery, charMap, selectedCueId]);
 
   const timeEstimate = useMemo(() => calcRemainingBoothTime(filteredCues), [filteredCues]);
 
@@ -286,127 +293,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  return (
-    <div className="flex h-full flex-col overflow-y-auto bg-[#080405] bg-studio-dots p-4 sm:p-6">
-      <input
-        ref={fileRef}
-        type="file"
-        accept="video/*,audio/*"
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          e.target.value = '';
-          if (f) onImportVideo(f);
-        }}
-      />
-
-      <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4">
-        {/* Top role selector bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.065] bg-[#120b0d]/95 px-4 py-3 shadow-lg">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <img
-              src="./haraka-logo.jpg"
-              alt="Haraka Studio"
-              className="h-9 w-9 rounded-full border border-[#f4f4f5]/30 object-cover shadow-[0_0_16px_rgba(0,0,0,0.55)]"
-            />
-            <div>
-              <h2 className="font-display text-base font-bold text-[#f4f4f5]">Kabina Aktora</h2>
-              <p className="text-[11px] text-[#b8979c]">
-                Prosty tryb nagrywania — tylko Twoja kwestia, odsłuch i jeden duży przycisk Nagraj
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <select
-              value={roleFilter}
-              onChange={(e) => setRoleFilter(e.target.value)}
-              className="rounded-xl border border-white/[0.075] bg-[#201418] px-3 py-1.5 font-semibold text-[#f4f4f5] focus:border-[#f43f5e] focus:outline-none"
-            >
-              <option value="all">Wszystkie role ({project.cues.length})</option>
-              {project.characters.map((ch) => (
-                <option key={ch.id} value={ch.id}>
-                  {ch.avatarEmoji} {ch.name} ({project.cues.filter((c) => c.characterId === ch.id).length})
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-              className="rounded-xl border border-white/[0.075] bg-[#201418] px-3 py-1.5 text-[#e4e4e7] focus:border-[#f43f5e] focus:outline-none"
-            >
-              <option value="all">Wszystkie statusy</option>
-              <option value="todo">Do nagrania</option>
-              <option value="retake">Do poprawki</option>
-              <option value="review">Do sprawdzenia</option>
-              <option value="approved">Zatwierdzone</option>
-              <option value="comments">Z uwagami</option>
-            </select>
-
-            {onToggleAdrCountIn && (
-              <button
-                type="button"
-                onClick={onToggleAdrCountIn}
-                className={`rounded-xl border px-3 py-1.5 text-[11px] font-semibold transition ${
-                  adrCountInEnabled
-                    ? 'border-[#f43f5e]/50 bg-[#e11d48]/20 text-[#ffe4e6]'
-                    : 'border-white/[0.075] bg-[#201418] text-[#9ca3af] hover:text-white'
-                }`}
-                title="Odliczanie 3-2-1 przed startem mikrofonu"
-              >
-                3-2-1: {adrCountInEnabled ? 'WŁ.' : 'WYŁ.'}
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={toggleAutoAdvance}
-              className={`rounded-xl border px-3 py-1.5 text-[11px] font-semibold transition ${
-                autoAdvance
-                  ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200'
-                  : 'border-white/[0.075] bg-[#201418] text-[#9ca3af] hover:text-white'
-              }`}
-              title="Automatycznie przeskakuj do kolejnej kwestii do nagrania lub poprawki po zapisie/zatwierdzeniu"
-            >
-              Auto-dalej: {autoAdvance ? 'WŁ.' : 'WYŁ.'}
-            </button>
-
-            {pendingQueueCount > 0 && (
-              <button
-                type="button"
-                onClick={jumpNextPending}
-                className="flex items-center gap-1 rounded-xl border border-[#f43f5e]/50 bg-[#e11d48]/22 px-3 py-1.5 text-[11px] font-bold text-[#ffe4e6] hover:bg-[#e11d48]/35"
-                title="Skocz do następnej kwestii do nagrania lub poprawki"
-              >
-                Następna ({pendingQueueCount}) <ChevronRight className="h-3.5 w-3.5" />
-              </button>
-            )}
-
-            <div className="rounded-xl border border-white/[0.065] bg-[#0e0608] px-3 py-1.5 font-mono-tabular text-[11px] text-[#a1a1aa]">
-              <strong className="text-[#f4f4f5]">{doneCount}</strong>/{filteredCues.length} nagr.
-              {timeEstimate.estimatedSessionMin > 0 ? ` · ~${timeEstimate.estimatedSessionMin} min` : ' · gotowe!'} ·{' '}
-              <span className="text-emerald-300">{approvedCount} zatw.</span>
-            </div>
-          </div>
-        </div>
-
-        {!activeCue ? (
-          <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-[#44212b] bg-[#120b0d]/80 p-12 text-center">
-            <Mic className="mb-3 h-10 w-10 text-[#e11d48]" />
-            <h3 className="font-display text-lg font-bold text-[#f4f4f5]">Brak kwestii do wyświetlenia</h3>
-            <p className="mt-1 max-w-md text-xs text-[#b8979c]">
-              Zmień filtr roli powyżej albo przejdź do zakładki <strong>Scenariusz</strong>, aby zaimportować napisy
-              lub uruchomić Auto-Dub AI.
-            </p>
-          </div>
-        ) : (
-          <div className={`grid gap-4 ${focusMode ? 'grid-cols-1' : 'lg:grid-cols-[minmax(0,1fr)_320px]'}`}>
-            {/* Main booth stage */}
-            <div className="flex flex-col gap-4">
-              {/* Video preview or atmospheric Haraka rose card */}
-              <div className="relative overflow-hidden rounded-2xl border border-white/[0.065] bg-[#0c0507] shadow-2xl">
-                {videoUrl ? (
+  const picture = videoUrl ? (
                   <video
                     ref={videoRef}
                     src={videoUrl}
@@ -438,26 +325,182 @@ export const BoothView: React.FC<BoothViewProps> = ({
                         setYtMuted(next);
                         sendYouTubeCommand(ytRef.current, next ? 'mute' : 'unMute');
                       }}
-                      className={`absolute top-2.5 right-2.5 rounded-full px-2.5 py-1 text-[10px] font-bold backdrop-blur ring-1 transition ${
+                      className={`absolute top-2.5 right-2.5 rounded-full px-2.5 py-1 text-[12px] font-bold backdrop-blur ring-1 transition ${
                         ytMuted
-                          ? 'bg-black/75 text-[#6ee7b7] ring-[#34d399]/45'
-                          : 'bg-amber-400 text-[#080405] ring-amber-200'
+                          ? 'bg-black/75 text-white ring-emerald-400/45'
+                          : 'bg-amber-500 text-[#080405] ring-amber-200'
                       }`}
                     >
                       {ytMuted ? 'YT wyciszony' : 'YT gra'}
                     </button>
                   </div>
-                ) : (
-                  <div className="flex h-44 flex-col items-center justify-center gap-2 bg-gradient-to-b from-[#1f0c11] to-[#0c0507] px-4 text-center">
+  ) : null;
+
+  if (isPhone) {
+    return (
+      <BoothMobile
+        project={project}
+        cues={filteredCues}
+        cue={activeCue}
+        cueIndex={activeIdx}
+        character={activeChar}
+        previousCue={prevContextCue}
+        previousName={(prevContextCue && charMap.get(prevContextCue.characterId)?.name) || 'Wcześniej'}
+        picture={picture}
+        roleFilter={roleFilter}
+        onRoleFilter={setRoleFilter}
+        onlyPending={statusFilter === 'pending'}
+        onOnlyPending={(on) => setStatusFilter(on ? 'pending' : 'all')}
+        countIn={adrCountInEnabled}
+        onToggleCountIn={onToggleAdrCountIn}
+        autoAdvance={autoAdvance}
+        onToggleAutoAdvance={toggleAutoAdvance}
+        countdown={adrCountdown}
+        isRecording={isRecording}
+        recSec={recSec}
+        micLevel={micLevel}
+        busyWith={recordingPeer?.nickname}
+        onStep={jumpStep}
+        onToggleRecord={() => activeCue && onToggleRecord(activeCue.id)}
+        onPlayOriginal={handlePlayOrig}
+        onPlayTake={() => activeCue && onPreviewCue(activeCue.id)}
+        onExit={onExit}
+      />
+    );
+  }
+
+  return (
+    <div className="flex h-full flex-col overflow-y-auto bg-[var(--bg-root)] p-4 sm:p-6">
+      <input
+        ref={fileRef}
+        type="file"
+        accept="video/*,audio/*"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) onImportVideo(f);
+        }}
+      />
+
+      <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4">
+        {/* Top role selector bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-overlay/[0.065] bg-[var(--bg-panel)]/95 px-4 py-3 shadow-lg">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <img
+              src="./haraka-logo.jpg"
+              alt="Haraka Studio"
+              className="h-9 w-9 rounded-full border border-overlay/30 object-cover shadow-[0_0_16px_rgba(0,0,0,0.55)]"
+            />
+            <div>
+              <h2 className="font-display text-base font-bold text-[var(--text-primary)]">Kabina Aktora</h2>
+              <p className="text-[12px] text-[var(--text-secondary)]">
+                Prosty tryb nagrywania — tylko Twoja kwestia, odsłuch i jeden duży przycisk Nagraj
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <select
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+              className="rounded-xl border border-overlay/[0.075] bg-[var(--bg-elevated)] px-3 py-1.5 font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+            >
+              <option value="all">Wszystkie role ({project.cues.length})</option>
+              {project.characters.map((ch) => (
+                <option key={ch.id} value={ch.id}>
+                  {ch.avatarEmoji} {ch.name} ({project.cues.filter((c) => c.characterId === ch.id).length})
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+              className="rounded-xl border border-overlay/[0.075] bg-[var(--bg-elevated)] px-3 py-1.5 text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
+            >
+              <option value="all">Wszystkie statusy</option>
+              <option value="pending">Do nagrania i poprawki</option>
+              <option value="todo">Do nagrania</option>
+              <option value="retake">Do poprawki</option>
+              <option value="review">Do sprawdzenia</option>
+              <option value="approved">Zatwierdzone</option>
+              <option value="comments">Z uwagami</option>
+            </select>
+
+            {onToggleAdrCountIn && (
+              <button
+                type="button"
+                onClick={onToggleAdrCountIn}
+                className={`rounded-xl border px-3 py-1.5 text-[12px] font-semibold transition ${
+                  adrCountInEnabled
+                    ? 'border-[var(--accent)]/50 bg-[var(--accent)]/20 text-[var(--accent-ink)]'
+                    : 'border-overlay/[0.075] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+                title="Odliczanie 3-2-1 przed startem mikrofonu"
+              >
+                3-2-1: {adrCountInEnabled ? 'WŁ.' : 'WYŁ.'}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={toggleAutoAdvance}
+              className={`rounded-xl border px-3 py-1.5 text-[12px] font-semibold transition ${
+                autoAdvance
+                  ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200'
+                  : 'border-overlay/[0.075] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+              title="Automatycznie przeskakuj do kolejnej kwestii do nagrania lub poprawki po zapisie/zatwierdzeniu"
+            >
+              Auto-dalej: {autoAdvance ? 'WŁ.' : 'WYŁ.'}
+            </button>
+
+            {pendingQueueCount > 0 && (
+              <button
+                type="button"
+                onClick={jumpNextPending}
+                className="flex items-center gap-1 rounded-xl border border-[var(--accent)]/50 bg-[var(--accent)]/22 px-3 py-1.5 text-[12px] font-bold text-[var(--accent-ink)] hover:bg-[var(--accent)]/35"
+                title="Skocz do następnej kwestii do nagrania lub poprawki"
+              >
+                Następna ({pendingQueueCount}) <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            )}
+
+            <div className="rounded-xl border border-overlay/[0.065] bg-[var(--bg-panel)] px-3 py-1.5 font-mono-tabular text-[12px] text-[var(--text-secondary)]">
+              <strong className="text-[var(--text-primary)]">{doneCount}</strong>/{filteredCues.length} nagr.
+              {timeEstimate.estimatedSessionMin > 0 ? ` · ~${timeEstimate.estimatedSessionMin} min` : ' · gotowe!'} ·{' '}
+              <span className="text-emerald-300">{approvedCount} zatw.</span>
+            </div>
+          </div>
+        </div>
+
+        {!activeCue ? (
+          <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-panel)]/80 p-12 text-center">
+            <Mic className="mb-3 h-10 w-10 text-[var(--accent-text)]" />
+            <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">Brak kwestii do wyświetlenia</h3>
+            <p className="mt-1 max-w-md text-xs text-[var(--text-secondary)]">
+              Zmień filtr roli powyżej albo przejdź do zakładki <strong>Scenariusz</strong>, aby zaimportować napisy
+              lub uruchomić Auto-Dub AI.
+            </p>
+          </div>
+        ) : (
+          <div className={`grid gap-4 ${focusMode ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px]'}`}>
+            {/* Main booth stage */}
+            <div className="flex min-w-0 flex-col gap-4">
+              {/* Video preview or atmospheric Haraka rose card */}
+              <div className="relative overflow-hidden rounded-2xl border border-overlay/[0.065] bg-[var(--bg-root)] shadow-2xl">
+                {picture ?? (
+                  <div className="flex h-44 flex-col items-center justify-center gap-2 bg-gradient-to-b from-[var(--bg-elevated)] to-[var(--bg-root)] px-4 text-center">
                     <img
                       src="./haraka-logo.jpg"
                       alt=""
-                      className="h-16 w-16 rounded-full border border-[#f4f4f5]/25 object-cover opacity-85 shadow-[0_0_28px_rgba(0,0,0,0.55)]"
+                      className="h-16 w-16 rounded-full border border-overlay/25 object-cover opacity-85 shadow-[0_0_28px_rgba(0,0,0,0.55)]"
                     />
-                    <div className="text-xs text-[#d9b4b8]">
+                    <div className="text-xs text-[var(--text-secondary)]">
                       {project.video.fileName ? (
                         <>
-                          Reżyser używa pliku <strong className="text-[#f4f4f5]">{project.video.fileName}</strong>
+                          Reżyser używa pliku <strong className="text-[var(--text-primary)]">{project.video.fileName}</strong>
                           {project.video.durationSec ? ` (${formatClock(project.video.durationSec)})` : ''} — wskaż go
                           lokalnie, aby widzieć obraz.
                         </>
@@ -467,9 +510,9 @@ export const BoothView: React.FC<BoothViewProps> = ({
                     </div>
                     <button
                       onClick={() => fileRef.current?.click()}
-                      className="mt-1 flex items-center gap-1.5 rounded-lg border border-[#4c2430] bg-[#1e0d12] px-3 py-1.5 text-[11px] font-semibold text-[#f4f4f5] hover:border-[#f43f5e]"
+                      className="mt-1 flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]"
                     >
-                      <Film className="h-3.5 w-3.5 text-[#f43f5e]" /> Wskaż plik wideo z dysku
+                      <Film className="h-3.5 w-3.5 text-[var(--accent-text)]" /> Wskaż plik wideo z dysku
                     </button>
                   </div>
                 )}
@@ -477,10 +520,10 @@ export const BoothView: React.FC<BoothViewProps> = ({
                 {adrCountdown !== null && adrCountdown > 0 && (
                   <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/45 backdrop-blur-[2px]">
                     <div className="flex flex-col items-center gap-2">
-                      <div className="font-display flex h-24 w-24 items-center justify-center rounded-full bg-[#e11d48] text-5xl font-extrabold text-[#ffffff] shadow-[0_0_50px_rgba(0,0,0,0.55)] ring-4 ring-[#f4f4f5]/50">
+                      <div className="font-display flex h-24 w-24 items-center justify-center rounded-full bg-[var(--accent)] text-5xl font-extrabold text-white shadow-[0_0_50px_rgba(0,0,0,0.55)] ring-4 ring-overlay/50">
                         {adrCountdown}
                       </div>
-                      <span className="rounded-full bg-black/75 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#ffe4e6]">
+                      <span className="rounded-full bg-black/75 px-3 py-1 text-[12px] font-bold uppercase tracking-wider text-white">
                         Wchodzisz…
                       </span>
                     </div>
@@ -488,13 +531,13 @@ export const BoothView: React.FC<BoothViewProps> = ({
                 )}
 
                 {recordingPeer && (
-                  <div className="absolute top-3 left-3 flex items-center gap-2 rounded-full border border-rose-400/60 bg-[#2b090f]/95 px-3 py-1 text-xs font-bold text-rose-100 shadow-lg">
+                  <div className="absolute top-3 left-3 flex items-center gap-2 rounded-full border border-rose-400/60 bg-[var(--bg-elevated)]/95 px-3 py-1 text-xs font-bold text-rose-100 shadow-lg">
                     <span className="h-2 w-2 animate-pulse rounded-full bg-rose-400" />
                     {recordingPeer.nickname} właśnie nagrywa tę kwestię…
                   </div>
                 )}
 
-                <div className="absolute right-3 bottom-3 rounded-lg bg-black/75 px-2.5 py-1 font-mono-tabular text-[11px] text-[#f4f4f5] backdrop-blur">
+                <div className="absolute right-3 bottom-3 rounded-lg bg-black/75 px-2.5 py-1 font-mono-tabular text-[12px] text-white backdrop-blur">
                   {formatClock(activeCue.startSec)} → {formatClock(activeCue.startSec + activeCue.durationSec)} (
                   {activeCue.durationSec.toFixed(1)}s)
                 </div>
@@ -502,7 +545,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
 
               {/* Big Script Prompt Card */}
               <div
-                className="rounded-2xl border border-white/[0.075] bg-[#120b0d] p-5 shadow-xl"
+                className="rounded-2xl border border-overlay/[0.075] bg-[var(--bg-panel)] p-5 shadow-xl"
                 style={{ borderTop: `4px solid ${activeChar?.color ?? '#e11d48'}` }}
               >
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -514,12 +557,12 @@ export const BoothView: React.FC<BoothViewProps> = ({
                       {activeChar?.avatarEmoji ?? '🎙️'}
                     </span>
                     <div>
-                      <div className="font-display text-sm font-bold text-[#f4f4f5]">
+                      <div className="font-display text-sm font-bold text-[var(--text-primary)]">
                         {activeChar?.name ?? 'Postać'}
                       </div>
-                      <div className="text-[11px] text-[#b8979c]">
+                      <div className="text-[12px] text-[var(--text-secondary)]">
                         Kwestia #{activeIdx >= 0 ? activeIdx + 1 : 1} z {filteredCues.length} · emocja:{' '}
-                        <span className="font-semibold text-[#e4e4e7]">
+                        <span className="font-semibold text-[var(--text-primary)]">
                           {EMOTION_LABELS_PL[activeCue.emotion] || 'NEUTRALNA'}
                         </span>
                       </div>
@@ -528,10 +571,10 @@ export const BoothView: React.FC<BoothViewProps> = ({
                       <button
                         type="button"
                         onClick={() => downloadRolePack(project, activeChar)}
-                        className="ml-1 inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2 py-1 text-[10px] font-semibold text-[#d4d4d8] transition hover:border-[#34d399]/45 hover:text-white"
+                        className="ml-1 inline-flex items-center gap-1 rounded-lg border border-overlay/[0.1] bg-overlay/[0.04] px-2 py-1 text-[12px] font-semibold text-[var(--text-secondary)] transition hover:border-emerald-400/45 hover:text-[var(--text-primary)]"
                         title={`Pobierz paczkę roli (.txt) dla ${activeChar.name}`}
                       >
-                        <Download className="h-3 w-3 text-[#34d399]" /> Role Pack
+                        <Download className="h-3 w-3 text-emerald-400" /> Role Pack
                       </button>
                     )}
                     <button
@@ -546,17 +589,17 @@ export const BoothView: React.FC<BoothViewProps> = ({
                           /* ignore */
                         }
                       }}
-                      className="inline-flex items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2 py-1 text-[10px] font-semibold text-[#d4d4d8] transition hover:border-[#f43f5e]/50 hover:text-white"
+                      className="inline-flex items-center gap-1 rounded-lg border border-overlay/[0.1] bg-overlay/[0.04] px-2 py-1 text-[12px] font-semibold text-[var(--text-secondary)] transition hover:border-[var(--accent)]/50 hover:text-[var(--text-primary)]"
                       title="Skopiuj tę kwestię do schowka (np. dla reżysera na Discordzie)"
                     >
-                      {copiedLine ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3 text-[#a7b2ff]" />}
+                      {copiedLine ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3 text-indigo-300" />}
                       {copiedLine ? 'Skopiowano' : 'Kopiuj'}
                     </button>
-                    <div className="flex items-center overflow-hidden rounded-lg border border-white/[0.1] bg-white/[0.03] text-[10px] font-bold">
+                    <div className="flex items-center overflow-hidden rounded-lg border border-overlay/[0.1] bg-overlay/[0.03] text-[12px] font-bold">
                       <button
                         type="button"
                         onClick={() => setPromptSizePx((v) => Math.max(16, v - 3))}
-                        className="px-2 py-1 text-[#d4d4d8] hover:bg-white/[0.08] hover:text-white"
+                        className="px-2 py-1 text-[var(--text-secondary)] hover:bg-overlay/[0.08] hover:text-[var(--text-primary)]"
                         title="Zmniejsz czcionkę"
                       >
                         A−
@@ -564,7 +607,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setPromptSizePx((v) => Math.min(44, v + 3))}
-                        className="border-l border-white/[0.08] px-2 py-1 text-[#d4d4d8] hover:bg-white/[0.08] hover:text-white"
+                        className="border-l border-overlay/[0.08] px-2 py-1 text-[var(--text-secondary)] hover:bg-overlay/[0.08] hover:text-[var(--text-primary)]"
                         title="Powiększ czcionkę"
                       >
                         A+
@@ -573,10 +616,10 @@ export const BoothView: React.FC<BoothViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setFocusMode((v) => !v)}
-                      className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-semibold transition ${
+                      className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[12px] font-semibold transition ${
                         focusMode
-                          ? 'border-[#f43f5e]/55 bg-[#e11d48]/20 text-white'
-                          : 'border-white/[0.1] bg-white/[0.04] text-[#d4d4d8] hover:text-white'
+                          ? 'border-[var(--accent)]/55 bg-[var(--accent)]/20 text-[var(--text-primary)]'
+                          : 'border-overlay/[0.1] bg-overlay/[0.04] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                       title="Tryb Fokus (ukryj/pokaż kolejkę kwestii obok)"
                     >
@@ -597,10 +640,10 @@ export const BoothView: React.FC<BoothViewProps> = ({
                             if (nextId) window.setTimeout(() => onSelectCue(nextId), 260);
                           }
                         }}
-                        className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold transition ${
+                        className={`rounded-full border px-2.5 py-0.5 text-[12px] font-bold transition ${
                           activeStatus === st
-                            ? STATUS_META[st].cls + ' ring-1 ring-white/40'
-                            : 'border-[#2e171d] bg-transparent text-[#8c6b70] hover:text-[#e4e4e7]'
+                            ? STATUS_META[st].cls + ' ring-1 ring-overlay/40'
+                            : 'border-[var(--border-strong)] bg-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                         }`}
                       >
                         {STATUS_META[st].label}
@@ -611,8 +654,8 @@ export const BoothView: React.FC<BoothViewProps> = ({
 
                 {/* Previous Line Context for Actor */}
                 {prevContextCue && (
-                  <div className="mb-3 rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-1.5 text-[11px] text-[#9ca3af]">
-                    <span className="font-semibold text-[#d9c0c4]">
+                  <div className="mb-3 rounded-xl border border-overlay/[0.06] bg-overlay/[0.025] px-3 py-1.5 text-[12px] text-[var(--text-secondary)]">
+                    <span className="font-semibold text-[var(--text-secondary)]">
                       Tuż przed Tobą ({charMap.get(prevContextCue.characterId)?.name ?? 'Inna postać'}):
                     </span>{' '}
                     <span className="italic">„{prevContextCue.text}”</span>
@@ -621,21 +664,21 @@ export const BoothView: React.FC<BoothViewProps> = ({
 
                 {/* Main Polish Line */}
                 <p
-                  className="leading-snug font-semibold text-[#ffffff] transition-all"
+                  className="leading-snug font-semibold text-[var(--text-primary)] transition-all"
                   style={{ fontSize: `${promptSizePx}px` }}
                 >
                   „{activeCue.text}”
                 </p>
 
                 {activeCue.textAlt && (
-                  <p className="mt-2 text-xs italic text-[#b8979c]">Oryginał: {activeCue.textAlt}</p>
+                  <p className="mt-2 text-xs italic text-[var(--text-secondary)]">Oryginał: {activeCue.textAlt}</p>
                 )}
 
                 {(activeCue.voiceNote || activeCue.collabNote) && (
                   <div className="mt-3 grid gap-2 sm:grid-cols-2">
                     {activeCue.voiceNote && (
-                      <div className="rounded-xl border border-white/[0.07] bg-[#1c1215] px-3 py-2 text-xs text-[#e8c6c9]">
-                        <span className="font-bold text-[#f43f5e]">Wskazówka aktorska: </span>
+                      <div className="rounded-xl border border-overlay/[0.07] bg-[var(--bg-card)] px-3 py-2 text-xs text-[var(--accent-ink)]">
+                        <span className="font-bold text-[var(--accent-text)]">Wskazówka aktorska: </span>
                         {activeCue.voiceNote}
                       </div>
                     )}
@@ -651,15 +694,15 @@ export const BoothView: React.FC<BoothViewProps> = ({
                 {/* Live VU meter while recording */}
                 {isRecording && (
                   <div className="mt-4 space-y-1">
-                    <div className="flex justify-between text-[11px] font-bold text-[#ff7b85]">
+                    <div className="flex justify-between text-[12px] font-bold text-[var(--accent-text)]">
                       <span className="flex items-center gap-1.5">
-                        <span className="h-2 w-2 animate-pulse rounded-full bg-[#ff4757]" /> NAGRYWANIE…
+                        <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--accent-hover)]" /> NAGRYWANIE…
                       </span>
                       <span className="font-mono-tabular">{recSec.toFixed(1)} s</span>
                     </div>
-                    <div className="h-2.5 overflow-hidden rounded-full bg-[#241016]">
+                    <div className="h-2.5 overflow-hidden rounded-full bg-[var(--bg-elevated)]">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#e11d48] via-[#f43f5e] to-[#f4f4f5] transition-all"
+                        className="h-full rounded-full bg-gradient-to-r from-[var(--accent)] via-[var(--accent-hover)] to-[var(--text-primary)] transition-all"
                         style={{ width: `${Math.min(100, Math.round(micLevel * 185))}%` }}
                       />
                     </div>
@@ -672,7 +715,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                     onClick={handlePlayOrig}
                     title="Odsłuchaj oryginał (O)"
                     aria-label="Odsłuchaj oryginał"
-                    className="flex h-12 w-12 items-center justify-center rounded-full border border-white/[0.1] bg-[#1c1215] text-[#c4cbe0] transition hover:border-[#b6434c]/60 hover:bg-white/[0.08] hover:text-white active:scale-95"
+                    className="flex h-12 w-12 items-center justify-center rounded-full border border-overlay/[0.1] bg-[var(--bg-card)] text-[var(--text-secondary)] transition hover:border-[var(--accent)]/60 hover:bg-overlay/[0.08] hover:text-[var(--text-primary)] active:scale-95"
                   >
                     <Volume2 className="h-5 w-5" />
                   </button>
@@ -683,8 +726,8 @@ export const BoothView: React.FC<BoothViewProps> = ({
                     aria-label={isRecording ? 'Zatrzymaj nagrywanie' : 'Nagraj kwestię'}
                     className={`flex h-16 items-center justify-center rounded-full text-base font-bold transition active:scale-95 ${
                       isRecording
-                        ? 'gap-2.5 bg-[#f43f5e] px-6 text-white shadow-[0_0_32px_rgba(244,63,94,0.6)]'
-                        : 'w-16 bg-gradient-to-br from-[#f43f5e] to-[#be123c] text-white shadow-[0_14px_34px_-10px_rgba(244,63,94,0.85)] hover:scale-105'
+                        ? 'gap-2.5 bg-[var(--accent-hover)] px-6 text-white shadow-[0_0_32px_rgba(244,63,94,0.6)]'
+                        : 'w-16 bg-gradient-to-br from-[var(--accent-hover)] to-[var(--accent)] text-white shadow-[0_14px_34px_-10px_rgba(244,63,94,0.85)] hover:scale-105'
                     }`}
                   >
                     {isRecording ? (
@@ -702,7 +745,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                     disabled={activeCue.takes.length === 0}
                     title="Odsłuchaj swój dubel"
                     aria-label="Odsłuchaj dubel"
-                    className="flex h-12 w-12 items-center justify-center rounded-full border border-white/[0.1] bg-[#1c1215] text-[#dc717a] transition hover:border-[#b6434c] hover:bg-[#b6434c]/15 hover:text-white active:scale-95 disabled:opacity-35"
+                    className="flex h-12 w-12 items-center justify-center rounded-full border border-overlay/[0.1] bg-[var(--bg-card)] text-[var(--accent-text)] transition hover:border-[var(--accent)] hover:bg-[var(--accent)]/15 hover:text-[var(--text-primary)] active:scale-95 disabled:opacity-35"
                   >
                     <Play className="ml-0.5 h-5 w-5 fill-current" />
                   </button>
@@ -710,14 +753,14 @@ export const BoothView: React.FC<BoothViewProps> = ({
 
                 {/* Lip-sync timing helper + Auto-Fit */}
                 {activeCue.takes.length > 0 && (
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#321920] bg-[#0e0608] px-3.5 py-2.5 text-xs">
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-panel)] px-3.5 py-2.5 text-xs">
                     <div className="flex items-center gap-2">
-                      <Clock className="h-3.5 w-3.5 text-[#a1a1aa]" />
-                      <span className="font-mono-tabular text-[#e4e4e7]">
+                      <Clock className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+                      <span className="font-mono-tabular text-[var(--text-primary)]">
                         Dubel: <strong>{effDur.toFixed(2)}s</strong> / okno: <strong>{activeCue.durationSec.toFixed(2)}s</strong>
                       </span>
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        className={`rounded-full px-2 py-0.5 text-[12px] font-bold ${
                           Math.abs(diffSec) <= 0.28
                             ? 'bg-emerald-500/20 text-emerald-200'
                             : diffSec > 0
@@ -735,7 +778,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                     {fit && Math.abs(fit.speed - activeCue.voiceEffects.speed) >= 0.03 && (
                       <button
                         onClick={() => onAutoFitSpeed(activeCue.id)}
-                        className="flex items-center gap-1 rounded-lg bg-[#f4f4f5] px-2.5 py-1 text-[11px] font-bold text-[#080405] hover:brightness-95"
+                        className="flex items-center gap-1 rounded-lg bg-[var(--text-primary)] px-2.5 py-1 text-[12px] font-bold text-[var(--bg-canvas)] hover:brightness-95"
                         title="Dopasuj tempo dubla do długości oryginalnej kwestii bez zmiany wysokości głosu"
                       >
                         <Gauge className="h-3 w-3" /> Auto-Fit ({fit.speed.toFixed(2)}×)
@@ -745,11 +788,11 @@ export const BoothView: React.FC<BoothViewProps> = ({
                 )}
 
                 {/* Navigation bar */}
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#2b141a] pt-3">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-strong)] pt-3">
                   <button
                     onClick={() => jumpStep(-1)}
                     disabled={activeIdx <= 0}
-                    className="flex items-center gap-1 rounded-xl border border-white/[0.07] bg-[#190b0f] px-3 py-1.5 text-xs font-semibold text-[#e4e4e7] hover:border-[#f43f5e] disabled:opacity-35"
+                    className="flex items-center gap-1 rounded-xl border border-overlay/[0.07] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-35"
                   >
                     <ChevronLeft className="h-4 w-4" /> Poprzednia
                   </button>
@@ -767,7 +810,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                   <button
                     onClick={() => jumpStep(1)}
                     disabled={activeIdx < 0 || activeIdx >= filteredCues.length - 1}
-                    className="flex items-center gap-1 rounded-xl border border-white/[0.07] bg-[#190b0f] px-3 py-1.5 text-xs font-semibold text-[#e4e4e7] hover:border-[#f43f5e] disabled:opacity-35"
+                    className="flex items-center gap-1 rounded-xl border border-overlay/[0.07] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-35"
                   >
                     Następna <ChevronRight className="h-4 w-4" />
                   </button>
@@ -778,8 +821,8 @@ export const BoothView: React.FC<BoothViewProps> = ({
             {/* Right sidebar: Takes & Line Queue */}
             {!focusMode && <aside className="flex flex-col gap-3">
               {/* Takes for active cue */}
-              <div className="rounded-2xl border border-white/[0.065] bg-[#120b0d] p-3.5">
-                <div className="mb-2 flex items-center justify-between text-xs font-bold text-[#f4f4f5]">
+              <div className="rounded-2xl border border-overlay/[0.065] bg-[var(--bg-panel)] p-3.5">
+                <div className="mb-2 flex items-center justify-between text-xs font-bold text-[var(--text-primary)]">
                   <span>Duble tej kwestii ({activeCue.takes.length})</span>
                   {activeCue.voiceEffects.speed !== 1 && (
                     <button
@@ -788,24 +831,24 @@ export const BoothView: React.FC<BoothViewProps> = ({
                           voiceEffects: { ...activeCue.voiceEffects, speed: 1 },
                         })
                       }
-                      className="flex items-center gap-1 text-[10px] font-normal text-[#a1a1aa] hover:text-white"
+                      className="flex items-center gap-1 text-[12px] font-normal text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     >
                       <RotateCcw className="h-3 w-3" /> Reset {activeCue.voiceEffects.speed.toFixed(2)}×
                     </button>
                   )}
                 </div>
                 {activeCue.takes.length === 0 ? (
-                  <p className="py-3 text-center text-[11px] text-[#8f6f74]">
+                  <p className="py-3 text-center text-[12px] text-[var(--text-muted)]">
                     Jeszcze brak nagrania. Kliknij „Nagraj (R)”.
                   </p>
                 ) : (
                   <div className="space-y-2">
                     {activeCue.takes.length > 1 && (
-                      <div className="flex flex-wrap items-center gap-1 rounded-xl bg-white/[0.03] p-1 text-[10px]">
+                      <div className="flex flex-wrap items-center gap-1 rounded-xl bg-overlay/[0.03] p-1 text-[12px]">
                         <button
                           type="button"
                           onClick={handlePlayOrig}
-                          className="rounded-lg px-2 py-1 font-semibold text-[#a1a1aa] hover:bg-white/[0.07] hover:text-white"
+                          className="rounded-lg px-2 py-1 font-semibold text-[var(--text-secondary)] hover:bg-overlay/[0.07] hover:text-[var(--text-primary)]"
                           title="Odsłuchaj oryginał (O)"
                         >
                           Oryg.
@@ -822,8 +865,8 @@ export const BoothView: React.FC<BoothViewProps> = ({
                               }}
                               className={`rounded-lg px-2 py-1 font-bold transition ${
                                 isAct
-                                  ? 'bg-[#f4f4f5] text-[#080405]'
-                                  : 'text-[#d9b4b8] hover:bg-white/[0.08] hover:text-white'
+                                  ? 'bg-[var(--text-primary)] text-[var(--bg-canvas)]'
+                                  : 'text-[var(--text-secondary)] hover:bg-overlay/[0.08] hover:text-[var(--text-primary)]'
                               }`}
                               title={`Porównaj A/B: ${t.label}`}
                             >
@@ -842,13 +885,13 @@ export const BoothView: React.FC<BoothViewProps> = ({
                           onClick={() => onSelectTake(activeCue.id, t.id)}
                           className={`flex cursor-pointer items-center justify-between gap-1 rounded-xl border px-2.5 py-2 text-xs transition ${
                             active
-                              ? 'border-[#f43f5e] bg-[#2a1218] text-white'
-                              : 'border-white/[0.07] bg-[#0e0608] text-[#cfb1b5] hover:border-white/[0.16]'
+                              ? 'border-[var(--accent)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                              : 'border-overlay/[0.07] bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:border-overlay/[0.16]'
                           }`}
                         >
                           <div className="min-w-0 flex-1">
                             <div className="truncate font-semibold">{t.label}</div>
-                            <div className="font-mono-tabular text-[10px] text-[#a6858a]">
+                            <div className="font-mono-tabular text-[12px] text-[var(--text-secondary)]">
                               {t.durationSec.toFixed(2)}s{typeof t.peakDb === 'number' ? ` · ${t.peakDb.toFixed(0)} dB` : ''}
                             </div>
                           </div>
@@ -862,7 +905,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                               });
                             }}
                             className={`rounded-lg p-1 transition ${
-                              t.starred ? 'text-amber-300' : 'text-[#71717a] hover:text-amber-200'
+                              t.starred ? 'text-amber-300' : 'text-[var(--text-muted)] hover:text-amber-200'
                             }`}
                             title={t.starred ? 'Usuń gwiazdkę' : 'Oznacz jako najlepszy dubel'}
                           >
@@ -873,7 +916,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                               e.stopPropagation();
                               onDeleteTake(activeCue.id, t.id);
                             }}
-                            className="rounded-lg p-1 text-[#8f6f74] hover:bg-rose-500/20 hover:text-rose-300"
+                            className="rounded-lg p-1 text-[var(--text-muted)] hover:bg-rose-500/20 hover:text-rose-300"
                             title="Usuń dubel"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -893,19 +936,19 @@ export const BoothView: React.FC<BoothViewProps> = ({
               />
 
               {/* Compact Cue Queue */}
-              <div className="max-h-80 overflow-y-auto rounded-2xl border border-white/[0.06] bg-[#121216] p-2.5 lg:max-h-[380px]">
+              <div className="max-h-80 overflow-y-auto rounded-2xl border border-overlay/[0.06] bg-[var(--bg-panel)] p-2.5 lg:max-h-[380px]">
                 <div className="mb-2 flex items-center justify-between gap-2 px-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#b8979c]">
+                  <span className="text-[12px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
                     Kolejka kwestii ({filteredCues.length})
                   </span>
                 </div>
                 <div className="relative mb-2">
-                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3 w-3 -translate-y-1/2 text-[#8d6f74]" />
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3 w-3 -translate-y-1/2 text-[var(--text-muted)]" />
                   <input
                     value={queueQuery}
                     onChange={(e) => setQueueQuery(e.target.value)}
                     placeholder="Szukaj kwestii w kolejce…"
-                    className="w-full rounded-lg border border-white/[0.08] bg-[#0f080a] py-1 pr-2.5 pl-7 text-[11px] text-white placeholder:text-[#74575c] focus:border-[#f43f5e] focus:outline-none"
+                    className="w-full rounded-lg border border-overlay/[0.08] bg-[var(--bg-panel)] py-1 pr-2.5 pl-7 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
                   />
                 </div>
                 <div className="space-y-1">
@@ -918,10 +961,10 @@ export const BoothView: React.FC<BoothViewProps> = ({
                       <button
                         key={c.id}
                         onClick={() => onSelectCue(c.id)}
-                        className={`flex w-full items-start gap-2 rounded-xl border px-2.5 py-2 text-left text-[11px] transition ${
+                        className={`flex w-full items-start gap-2 rounded-xl border px-2.5 py-2 text-left text-[12px] transition ${
                           sel
-                            ? 'border-[#f43f5e] bg-[#2a1218] text-white'
-                            : 'border-transparent bg-transparent text-[#ccb0b4] hover:bg-[#1c0d12]'
+                            ? 'border-[var(--accent)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                            : 'border-transparent bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-card)]'
                         }`}
                       >
                         <span
@@ -942,13 +985,13 @@ export const BoothView: React.FC<BoothViewProps> = ({
                             <span className="truncate font-bold">
                               #{idx + 1} {ch?.name ?? 'Postać'}
                             </span>
-                            <span className="font-mono-tabular text-[10px] text-[#9e7d82]">
+                            <span className="font-mono-tabular text-[12px] text-[var(--text-secondary)]">
                               {formatClock(c.startSec)}
                             </span>
                           </div>
-                          <div className="truncate text-[10px] opacity-80">{c.text}</div>
+                          <div className="truncate text-[12px] opacity-80">{c.text}</div>
                           {recBy && (
-                            <div className="mt-0.5 text-[10px] font-bold text-rose-300">
+                            <div className="mt-0.5 text-[12px] font-bold text-rose-300">
                               ● {recBy.nickname} nagrywa
                             </div>
                           )}
@@ -969,7 +1012,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
           <button
             onClick={() => jumpStep(-1)}
             disabled={activeIdx <= 0}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.05] text-[#e4e4e7] ring-1 ring-white/[0.08] disabled:opacity-30"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-overlay/[0.05] text-[var(--text-primary)] ring-1 ring-overlay/[0.08] disabled:opacity-30"
             aria-label="Poprzednia kwestia"
           >
             <ChevronLeft className="h-4 w-4" />
@@ -978,8 +1021,8 @@ export const BoothView: React.FC<BoothViewProps> = ({
             onClick={() => onToggleRecord(activeCue.id)}
             className={`flex h-10 flex-1 items-center justify-center gap-2 rounded-xl text-xs font-bold transition ${
               isRecording
-                ? 'bg-[#ff4757] text-white shadow-[0_0_24px_rgba(255,71,87,0.5)]'
-                : 'bg-[#e11d48] text-[#ffffff] shadow-[0_0_20px_rgba(0,0,0,0.55)]'
+                ? 'bg-[var(--accent-hover)] text-white shadow-[0_0_24px_rgba(255,71,87,0.5)]'
+                : 'bg-[var(--accent)] text-white shadow-[0_0_20px_rgba(0,0,0,0.55)]'
             }`}
           >
             {isRecording ? <Square className="h-4 w-4 fill-current" /> : <Mic className="h-4 w-4" />}
@@ -988,7 +1031,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
           <button
             onClick={() => jumpStep(1)}
             disabled={activeIdx < 0 || activeIdx >= filteredCues.length - 1}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.05] text-[#e4e4e7] ring-1 ring-white/[0.08] disabled:opacity-30"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-overlay/[0.05] text-[var(--text-primary)] ring-1 ring-overlay/[0.08] disabled:opacity-30"
             aria-label="Następna kwestia"
           >
             <ChevronRight className="h-4 w-4" />

@@ -1,0 +1,254 @@
+import { readFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import { createMeetProject, matchMeetClip } from '../src/lib/meetClips';
+import { extractVoiceFeatures } from '../src/lib/voiceMatcher';
+import { FakeRoom, isolate, makeProject, storedProjects } from './fakeRoom';
+
+const nav = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).first().click();
+const saved = (room: FakeRoom, id = 'ep-room') => room.projects.get(id)!.project;
+
+/** The room's episode opens by itself in a browser that has never edited anything. */
+async function openRoom(page: Page): Promise<void> {
+  await page.goto('/?view=studio');
+  await expect(page.getByText('Odcinek z pokoju').first()).toBeVisible();
+}
+
+async function editLine(page: Page, from: string, to: string): Promise<void> {
+  await nav(page, 'Scenariusz');
+  await page.getByRole('button', { name: from }).click();
+  await page.getByRole('textbox', { name: 'Tekst kwestii' }).fill(to);
+}
+
+test('working without a room keeps edits after a reload', async ({ page, context }) => {
+  await isolate(context);
+  await page.goto('/?view=studio');
+  await page.getByRole('button', { name: 'Pracuj bez pokoju' }).click();
+  await nav(page, 'Scenariusz');
+  await page.getByRole('button', { name: 'Dodaj kwestię' }).first().click();
+  await page.getByRole('button', { name: 'Edytuj kwestię' }).first().click();
+  await page.getByRole('textbox', { name: 'Tekst kwestii' }).fill('Zmiana lokalna');
+  await expect.poll(async () => JSON.stringify(await storedProjects(page))).toContain('Zmiana lokalna');
+  await page.reload();
+  await nav(page, 'Scenariusz');
+  await expect(page.getByText('Zmiana lokalna')).toBeVisible();
+});
+
+test('two people editing different lines both keep their work', async ({ browser }) => {
+  const room = new FakeRoom(makeProject());
+  const a = await browser.newContext();
+  const b = await browser.newContext();
+  await room.connect(a, 'Ala');
+  await room.connect(b, 'Bartek');
+  const [pa, pb] = [await a.newPage(), await b.newPage()];
+  await openRoom(pa);
+  await openRoom(pb);
+  await editLine(pa, 'Kwestia numer 1', 'Tekst Ali');
+  await expect.poll(() => JSON.stringify(saved(room).cues)).toContain('Tekst Ali');
+  await editLine(pb, 'Kwestia numer 2', 'Tekst Bartka');
+  await expect.poll(() => JSON.stringify(saved(room).cues)).toContain('Tekst Bartka');
+  expect(saved(room).cues.map((c) => c.text)).toEqual(['Tekst Ali', 'Tekst Bartka', 'Kwestia numer 3']);
+  await a.close();
+  await b.close();
+});
+
+test('an edit made offline reaches the room after the connection returns', async ({ page, context }) => {
+  const room = new FakeRoom(makeProject());
+  await room.connect(context, 'Ala');
+  await openRoom(page);
+  await expect(page.getByText('Zapisane w pokoju').first()).toBeVisible();
+  room.offline = true;
+  await editLine(page, 'Kwestia numer 1', 'Bez internetu');
+  await expect(page.getByText('Zapisane w pokoju')).toHaveCount(0);
+  await expect.poll(async () => JSON.stringify(await storedProjects(page))).toContain('Bez internetu');
+  room.offline = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(() => JSON.stringify(saved(room).cues), { timeout: 15_000 }).toContain('Bez internetu');
+});
+
+test('joining a room does not mix its episode with a local project', async ({ page, context }) => {
+  await isolate(context);
+  await page.goto('/?view=studio');
+  await page.getByRole('button', { name: 'Pracuj bez pokoju' }).click();
+  await nav(page, 'Scenariusz');
+  await page.getByRole('button', { name: 'Dodaj kwestię' }).first().click();
+  await page.getByRole('button', { name: 'Edytuj kwestię' }).first().click();
+  await page.getByRole('textbox', { name: 'Tekst kwestii' }).fill('Tylko moje');
+  await expect.poll(async () => JSON.stringify(await storedProjects(page))).toContain('Tylko moje');
+  const mine = (await storedProjects(page)).find((p) => JSON.stringify(p).includes('Tylko moje'))!;
+
+  const room = new FakeRoom(makeProject());
+  await room.connect(context, 'Ala');
+  await page.reload();
+  await expect(page.getByText('Tylko na tym urządzeniu').first()).toBeVisible();
+  expect(room.projects.has(mine.id)).toBe(false);
+  await editLine(page, 'Tylko moje', 'Wysłane do ekipy');
+  await expect.poll(() => room.projects.has(mine.id), { timeout: 15_000 }).toBe(true);
+  expect(saved(room).cues).toHaveLength(3);
+  expect(saved(room, mine.id).cues).toHaveLength(mine.cues.length);
+});
+
+test('actor records on a phone and the director sends the line back', async ({ browser }) => {
+  const room = new FakeRoom(makeProject());
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ['microphone'] });
+  await room.connect(phone, 'Kuba');
+  const page = await phone.newPage();
+  await openRoom(page);
+  await nav(page, 'Zadania');
+  await expect(page.getByText('Zatwierdzone: 0 z 2').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Nagrywaj', exact: true }).click();
+
+  const booth = page.getByRole('region', { name: 'Kabina' });
+  await expect(booth.getByText('Kwestia numer 1')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await booth.getByRole('button', { name: 'Nagraj kwestię' }).click();
+  await booth.getByRole('button', { name: 'Zatrzymaj nagrywanie' }).click({ timeout: 15_000, delay: 100 });
+  await expect(booth.getByText('Do sprawdzenia')).toBeVisible({ timeout: 15_000 });
+  await booth.getByRole('button', { name: 'Wyjdź z kabiny' }).click();
+
+  await nav(page, 'Zadania');
+  await page.getByRole('button', { name: 'Recenzja (1)' }).click();
+  await page.getByRole('textbox', { name: 'Uwaga dla aktora' }).fill('Ciszej na końcu');
+  await page.getByRole('button', { name: 'Do poprawki' }).click();
+  await expect(page.getByText('Nie ma nagrań do sprawdzenia.')).toBeVisible();
+  await page.getByRole('button', { name: 'Moje kwestie' }).click();
+  await expect(page.getByText('Ciszej na końcu')).toBeVisible();
+  await expect.poll(() => saved(room).cues[0].reviewStatus).toBe('retake');
+  expect(saved(room).cues[0].takes).toHaveLength(1);
+  await phone.close();
+});
+
+test('an older version can be restored and the restore undone', async ({ page, context }) => {
+  const room = new FakeRoom(makeProject());
+  await room.connect(context, 'Ala');
+  await openRoom(page);
+  await editLine(page, 'Kwestia numer 1', 'Nowy tekst');
+  await expect.poll(() => JSON.stringify(saved(room).cues)).toContain('Nowy tekst');
+  await nav(page, 'Zadania');
+  await page.getByRole('button', { name: 'Starsze wersje' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Starsze wersje' });
+  await dialog.getByRole('button', { name: /Ola/ }).last().click();
+  await expect(dialog.getByText('Ivy: „Kwestia numer 1” → „Nowy tekst”')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Przywróć tę wersję' }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => saved(room).cues[0].text, { timeout: 15_000 }).toBe('Kwestia numer 1');
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => saved(room).cues[0].text, { timeout: 15_000 }).toBe('Nowy tekst');
+});
+
+test('a deleted line stays deleted and undo brings it back', async ({ page, context }) => {
+  const room = new FakeRoom(makeProject());
+  await room.connect(context, 'Ala');
+  await openRoom(page);
+  await nav(page, 'Scenariusz');
+  await page.getByRole('button', { name: 'Kwestia numer 2' }).click();
+  await page.getByRole('button', { name: 'Usuń kwestię' }).click();
+  await expect.poll(() => saved(room).cues.length).toBe(2);
+  await page.reload();
+  await nav(page, 'Scenariusz');
+  await expect(page.getByText('Kwestia numer 3')).toBeVisible();
+  await expect(page.getByText('Kwestia numer 2')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Kwestia numer 3' }).click();
+  await page.getByRole('button', { name: 'Usuń kwestię' }).click();
+  await expect.poll(() => saved(room).cues.length).toBe(1);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => saved(room).cues.map((c) => c.id)).toEqual(['q1', 'q3']);
+});
+
+const clip = readFileSync(new URL('./clip.mp4', import.meta.url));
+const video = (name: string) => ({ name, mimeType: 'video/mp4', buffer: clip });
+const list = (page: Page) => page.getByRole('list', { name: 'Lista projektów' });
+
+test('four Meet clips become four projects that the crew can watch', async ({ browser }) => {
+  const room = new FakeRoom(makeProject());
+  // The crew already has Meet Ivy, under an id made by an older version of the app.
+  const ivy = { ...createMeetProject(matchMeetClip('Meet Ivy.mp4')!), id: 'proj-old-ivy', updatedAt: Date.UTC(2026, 0, 2) };
+  room.projects.set(ivy.id, { version: 1, project: ivy });
+  const a = await browser.newContext();
+  const b = await browser.newContext();
+  await room.connect(a, 'Ala');
+  await room.connect(b, 'Bartek');
+
+  const page = await a.newPage();
+  await openRoom(page);
+  await nav(page, 'Projekty');
+  await expect(list(page).getByRole('listitem')).toHaveCount(2);
+  await page.getByLabel('Pliki wideo').setInputFiles(['Meet Ivy.mp4', 'Meet Mal.mp4', 'Meet (Sox).mp4', 'Meet_Rico.mp4'].map(video));
+  await expect(page.getByText('Filmy w Projektach: 4', { exact: false })).toBeVisible({ timeout: 25_000 });
+  await expect(list(page).getByRole('listitem')).toHaveCount(5);
+  expect(room.projects.size).toBe(5);
+  expect(room.media.size).toBe(4);
+  const updated = saved(room, 'proj-old-ivy');
+  expect(updated.cues.map((c) => c.id)).toEqual(ivy.cues.map((c) => c.id));
+  expect(updated.video.fileName).toBe('Meet Ivy.mp4');
+
+  const other = await b.newPage();
+  await openRoom(other);
+  await nav(other, 'Projekty');
+  await list(other).getByRole('button', { name: /^Łapy Oczyszczenia — Meet Mal/ }).click();
+  await expect(other.locator('video').first()).toHaveJSProperty('videoWidth', 160, { timeout: 15_000 });
+  await a.close();
+  await b.close();
+});
+
+test('projects can be renamed, copied and deleted from one list', async ({ page, context }) => {
+  const room = new FakeRoom(makeProject());
+  await room.connect(context, 'Ala');
+  await openRoom(page);
+  await nav(page, 'Projekty');
+  const menu = async (title: string, item: string) => {
+    await page.getByRole('button', { name: `Więcej: ${title}`, exact: true }).click();
+    await page.getByRole('button', { name: item }).click();
+  };
+  await menu('Odcinek z pokoju', 'Zmień nazwę');
+  await page.getByRole('textbox', { name: 'Nazwa projektu' }).fill('Nowa nazwa');
+  await page.getByRole('button', { name: 'Zapisz', exact: true }).click();
+  await expect.poll(() => saved(room).title).toBe('Nowa nazwa');
+  await menu('Nowa nazwa', 'Duplikuj');
+  await expect(list(page).getByRole('listitem')).toHaveCount(2);
+  await menu('Nowa nazwa', 'Usuń');
+  await page.getByRole('button', { name: 'Usuń projekt' }).click();
+  await expect(list(page).getByRole('listitem')).toHaveCount(1);
+  expect(room.projects.has('ep-room')).toBe(false);
+  // The deleted project must not come back with a late save.
+  await page.waitForTimeout(1500);
+  expect(room.projects.has('ep-room')).toBe(false);
+  expect((await storedProjects(page)).some((p) => p.id === 'ep-room')).toBe(false);
+});
+
+test('casting compares the crew with the original voice from a Meet clip', async ({ page, context }) => {
+  test.slow();
+  const file = (name: string) => readFileSync(new URL(`./${name}`, import.meta.url));
+  const room = new FakeRoom(makeProject());
+  // Samples sent before voices were measured: no voiceprint yet. "Zgodna" is the person from the clip.
+  const { voiceprint: _, ...features } = extractVoiceFeatures(new Float32Array(16000), 16000);
+  for (const [name, audio] of [['Zgodna', 'voice-same.mp3'], ['Inna', 'voice-other.mp3']]) {
+    room.media.set(`audio-${name}`, file(audio));
+    room.voices.set(name, {
+      id: name, kind: 'collaborator', subject_name: name, audio_id: `audio-${name}`, mime_type: 'audio/mpeg', duration_sec: 7,
+      features_json: features, waveform_json: [], uploaded_by: 'Ola', notes: '', created_at: '2026-12-01T10:00:00Z',
+    });
+  }
+  await room.connect(context, 'Ala');
+  await openRoom(page);
+  await nav(page, 'Casting');
+  await expect(page.getByText('Wgraj film „Meet” albo próbkę tej postaci').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /^\d+%$/ })).toHaveCount(0);
+
+  await nav(page, 'Projekty');
+  await page.getByLabel('Pliki wideo').setInputFiles({ name: 'Meet Rico.mp4', mimeType: 'video/mp4', buffer: file('speech.mp4') });
+  const rico = () => [...room.voices.values()].find((v) => v.character_key === 'rico');
+  await expect.poll(rico, { timeout: 60_000 }).toBeTruthy();
+  expect(rico()!.duration_sec as number).toBeGreaterThan(8);
+  // 20 s clip: tone, the person, someone else for 4 s, the person again.
+  expect(rico()!.duration_sec as number).toBeLessThan(17);
+
+  await nav(page, 'Casting');
+  const row = page.getByRole('row').filter({ hasText: 'Rico' });
+  await expect(row.getByRole('button', { name: /^\d+%$/ })).toHaveCount(2, { timeout: 60_000 });
+  const people = await page.getByRole('columnheader').allInnerTexts();
+  const scores = await row.getByRole('button', { name: /^\d+%$/ }).allInnerTexts();
+  const score = (name: string) => parseInt(scores[people.findIndex((p) => p.includes(name)) - 1]);
+  expect(score('Zgodna')).toBeGreaterThan(75);
+  expect(score('Zgodna')).toBeGreaterThan(score('Inna') + 15);
+  await expect(page.getByRole('button', { name: /^\d+%$/ })).toHaveCount(2);
+});

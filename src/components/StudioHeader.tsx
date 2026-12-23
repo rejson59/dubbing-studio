@@ -2,14 +2,16 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
+  Bot,
   ChevronDown,
-  Clapperboard,
   Cloud,
   Download,
   FileText,
+  FolderOpen,
   HelpCircle,
   Inbox,
   Library,
+  ListChecks,
   Mic,
   MonitorPlay,
   Moon,
@@ -27,6 +29,32 @@ import {
 } from 'lucide-react';
 import type { CollabPeer, CollabSession, DubbingProject, StudioView } from '../types/dubbing';
 
+import type { RoomSyncStatus } from '../lib/roomSyncQueue';
+
+/** One short label for both the local save and the room save; the more urgent state wins. */
+function describeSave(props: Pick<StudioShellProps, 'saveStatus' | 'syncStatus' | 'syncError' | 'collabSession'>) {
+  const { saveStatus, syncStatus, syncError, collabSession } = props;
+  if (saveStatus === 'error') {
+    return { tone: 'bg-rose-400', label: 'Błąd zapisu', hint: 'Nie udało się zapisać na tym urządzeniu. Sprawdź wolne miejsce.' };
+  }
+  if (collabSession && syncStatus === 'error') {
+    return {
+      tone: 'bg-rose-400',
+      label: 'Czeka na wysłanie',
+      hint: `Zapisane na tym urządzeniu. Pokój nie odpowiada, ponawiam wysyłanie. ${syncError ?? ''}`.trim(),
+    };
+  }
+  if (saveStatus === 'saving') return { tone: 'bg-amber-400 animate-pulse', label: 'Zapisuję…', hint: 'Zapisuję na tym urządzeniu' };
+  if (collabSession && syncStatus === 'syncing') {
+    return { tone: 'bg-amber-400 animate-pulse', label: 'Wysyłam…', hint: 'Zapisane na tym urządzeniu, wysyłam do pokoju' };
+  }
+  if (collabSession && syncStatus === 'synced') return { tone: 'bg-emerald-400', label: 'Zapisane w pokoju', hint: 'Zapisane na tym urządzeniu i w pokoju' };
+  if (collabSession) {
+    return { tone: 'bg-sky-400', label: 'Tylko na tym urządzeniu', hint: 'Zapisane na tym urządzeniu. Do pokoju trafi po pierwszej zmianie.' };
+  }
+  return { tone: 'bg-emerald-400', label: 'Zapisane', hint: 'Zapisane na tym urządzeniu' };
+}
+
 export interface StudioShellProps {
   project: DubbingProject;
   view: StudioView;
@@ -34,6 +62,9 @@ export interface StudioShellProps {
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
   saveStatus: 'saved' | 'saving' | 'error';
+  /** Has the open project reached the room? */
+  syncStatus: RoomSyncStatus;
+  syncError: string | null;
   collabSession: CollabSession | null;
   collabStatus: 'offline' | 'connecting' | 'connected' | 'error';
   collabPeers: CollabPeer[];
@@ -53,6 +84,7 @@ export interface StudioShellProps {
   onCopyProjectDiscord?: () => void;
   onOpenTeleprompter: () => void;
   onOpenScratchpad: () => void;
+  onOpenDiscordBot: () => void;
   onOpenInbox?: () => void;
   inboxNewCount?: number;
   onOpenPalette: () => void;
@@ -64,16 +96,17 @@ export interface StudioShellProps {
 }
 
 const NAV_ITEMS: Array<{ id: StudioView; label: string; shortLabel: string; icon: React.ComponentType<{ className?: string }> }> = [
+  { id: 'projects', label: 'Projekty', shortLabel: 'Projekty', icon: FolderOpen },
   { id: 'studio', label: 'Studio', shortLabel: 'Studio', icon: MonitorPlay },
-  { id: 'series', label: 'Seriale', shortLabel: 'Seriale', icon: Clapperboard },
   { id: 'booth', label: 'Kabina', shortLabel: 'Kabina', icon: Mic },
+  { id: 'tasks', label: 'Zadania', shortLabel: 'Zadania', icon: ListChecks },
   { id: 'script', label: 'Scenariusz', shortLabel: 'Skrypt', icon: FileText },
   { id: 'cast', label: 'Obsada', shortLabel: 'Obsada', icon: Users },
   { id: 'casting', label: 'Casting', shortLabel: 'Casting', icon: Wand2 },
 ];
 
 /**
- * Floating Left Vertical App Rail (Haraka Studio 3.0)
+ * Floating Left Vertical App Rail (Haraka Studio)
  * Replaces the legacy full-width horizontal tab header.
  */
 export const StudioRail: React.FC<StudioShellProps> = ({
@@ -94,6 +127,7 @@ export const StudioRail: React.FC<StudioShellProps> = ({
   onCopyProjectDiscord,
   onOpenTeleprompter,
   onOpenScratchpad,
+  onOpenDiscordBot,
   onOpenInbox,
   inboxNewCount = 0,
   onOpenPalette,
@@ -124,22 +158,22 @@ export const StudioRail: React.FC<StudioShellProps> = ({
   return (
     <aside
       aria-label="Nawigacja główna"
-      className="studio-island relative z-50 hidden w-[58px] shrink-0 flex-col items-center justify-between py-3 md:flex"
+      className="studio-island relative z-50 hidden w-[84px] shrink-0 flex-col items-center justify-between gap-2 py-3 md:flex"
     >
       {/* Top: Brand + Icon-Only Primary Navigation (with hover pill tooltips) */}
-      <div className="flex w-full flex-col items-center gap-3">
+      <div className="flex min-h-0 w-full flex-col items-center gap-3">
         <button
           onClick={() => onViewChange('studio')}
-          className="group relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-2xl ring-1 ring-white/15 shadow-[0_8px_24px_-8px_rgba(182,67,76,0.7)] transition hover:scale-105"
-          title="Haraka Studio 3.0"
-          aria-label="Haraka Studio 3.0"
+          className="group relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-2xl ring-1 ring-overlay/15 shadow-[0_8px_24px_-8px_rgba(182,67,76,0.7)] transition hover:scale-105"
+          title="Haraka Studio"
+          aria-label="Haraka Studio"
         >
           <img src="./haraka-logo.jpg" alt="Haraka Studio" className="h-full w-full object-cover" />
         </button>
 
         <div className="h-px w-6 bg-[var(--border-island)]" />
 
-        <nav className="flex w-full flex-col items-center gap-1.5 px-1.5" aria-label="Widoki studia">
+        <nav className="flex min-h-0 w-full flex-col items-stretch gap-1 overflow-y-auto px-1.5" aria-label="Widoki studia">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = view === item.id;
@@ -147,21 +181,17 @@ export const StudioRail: React.FC<StudioShellProps> = ({
               <button
                 key={item.id}
                 onClick={() => onViewChange(item.id)}
-                className={`group relative flex h-10 w-10 items-center justify-center rounded-2xl transition ${
+                className={`flex shrink-0 flex-col items-center justify-center gap-1 rounded-xl py-2 text-[12px] font-medium transition ${
                   active
                     ? item.id === 'booth'
-                      ? 'bg-[#f43f5e] text-white shadow-[0_10px_24px_-8px_rgba(244,63,94,0.75)]'
-                      : 'bg-[#b6434c] text-white shadow-[0_10px_24px_-8px_rgba(182,67,76,0.8)]'
+                      ? 'bg-[var(--accent-hover)] text-white shadow-[0_10px_24px_-8px_rgba(244,63,94,0.75)]'
+                      : 'bg-[var(--accent)] text-white shadow-[0_10px_24px_-8px_rgba(182,67,76,0.8)]'
                     : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
                 }`}
-                title={item.label}
-                aria-label={item.label}
                 aria-current={active ? 'page' : undefined}
               >
                 <Icon className="h-[19px] w-[19px]" />
-                <span className="surface-glass pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] opacity-0 shadow-xl transition duration-150 group-hover:translate-x-0.5 group-hover:opacity-100">
-                  {item.label}
-                </span>
+                {item.label}
               </button>
             );
           })}
@@ -177,7 +207,7 @@ export const StudioRail: React.FC<StudioShellProps> = ({
           aria-label="Paleta poleceń"
         >
           <Search className="h-[18px] w-[18px]" />
-          <span className="surface-glass pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] opacity-0 shadow-xl transition duration-150 group-hover:translate-x-0.5 group-hover:opacity-100">
+          <span className="surface-glass pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-semibold text-[var(--text-primary)] opacity-0 shadow-xl transition duration-150 group-hover:translate-x-0.5 group-hover:opacity-100">
             Szukaj · Ctrl+K
           </span>
         </button>
@@ -189,7 +219,7 @@ export const StudioRail: React.FC<StudioShellProps> = ({
           aria-label="Zmień motyw jasny lub ciemny"
         >
           {theme === 'dark' ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
-          <span className="surface-glass pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] opacity-0 shadow-xl transition duration-150 group-hover:translate-x-0.5 group-hover:opacity-100">
+          <span className="surface-glass pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-semibold text-[var(--text-primary)] opacity-0 shadow-xl transition duration-150 group-hover:translate-x-0.5 group-hover:opacity-100">
             {theme === 'dark' ? 'Jasny motyw' : 'Ciemny motyw'}
           </span>
         </button>
@@ -199,7 +229,7 @@ export const StudioRail: React.FC<StudioShellProps> = ({
             onClick={() => setMenuOpen((o) => !o)}
             className={`group relative flex h-9 w-9 items-center justify-center rounded-xl transition ${
               menuOpen
-                ? 'bg-[#b6434c]/20 text-[#dc717a]'
+                ? 'bg-[var(--accent)]/20 text-[var(--accent-text)]'
                 : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
             }`}
             aria-expanded={menuOpen}
@@ -216,7 +246,7 @@ export const StudioRail: React.FC<StudioShellProps> = ({
               />
             )}
             {!menuOpen && (
-              <span className="surface-glass pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] opacity-0 shadow-xl transition duration-150 group-hover:translate-x-0.5 group-hover:opacity-100">
+              <span className="surface-glass pointer-events-none absolute left-full z-50 ml-3 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-semibold text-[var(--text-primary)] opacity-0 shadow-xl transition duration-150 group-hover:translate-x-0.5 group-hover:opacity-100">
                 Narzędzia
               </span>
             )}
@@ -258,9 +288,9 @@ export const StudioRail: React.FC<StudioShellProps> = ({
                 className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left transition hover:bg-[var(--bg-subtle)]"
               >
                 <span className="flex items-center gap-2">
-                  <Sparkles className="h-3.5 w-3.5 text-[#dc717a]" /> Teleprompter
+                  <Sparkles className="h-3.5 w-3.5 text-[var(--accent-text)]" /> Teleprompter
                 </span>
-                <kbd className="font-mono-tabular text-[10px] text-[var(--text-muted)]">T</kbd>
+                <kbd className="font-mono-tabular text-[12px] text-[var(--text-muted)]">T</kbd>
               </button>
 
               <button
@@ -271,9 +301,9 @@ export const StudioRail: React.FC<StudioShellProps> = ({
                 className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left transition hover:bg-[var(--bg-subtle)]"
               >
                 <span className="flex items-center gap-2">
-                  <Library className="h-3.5 w-3.5 text-[#dc717a]" /> Bank nagrań
+                  <Library className="h-3.5 w-3.5 text-[var(--accent-text)]" /> Bank nagrań
                 </span>
-                <kbd className="font-mono-tabular text-[10px] text-[var(--text-muted)]">B</kbd>
+                <kbd className="font-mono-tabular text-[12px] text-[var(--text-muted)]">B</kbd>
               </button>
 
               {onOpenInbox && (
@@ -288,7 +318,7 @@ export const StudioRail: React.FC<StudioShellProps> = ({
                     <Inbox className="h-3.5 w-3.5 text-emerald-400" /> Skrzynka zgłoszeń
                   </span>
                   {inboxNewCount > 0 && (
-                    <span className="rounded-full bg-emerald-500 px-1.5 py-0.5 font-mono-tabular text-[9px] font-bold text-white">
+                    <span className="rounded-full bg-emerald-500 px-1.5 py-0.5 font-mono-tabular text-[12px] font-bold text-white">
                       {inboxNewCount}
                     </span>
                   )}
@@ -320,9 +350,19 @@ export const StudioRail: React.FC<StudioShellProps> = ({
                   }}
                   className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left transition hover:bg-[var(--bg-subtle)]"
                 >
-                  <Sparkles className="h-3.5 w-3.5 text-[#dc717a]" /> Kopiuj status na Discorda
+                  <Sparkles className="h-3.5 w-3.5 text-[var(--accent-text)]" /> Kopiuj status na Discorda
                 </button>
               )}
+
+              <button
+                onClick={() => {
+                  onOpenDiscordBot();
+                  setMenuOpen(false);
+                }}
+                className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left transition hover:bg-[var(--bg-subtle)]"
+              >
+                <Bot className="h-3.5 w-3.5 text-[var(--accent-text)]" /> Bot Discord
+              </button>
 
               {canInstallPwa && onInstallPwa && (
                 <button
@@ -330,12 +370,12 @@ export const StudioRail: React.FC<StudioShellProps> = ({
                     onInstallPwa();
                     setMenuOpen(false);
                   }}
-                  className="mt-1 flex w-full items-center justify-between rounded-xl bg-[#b6434c]/15 px-2.5 py-2 text-left font-medium text-[#dc717a] hover:bg-[#b6434c]/25"
+                  className="mt-1 flex w-full items-center justify-between rounded-xl bg-[var(--accent)]/15 px-2.5 py-2 text-left font-medium text-[var(--accent-text)] hover:bg-[var(--accent)]/25"
                 >
                   <span className="flex items-center gap-2">
                     <Download className="h-3.5 w-3.5" /> Zainstaluj aplikację
                   </span>
-                  <span className="text-[9px] font-bold uppercase">PWA</span>
+                  <span className="text-[12px] font-bold uppercase">PWA</span>
                 </button>
               )}
 
@@ -371,14 +411,14 @@ export const StudioRail: React.FC<StudioShellProps> = ({
                 </span>
                 {qaTotal > 0 ? (
                   <span
-                    className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${
-                      qaErrorCount > 0 ? 'bg-rose-500 text-white' : 'bg-amber-400 text-[#09090b]'
+                    className={`rounded-full px-1.5 py-0.5 text-[12px] font-bold ${
+                      qaErrorCount > 0 ? 'bg-rose-500 text-white' : 'bg-amber-500 text-[#09090b]'
                     }`}
                   >
                     {qaTotal}
                   </span>
                 ) : (
-                  <kbd className="font-mono-tabular text-[10px] text-[var(--text-muted)]">?</kbd>
+                  <kbd className="font-mono-tabular text-[12px] text-[var(--text-muted)]">?</kbd>
                 )}
               </button>
             </div>
@@ -398,6 +438,8 @@ export const StudioTopBar: React.FC<StudioShellProps> = ({
   theme,
   onToggleTheme,
   saveStatus,
+  syncStatus,
+  syncError,
   collabSession,
   collabStatus,
   collabPeers,
@@ -407,6 +449,7 @@ export const StudioTopBar: React.FC<StudioShellProps> = ({
   onOpenExport,
   onRenameProject,
 }) => {
+  const save = describeSave({ saveStatus, syncStatus, syncError, collabSession });
   const [editingTitle, setEditingTitle] = useState(false);
   const recorded = project.cues.filter((c) => c.takes.length > 0).length;
   const total = project.cues.length;
@@ -419,7 +462,7 @@ export const StudioTopBar: React.FC<StudioShellProps> = ({
       <div className="flex min-w-0 items-center gap-2.5">
         <button
           onClick={() => onViewChange('studio')}
-          className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-xl ring-1 ring-white/15 md:hidden"
+          className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-xl ring-1 ring-overlay/15 md:hidden"
           title="Haraka Studio"
         >
           <img src="./haraka-logo.jpg" alt="Haraka Studio" className="h-full w-full object-cover" />
@@ -435,7 +478,7 @@ export const StudioTopBar: React.FC<StudioShellProps> = ({
               if (e.key === 'Enter' || e.key === 'Escape') setEditingTitle(false);
             }}
             aria-label="Nazwa projektu"
-            className="w-44 rounded-xl border border-[#b6434c]/60 bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] focus:outline-none sm:w-64"
+            className="w-44 rounded-xl border border-[var(--accent)]/60 bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] focus:outline-none sm:w-64"
           />
         ) : (
           <button
@@ -450,28 +493,23 @@ export const StudioTopBar: React.FC<StudioShellProps> = ({
             <span className="font-display truncate text-[14px] font-bold text-[var(--text-primary)]">
               {project.title}
             </span>
-            <span
-              className={`h-2 w-2 shrink-0 rounded-full ${
-                saveStatus === 'saved'
-                  ? 'bg-emerald-400'
-                  : saveStatus === 'saving'
-                  ? 'bg-amber-400 animate-pulse'
-                  : 'bg-rose-400'
-              }`}
-              title={saveStatus === 'saved' ? 'Zapisano' : saveStatus === 'saving' ? 'Zapisuję…' : 'Błąd zapisu'}
-            />
+            <span className="flex shrink-0 items-center gap-1.5" title={save.hint} role="status">
+              <span className={`h-2 w-2 shrink-0 rounded-full ${save.tone}`} />
+              <span className="hidden text-[12px] font-medium text-[var(--text-secondary)] lg:inline">{save.label}</span>
+              <span className="sr-only lg:hidden">{save.label}</span>
+            </span>
             <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition group-hover:text-[var(--text-primary)]" />
           </button>
         )}
 
         <div className="hidden items-center gap-2 rounded-full bg-[var(--bg-subtle)] px-2.5 py-1 sm:flex">
-          <div className="h-1.5 w-14 overflow-hidden rounded-full bg-white/10">
+          <div className="h-1.5 w-14 overflow-hidden rounded-full bg-overlay/10">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#b6434c] to-[#e9b8bc] transition-all duration-300"
+              className="h-full rounded-full bg-gradient-to-r from-[var(--accent)] to-[var(--text-muted)] transition-all duration-300"
               style={{ width: `${Math.max(4, pct)}%` }}
             />
           </div>
-          <span className="font-mono-tabular text-[10px] font-medium text-[var(--text-secondary)]">
+          <span className="font-mono-tabular text-[12px] font-medium text-[var(--text-secondary)]">
             {recorded}/{total}
           </span>
         </div>
@@ -490,7 +528,7 @@ export const StudioTopBar: React.FC<StudioShellProps> = ({
 
         <button
           onClick={onOpenCollab}
-          className={`flex h-8 items-center justify-center gap-1.5 rounded-full text-[11px] font-semibold transition ${
+          className={`flex h-8 items-center justify-center gap-1.5 rounded-full text-[12px] font-semibold transition ${
             collabSession
               ? collabStatus === 'connected'
                 ? 'bg-emerald-500/12 px-2.5 text-emerald-400 hover:bg-emerald-500/20'
@@ -519,7 +557,7 @@ export const StudioTopBar: React.FC<StudioShellProps> = ({
 
         <button
           onClick={onOpenExport}
-          className="flex h-8 w-8 items-center justify-center rounded-full bg-[#b6434c] text-white shadow-[0_8px_24px_-8px_rgba(182,67,76,0.8)] transition hover:bg-[#9c323b] active:scale-[0.96]"
+          className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent)] text-white shadow-[0_8px_24px_-8px_rgba(182,67,76,0.8)] transition hover:bg-[var(--accent)] active:scale-[0.96]"
           title="Eksportuj WAV / Stems / MP4 / WebM / SRT (Ctrl+E)"
           aria-label="Eksportuj projekt"
         >
@@ -531,14 +569,14 @@ export const StudioTopBar: React.FC<StudioShellProps> = ({
 };
 
 /**
- * Icon-only mobile bottom navigation dock (< md)
+ * Mobile bottom navigation dock (< md)
  */
 export const StudioMobileNav: React.FC<{ view: StudioView; onViewChange: (view: StudioView) => void }> = ({
   view,
   onViewChange,
 }) => (
   <nav
-    className="studio-island flex shrink-0 items-center justify-around gap-1 px-1.5 py-1.5 md:hidden"
+    className="studio-island flex shrink-0 items-center justify-around px-0.5 py-1 md:hidden"
     aria-label="Nawigacja mobilna"
   >
     {NAV_ITEMS.map((item) => {
@@ -548,18 +586,17 @@ export const StudioMobileNav: React.FC<{ view: StudioView; onViewChange: (view: 
         <button
           key={item.id}
           onClick={() => onViewChange(item.id)}
-          title={item.label}
-          aria-label={item.label}
           aria-current={active ? 'page' : undefined}
-          className={`flex h-9 flex-1 items-center justify-center rounded-xl transition ${
+          className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[12px] leading-tight transition ${
             active
               ? item.id === 'booth'
-                ? 'bg-[#f43f5e] text-white'
-                : 'bg-[#b6434c] text-white'
+                ? 'bg-[var(--accent-hover)] text-white'
+                : 'bg-[var(--accent)] text-white'
               : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
           }`}
         >
           <Icon className="h-[18px] w-[18px]" />
+          <span className="max-w-full truncate">{item.shortLabel}</span>
         </button>
       );
     })}

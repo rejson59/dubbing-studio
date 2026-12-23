@@ -114,13 +114,13 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
       role="dialog"
       aria-modal="true"
     >
-      <div className="animate-fade-up flex max-h-[86vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/[0.085] bg-[#111114] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-3.5">
+      <div className="animate-fade-up flex max-h-[86vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-overlay/[0.085] bg-[var(--bg-panel)] shadow-2xl">
+        <div className="flex items-center justify-between border-b border-overlay/[0.06] px-5 py-3.5">
           <div className="flex items-center gap-4">
             <button
               onClick={() => setTab('shortcuts')}
               className={`flex items-center gap-1.5 text-sm font-bold ${
-                tab === 'shortcuts' ? 'text-[#f4f4f5]' : 'text-[#9ca3af] hover:text-white'
+                tab === 'shortcuts' ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <Keyboard className="h-4 w-4" /> Skróty klawiszowe
@@ -128,7 +128,7 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
             <button
               onClick={() => setTab('qa')}
               className={`flex items-center gap-1.5 text-sm font-bold ${
-                tab === 'qa' ? 'text-[#f43f5e]' : 'text-[#9ca3af] hover:text-white'
+                tab === 'qa' ? 'text-[var(--accent-text)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <ShieldCheck className="h-4 w-4" /> Kontrola jakości (QA: {issues.length})
@@ -137,7 +137,7 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
           <button
             onClick={onClose}
             aria-label="Zamknij"
-            className="rounded-lg p-1 text-[#9ca3af] hover:bg-white/[0.06] hover:text-white"
+            className="rounded-lg p-1 text-[var(--text-secondary)] hover:bg-overlay/[0.06] hover:text-[var(--text-primary)]"
           >
             <X className="h-5 w-5" />
           </button>
@@ -147,18 +147,18 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
           {tab === 'shortcuts' ? (
             <div className="space-y-4">
               <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#7a7a85]" />
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
                 <input
                   value={shortcutQuery}
                   onChange={(e) => setShortcutQuery(e.target.value)}
                   placeholder="Szukaj skrótu lub akcji (np. nagraj, split, loop, Ctrl)…"
-                  className="w-full rounded-xl border border-white/[0.08] bg-[#0c0c0f] py-2 pr-8 pl-9 text-xs text-white placeholder-[#7d6065] focus:border-[#f43f5e] focus:outline-none"
+                  className="w-full rounded-xl border border-overlay/[0.08] bg-[var(--bg-panel)] py-2 pr-8 pl-9 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
                 />
                 {shortcutQuery && (
                   <button
                     onClick={() => setShortcutQuery('')}
                     aria-label="Wyczyść wyszukiwanie"
-                    className="absolute top-1/2 right-2.5 -translate-y-1/2 text-[#7a7a85] hover:text-white"
+                    className="absolute top-1/2 right-2.5 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -166,7 +166,7 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
               </div>
 
               {filteredShortcuts.length === 0 ? (
-                <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-6 text-center text-[#a1a1aa]">
+                <div className="rounded-xl border border-overlay/[0.06] bg-overlay/[0.02] p-6 text-center text-[var(--text-secondary)]">
                   Brak skrótów pasujących do „{shortcutQuery}”.
                 </div>
               ) : (
@@ -175,17 +175,17 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
                   if (entries.length === 0) return null;
                   return (
                     <div key={group.id} className="space-y-2">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-[#f43f5e]">
+                      <div className="text-[12px] font-bold uppercase tracking-wider text-[var(--accent-text)]">
                         {group.label}
                       </div>
                       <div className="grid gap-2 sm:grid-cols-2">
                         {entries.map((s) => (
                           <div
                             key={s.keys + s.description}
-                            className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2"
+                            className="flex items-center justify-between gap-2 rounded-xl border border-overlay/[0.06] bg-overlay/[0.025] px-3 py-2"
                           >
-                            <span className="text-[#eadada]">{s.description}</span>
-                            <kbd className="font-mono-tabular shrink-0 rounded border border-white/[0.1] bg-[#0c0c0f] px-2 py-0.5 text-[10px] font-bold text-[#f4f4f5]">
+                            <span className="text-[var(--text-primary)]">{s.description}</span>
+                            <kbd className="font-mono-tabular shrink-0 rounded border border-overlay/[0.1] bg-[var(--bg-panel)] px-2 py-0.5 text-[12px] font-bold text-[var(--text-primary)]">
                               {s.keys}
                             </kbd>
                           </div>
@@ -196,16 +196,16 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
                 })
               )}
 
-              <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
-                <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-[#f43f5e]">
+              <div className="rounded-xl border border-overlay/[0.06] bg-overlay/[0.02] p-3">
+                <div className="mb-1.5 text-[12px] font-bold uppercase tracking-wider text-[var(--accent-text)]">
                   Skróty w Kabinie Aktora
                 </div>
-                <div className="flex flex-wrap gap-3 text-[11px] text-[#d4d4d8]">
-                  <span><kbd className="rounded bg-black/45 px-1.5 py-0.5 font-mono-tabular text-[#f4f4f5]">O</kbd> oryginał</span>
-                  <span><kbd className="rounded bg-black/45 px-1.5 py-0.5 font-mono-tabular text-[#f4f4f5]">P</kbd> odsłuchaj dubel</span>
-                  <span><kbd className="rounded bg-black/45 px-1.5 py-0.5 font-mono-tabular text-[#f4f4f5]">A</kbd> zatwierdź OK</span>
-                  <span><kbd className="rounded bg-black/45 px-1.5 py-0.5 font-mono-tabular text-[#f4f4f5]">X</kbd> powtórka</span>
-                  <span><kbd className="rounded bg-black/45 px-1.5 py-0.5 font-mono-tabular text-[#f4f4f5]">J/K</kbd> nast./poprz.</span>
+                <div className="flex flex-wrap gap-3 text-[12px] text-[var(--text-secondary)]">
+                  <span><kbd className="rounded bg-overlay/[0.06] px-1.5 py-0.5 font-mono-tabular text-[var(--text-primary)]">O</kbd> oryginał</span>
+                  <span><kbd className="rounded bg-overlay/[0.06] px-1.5 py-0.5 font-mono-tabular text-[var(--text-primary)]">P</kbd> odsłuchaj dubel</span>
+                  <span><kbd className="rounded bg-overlay/[0.06] px-1.5 py-0.5 font-mono-tabular text-[var(--text-primary)]">A</kbd> zatwierdź OK</span>
+                  <span><kbd className="rounded bg-overlay/[0.06] px-1.5 py-0.5 font-mono-tabular text-[var(--text-primary)]">X</kbd> powtórka</span>
+                  <span><kbd className="rounded bg-overlay/[0.06] px-1.5 py-0.5 font-mono-tabular text-[var(--text-primary)]">J/K</kbd> nast./poprz.</span>
                 </div>
               </div>
             </div>
@@ -213,7 +213,7 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
             <div className="flex flex-col items-center gap-2 rounded-2xl border border-emerald-500/35 bg-emerald-950/20 p-10 text-center">
               <CheckCircle2 className="h-10 w-10 text-emerald-400" />
               <div className="text-sm font-bold text-emerald-200">Projekt wygląda świetnie!</div>
-              <p className="text-[#a1a1aa]">Brak kolizji czasowych, pustych kwestii ani problemów z głośnością / napisami.</p>
+              <p className="text-[var(--text-secondary)]">Brak kolizji czasowych, pustych kwestii ani problemów z głośnością / napisami.</p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -228,10 +228,10 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
                     <button
                       key={pill.id}
                       onClick={() => setQaSeverity(pill.id)}
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                      className={`rounded-full px-2.5 py-1 text-[12px] font-semibold transition ${
                         qaSeverity === pill.id
-                          ? 'bg-[#e11d48] text-[#ffffff]'
-                          : 'border border-white/[0.08] bg-white/[0.03] text-[#c7a7ac] hover:bg-white/[0.07]'
+                          ? 'bg-[var(--accent)] text-white'
+                          : 'border border-overlay/[0.08] bg-overlay/[0.03] text-[var(--text-secondary)] hover:bg-overlay/[0.07]'
                       }`}
                     >
                       {pill.label}
@@ -249,7 +249,7 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
                         onJumpToCue(target.cueId!);
                         onClose();
                       }}
-                      className="flex items-center gap-1 rounded-lg border border-[#f43f5e]/45 bg-[#e11d48]/18 px-2.5 py-1 text-[11px] font-semibold text-[#ffe4e6] hover:bg-[#e11d48]/30"
+                      className="flex items-center gap-1 rounded-lg border border-[var(--accent)]/45 bg-[var(--accent)]/18 px-2.5 py-1 text-[12px] font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent)]/30"
                       title="Skocz do kolejnego problemu z listy"
                     >
                       <ArrowRight className="h-3.5 w-3.5" /> Następny problem
@@ -257,7 +257,7 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
                   )}
                   <button
                     onClick={handleCopyReport}
-                    className="flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-[#f2dede] hover:bg-white/[0.08]"
+                    className="flex items-center gap-1.5 rounded-lg border border-overlay/[0.1] bg-overlay/[0.04] px-2.5 py-1 text-[12px] font-semibold text-[var(--accent-ink)] hover:bg-overlay/[0.08]"
                   >
                     {copiedReport ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
                     {copiedReport ? 'Skopiowano raport!' : 'Kopiuj raport QA'}
@@ -265,24 +265,24 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#9f8286]">
-                <span>Jednolity próg tempa napisów: ≤ <strong className="text-[#f2dede]">{HIGH_CPS_THRESHOLD} zn./s</strong> · maks. 2 linie</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--text-secondary)]">
+                <span>Jednolity próg tempa napisów: ≤ <strong className="text-[var(--accent-ink)]">{HIGH_CPS_THRESHOLD} zn./s</strong> · maks. 2 linie</span>
                 {safeIssues.length > 0 && <span>{safeIssues.length} gotowych do auto-naprawy</span>}
               </div>
 
               <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#7a7a85]" />
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
                 <input
                   value={qaQuery}
                   onChange={(e) => setQaQuery(e.target.value)}
                   placeholder="Filtruj po kodzie lub treści (np. CPS, OVERLAP, Mylo)…"
-                  className="w-full rounded-xl border border-white/[0.08] bg-[#0c0c0f] py-1.5 pr-3 pl-9 text-xs text-white placeholder-[#7d6065] focus:border-[#f43f5e] focus:outline-none"
+                  className="w-full rounded-xl border border-overlay/[0.08] bg-[var(--bg-panel)] py-1.5 pr-3 pl-9 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
                 />
               </div>
 
               {safeIssues.length > 0 && onFixAllSafe && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#f43f5e]/35 bg-[#e11d48]/12 px-3 py-2.5">
-                  <div className="text-[11px] text-[#f2dede]">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--accent)]/35 bg-[var(--accent)]/12 px-3 py-2.5">
+                  <div className="text-[12px] text-[var(--accent-ink)]">
                     <strong>{safeIssues.length}</strong>{' '}
                     {safeIssues.length === 1
                       ? 'problem można naprawić automatycznie'
@@ -291,7 +291,7 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
                   </div>
                   <button
                     onClick={() => onFixAllSafe(safeIssues)}
-                    className="flex shrink-0 items-center gap-1.5 rounded-lg bg-[#e11d48] px-3 py-1.5 text-[11px] font-bold text-[#ffffff] transition hover:brightness-110"
+                    className="flex shrink-0 items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[12px] font-bold text-white transition hover:brightness-110"
                   >
                     <Wand2 className="h-3.5 w-3.5" /> Napraw wszystkie ({safeIssues.length})
                   </button>
@@ -299,7 +299,7 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
               )}
 
               {filteredIssues.length === 0 ? (
-                <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-6 text-center text-[#a1a1aa]">
+                <div className="rounded-xl border border-overlay/[0.06] bg-overlay/[0.02] p-6 text-center text-[var(--text-secondary)]">
                   Brak zgłoszeń dla wybranego filtra.
                 </div>
               ) : (
@@ -310,7 +310,7 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
                       ? 'border-rose-500/40 bg-rose-950/30 text-rose-100'
                       : it.severity === 'warn'
                       ? 'border-amber-500/35 bg-amber-950/25 text-amber-100'
-                      : 'border-white/[0.08] bg-white/[0.03] text-[#eadada]';
+                      : 'border-overlay/[0.08] bg-overlay/[0.03] text-[var(--text-primary)]';
                   const fixLabel = FIX_LABELS[it.code];
                   return (
                     <div key={it.id} className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border p-3 ${tone}`}>
@@ -318,7 +318,7 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
                         <Icon className="mt-0.5 h-4 w-4 shrink-0" />
                         <div className="min-w-0">
                           <div className="font-bold">{it.code}</div>
-                          <div className="text-[11px] opacity-85">{it.message}</div>
+                          <div className="text-[12px] opacity-85">{it.message}</div>
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
@@ -328,7 +328,7 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
                               onFixIssue(it);
                               if (it.code === 'RETAKE_NEEDED' || it.code === 'OPEN_COMMENTS') onClose();
                             }}
-                            className="flex items-center gap-1 rounded-lg bg-[#e11d48] px-2.5 py-1 text-[11px] font-bold text-[#ffffff] transition hover:brightness-110"
+                            className="flex items-center gap-1 rounded-lg bg-[var(--accent)] px-2.5 py-1 text-[12px] font-bold text-white transition hover:brightness-110"
                           >
                             <Wand2 className="h-3 w-3" /> {fixLabel}
                           </button>
@@ -339,7 +339,7 @@ export const HelpQaModal: React.FC<HelpQaModalProps> = ({
                               onJumpToCue(it.cueId!);
                               onClose();
                             }}
-                            className="rounded-lg bg-black/35 px-2.5 py-1 text-[11px] font-semibold hover:bg-black/55"
+                            className="rounded-lg bg-overlay/[0.06] px-2.5 py-1 text-[12px] font-semibold hover:bg-overlay/[0.12]"
                           >
                             Pokaż
                           </button>

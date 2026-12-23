@@ -60,7 +60,7 @@ function makeProject(overrides: Partial<DubbingProject> = {}): DubbingProject {
     characters: [
       {
         id: 'c1',
-        name: 'Charlie',
+        name: 'Ivy',
         role: 'Lead',
         color: '#e35b64',
         avatarEmoji: '🌟',
@@ -185,7 +185,7 @@ describe('transcript SRT / VTT helpers', () => {
     const parsedAutoSrt = parseTranscriptAuto(srt);
     assert.equal(parsedAutoSrt.format, 'srt');
     assert.equal(parsedAutoSrt.cues.length, 1);
-    assert.equal(parsedAutoSrt.cues[0].speaker, 'Charlie');
+    assert.equal(parsedAutoSrt.cues[0].speaker, 'Ivy');
     assert.equal(parsedAutoSrt.cues[0].text, 'Witaj w hotelu!');
 
     const parsedDirectSrt = parseSrt(srt);
@@ -203,8 +203,8 @@ describe('transcript SRT / VTT helpers', () => {
     const ass = exportToAss(p.cues, p.characters, { title: 'Ep 1', includeSpeaker: true });
     assert.ok(ass.includes('[V4+ Styles]'));
     assert.ok(ass.includes('Title: Ep 1'));
-    assert.ok(ass.includes('Style: Charlie,'));
+    assert.ok(ass.includes('Style: Ivy,'));
     assert.ok(ass.includes('Dialogue: 0,0:00:01.00,'));
-    assert.ok(ass.includes('{\\b1}Charlie:{\\b0} Witaj w hotelu!'));
+    assert.ok(ass.includes('{\\b1}Ivy:{\\b0} Witaj w hotelu!'));
   });
 });

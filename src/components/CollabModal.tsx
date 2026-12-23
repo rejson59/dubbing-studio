@@ -65,7 +65,7 @@ export const CollabModal: React.FC<CollabModalProps> = ({
   const [mode, setMode] = useState<'join' | 'create'>(initialRoomCode ? 'join' : 'create');
   const [nickname, setNickname] = useState(() => loadSavedNickname() || '');
   const [roomCode, setRoomCode] = useState(() => initialRoomCode || generateRoomCode('HZB'));
-  const [roomName, setRoomName] = useState(() => project.title || 'Hazbin Hotel — Dubbing');
+  const [roomName, setRoomName] = useState(() => project.title || 'Łapy Oczyszczenia');
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -218,6 +218,9 @@ export const CollabModal: React.FC<CollabModalProps> = ({
     if (v === 'studio') return 'Studio';
     if (v === 'script') return 'Scenariusz';
     if (v === 'cast') return 'Obsada';
+    if (v === 'booth') return 'Kabina';
+    if (v === 'tasks') return 'Zadania';
+    if (v === 'projects') return 'Projekty';
     if (v === 'casting') return 'Casting';
     return v;
   };
@@ -225,27 +228,27 @@ export const CollabModal: React.FC<CollabModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm" onClick={onClose}>
       <div
-        className="w-full max-w-lg overflow-hidden rounded-2xl border border-white/[0.085] bg-[#111114] shadow-2xl"
+        className="w-full max-w-lg overflow-hidden rounded-2xl border border-overlay/[0.085] bg-[var(--bg-panel)] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-white/[0.065] bg-[#0f0f12] px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-overlay/[0.065] bg-[var(--bg-panel)] px-5 py-3.5">
           <div className="flex items-center gap-2.5">
             <img
               src="./haraka-logo.jpg"
               alt="Haraka Studio"
-              className="h-8 w-8 rounded-full border border-[#f4f4f5]/30 object-cover shadow-[0_0_14px_rgba(0,0,0,0.55)]"
+              className="h-8 w-8 rounded-full border border-overlay/30 object-cover shadow-[0_0_14px_rgba(0,0,0,0.55)]"
             />
             <div>
-              <h3 className="font-display text-base font-bold text-white">Wspólny pokój Haraka Studio</h3>
-              <p className="text-[11px] text-[#a1a1aa]">
-                Jeden wspólny ekran, live zmiany i zapis nagrań głosów w chmurze (chronione PIN-em)
+              <h3 className="font-display text-base font-bold text-[var(--text-primary)]">Wspólny pokój Haraka Studio</h3>
+              <p className="text-[12px] text-[var(--text-secondary)]">
+                Jeden wspólny ekran, live zmiany i wspólne nagrania (chronione PIN-em)
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-[#a1a1aa] hover:bg-[#29141b] hover:text-white"
+            className="rounded-lg p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
             aria-label="Zamknij"
           >
             <X className="h-4 w-4" />
@@ -269,13 +272,13 @@ export const CollabModal: React.FC<CollabModalProps> = ({
                             : 'bg-amber-400 animate-pulse'
                         }`}
                       />
-                      <span className="text-sm font-bold text-white">{session.roomName}</span>
+                      <span className="text-sm font-bold text-[var(--text-primary)]">{session.roomName}</span>
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#d4d4d8]">
-                      <span className="font-mono-tabular rounded bg-black/40 px-2 py-0.5 font-bold text-[#f4f4f5]">
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
+                      <span className="font-mono-tabular rounded bg-overlay/[0.06] px-2 py-0.5 font-bold text-[var(--text-primary)]">
                         {session.roomId}
                       </span>
-                      <span className="text-[#a1a1aa]">Wersja v{session.version}</span>
+                      <span className="text-[var(--text-secondary)]">Wersja v{session.version}</span>
                       <span className="text-emerald-300">
                         {status === 'connected'
                           ? 'Połączono na żywo'
@@ -287,22 +290,22 @@ export const CollabModal: React.FC<CollabModalProps> = ({
                   </div>
                   <button
                     onClick={copyInvite}
-                    className="flex shrink-0 items-center gap-1.5 rounded-lg bg-[#f4f4f5] px-3 py-1.5 text-xs font-bold text-[#09090b] hover:brightness-105"
+                    className="flex shrink-0 items-center gap-1.5 rounded-lg bg-[var(--text-primary)] px-3 py-1.5 text-xs font-bold text-[var(--bg-canvas)] hover:brightness-105"
                   >
                     {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                     {copiedLink ? 'Skopiowano' : 'Kopiuj link'}
                   </button>
                 </div>
 
-                <div className="mt-3 flex items-center gap-2 rounded-lg bg-black/30 px-2.5 py-2 text-[11px] text-[#d4d4d8]">
-                  <Link2 className="h-3.5 w-3.5 shrink-0 text-[#f43f5e]" />
+                <div className="mt-3 flex items-center gap-2 rounded-lg bg-overlay/[0.06] px-2.5 py-2 text-[12px] text-[var(--text-secondary)]">
+                  <Link2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
                   <span className="truncate font-mono-tabular">{buildRoomInviteUrl(session.roomId)}</span>
                 </div>
-                <p className="mt-1.5 text-[10px] text-[#a1a1aa]">
+                <p className="mt-1.5 text-[12px] text-[var(--text-secondary)]">
                   Link nie zawiera PIN-u — przekaż znajomym PIN osobno, aby nikt niepowołany nie wszedł do pokoju.
                 </p>
 
-                <div className="mt-3 border-t border-white/[0.06] pt-3">
+                <div className="mt-3 border-t border-overlay/[0.06] pt-3">
                   <ProjectProgressBar project={project} />
                 </div>
               </div>
@@ -313,16 +316,16 @@ export const CollabModal: React.FC<CollabModalProps> = ({
                   onClick={() => onToggleDirector(!session.isDirector)}
                   className={`flex items-center gap-2.5 rounded-xl border p-3 text-left transition ${
                     session.isDirector
-                      ? 'border-[#f43f5e]/60 bg-[#e11d48]/16 text-white'
-                      : 'border-[#3b1d26] bg-[#1a1a20] text-[#d4d4d8] hover:border-[#5a2d3b]'
+                      ? 'border-[var(--accent)]/60 bg-[var(--accent)]/16 text-[var(--text-primary)]'
+                      : 'border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
                   }`}
                 >
-                  <Crown className={`h-4 w-4 shrink-0 ${session.isDirector ? 'text-[#f4f4f5]' : 'text-[#7a7a85]'}`} />
+                  <Crown className={`h-4 w-4 shrink-0 ${session.isDirector ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`} />
                   <div className="leading-tight">
                     <div className="text-xs font-bold">
                       {session.isDirector ? 'Nadajesz wspólny ekran' : 'Zostań reżyserem (LIVE)'}
                     </div>
-                    <div className="mt-0.5 text-[10px] text-[#a1a1aa]">
+                    <div className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
                       Wysyłaj swój widok, kwestię i kursor do ekipy
                     </div>
                   </div>
@@ -333,16 +336,16 @@ export const CollabModal: React.FC<CollabModalProps> = ({
                   disabled={session.isDirector}
                   className={`flex items-center gap-2.5 rounded-xl border p-3 text-left transition disabled:opacity-45 ${
                     !session.isDirector && followDirector
-                      ? 'border-[#f43f5e]/60 bg-[#f43f5e]/12 text-white'
-                      : 'border-[#3b1d26] bg-[#1a1a20] text-[#d4d4d8] hover:border-[#5a2d3b]'
+                      ? 'border-[var(--accent)]/60 bg-[var(--accent-hover)]/12 text-[var(--text-primary)]'
+                      : 'border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
                   }`}
                 >
-                  <MonitorCheck className={`h-4 w-4 shrink-0 ${followDirector ? 'text-[#f43f5e]' : 'text-[#7a7a85]'}`} />
+                  <MonitorCheck className={`h-4 w-4 shrink-0 ${followDirector ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'}`} />
                   <div className="leading-tight">
                     <div className="text-xs font-bold">
                       {followDirector ? 'Śledzisz ekran reżysera' : 'Włącz śledzenie ekranu'}
                     </div>
-                    <div className="mt-0.5 text-[10px] text-[#a1a1aa]">
+                    <div className="mt-0.5 text-[12px] text-[var(--text-secondary)]">
                       Automatycznie przełącza widok i zaznaczoną kwestię
                     </div>
                   </div>
@@ -350,12 +353,12 @@ export const CollabModal: React.FC<CollabModalProps> = ({
               </div>
 
               {/* Online Peers */}
-              <div className="rounded-xl border border-white/[0.06] bg-[#0f0f12] p-3">
-                <div className="mb-2 flex items-center justify-between text-xs font-semibold text-[#d4d4d8]">
+              <div className="rounded-xl border border-overlay/[0.06] bg-[var(--bg-panel)] p-3">
+                <div className="mb-2 flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)]">
                   <span className="flex items-center gap-1.5">
-                    <Users className="h-3.5 w-3.5 text-[#f43f5e]" /> Obecni w pokoju ({Math.max(peers.length, 1)})
+                    <Users className="h-3.5 w-3.5 text-[var(--accent-text)]" /> Obecni w pokoju ({Math.max(peers.length, 1)})
                   </span>
-                  <span className="text-[10px] text-[#7a7a85]">Jako: {session.nickname}</span>
+                  <span className="text-[12px] text-[var(--text-muted)]">Jako: {session.nickname}</span>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {(peers.length > 0
@@ -374,35 +377,35 @@ export const CollabModal: React.FC<CollabModalProps> = ({
                   ).map((peer) => (
                     <div
                       key={peer.clientId}
-                      className="flex items-center gap-2 rounded-full border border-[#3b1d26] bg-[#1a1a20] px-2.5 py-1 text-xs"
+                      className="flex items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1 text-xs"
                     >
                       <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: peer.color }} />
-                      <span className="font-semibold text-white">{peer.nickname}</span>
-                      {peer.isDirector && <Crown className="h-3 w-3 text-[#f4f4f5]" />}
-                      <span className="text-[10px] text-[#a1a1aa]">{viewLabel(peer.view)}</span>
+                      <span className="font-semibold text-[var(--text-primary)]">{peer.nickname}</span>
+                      {peer.isDirector && <Crown className="h-3 w-3 text-[var(--text-primary)]" />}
+                      <span className="text-[12px] text-[var(--text-secondary)]">{viewLabel(peer.view)}</span>
                     </div>
                   ))}
                 </div>
               </div>
 
               {/* Rotate Room Code (leak protection) */}
-              <div className="rounded-xl border border-[#3b1d26] bg-[#16161b] p-3">
+              <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] p-3">
                 <button
                   type="button"
                   onClick={() => {
                     setRotateOpen((v) => !v);
                     setError(null);
                   }}
-                  className="flex w-full items-center justify-between text-left text-xs font-semibold text-[#e5cfd2] hover:text-white"
+                  className="flex w-full items-center justify-between text-left text-xs font-semibold text-[var(--accent-ink)] hover:text-[var(--text-primary)]"
                 >
                   <span className="flex items-center gap-2">
-                    <Lock className="h-3.5 w-3.5 text-[#f43f5e]" />
+                    <Lock className="h-3.5 w-3.5 text-[var(--accent-text)]" />
                     Zmień kod pokoju (jeśli wyciekł)
                   </span>
-                  <span className="text-[10px] text-[#7a7a85]">{rotateOpen ? 'Ukryj' : 'Rozwiń'}</span>
+                  <span className="text-[12px] text-[var(--text-muted)]">{rotateOpen ? 'Ukryj' : 'Rozwiń'}</span>
                 </button>
                 {rotateOpen && (
-                  <div className="mt-2.5 space-y-2 border-t border-white/[0.06] pt-2.5 text-[11px] text-[#a1a1aa]">
+                  <div className="mt-2.5 space-y-2 border-t border-overlay/[0.06] pt-2.5 text-[12px] text-[var(--text-secondary)]">
                     <p>
                       Zmiana kodu natychmiast unieważnia wszystkie stare sesje i tokeny (w tym dostęp do puli kluczy AI).
                     </p>
@@ -414,13 +417,13 @@ export const CollabModal: React.FC<CollabModalProps> = ({
                         onChange={(e) => setNewAccessCode(e.target.value.toUpperCase())}
                         placeholder="HS-XXXX-XXXX-XXXX"
                         spellCheck={false}
-                        className="font-mono-tabular min-w-[170px] flex-1 rounded-lg border border-[#32323b] bg-[#0b0407] px-2.5 py-1.5 text-xs uppercase tracking-wider text-white focus:border-[#f43f5e] focus:outline-none"
+                        className="font-mono-tabular min-w-[170px] flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-root)] px-2.5 py-1.5 text-xs uppercase tracking-wider text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
                       />
                       <button
                         type="button"
                         disabled={rotatingCode}
                         onClick={() => setNewAccessCode(generateAccessCode())}
-                        className="flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#210f15] px-2.5 py-1.5 text-[11px] font-semibold text-[#e4e4e7] hover:border-[#f43f5e]"
+                        className="flex items-center gap-1 rounded-lg border border-overlay/[0.08] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]"
                       >
                         <Shuffle className="h-3 w-3" /> Losuj
                       </button>
@@ -428,7 +431,7 @@ export const CollabModal: React.FC<CollabModalProps> = ({
                         type="button"
                         disabled={rotatingCode || newAccessCode.trim().length < 6}
                         onClick={() => void handleRotateCode()}
-                        className="rounded-lg bg-[#e11d48] px-3 py-1.5 text-[11px] font-bold text-[#ffffff] hover:brightness-110 disabled:opacity-45"
+                        className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-[12px] font-bold text-white hover:brightness-110 disabled:opacity-45"
                       >
                         {rotatingCode ? 'Zmieniam…' : 'Zmień kod teraz'}
                       </button>
@@ -439,7 +442,7 @@ export const CollabModal: React.FC<CollabModalProps> = ({
                         <button
                           type="button"
                           onClick={() => void copyNewAccessCode()}
-                          className="flex items-center gap-1 rounded bg-[#f4f4f5] px-2 py-1 text-[10px] font-bold text-[#09090b]"
+                          className="flex items-center gap-1 rounded bg-[var(--text-primary)] px-2 py-1 text-[12px] font-bold text-[var(--bg-canvas)]"
                         >
                           {copiedNewCode ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
                           {copiedNewCode ? 'Skopiowano' : 'Kopiuj nowy kod'}
@@ -455,7 +458,7 @@ export const CollabModal: React.FC<CollabModalProps> = ({
                 <button
                   onClick={onSyncMediaNow}
                   disabled={syncingMedia}
-                  className="flex items-center gap-1.5 rounded-xl border border-[#f43f5e]/45 bg-[#f43f5e]/12 px-3.5 py-2 text-xs font-semibold text-[#f6c9ce] hover:bg-[#f43f5e]/22 disabled:opacity-50"
+                  className="flex items-center gap-1.5 rounded-xl border border-[var(--accent)]/45 bg-[var(--accent-hover)]/12 px-3.5 py-2 text-xs font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)]/22 disabled:opacity-50"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${syncingMedia ? 'animate-spin' : ''}`} />
                   {syncingMedia ? 'Synchronizuję głosy…' : 'Synchronizuj nagrania teraz'}
@@ -472,7 +475,7 @@ export const CollabModal: React.FC<CollabModalProps> = ({
           ) : (
             <div className="space-y-4">
               {/* Tabs */}
-              <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/[0.06] bg-[#0c0c0f] p-1">
+              <div className="grid grid-cols-2 gap-1 rounded-xl border border-overlay/[0.06] bg-[var(--bg-panel)] p-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -480,7 +483,7 @@ export const CollabModal: React.FC<CollabModalProps> = ({
                     setError(null);
                   }}
                   className={`rounded-lg py-2 text-xs font-bold transition ${
-                    mode === 'join' ? 'bg-[#f4f4f5] text-[#09090b]' : 'text-[#d4d4d8] hover:text-white'
+                    mode === 'join' ? 'bg-[var(--text-primary)] text-[var(--bg-canvas)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   Dołącz do pokoju
@@ -492,7 +495,7 @@ export const CollabModal: React.FC<CollabModalProps> = ({
                     setError(null);
                   }}
                   className={`rounded-lg py-2 text-xs font-bold transition ${
-                    mode === 'create' ? 'bg-[#f4f4f5] text-[#09090b]' : 'text-[#d4d4d8] hover:text-white'
+                    mode === 'create' ? 'bg-[var(--text-primary)] text-[var(--bg-canvas)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   Utwórz nowy pokój
@@ -501,47 +504,47 @@ export const CollabModal: React.FC<CollabModalProps> = ({
 
               <form onSubmit={mode === 'create' ? handleCreate : handleJoin} className="space-y-3">
                 <label className="block text-xs">
-                  <span className="mb-1 block font-semibold text-[#d4d4d8]">Twój nick (widoczny dla ekipy)</span>
+                  <span className="mb-1 block font-semibold text-[var(--text-secondary)]">Twój nick (widoczny dla ekipy)</span>
                   <input
                     value={nickname}
                     onChange={(e) => setNickname(e.target.value)}
                     placeholder="np. Kacper, Ania, Reżyser"
                     maxLength={40}
-                    className="w-full rounded-xl border border-white/[0.08] bg-[#0f0f12] px-3 py-2 text-sm text-white placeholder:text-[#71717a] focus:border-[#f43f5e] focus:outline-none"
+                    className="w-full rounded-xl border border-overlay/[0.08] bg-[var(--bg-panel)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
                     required
                   />
                 </label>
 
                 {mode === 'create' && (
                   <label className="block text-xs">
-                    <span className="mb-1 block font-semibold text-[#d4d4d8]">Nazwa pokoju / odcinka</span>
+                    <span className="mb-1 block font-semibold text-[var(--text-secondary)]">Nazwa pokoju / odcinka</span>
                     <input
                       value={roomName}
                       onChange={(e) => setRoomName(e.target.value)}
-                      placeholder="np. Hazbin Hotel — Odcinek 1 (PL)"
+                      placeholder="np. Łapy Oczyszczenia — Pilot (PL)"
                       maxLength={120}
-                      className="w-full rounded-xl border border-white/[0.08] bg-[#0f0f12] px-3 py-2 text-sm text-white placeholder:text-[#71717a] focus:border-[#f43f5e] focus:outline-none"
+                      className="w-full rounded-xl border border-overlay/[0.08] bg-[var(--bg-panel)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
                       required
                     />
                   </label>
                 )}
 
                 <label className="block text-xs">
-                  <span className="mb-1 block font-semibold text-[#d4d4d8]">Kod pokoju</span>
+                  <span className="mb-1 block font-semibold text-[var(--text-secondary)]">Kod pokoju</span>
                   <div className="flex gap-2">
                     <input
                       value={roomCode}
                       onChange={(e) => setRoomCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))}
                       placeholder="HZB-4K9P"
                       maxLength={32}
-                      className="font-mono-tabular flex-1 rounded-xl border border-white/[0.08] bg-[#0f0f12] px-3 py-2 text-sm font-bold tracking-wider text-[#f4f4f5] placeholder:text-[#73575c] focus:border-[#f43f5e] focus:outline-none"
+                      className="font-mono-tabular flex-1 rounded-xl border border-overlay/[0.08] bg-[var(--bg-panel)] px-3 py-2 text-sm font-bold tracking-wider text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
                       required
                     />
                     {mode === 'create' && (
                       <button
                         type="button"
                         onClick={() => setRoomCode(generateRoomCode('HZB'))}
-                        className="flex items-center gap-1 rounded-xl border border-white/[0.08] bg-[#1d0d12] px-3 text-xs text-[#d4d4d8] hover:border-[#f43f5e] hover:text-white"
+                        className="flex items-center gap-1 rounded-xl border border-overlay/[0.08] bg-[var(--bg-elevated)] px-3 text-xs text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
                         title="Wylosuj nowy kod"
                       >
                         <Shuffle className="h-3.5 w-3.5" /> Losuj
@@ -551,8 +554,8 @@ export const CollabModal: React.FC<CollabModalProps> = ({
                 </label>
 
                 <label className="block text-xs">
-                  <span className="mb-1 flex items-center gap-1 font-semibold text-[#d4d4d8]">
-                    <Lock className="h-3.5 w-3.5 text-[#f43f5e]" />
+                  <span className="mb-1 flex items-center gap-1 font-semibold text-[var(--text-secondary)]">
+                    <Lock className="h-3.5 w-3.5 text-[var(--accent-text)]" />
                     {mode === 'create' ? 'Ustaw PIN pokoju (min. 4 znaki)' : 'PIN pokoju'}
                   </span>
                   <input
@@ -561,15 +564,15 @@ export const CollabModal: React.FC<CollabModalProps> = ({
                     onChange={(e) => setPin(e.target.value)}
                     placeholder="••••"
                     maxLength={24}
-                    className="font-mono-tabular w-full rounded-xl border border-white/[0.08] bg-[#0f0f12] px-3 py-2 text-sm tracking-widest text-white placeholder:text-[#73575c] focus:border-[#f43f5e] focus:outline-none"
+                    className="font-mono-tabular w-full rounded-xl border border-overlay/[0.08] bg-[var(--bg-panel)] px-3 py-2 text-sm tracking-widest text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
                     required
                   />
                 </label>
 
                 {mode === 'create' && (
-                  <p className="rounded-xl bg-[#0f0f12] px-3 py-2 text-[11px] leading-relaxed text-[#a1a1aa]">
+                  <p className="rounded-xl bg-[var(--bg-panel)] px-3 py-2 text-[12px] leading-relaxed text-[var(--text-secondary)]">
                     Twój obecny projekt zostanie wrzucony jako stan początkowy pokoju. Nagrane duble, próbki do castingu
-                    Hazbin Hotel oraz wszystkie zmiany będą zapisywane w prywatnym pokoju i synchronizowane na żywo.
+                    oraz wszystkie zmiany będą zapisywane w prywatnym pokoju i synchronizowane na żywo.
                   </p>
                 )}
 
@@ -582,7 +585,7 @@ export const CollabModal: React.FC<CollabModalProps> = ({
                 <button
                   type="submit"
                   disabled={busy}
-                  className="comic-badge flex w-full items-center justify-center gap-2 rounded-xl bg-[#f4f4f5] py-2.5 text-sm font-bold text-[#09090b] hover:brightness-105 disabled:opacity-60"
+                  className="comic-badge flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--text-primary)] py-2.5 text-sm font-bold text-[var(--bg-canvas)] hover:brightness-105 disabled:opacity-60"
                 >
                   <Cloud className="h-4 w-4" />
                   {busy

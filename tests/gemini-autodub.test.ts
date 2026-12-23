@@ -51,8 +51,8 @@ describe('geminiAutoDub pure helpers', () => {
     const raw = {
       sourceLang: 'english',
       speakers: [
-        { index: 2, label: 'Charlie' },
-        { index: 5, label: 'Alastor' },
+        { index: 2, label: 'Ivy' },
+        { index: 5, label: 'Rico' },
       ],
       cues: [
         {
@@ -81,9 +81,9 @@ describe('geminiAutoDub pure helpers', () => {
 
     assert.equal(res.sourceLang, 'en');
     assert.equal(res.speakers.length, 2);
-    assert.equal(res.speakers[0].label, 'Charlie');
+    assert.equal(res.speakers[0].label, 'Ivy');
     assert.equal(res.speakers[0].speakerIndex, 0);
-    assert.equal(res.speakers[1].label, 'Alastor');
+    assert.equal(res.speakers[1].label, 'Rico');
     assert.equal(res.speakers[1].speakerIndex, 1);
 
     assert.equal(res.cues.length, 2);

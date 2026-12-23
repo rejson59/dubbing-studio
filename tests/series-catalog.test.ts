@@ -3,26 +3,21 @@ import assert from 'node:assert/strict';
 import {
   createBlankSeriesTemplateProject,
   createEpisodeTemplateProject,
-  findExistingProjectForEpisode,
   makeEpisodeMetaKey,
   mergeSeriesCatalogs,
   SERIES_CATALOG,
 } from '../src/lib/seriesCatalog.ts';
 
 describe('SERIES_CATALOG & empty episode templates', () => {
-  it('contains Paws of Purity (#1), Hazbin Hotel S1, and Helluva Boss with unique IDs and episode codes', () => {
+  it('contains Paws of Purity (#1) and Helluva Boss with unique IDs and episode codes', () => {
     const ids = SERIES_CATALOG.map((s) => s.id);
-    assert.deepEqual(ids, ['paws-of-purity', 'hazbin-hotel', 'helluva-boss']);
+    assert.deepEqual(ids, ['paws-of-purity', 'helluva-boss']);
 
     const paws = SERIES_CATALOG[0];
     assert.equal(paws.seasons.find((s) => s.seasonNumber === 0)?.episodes.length, 2);
     assert.equal(paws.seasons.find((s) => s.seasonNumber === 1)?.episodes.length, 2);
 
-    const hazbin = SERIES_CATALOG[1];
-    assert.equal(hazbin.seasons.find((s) => s.seasonNumber === 1)?.episodes.length, 8);
-    assert.equal(hazbin.seasons.find((s) => s.seasonNumber === 0)?.episodes.length, 1);
-
-    const helluva = SERIES_CATALOG[2];
+    const helluva = SERIES_CATALOG[1];
     assert.equal(helluva.seasons.find((s) => s.seasonNumber === 1)?.episodes.length, 8);
     assert.equal(helluva.seasons.find((s) => s.seasonNumber === 2)?.episodes.length, 12);
     assert.equal(helluva.seasons.find((s) => s.seasonNumber === 3)?.episodes.length, 8);
@@ -41,21 +36,21 @@ describe('SERIES_CATALOG & empty episode templates', () => {
   });
 
   it('creates clean empty templates with optional pre-seeded character cast', () => {
-    const hazbin = SERIES_CATALOG[1];
-    const s1 = hazbin.seasons.find((s) => s.seasonNumber === 1)!;
+    const helluva = SERIES_CATALOG[1];
+    const s1 = helluva.seasons.find((s) => s.seasonNumber === 1)!;
     const ep1 = s1.episodes[0];
 
-    const withCast = createEpisodeTemplateProject(hazbin, s1, ep1, { includeCast: true });
+    const withCast = createEpisodeTemplateProject(helluva, s1, ep1, { includeCast: true });
     assert.equal(withCast.cues.length, 0);
     assert.equal(withCast.sfxClips.length, 0);
     assert.equal(withCast.markers.length, 0);
     assert.deepEqual(withCast.video, {});
-    assert.equal(withCast.seriesId, 'hazbin-hotel');
+    assert.equal(withCast.seriesId, 'helluva-boss');
     assert.equal(withCast.episodeCode, 'S01E01');
     assert.ok(withCast.characters.length >= 6);
-    assert.ok(withCast.title.includes('Overture'));
+    assert.ok(withCast.title.includes(ep1.title));
 
-    const bare = createEpisodeTemplateProject(hazbin, s1, ep1, { includeCast: false });
+    const bare = createEpisodeTemplateProject(helluva, s1, ep1, { includeCast: false });
     assert.equal(bare.characters.length, 0);
     assert.equal(bare.cues.length, 0);
 
@@ -64,17 +59,13 @@ describe('SERIES_CATALOG & empty episode templates', () => {
     assert.equal(blankSeries.episodeCode, undefined);
     assert.equal(blankSeries.cues.length, 0);
     assert.ok(blankSeries.characters.length >= 6);
-
-    const existing = findExistingProjectForEpisode([withCast, blankSeries], 'hazbin-hotel', 's01e01');
-    assert.equal(existing?.id, withCast.id);
-    assert.equal(findExistingProjectForEpisode([withCast], 'helluva-boss', 'S01E01'), null);
   });
 
   it('merges custom series/seasons/episodes and applies fixed actor cast bindings', () => {
     const merged = mergeSeriesCatalogs(SERIES_CATALOG, [
       {
-        id: 'hazbin-hotel',
-        title: 'Hazbin Hotel',
+        id: 'helluva-boss',
+        title: 'Helluva Boss',
         tagline: '',
         accentColor: '#e35b64',
         badge: 'Sezon 1',
@@ -92,9 +83,9 @@ describe('SERIES_CATALOG & empty episode templates', () => {
         ],
         seasons: [
           {
-            seasonNumber: 2,
-            label: 'Sezon 2',
-            episodes: [{ code: 'S02E01', number: 1, title: 'Nowy odcinek' }],
+            seasonNumber: 9,
+            label: 'Sezon 9',
+            episodes: [{ code: 'S09E01', number: 1, title: 'Nowy odcinek' }],
           },
         ],
       },
@@ -110,21 +101,21 @@ describe('SERIES_CATALOG & empty episode templates', () => {
       },
     ]);
 
-    assert.equal(merged.length, 4);
-    const hazbin = merged.find((s) => s.id === 'hazbin-hotel')!;
-    assert.ok(hazbin.seasons.some((se) => se.seasonNumber === 2 && se.episodes[0].code === 'S02E01'));
-    assert.ok(hazbin.characters.some((c) => c.key === 'custom-cameo'));
+    assert.equal(merged.length, 3);
+    const helluva = merged.find((s) => s.id === 'helluva-boss')!;
+    assert.ok(helluva.seasons.some((se) => se.seasonNumber === 9 && se.episodes[0].code === 'S09E01'));
+    assert.ok(helluva.characters.some((c) => c.key === 'custom-cameo'));
 
-    const s1 = hazbin.seasons.find((s) => s.seasonNumber === 1)!;
-    const ep = createEpisodeTemplateProject(hazbin, s1, s1.episodes[0], {
+    const s1 = helluva.seasons.find((s) => s.seasonNumber === 1)!;
+    const ep = createEpisodeTemplateProject(helluva, s1, s1.episodes[0], {
       includeCast: true,
       castBindings: {
-        charlie: { actorName: 'Kasia', defaultVoicePreset: 'studio_pro' },
+        blitzo: { actorName: 'Kasia', defaultVoicePreset: 'studio_pro' },
       },
     });
-    const charlie = ep.characters.find((c) => c.name.toLowerCase().includes('charlie'));
-    assert.equal(charlie?.actorName, 'Kasia');
-    assert.equal(charlie?.defaultVoicePreset, 'studio_pro');
-    assert.equal(makeEpisodeMetaKey('hazbin-hotel', 's01e01'), 'hazbin-hotel:S01E01');
+    const lead = ep.characters.find((c) => c.name.startsWith('Blitz'));
+    assert.equal(lead?.actorName, 'Kasia');
+    assert.equal(lead?.defaultVoicePreset, 'studio_pro');
+    assert.equal(makeEpisodeMetaKey('helluva-boss', 's01e01'), 'helluva-boss:S01E01');
   });
 });

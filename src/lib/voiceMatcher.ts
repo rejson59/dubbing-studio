@@ -1,5 +1,5 @@
 import type { VoiceFeatures, VoiceMatchScore, VoicePresetId } from '../types/dubbing';
-import type { HazbinCharacterTemplate } from './hazbinRoster';
+import { averageEmbedding, cosine } from './voiceEmbedding.ts';
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
@@ -646,6 +646,7 @@ export function aggregateVoiceFeatures(list: readonly VoiceFeatures[]): VoiceFea
 
   const totalVoicedDur = list.reduce((s, f) => s + f.voicedDurationSec, 0);
   const totalDur = list.reduce((s, f) => s + f.totalDurationSec, 0);
+  const voiceprints = list.flatMap((f) => (f.voiceprint?.length ? [f.voiceprint] : []));
   const weightedQuality = list.reduce((s, f) => s + (f.sampleQuality ?? 0.5), 0) / list.length;
 
   return {
@@ -671,96 +672,16 @@ export function aggregateVoiceFeatures(list: readonly VoiceFeatures[]): VoiceFea
     dynamicRangeDb: Number(medField((f) => f.dynamicRangeDb).toFixed(2)),
     speechRateHint: Number(medField((f) => f.speechRateHint).toFixed(2)),
     energyContour8: vecMed((f) => f.energyContour8, 8).map((v) => Number(v.toFixed(3))),
+    ...(voiceprints.length > 0 ? { voiceprint: Array.from(averageEmbedding(voiceprints)) } : {}),
   };
 }
 
-export function extractVoiceFeaturesFromAudioBuffer(buffer: AudioBuffer): {
-  features: VoiceFeatures;
-  waveform: number[];
-} {
-  const len = buffer.length;
-  const chs = buffer.numberOfChannels;
-  const mono = new Float32Array(len);
-  for (let c = 0; c < chs; c++) {
-    const ch = buffer.getChannelData(c);
-    for (let i = 0; i < len; i++) mono[i] += ch[i] / chs;
-  }
-  return {
-    features: extractVoiceFeatures(mono, buffer.sampleRate),
-    waveform: computeBarsFromMono(mono, 64),
-  };
-}
-
-function weightedCosineSimilarity(a: number[], b: number[], weights: number[]): number {
-  const n = Math.min(a.length, b.length, weights.length);
-  if (n === 0) return 0;
-  let dot = 0;
-  let na = 0;
-  let nb = 0;
-  for (let i = 0; i < n; i++) {
-    const w = weights[i];
-    const wa = a[i] * w;
-    const wb = b[i] * w;
-    dot += wa * wb;
-    na += wa * wa;
-    nb += wb * wb;
-  }
-  const denom = Math.sqrt(na) * Math.sqrt(nb);
-  if (denom < 1e-9) return 0;
-  return clamp(dot / denom, -1, 1);
-}
-
-function pearsonCorrelation(a: number[], b: number[]): number {
-  const n = Math.min(a.length, b.length);
-  if (n < 2) return 0;
-  let ma = 0;
-  let mb = 0;
-  for (let i = 0; i < n; i++) {
-    ma += a[i];
-    mb += b[i];
-  }
-  ma /= n;
-  mb /= n;
-  let num = 0;
-  let da = 0;
-  let db = 0;
-  for (let i = 0; i < n; i++) {
-    const xa = a[i] - ma;
-    const xb = b[i] - mb;
-    num += xa * xb;
-    da += xa * xa;
-    db += xb * xb;
-  }
-  const denom = Math.sqrt(da * db);
-  return denom < 1e-9 ? 0 : clamp(num / denom, -1, 1);
-}
-
-function cosineSimilarity(a: number[], b: number[]): number {
-  const n = Math.min(a.length, b.length);
-  if (n === 0) return 0;
-  let dot = 0;
-  let na = 0;
-  let nb = 0;
-  for (let i = 0; i < n; i++) {
-    dot += a[i] * b[i];
-    na += a[i] * a[i];
-    nb += b[i] * b[i];
-  }
-  const denom = Math.sqrt(na) * Math.sqrt(nb);
-  if (denom < 1e-9) return 0;
-  return clamp(dot / denom, -1, 1);
-}
-
-// Lower weight on MFCC[0] (global spectral tilt / mic EQ) and higher weight on formant coeffs 1..9
-const MFCC_CHANNEL_ROBUST_WEIGHTS = [0.42, 1.0, 1.15, 1.15, 1.1, 1.05, 1.0, 0.92, 0.85, 0.78, 0.7, 0.62];
-
-function pickVerdict(overall: number, mode: 'sample' | 'profile'): string {
-  const prefix = mode === 'profile' ? 'Wstępnie: ' : '';
-  if (overall >= 88) return `${prefix}Idealne dopasowanie`;
-  if (overall >= 76) return `${prefix}Bardzo dobre dopasowanie`;
-  if (overall >= 63) return `${prefix}Dobry potencjał`;
-  if (overall >= 48) return `${prefix}Możliwe z pomocą FX`;
-  return `${prefix}Wyraźnie inna barwa`;
+function pickVerdict(overall: number): string {
+  if (overall >= 85) return 'Prawie ten sam głos';
+  if (overall >= 70) return 'Bardzo podobny głos';
+  if (overall >= 55) return 'Podobny głos';
+  if (overall >= 40) return 'Częściowo podobny';
+  return 'Inny głos';
 }
 
 function pickSuggestedPreset(
@@ -777,341 +698,76 @@ function pickSuggestedPreset(
   return fallbackPreset;
 }
 
-export interface ProfileMatchOptions {
+export interface MatchOptions {
   strategy?: 'natural' | 'with_fx';
 }
 
+/** How much each part counts towards the final score. */
+export const SCORE_WEIGHTS = { timbre: 0.5, pitch: 0.35, brightness: 0.15 };
+
 /**
- * Compare a collaborator's voice features against a character reference voice sample (e.g. cut from MP4).
- * Uses channel-robust MFCC weighting (reduced mic-tilt sensitivity), Log-Mel Pearson+Cosine,
- * FX-strategy awareness, real sample-quality confidence, and Polish explanations.
+ * Compares a voice with the original voice of a character.
+ * Returns null until both recordings have a voiceprint: there is nothing to measure without them.
  */
 export function compareVoiceFeatures(
   candidate: VoiceFeatures,
   reference: VoiceFeatures,
   defaultPreset: VoicePresetId = 'studio_pro',
-  options?: ProfileMatchOptions,
-): VoiceMatchScore {
+  options?: MatchOptions,
+): VoiceMatchScore | null {
+  if (!candidate.voiceprint?.length || candidate.voiceprint.length !== reference.voiceprint?.length) return null;
   const strategy = options?.strategy ?? 'natural';
-  const pitchDiffSemitones = 12 * Math.log2(Math.max(40, reference.f0MedianHz) / Math.max(40, candidate.f0MedianHz));
-  const absPitch = Math.abs(pitchDiffSemitones);
+  const pitchDiff = 12 * Math.log2(Math.max(40, reference.f0MedianHz) / Math.max(40, candidate.f0MedianHz));
+  const absPitch = Math.abs(pitchDiff);
+  // The studio can shift a voice by about 3 semitones before it sounds processed.
+  const pitchGap = strategy === 'with_fx' ? Math.max(0, absPitch - 3.2) : absPitch;
+  const pitchScore = 100 * Math.exp(-(pitchGap * pitchGap) / 36);
 
-  // In 'with_fx' mode, allow moderate pitch-shift (~3.5 st) with a gentler penalty
-  const effectivePitchDist = strategy === 'with_fx' ? Math.max(0, absPitch - 3.2) : absPitch;
-  const pitchCenterScore = 100 * Math.exp(-(effectivePitchDist * effectivePitchDist) / 36);
+  // On real recordings strangers land near 0.5 and the same person near 0.86.
+  const timbreScore = clamp((cosine(candidate.voiceprint, reference.voiceprint) - 0.3) * 200, 0, 100);
 
-  // Also check P10..P90 register overlap so expressive speakers still score naturally
-  const ovLo = Math.max(candidate.f0P10Hz, reference.f0P10Hz);
-  const ovHi = Math.min(candidate.f0P90Hz, reference.f0P90Hz);
-  const ovSt = ovHi > ovLo ? 12 * Math.log2(ovHi / ovLo) : 0;
-  const refSpan = Math.max(3, 12 * Math.log2(Math.max(41, reference.f0P90Hz) / Math.max(40, reference.f0P10Hz)));
-  const overlapBonus = clamp01(ovSt / Math.min(refSpan, 9)) * 100;
-  const pitchScore = clamp(0.76 * pitchCenterScore + 0.24 * overlapBonus, 0, 100);
+  const octaves = (a: number, b: number, min: number) => Math.abs(Math.log2(Math.max(min, a) / Math.max(min, b)));
+  const brightnessGap =
+    0.5 * (octaves(candidate.spectralCentroidHz, reference.spectralCentroidHz, 180) / 1.15) +
+    0.32 * (octaves(candidate.spectralRolloffHz, reference.spectralRolloffHz, 250) / 1.25) +
+    0.18 * (Math.abs(candidate.zcr - reference.zcr) / 0.14);
+  const brightnessScore = 100 * Math.exp(-brightnessGap * brightnessGap * 0.9);
 
-  // Channel-robust timbre: de-emphasize C1 mic tilt, combine MFCC cosine + Log-Mel Pearson/cosine
-  const mfccCos = (weightedCosineSimilarity(candidate.mfcc12, reference.mfcc12, MFCC_CHANNEL_ROBUST_WEIGHTS) + 1) / 2;
-  const melCos = (cosineSimilarity(candidate.logMel12, reference.logMel12) + 1) / 2;
-  const melCorr = (pearsonCorrelation(candidate.logMel12, reference.logMel12) + 1) / 2;
-  const hasStd =
-    candidate.mfccStd12 && reference.mfccStd12 && candidate.mfccStd12.length === 12 && reference.mfccStd12.length === 12;
-  const stdCos = hasStd ? (cosineSimilarity(candidate.mfccStd12!, reference.mfccStd12!) + 1) / 2 : melCos;
-
-  const rawTimbre = hasStd
-    ? 0.44 * mfccCos + 0.24 * melCos + 0.18 * melCorr + 0.14 * stdCos
-    : 0.50 * mfccCos + 0.28 * melCos + 0.22 * melCorr;
-  const timbreScore = clamp(((rawTimbre - 0.36) / 0.62) * 100, 0, 100);
-
-  // Pitch spread / expressiveness
-  const rangeDiff = Math.abs(candidate.f0RangeSemitones - reference.f0RangeSemitones);
-  const stdDiff = Math.abs(candidate.f0StdSemitones - reference.f0StdSemitones);
-  const rangeScore = 100 * Math.exp(-((rangeDiff * 0.5 + stdDiff * 0.85) ** 2) / 42);
-
-  // Spectral brightness & texture (tolerant to headset EQ tilt vs compressed MP4 AAC)
-  const centroidNormDiff = Math.abs(Math.log2(Math.max(180, candidate.spectralCentroidHz) / Math.max(180, reference.spectralCentroidHz))) / 1.15;
-  const rolloffNormDiff = Math.abs(Math.log2(Math.max(250, candidate.spectralRolloffHz) / Math.max(250, reference.spectralRolloffHz))) / 1.25;
-  const zcrNormDiff = Math.abs(candidate.zcr - reference.zcr) / 0.14;
-  const brightnessDist = 0.50 * centroidNormDiff + 0.32 * rolloffNormDiff + 0.18 * zcrNormDiff;
-  const brightnessScore = 100 * Math.exp(-brightnessDist * brightnessDist * 0.9);
-
-  // Dynamics & articulation energy
-  const dynDiff = Math.abs(candidate.dynamicRangeDb - reference.dynamicRangeDb) / 18;
-  const rateDiff = Math.abs(candidate.speechRateHint - reference.speechRateHint) / 3.5;
-  const dynDist = 0.62 * dynDiff + 0.38 * rateDiff;
-  const dynamicsScore = 100 * Math.exp(-dynDist * dynDist * 1.0);
-
-  const overall = clamp(
-    strategy === 'with_fx'
-      ? 0.27 * pitchScore + 0.40 * timbreScore + 0.12 * rangeScore + 0.12 * brightnessScore + 0.09 * dynamicsScore
-      : 0.36 * pitchScore + 0.37 * timbreScore + 0.11 * rangeScore + 0.09 * brightnessScore + 0.07 * dynamicsScore,
-    0,
-    100,
+  const overall = Math.round(
+    SCORE_WEIGHTS.timbre * timbreScore + SCORE_WEIGHTS.pitch * pitchScore + SCORE_WEIGHTS.brightness * brightnessScore,
   );
 
-  const minVoiced = Math.min(candidate.voicedDurationSec, reference.voicedDurationSec);
-  const minQuality = Math.min(candidate.sampleQuality ?? 0.65, reference.sampleQuality ?? 0.65);
-  const confidence: 'high' | 'medium' | 'low' =
-    minVoiced >= 2.4 && minQuality >= 0.52 ? 'high' : minVoiced >= 0.95 ? 'medium' : 'low';
+  const seconds = Math.min(candidate.voicedDurationSec, reference.voicedDurationSec);
+  const confidence = seconds >= 6 ? 'high' : seconds >= 2.5 ? 'medium' : 'low';
 
   const centroidDiff = reference.spectralCentroidHz - candidate.spectralCentroidHz;
-  const eqHighDb = clamp(Math.round((centroidDiff / 480) * 2) / 2, -4, 4.5);
-  const eqLowDb = clamp(Math.round((-centroidDiff / 650) * 2) / 2, -3.5, 4);
-  const suggestedPitch = clamp(Math.round(pitchDiffSemitones * 2) / 2, -8, 8);
-
+  const hz = `${Math.round(candidate.f0MedianHz)} i ${Math.round(reference.f0MedianHz)} Hz`;
+  const semitones = absPitch.toFixed(1).replace('.', ',');
   const reasons: string[] = [];
   const cautions: string[] = [];
-  const roundedOverall = Math.round(overall);
-
-  if (absPitch <= 1.8) {
-    reasons.push(
-      `Rejestr głosu bardzo bliski oryginałowi (${Math.round(candidate.f0MedianHz)} vs ${Math.round(reference.f0MedianHz)} Hz).`,
-    );
-  } else if (strategy === 'with_fx' && absPitch <= 4.8) {
-    reasons.push(
-      `Po lekkiej korekcie tonacji (${suggestedPitch > 0 ? '+' : ''}${suggestedPitch} st) rejestr trafi w rolę.`,
-    );
-  } else if (absPitch >= 4.0) {
-    cautions.push(
-      pitchDiffSemitones > 0
-        ? `Głos niższy od referencji o ${absPitch.toFixed(1)} półt. (${Math.round(candidate.f0MedianHz)} vs ${Math.round(reference.f0MedianHz)} Hz).`
-        : `Głos wyższy od referencji o ${absPitch.toFixed(1)} półt. (${Math.round(candidate.f0MedianHz)} vs ${Math.round(reference.f0MedianHz)} Hz).`,
-    );
-  }
-
-  if (timbreScore >= 78) {
-    reasons.push(`Barwa formantowa MFCC bardzo zbliżona do próbki postaci (${Math.round(timbreScore)}%).`);
-  } else if (timbreScore < 55) {
-    cautions.push('Barwa głosu wyraźnie odbiega od referencji — sprawdź odsłuch A/B.');
-  }
-
-  if ((reference.segmentCount ?? 1) >= 3) {
-    reasons.push(`Porównano z uśrednioną referencją z ${reference.segmentCount} czystych kwestii postaci.`);
-  }
-
-  if (minVoiced < 1.8) {
-    cautions.push('Krótka próbka dźwięczna (< 2 s) — nagraj 6–10 s mowy dla stabilniejszego wyniku.');
-  } else if (minQuality < 0.42) {
-    cautions.push('Wykryto sporo tła/muzyki w próbce — wynik ma niższą pewność.');
-  }
-
-  if (candidate.version === 1 || reference.version === 1) {
-    cautions.push('Starsza próbka v1 — kliknij „Przelicz próbki v2” lub wytnij ponownie z MP4.');
-  }
-
-  return {
-    overall: roundedOverall,
-    pitchScore: Math.round(pitchScore),
-    timbreScore: Math.round(timbreScore),
-    rangeScore: Math.round(rangeScore),
-    brightnessScore: Math.round(brightnessScore),
-    dynamicsScore: Math.round(dynamicsScore),
-    pitchDiffSemitones: Number(pitchDiffSemitones.toFixed(1)),
-    confidence,
-    mode: 'sample',
-    matchStrategy: strategy,
-    verdict: pickVerdict(roundedOverall, 'sample'),
-    reasons: reasons.slice(0, 3),
-    cautions: cautions.slice(0, 2),
-    suggestedFx: {
-      pitchSemitones: suggestedPitch,
-      eqLowDb,
-      eqHighDb,
-      presetId: pickSuggestedPreset(pitchDiffSemitones, centroidDiff, defaultPreset),
-    },
-  };
-}
-
-/**
- * Estimate candidate vocal grit/roughness/noisiness (0..1).
- * Uses pre-normalization log-mel dB slope when available (v2), fixing the old v1 L2-offset bug.
- */
-function estimateVoiceGravel(f: VoiceFeatures): number {
-  const zcrNorm = clamp01((f.zcr - 0.035) / 0.12);
-  let highLowRatio = 0.4;
-
-  if (f.logMelDb12 && f.logMelDb12.length >= 12) {
-    const lowDb = (f.logMelDb12[0] + f.logMelDb12[1] + f.logMelDb12[2]) / 3;
-    const highDb = (f.logMelDb12[8] + f.logMelDb12[9] + f.logMelDb12[10] + f.logMelDb12[11]) / 4;
-    // Relative high-to-low slope in dB (typical voiced speech falls roughly -18..-2 dB)
-    highLowRatio = clamp01((highDb - lowDb + 16) / 14);
-  } else {
-    // Fallback for legacy v1 features (L2-normalized logMel12 lies roughly in [-0.6, +0.6])
-    const rollNorm = clamp01((f.spectralRolloffHz - 1800) / 3600);
-    highLowRatio = rollNorm;
-  }
-
-  const flatnessNorm = f.spectralFlatness !== undefined ? clamp01((f.spectralFlatness - 0.03) / 0.35) : 0.3;
-  const lowPitchBonus = f.f0MedianHz > 0 && f.f0MedianHz < 142 ? 0.20 : f.f0MedianHz < 175 ? 0.07 : 0;
-  return clamp01(0.32 * zcrNorm + 0.30 * highLowRatio + 0.18 * flatnessNorm + lowPitchBonus);
-}
-
-function estimateVoiceEnergy(f: VoiceFeatures): number {
-  const rangeNorm = clamp01(f.f0RangeSemitones / 14);
-  const stdNorm = clamp01(f.f0StdSemitones / 5.2);
-  const dynNorm = clamp01((f.dynamicRangeDb - 5) / 14);
-  return clamp01(0.42 * rangeNorm + 0.3 * stdNorm + 0.28 * dynNorm);
-}
-
-function estimateSpeechPace(f: VoiceFeatures): number {
-  const rateNorm = clamp01((f.speechRateHint - 1.5) / 5.0);
-  const densityNorm = clamp01((f.voicedRatio - 0.25) / 0.6);
-  return clamp01(0.68 * rateNorm + 0.32 * densityNorm);
-}
-
-/**
- * Multi-feature acoustic match against a character archetype profile (fallback when no MP4 ref exists).
- */
-export function compareAgainstProfile(
-  candidate: VoiceFeatures,
-  profile: HazbinCharacterTemplate,
-  options?: ProfileMatchOptions,
-): VoiceMatchScore {
-  const strategy = options?.strategy ?? 'natural';
-  const [minHz, maxHz] = profile.expectedF0Hz;
-  const midHz = Math.sqrt(minHz * maxHz);
-  const candMed = Math.max(40, candidate.f0MedianHz);
-  const candP10 = Math.max(40, candidate.f0P10Hz || candMed * 0.85);
-  const candP90 = Math.max(candP10 + 1, candidate.f0P90Hz || candMed * 1.18);
-
-  let edgeDiffSt = 0;
-  if (candMed < minHz) edgeDiffSt = 12 * Math.log2(minHz / candMed);
-  else if (candMed > maxHz) edgeDiffSt = 12 * Math.log2(candMed / maxHz);
-
-  const midDiff = 12 * Math.log2(midHz / candMed);
-  const absMidDiff = Math.abs(midDiff);
-
-  const overlapLo = Math.max(candP10, minHz);
-  const overlapHi = Math.min(candP90, maxHz);
-  const overlapSt = overlapHi > overlapLo ? 12 * Math.log2(overlapHi / overlapLo) : 0;
-  const targetSpanSt = Math.max(3, 12 * Math.log2(maxHz / Math.max(40, minHz)));
-  const overlapRatio = clamp01(overlapSt / Math.min(targetSpanSt, 8));
-
-  const fxAdjustedEdge = strategy === 'with_fx' ? Math.max(0, edgeDiffSt - 3.2) : edgeDiffSt;
-  const fxAdjustedMid = strategy === 'with_fx' ? Math.max(0, absMidDiff - 3.5) : absMidDiff;
-  const edgeScore = 100 * Math.exp(-(fxAdjustedEdge * fxAdjustedEdge) / 26);
-  const centerScore = 100 * Math.exp(-(fxAdjustedMid * fxAdjustedMid) / 68);
-  const pitchScore = clamp(0.55 * edgeScore + 0.25 * centerScore + 20 * overlapRatio, 8, 100);
-
-  // Calibrated log-scale brightness matching mild pre-emphasis (0.55) vocal spectrum
-  const centroidLogBright = clamp01((Math.log2(Math.max(180, candidate.spectralCentroidHz)) - Math.log2(320)) / 2.25);
-  const rolloffLogBright = clamp01((Math.log2(Math.max(200, candidate.spectralRolloffHz || 1400)) - Math.log2(350)) / 2.8);
-  const candBright = 0.68 * centroidLogBright + 0.32 * rolloffLogBright;
-  const brightDiff = Math.abs(candBright - profile.expectedBrightness);
-  const brightnessScore = clamp(100 * (1 - brightDiff * 1.18), 12, 100);
-
-  const candGravel = estimateVoiceGravel(candidate);
-  const expectedGravel = profile.expectedGravel ?? 0.35;
-  const gravelDiff = Math.abs(candGravel - expectedGravel);
-  const textureScore = clamp(100 * Math.exp(-(gravelDiff * gravelDiff) / 0.22), 18, 100);
-
-  const rangeDiff = Math.abs(candidate.f0RangeSemitones - profile.expectedRangeSemitones);
-  const stdExpected = profile.expectedRangeSemitones * 0.34;
-  const stdDiff = Math.abs((candidate.f0StdSemitones || rangeDiff * 0.3) - stdExpected);
-  const rangeScore = clamp(
-    0.72 * (100 * Math.exp(-(rangeDiff * rangeDiff) / 68)) +
-      0.28 * (100 * Math.exp(-(stdDiff * stdDiff) / 14)),
-    32,
-    100,
-  );
-
-  const candEnergy = estimateVoiceEnergy(candidate);
-  const expectedEnergy = profile.expectedEnergy ?? 0.6;
-  const energyDiff = Math.abs(candEnergy - expectedEnergy);
-  const candPace = estimateSpeechPace(candidate);
-  const expectedPace = profile.expectedSpeechRate ?? 0.58;
-  const paceDiff = Math.abs(candPace - expectedPace);
-  const dynQuality = candidate.dynamicRangeDb >= 7.5 ? 92 : candidate.dynamicRangeDb >= 4.5 ? 78 : 62;
-  const energyFit = 100 * Math.exp(-(energyDiff * energyDiff) / 0.52);
-  const paceFit = 100 * Math.exp(-(paceDiff * paceDiff) / 0.58);
-  const energyScore = clamp(0.42 * energyFit + 0.28 * paceFit + 0.30 * dynQuality, 35, 98);
-  const dynamicsScore = energyScore;
-
-  const timbreScore = Math.round(0.48 * brightnessScore + 0.34 * textureScore + 0.18 * pitchScore);
-
-  const overallRaw =
-    strategy === 'with_fx'
-      ? 0.29 * pitchScore + 0.24 * brightnessScore + 0.19 * textureScore + 0.15 * rangeScore + 0.13 * energyScore
-      : 0.43 * pitchScore + 0.23 * brightnessScore + 0.14 * textureScore + 0.11 * rangeScore + 0.09 * energyScore;
-  const overall = Math.round(clamp(overallRaw, 0, 100));
-
-  const confidence: VoiceMatchScore['confidence'] =
-    candidate.voicedDurationSec >= 4.2 && candidate.voicedRatio >= 0.42
-      ? 'high'
-      : candidate.voicedDurationSec >= 1.8
-      ? 'medium'
-      : 'low';
-
-  const reasons: string[] = [];
-  const cautions: string[] = [];
-
-  if (edgeDiffSt <= 1.2) {
-    reasons.push(`Naturalny rejestr (${Math.round(candMed)} Hz) trafia prosto w zakres ${minHz}–${maxHz} Hz.`);
-  } else if (overlapRatio >= 0.35) {
-    reasons.push(`Zakres głosu (${Math.round(candP10)}–${Math.round(candP90)} Hz) pokrywa część rejestru roli.`);
-  } else if (strategy === 'with_fx' && absMidDiff <= 4.5) {
-    reasons.push(`Po lekkiej korekcie tonacji (${midDiff > 0 ? '+' : ''}${midDiff.toFixed(1)} st) rejestr siądzie idealnie.`);
-  } else {
-    cautions.push(
-      candMed < minHz
-        ? `Głos niższy od roli o ok. ${edgeDiffSt.toFixed(1)} półt. (${Math.round(candMed)} Hz vs ${minHz}–${maxHz} Hz).`
-        : `Głos wyższy od roli o ok. ${edgeDiffSt.toFixed(1)} półt. (${Math.round(candMed)} Hz vs ${minHz}–${maxHz} Hz).`,
-    );
-  }
-
-  if (brightnessScore >= 76) {
-    reasons.push('Barwa i jasność świetnie odpowiadają charakterowi postaci.');
-  } else if (brightnessScore < 58) {
-    cautions.push(
-      candBright > profile.expectedBrightness
-        ? 'Barwa nieco zbyt jasna — warto zdjąć trochę góry (EQ high -1.5 dB).'
-        : 'Barwa nieco zbyt ciemna — warto rozjaśnić górę (EQ high +1.5 dB).',
-    );
-  }
-
-  if (textureScore >= 76) {
-    reasons.push(
-      expectedGravel >= 0.6
-        ? 'Wyczuwalna faktura / szorstkość pasuje do charakteru głosu.'
-        : 'Czysta, gładka emisja dobrze pasuje do profilu postaci.',
-    );
-  }
-
-  if (rangeScore >= 76) {
-    reasons.push(`Ekspresja i intonacja (${candidate.f0RangeSemitones.toFixed(1)} st) dobrze pasują do roli.`);
-  } else if (candidate.f0RangeSemitones < profile.expectedRangeSemitones - 3.2) {
-    cautions.push('Spróbuj zagrać bardziej teatralnie / z większą zmianą wysokości tonu.');
-  }
-
-  if (candidate.voicedDurationSec < 2.8) {
-    cautions.push('Krótka próbka (< 3 s) — nagraj 6–10 s mowy dla trafniejszego wyniku.');
-  }
-
-  const eqShift = clamp(Math.round((profile.expectedBrightness - candBright) * 5 * 2) / 2, -3, 3);
-  const suggestedPitch =
-    strategy === 'natural'
-      ? clamp(Math.round((Math.abs(midDiff) <= 1.2 ? 0 : midDiff * 0.45) * 2) / 2, -4, 4)
-      : clamp(Math.round(midDiff * 2) / 2, -6, 6);
+  if (absPitch <= 1.8) reasons.push(`Ta sama wysokość głosu co w oryginale (${hz}).`);
+  else if (strategy === 'with_fx' && absPitch <= 4.8) reasons.push(`Wysokość da się wyrównać efektem (różnica ${semitones} półtonu).`);
+  else if (absPitch >= 4) cautions.push(`Głos ${pitchDiff > 0 ? 'niższy' : 'wyższy'} od oryginału o ${semitones} półtonu (${hz}).`);
+  if (timbreScore >= 65) reasons.push('Barwa bliska oryginałowi.');
+  else if (timbreScore < 35) cautions.push('Barwa wyraźnie inna niż w oryginale.');
+  if (confidence === 'low') cautions.push('Mało nagranego głosu, wynik jest niepewny. Nagraj 10 sekund lub więcej.');
 
   return {
     overall,
     pitchScore: Math.round(pitchScore),
-    timbreScore,
-    rangeScore: Math.round(rangeScore),
+    timbreScore: Math.round(timbreScore),
     brightnessScore: Math.round(brightnessScore),
-    dynamicsScore: Math.round(dynamicsScore),
-    textureScore: Math.round(textureScore),
-    energyScore: Math.round(energyScore),
-    pitchDiffSemitones: Number(midDiff.toFixed(1)),
+    pitchDiffSemitones: Number(pitchDiff.toFixed(1)),
     confidence,
-    mode: 'profile',
     matchStrategy: strategy,
-    verdict: pickVerdict(overall, 'profile'),
-    reasons: reasons.slice(0, 3),
-    cautions: cautions.slice(0, 2),
+    verdict: pickVerdict(overall),
+    reasons,
+    cautions,
     suggestedFx: {
-      pitchSemitones: suggestedPitch,
-      eqLowDb: clamp(Math.round(-eqShift * 0.7 * 2) / 2, -3, 3),
-      eqHighDb: eqShift,
-      presetId: profile.defaultVoicePreset,
+      pitchSemitones: clamp(Math.round(pitchDiff * 2) / 2, -8, 8),
+      eqLowDb: clamp(Math.round((-centroidDiff / 650) * 2) / 2, -3.5, 4),
+      eqHighDb: clamp(Math.round((centroidDiff / 480) * 2) / 2, -4, 4.5),
+      presetId: pickSuggestedPreset(pitchDiff, centroidDiff, defaultPreset),
     },
   };
 }

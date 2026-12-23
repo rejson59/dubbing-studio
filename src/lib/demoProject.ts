@@ -1,5 +1,5 @@
 import type { DubbingProject } from '../types/dubbing';
-import { cloneVoicePreset } from './voicePresets';
+import { cloneVoicePreset } from './voicePresets.ts';
 
 export function createDemoProject(): DubbingProject {
   const now = Date.now();

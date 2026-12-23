@@ -1,0 +1,312 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Copy, Download, Film, History, Loader2, MoreHorizontal, Pencil, Plus, Search, Share2, Trash2, Upload } from 'lucide-react';
+import { cleanupOrphanedMedia, formatBytes, inspectOrphanedMedia } from '../lib/audioStore';
+import type { RoomProjectSummary } from '../lib/collabClient';
+import { PLURAL, withCountPl } from '../lib/pluralizePl';
+import { buildProjectRows, type ProjectRow } from '../lib/projectList';
+import type { DubbingProject } from '../types/dubbing';
+
+export type ProjectAction = 'open' | 'duplicate' | 'backup' | 'history' | 'share' | 'delete';
+
+interface ProjectsViewProps {
+  projects: DubbingProject[];
+  roomProjects: RoomProjectSummary[];
+  currentProject: DubbingProject;
+  inRoom: boolean;
+  loading: boolean;
+  /** Videos being added right now. */
+  upload: { done: number; total: number; name: string } | null;
+  onUploadVideos: (files: File[]) => void;
+  onCreate: () => void;
+  onImportBackup: (file: File) => void;
+  onAction: (action: ProjectAction, row: ProjectRow) => Promise<void>;
+  onRename: (row: ProjectRow, title: string) => Promise<void>;
+  onMediaCleaned: () => void;
+}
+
+const primary =
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-5 text-sm font-semibold text-white hover:bg-[var(--accent-hover)] disabled:opacity-50';
+const secondary =
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-overlay/15 bg-[var(--bg-card)] px-4 text-sm font-semibold text-[var(--text-primary)] hover:border-overlay/30';
+
+const Thumbnail: React.FC<{ row: ProjectRow }> = ({ row }) => {
+  const [broken, setBroken] = useState(false);
+  const video = row.local?.video;
+  const frames = video?.thumbnails ?? [];
+  const src = frames[Math.floor(frames.length / 3)] ?? (video?.youtubeId ? `https://i.ytimg.com/vi/${video.youtubeId}/mqdefault.jpg` : null);
+  return (
+    <span className="flex aspect-video w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-overlay/[0.07] sm:w-36">
+      {src && !broken ? (
+        <img src={src} alt="" loading="lazy" onError={() => setBroken(true)} className="h-full w-full object-cover" />
+      ) : (
+        <Film className="h-6 w-6 text-[var(--text-muted)]" />
+      )}
+    </span>
+  );
+};
+
+const ProjectItem: React.FC<{
+  row: ProjectRow;
+  current: boolean;
+  inRoom: boolean;
+  onAction: ProjectsViewProps['onAction'];
+  onRename: ProjectsViewProps['onRename'];
+}> = ({ row, current, inRoom, onAction, onRename }) => {
+  const [mode, setMode] = useState<'idle' | 'menu' | 'rename' | 'delete'>('idle');
+  const [busy, setBusy] = useState(false);
+  const [title, setTitle] = useState(row.title);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (mode !== 'menu') return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !menuRef.current?.contains(e.target as Node)) setMode('idle');
+    };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [mode]);
+
+  const run = (work: () => Promise<void>) => {
+    setMode('idle');
+    setBusy(true);
+    void work().finally(() => setBusy(false));
+  };
+  const pct = (n: number) => `${(n / Math.max(1, row.total)) * 100}%`;
+  const items: Array<[string, React.ComponentType<{ className?: string }>, () => void]> = [
+    ['Zmień nazwę', Pencil, () => { setTitle(row.title); setMode('rename'); }],
+    ...(inRoom && !row.shared ? [['Udostępnij ekipie', Share2, () => run(() => onAction('share', row))] as (typeof items)[number]] : []),
+    ['Duplikuj', Copy, () => run(() => onAction('duplicate', row))],
+    ['Pobierz kopię', Download, () => run(() => onAction('backup', row))],
+    ['Wróć do starszej wersji', History, () => run(() => onAction('history', row))],
+    ['Usuń', Trash2, () => setMode('delete')],
+  ];
+
+  return (
+    <li className={`relative rounded-2xl border ${current ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-transparent bg-[var(--bg-panel)]'}`}>
+      {mode === 'rename' ? (
+        <form
+          className="flex flex-wrap items-center gap-2 p-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const next = title.trim();
+            if (next && next !== row.title) run(() => onRename(row, next));
+            else setMode('idle');
+          }}
+        >
+          <input
+            autoFocus
+            aria-label="Nazwa projektu"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            onKeyDown={(e) => e.key === 'Escape' && setMode('idle')}
+            className="min-h-11 min-w-0 flex-1 basis-60 rounded-xl border border-overlay/15 bg-[var(--bg-elevated)] px-3 text-base text-[var(--text-primary)]"
+          />
+          <button type="submit" className={primary}>Zapisz</button>
+          <button type="button" className={secondary} onClick={() => setMode('idle')}>Anuluj</button>
+        </form>
+      ) : mode === 'delete' ? (
+        <div role="alertdialog" aria-label={`Usuń ${row.title}`} className="flex flex-wrap items-center gap-3 p-4">
+          <p className="min-w-0 flex-1 basis-60 text-sm text-[var(--text-primary)]">
+            Usunąć <strong>{row.title}</strong>
+            {row.shared && inRoom ? ' u całej ekipy? Kwestie i duble znikną z pokoju.' : '? Tego nie da się cofnąć.'}
+          </p>
+          <button type="button" autoFocus className={secondary} onClick={() => setMode('idle')}>Zostaw</button>
+          <button type="button" className={primary} onClick={() => run(() => onAction('delete', row))}>Usuń projekt</button>
+        </div>
+      ) : (
+        <div className="flex items-center gap-1 pr-2">
+          <button type="button" disabled={busy} onClick={() => run(() => onAction('open', row))} className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-3 sm:gap-4 text-left hover:bg-overlay/[0.05]">
+            <Thumbnail row={row} />
+            <span className="min-w-0 flex-1">
+              <span className="line-clamp-4 text-sm sm:line-clamp-2 sm:text-base font-semibold text-[var(--text-primary)]">{row.title}</span>
+              <span className="mt-0.5 block text-[12px] text-[var(--text-secondary)]">
+                {row.total === 0 ? 'Bez kwestii' : `Nagrane ${row.recorded} z ${row.total}`}
+                {current && ' · otwarty'}
+                {inRoom && !row.shared && ' · tylko u Ciebie'}
+              </span>
+              {row.total > 0 && (
+                <span aria-hidden="true" className="relative mt-2 block h-1.5 max-w-xs overflow-hidden rounded-full bg-overlay/10">
+                  <span className="absolute inset-y-0 left-0 bg-amber-500" style={{ width: pct(row.recorded) }} />
+                  <span className="absolute inset-y-0 left-0 bg-emerald-500" style={{ width: pct(row.approved) }} />
+                </span>
+              )}
+            </span>
+            {busy && <Loader2 aria-label="Pracuję" className="h-5 w-5 shrink-0 animate-spin text-[var(--text-secondary)]" />}
+          </button>
+          <div ref={menuRef} className="relative shrink-0">
+            <button
+              type="button"
+              disabled={busy}
+              aria-label={`Więcej: ${row.title}`}
+              aria-expanded={mode === 'menu'}
+              onClick={() => setMode(mode === 'menu' ? 'idle' : 'menu')}
+              className="flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-overlay/10"
+            >
+              <MoreHorizontal className="h-5 w-5" />
+            </button>
+            {mode === 'menu' && (
+              <div className="absolute top-full right-0 z-30 mt-1 w-60 rounded-xl border border-overlay/15 bg-[var(--bg-elevated)] p-1 shadow-xl">
+                {items.map(([label, Icon, act]) => (
+                  <button key={label} type="button" onClick={act} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-[var(--text-primary)] hover:bg-overlay/10">
+                    <Icon className="h-4 w-4 text-[var(--text-secondary)]" /> {label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </li>
+  );
+};
+
+/** Every project in one place, no matter whether it is stored here or in the room. */
+export const ProjectsView: React.FC<ProjectsViewProps> = ({
+  projects,
+  roomProjects,
+  currentProject,
+  inRoom,
+  loading,
+  upload,
+  onUploadVideos,
+  onCreate,
+  onImportBackup,
+  onAction,
+  onRename,
+  onMediaCleaned,
+}) => {
+  const [query, setQuery] = useState('');
+  const [dragOver, setDragOver] = useState(false);
+  const [unusedBytes, setUnusedBytes] = useState(0);
+  const videoInput = useRef<HTMLInputElement | null>(null);
+  const backupInput = useRef<HTMLInputElement | null>(null);
+  const rows = useMemo(() => buildProjectRows(projects, roomProjects, currentProject), [projects, roomProjects, currentProject]);
+  const needle = query.trim().toLocaleLowerCase('pl-PL');
+  const visible = rows.filter((r) => r.title.toLocaleLowerCase('pl-PL').includes(needle));
+
+  useEffect(() => {
+    let alive = true;
+    inspectOrphanedMedia()
+      .then((info) => alive && setUnusedBytes(info.orphanBytes))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [projects.length]);
+
+  return (
+    <div
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragOver(true);
+      }}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setDragOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setDragOver(false);
+        if (!upload && e.dataTransfer.files.length > 0) onUploadVideos([...e.dataTransfer.files]);
+      }}
+      className="h-full overflow-y-auto bg-[var(--bg-root)] p-4 sm:p-6"
+    >
+      <div className="mx-auto grid max-w-4xl gap-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="font-display mr-auto w-full text-2xl sm:w-auto font-bold text-[var(--text-primary)]">Projekty</h1>
+          <button type="button" className={secondary} onClick={() => backupInput.current?.click()}>Wczytaj kopię</button>
+          <button type="button" className={secondary} onClick={onCreate}>
+            <Plus className="h-4 w-4" /> Pusty projekt
+          </button>
+        </div>
+        <input
+          ref={backupInput}
+          type="file"
+          accept=".zip,.json"
+          aria-label="Plik z kopią projektu"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) onImportBackup(file);
+          }}
+        />
+
+        <section
+          aria-label="Wgrywanie filmów"
+          className={`grid justify-items-center gap-3 rounded-2xl border-2 border-dashed px-5 py-8 text-center ${
+            dragOver ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-overlay/20'
+          }`}
+        >
+          <input
+            ref={videoInput}
+            type="file"
+            multiple
+            accept="video/*,.mkv"
+            aria-label="Pliki wideo"
+            className="hidden"
+            onChange={(e) => {
+              const files = [...(e.target.files ?? [])];
+              e.target.value = '';
+              if (files.length > 0) onUploadVideos(files);
+            }}
+          />
+          <button type="button" className={`${primary} min-h-12 text-base`} disabled={Boolean(upload)} onClick={() => videoInput.current?.click()}>
+            {upload ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}
+            {upload ? `Dodaję ${upload.done + 1} z ${upload.total}` : 'Wgraj filmy'}
+          </button>
+          <p role="status" className="max-w-md text-sm text-[var(--text-secondary)]">
+            {upload
+              ? upload.name
+              : 'Zaznacz kilka plików naraz, każdy będzie osobnym projektem. Pliki „Meet Ivy”, „Meet Mal” itd. dostaną od razu obsadę.'}
+          </p>
+        </section>
+
+        {rows.length > 5 && (
+          <label className="relative block">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Szukaj projektu"
+              aria-label="Szukaj projektu"
+              className="min-h-11 w-full rounded-xl border border-overlay/15 bg-[var(--bg-panel)] pr-3 pl-10 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+            />
+          </label>
+        )}
+
+        {visible.length > 0 ? (
+          <ul aria-label="Lista projektów" className="grid gap-2">
+            {visible.map((row) => (
+              <ProjectItem key={row.id} row={row} current={row.id === currentProject.id} inRoom={inRoom} onAction={onAction} onRename={onRename} />
+            ))}
+          </ul>
+        ) : (
+          <p className="py-6 text-center text-sm text-[var(--text-secondary)]">
+            {loading ? 'Wczytuję projekty…' : needle ? 'Nie ma projektu o takiej nazwie.' : 'Nie ma jeszcze projektów. Zacznij od wgrania filmu.'}
+          </p>
+        )}
+
+        <p className="flex flex-wrap items-center gap-x-3 text-[12px] text-[var(--text-muted)]">
+          {withCountPl(rows.length, PLURAL.projekt)}
+          {unusedBytes > 1024 * 1024 && (
+            <button
+              type="button"
+              className="min-h-8 font-semibold text-[var(--accent-text)]"
+              onClick={() => {
+                void cleanupOrphanedMedia().then(() => {
+                  setUnusedBytes(0);
+                  onMediaCleaned();
+                });
+              }}
+            >
+              Usuń nieużywane pliki ({formatBytes(unusedBytes)})
+            </button>
+          )}
+        </p>
+      </div>
+    </div>
+  );
+};

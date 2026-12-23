@@ -30,7 +30,6 @@ const COMMANDS = [
         required: false,
         choices: [
           { name: 'Łapy Oczyszczenia (Paws of Purity)', value: 'paws-of-purity' },
-          { name: 'Hotel Hazbin', value: 'hazbin-hotel' },
           { name: 'Piekielny Szef (Helluva Boss)', value: 'helluva-boss' },
         ],
       },
@@ -47,6 +46,8 @@ const COMMANDS = [
   {
     name: 'zgloszenia',
     description: 'Liczba i podgląd nowych zgłoszeń z landing page (prywatnie)',
+    default_member_permissions: '32', // Manage Server; the function checks it again
+    contexts: [0], // servers only, no DMs
   },
   {
     name: 'link',

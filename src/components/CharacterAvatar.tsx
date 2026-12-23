@@ -13,8 +13,8 @@ interface CharacterAvatarProps {
 }
 
 const SIZE_CLASSES: Record<NonNullable<CharacterAvatarProps['size']>, string> = {
-  xs: 'h-6 w-6 text-[9px]',
-  sm: 'h-8 w-8 text-[10px]',
+  xs: 'h-6 w-6 text-[12px]',
+  sm: 'h-8 w-8 text-[12px]',
   md: 'h-10 w-10 text-xs',
   lg: 'h-12 w-12 text-sm',
   xl: 'h-16 w-16 text-lg',
@@ -135,7 +135,7 @@ export const CharacterPortraitBanner: React.FC<CharacterPortraitBannerProps> = (
           : undefined
       }
       title={title}
-      className={`group relative overflow-hidden select-none ${onClick ? 'cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#f43f5e]' : ''} ${className}`}
+      className={`group relative overflow-hidden select-none ${onClick ? 'cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--accent)]' : ''} ${className}`}
       style={{
         background: `radial-gradient(circle at 50% 25%, ${color}55, #141418 82%)`,
       }}

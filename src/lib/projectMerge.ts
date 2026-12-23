@@ -1,59 +1,48 @@
+import { trimTombstones } from './projectChanges.ts';
 import type { DubCharacter, DubCue, DubbingProject, SfxClip, TimelineMarker } from '../types/dubbing';
 
-function mergeById<T extends { id: string; updatedAt?: number }>(
+type Timed = { id: string; updatedAt?: number };
+
+/** Unstamped entities lose to stamped ones; two unstamped ones fall back to project age. */
+function pickNewer<T extends Timed>(l: T, r: T, localProjectTs: number, remoteProjectTs: number): T {
+  if (l.updatedAt === undefined && r.updatedAt === undefined) return localProjectTs > remoteProjectTs ? l : r;
+  return (l.updatedAt ?? 0) > (r.updatedAt ?? 0) ? l : r;
+}
+
+function mergeById<T extends Timed>(
   localList: T[],
   remoteList: T[],
   localProjectTs: number,
   remoteProjectTs: number,
-  deletedIds: Set<string>,
-  preserveOrderFrom: 'remote' | 'local' = 'remote',
+  isDeleted: (item: T) => boolean,
 ): T[] {
   const localMap = new Map(localList.map((item) => [item.id, item]));
   const remoteMap = new Map(remoteList.map((item) => [item.id, item]));
-  const orderedIds: string[] = [];
-  const seen = new Set<string>();
-
-  const primary = preserveOrderFrom === 'remote' ? remoteList : localList;
-  const secondary = preserveOrderFrom === 'remote' ? localList : remoteList;
-
-  for (const item of primary) {
-    if (!seen.has(item.id)) {
-      seen.add(item.id);
-      orderedIds.push(item.id);
-    }
-  }
-  for (const item of secondary) {
-    if (!seen.has(item.id)) {
-      seen.add(item.id);
-      orderedIds.push(item.id);
-    }
-  }
+  // A realtime patch holds only a few entities, so it must not dictate the order.
+  const remoteFirst = remoteProjectTs >= localProjectTs && remoteList.length >= localList.length;
+  const ids = new Set((remoteFirst ? [...remoteList, ...localList] : [...localList, ...remoteList]).map((x) => x.id));
 
   const out: T[] = [];
-  for (const id of orderedIds) {
-    if (deletedIds.has(id)) continue;
+  for (const id of ids) {
     const l = localMap.get(id);
     const r = remoteMap.get(id);
-    if (l && r) {
-      const lTs = typeof l.updatedAt === 'number' ? l.updatedAt : localProjectTs;
-      const rTs = typeof r.updatedAt === 'number' ? r.updatedAt : remoteProjectTs;
-      out.push(lTs > rTs ? l : r);
-    } else if (r) {
-      out.push(r);
-    } else if (l) {
-      out.push(l);
-    }
+    const chosen = l && r ? pickNewer(l, r, localProjectTs, remoteProjectTs) : (l ?? r)!;
+    if (!isDeleted(chosen)) out.push(chosen);
   }
   return out;
 }
 
-function mergeTakesForCue(localCue: DubCue, remoteCue: DubCue): DubCue['takes'] {
-  const map = new Map<string, DubCue['takes'][number]>();
-  for (const t of remoteCue.takes ?? []) map.set(t.id, t);
-  for (const t of localCue.takes ?? []) {
-    if (!map.has(t.id)) map.set(t.id, t);
+type Take = DubCue['takes'][number];
+
+function mergeTakesForCue(localCue: DubCue, remoteCue: DubCue, tombstones: Record<string, number>): Take[] {
+  const map = new Map<string, Take>();
+  for (const t of [...(remoteCue.takes ?? []), ...(localCue.takes ?? [])]) {
+    const known = map.get(t.id);
+    if (!known || (t.restoredAt ?? 0) > (known.restoredAt ?? 0)) map.set(t.id, t);
   }
-  return Array.from(map.values()).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  return Array.from(map.values())
+    .filter((t) => !(tombstones[t.id] >= Math.max(t.createdAt || 0, t.restoredAt ?? 0)))
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 }
 
 function mergeCommentsForCue(localCue: DubCue, remoteCue: DubCue): DubCue['comments'] {
@@ -75,99 +64,77 @@ function mergeCommentsForCue(localCue: DubCue, remoteCue: DubCue): DubCue['comme
   return Array.from(map.values()).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 }
 
+function mergeTombstones(a: Record<string, number> = {}, b: Record<string, number> = {}): Record<string, number> {
+  const out = { ...a };
+  for (const [id, ts] of Object.entries(b)) out[id] = Math.max(out[id] ?? 0, ts);
+  return trimTombstones(out);
+}
+
+/** Media files live in each person's browser, so a peer's state must never unlink a file loaded here. */
+function mergeVideo(local: DubbingProject, remote: DubbingProject, remoteNewer: boolean): DubbingProject['video'] {
+  const base = (remoteNewer ? remote.video : local.video) ?? local.video ?? remote.video ?? {};
+  if (!local.video?.videoId) return base;
+  const { videoId, fileName, durationSec, width, height, thumbnails, hasAudioTrack } = local.video;
+  return { ...base, videoId, fileName, durationSec, width, height, thumbnails, hasAudioTrack };
+}
+
 /**
- * Conflict-free entity-level merge between local and remote project states.
- * Preserves concurrent edits made by different collaborators on distinct cues/characters/SFX,
- * unions takes per cue when timestamps are close, honors explicit tombstones (`deletedCueIds`),
- * and preserves local filmstrip thumbnails when both point to the same local videoId.
+ * Entity-level merge of two states of the SAME project.
+ * Newest edit wins per cue/character/SFX/marker, takes and comments are united, and explicit
+ * tombstones decide about deletions. Two different projects are never mixed: `local` is returned as is.
  */
 export function mergeProjectsSmart(local: DubbingProject, remote: DubbingProject): DubbingProject {
+  if (!remote || remote.id !== local.id) return local;
+
   const localTs = local.updatedAt || 0;
   const remoteTs = remote.updatedAt || 0;
   const remoteNewer = remoteTs >= localTs;
+  const tombstones = mergeTombstones(local.tombstones, remote.tombstones);
+  const legacyDeleted = new Set([...(local.deletedCueIds ?? []), ...(remote.deletedCueIds ?? [])]);
 
-  const deletedCueIds = new Set<string>([
-    ...(local.deletedCueIds ?? []),
-    ...(remote.deletedCueIds ?? []),
-  ]);
+  const isDeleted = (item: Timed) => {
+    const deletedAt = tombstones[item.id];
+    return deletedAt === undefined ? legacyDeleted.has(item.id) : deletedAt >= (item.updatedAt ?? 0);
+  };
+  const merge = <T extends Timed>(l: T[] | undefined, r: T[] | undefined): T[] =>
+    mergeById(l ?? [], Array.isArray(r) ? r : [], localTs, remoteTs, isDeleted);
 
-  const localCueMap = new Map(local.cues.map((c) => [c.id, c]));
-  const remoteCueMap = new Map((remote.cues ?? []).map((c) => [c.id, c]));
+  const localCues = new Map(local.cues.map((c) => [c.id, c]));
+  const remoteCues = new Map((remote.cues ?? []).map((c) => [c.id, c]));
 
-  const mergedCueBase = mergeById<DubCue>(
-    local.cues,
-    Array.isArray(remote.cues) ? remote.cues : [],
-    localTs,
-    remoteTs,
-    deletedCueIds,
-    remoteNewer ? 'remote' : 'local',
-  );
-
-  // Union newly recorded takes so simultaneous recording of two takes on one cue never drops audio
-  const mergedCues = mergedCueBase.map((chosen) => {
-    const l = localCueMap.get(chosen.id);
-    const r = remoteCueMap.get(chosen.id);
+  const cues = merge<DubCue>(local.cues, remote.cues).map((chosen) => {
+    const l = localCues.get(chosen.id);
+    const r = remoteCues.get(chosen.id);
     if (!l || !r) return chosen;
-    const unionTakes = mergeTakesForCue(l, r);
-    const mergedComments = mergeCommentsForCue(l, r);
-    const activeTakeExists = chosen.activeTakeId && unionTakes.some((t) => t.id === chosen.activeTakeId);
+    const takes = mergeTakesForCue(l, r, tombstones);
+    const comments = mergeCommentsForCue(l, r);
+    const activeExists = chosen.activeTakeId && takes.some((t) => t.id === chosen.activeTakeId);
     return {
       ...chosen,
-      takes: unionTakes,
-      ...(mergedComments ? { comments: mergedComments } : {}),
-      activeTakeId: activeTakeExists ? chosen.activeTakeId : unionTakes[unionTakes.length - 1]?.id,
+      takes,
+      ...(comments ? { comments } : {}),
+      activeTakeId: activeExists ? chosen.activeTakeId : takes[takes.length - 1]?.id,
     };
   });
-
-  mergedCues.sort((a, b) => a.startSec - b.startSec);
-
-  const mergedChars = mergeById<DubCharacter>(
-    local.characters,
-    Array.isArray(remote.characters) ? remote.characters : [],
-    localTs,
-    remoteTs,
-    new Set(),
-    remoteNewer ? 'remote' : 'local',
-  );
-
-  const mergedSfx = mergeById<SfxClip>(
-    local.sfxClips,
-    Array.isArray(remote.sfxClips) ? remote.sfxClips : [],
-    localTs,
-    remoteTs,
-    new Set(),
-    remoteNewer ? 'remote' : 'local',
-  );
-
-  const markerMap = new Map<string, TimelineMarker>();
-  for (const m of remote.markers ?? []) markerMap.set(m.id, m);
-  for (const m of local.markers ?? []) {
-    if (!markerMap.has(m.id)) markerMap.set(m.id, m);
-  }
-
-  const keepLocalThumbs =
-    local.video?.videoId &&
-    remote.video?.videoId &&
-    local.video.videoId === remote.video.videoId &&
-    (!remote.video.thumbnails || remote.video.thumbnails.length === 0) &&
-    local.video.thumbnails &&
-    local.video.thumbnails.length > 0;
+  cues.sort((a, b) => a.startSec - b.startSec);
 
   const base = remoteNewer ? remote : local;
+  const aliveCueIds = new Set(cues.map((c) => c.id));
 
   return {
     ...base,
-    video: {
-      ...(remote.video ?? local.video ?? {}),
-      thumbnails: keepLocalThumbs ? local.video.thumbnails : remote.video?.thumbnails ?? local.video?.thumbnails ?? [],
+    video: mergeVideo(local, remote, remoteNewer),
+    originalAudio: {
+      ...(base.originalAudio ?? local.originalAudio),
+      ...(local.originalAudio?.audioId ? { audioId: local.originalAudio.audioId } : {}),
     },
-    originalAudio: base.originalAudio ?? local.originalAudio,
     music: base.music ?? local.music,
-    characters: mergedChars,
-    cues: mergedCues,
-    sfxClips: mergedSfx,
-    markers: Array.from(markerMap.values()).sort((a, b) => a.timeSec - b.timeSec),
-    deletedCueIds: Array.from(deletedCueIds).slice(-200),
+    characters: merge<DubCharacter>(local.characters, remote.characters),
+    cues,
+    sfxClips: merge<SfxClip>(local.sfxClips, remote.sfxClips),
+    markers: merge<TimelineMarker>(local.markers, remote.markers).sort((a, b) => a.timeSec - b.timeSec),
+    tombstones,
+    deletedCueIds: Array.from(legacyDeleted).filter((id) => !aliveCueIds.has(id)).slice(-200),
     updatedAt: Math.max(localTs, remoteTs),
   };
 }

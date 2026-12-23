@@ -103,7 +103,7 @@ function buildSyntheticMp4WithSubtitles(lines: Array<{ text: string; durMs: numb
   const trak = box('trak', mdia);
   const moov = box('moov', trak);
 
-  return new Blob([ftyp, mdat, moov], { type: 'video/mp4' });
+  return new Blob([ftyp, mdat, moov] as BlobPart[], { type: 'video/mp4' });
 }
 
 function makeSine(freqHz: number, durSec: number, sr = 16000, amp = 0.5): Float32Array {

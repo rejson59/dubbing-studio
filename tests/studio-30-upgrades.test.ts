@@ -173,7 +173,7 @@ describe('Studio 30 upgrades helpers', () => {
 
   it('supports shortcut filtering across all groups and finds new palette commands', () => {
     assert.ok(SHORTCUT_GROUPS.length >= 4);
-    assert.ok(filterShortcuts(SHORTCUTS, 'migawke').some((s) => s.keys.includes('S')));
+    assert.ok(filterShortcuts(SHORTCUTS, 'wersje').some((s) => s.keys.includes('S')));
     assert.ok(filterShortcuts(SHORTCUTS, 'split').length >= 1);
 
     assert.ok(searchCommands(STUDIO_COMMANDS, 'zwiastun').some((c) => c.id === 'project.openTrailer'));

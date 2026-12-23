@@ -6,7 +6,7 @@ export const RECENT_COMMANDS_KEY = 'haraka_recent_commands_v1';
 
 export type GuideActionTarget =
   | { kind: 'view'; view: StudioView }
-  | { kind: 'modal'; modal: 'projects' | 'export' | 'qa' | 'teleprompter' | 'palette' | 'trailer' };
+  | { kind: 'modal'; modal: 'export' | 'qa' | 'teleprompter' | 'palette' | 'trailer' };
 
 export interface GuideTourStep {
   id: string;
@@ -37,7 +37,6 @@ export const GUIDE_TOUR_STEPS: GuideTourStep[] = [
     tips: [
       'W oknie „Projekty” znajdziesz zielony przycisk otwierający zwiastun jednym kliknięciem.',
       'Jeśli pracujesz na ciężkim pliku MP4 4K, użyj przełącznika jakości podglądu pod wideo (Auto / Płynny / Pełny) — eksport i tak zawsze idzie w pełnej jakości.',
-      'Wszystkie nazwy serii są teraz po polsku (Łapy Oczyszczenia, Hotel Hazbin, Piekielny Szef).',
     ],
     actionLabel: 'Otwórz projekt zwiastuna',
     actionTarget: { kind: 'modal', modal: 'trailer' },
@@ -82,7 +81,7 @@ export const GUIDE_TOUR_STEPS: GuideTourStep[] = [
     tips: [
       'Użyj wyszukiwarki i sortowania „Najmniej nagrane (%)”, żeby szybko sprawdzić, kogo jeszcze brakuje.',
       'W „Obsadzie” możesz też jednym kliknięciem wyciszyć lub odmutować wszystkie postacie.',
-      'W zakładce „Casting” dopasujesz głosy ekipy (%) do postaci ze wszystkich trzech serii.',
+      'W zakładce „Casting” porównasz głosy ekipy z oryginalnymi głosami postaci, wyciętymi z filmów „Meet”.',
     ],
     actionLabel: 'Przejdź do Obsady',
     actionTarget: { kind: 'view', view: 'cast' },
@@ -91,12 +90,12 @@ export const GUIDE_TOUR_STEPS: GuideTourStep[] = [
   {
     id: 'qa',
     badge: 'Krok 5 · Jakość i Bezpieczeństwo',
-    title: 'Kontrola jakości (QA), migawki Ctrl+S i paleta Ctrl+K',
+    title: 'Kontrola jakości (QA), zapis Ctrl+S i paleta Ctrl+K',
     summary:
       'Studio samo pilnuje błędów: pustych kwestii, nakładających się dialogów, przesterów, za długich linii i zbędnych spacji. Większość naprawisz jednym kliknięciem.',
     tips: [
       'Kliknij chip „QA: N” w górnym pasku, żeby od razu zobaczyć błędy, filtrować je i skopiować raport.',
-      'Skrót Ctrl+S (Cmd+S) zapisuje ręczną migawkę wersji (snapshot) bez otwierania okna przeglądarki.',
+      'Skrót Ctrl+S (Cmd+S) zapisuje wersję, do której wrócisz z menu projektu.',
       'Paleta Ctrl+K rozumie polskie słowa bez diakrytyków i pamięta ostatnio używane polecenia.',
     ],
     actionLabel: 'Otwórz Kontrolę jakości (QA)',
@@ -112,7 +111,7 @@ export const GUIDE_TOUR_STEPS: GuideTourStep[] = [
     tips: [
       'Nazwy plików poprawnie zamieniają polskie znaki (np. „łapy-oczyszczenia-zwiastun-pl”).',
       'W oknie Eksportu widzisz szacowany rozmiar pliku WAV oraz ostrzeżenie, gdy zakres In/Out jest odwrócony.',
-      'Aby zarchiwizować cały projekt z nagraniami audio, użyj eksportu .ZIP w oknie „Projekty”.',
+      'Aby zarchiwizować cały projekt z nagraniami audio, wybierz „Pobierz kopię” w menu projektu.',
     ],
     actionLabel: 'Otwórz okno Eksportu',
     actionTarget: { kind: 'modal', modal: 'export' },
@@ -129,7 +128,6 @@ export const WHATS_NEW_GROUPS: WhatsNewGroup[] = [
     items: [
       'Osobny projekt „Łapy Oczyszczenia — Zwiastun (PL)” z wyciszonym podglądem YouTube (w kodzie i w Supabase).',
       'Tryb jakości podglądu (Auto / Płynny / Pełny) — naprawia 2 FPS przy 4K, eksport bez zmian w 100% jakości.',
-      'Polskie nazwy serii wszędzie w UI: Łapy Oczyszczenia, Hotel Hazbin, Piekielny Szef.',
     ],
   },
   {
@@ -164,7 +162,7 @@ export const WHATS_NEW_GROUPS: WhatsNewGroup[] = [
       'Obsada: wyszukiwarka, sortowanie, Paczka roli (.txt), „Obsada na Discorda” i „Wycisz/Odmutuj wszystkie”.',
       'QA: nowe reguły TOO_LONG_LINE i WHITESPACE_ISSUE, filtry ważności, wyszukiwarka, „Kopiuj raport QA” i klikalny chip QA w nagłówku.',
       'Inbox zgłoszeń: wyszukiwarka, filtr roli, eksport zgłoszeń do .CSV (Excel/Sheets).',
-      'Paleta Ctrl+K: 10+ nowych komend + sekcja „Ostatnio używane” + skrót Ctrl+S na migawkę wersji.',
+      'Paleta Ctrl+K: 10+ nowych komend + sekcja „Ostatnio używane” + skrót Ctrl+S na zapis wersji.',
     ],
   },
   {
@@ -186,7 +184,7 @@ export const TOP_SHORTCUTS_CHEATSHEET: Array<{ keys: string; desc: string }> = [
   { keys: 'T', desc: 'Teleprompter (1 długie nagranie)' },
   { keys: 'Shift + N', desc: 'Skocz do następnej nienagranej kwestii' },
   { keys: 'Ctrl + K', desc: 'Paleta poleceń (bez polskich znaków)' },
-  { keys: 'Ctrl + S', desc: 'Zapisz migawkę wersji (snapshot)' },
+  { keys: 'Ctrl + S', desc: 'Zapisz wersję projektu' },
   { keys: 'Ctrl + E', desc: 'Otwórz okno Eksportu' },
   { keys: 'S / Ctrl + B', desc: 'Podziel kwestię na kursorze (Split)' },
   { keys: 'Ctrl + Scroll', desc: 'Zoom osi czasu (zwykły scroll = poziomo)' },

@@ -99,7 +99,7 @@ describe('Groq Whisper segment normalization', () => {
     assert.equal(normalizeGroqMimeType('audio/aac'), 'audio/wav');
 
     // Transcoded video files must lose .mkv / .mov / .avi and match audio/wav payload
-    assert.equal(buildGroqSafeAudioFilename('audio/wav', 'Hazbin.Hotel.S01E01.mkv'), 'Hazbin-Hotel-S01E01.wav');
+    assert.equal(buildGroqSafeAudioFilename('audio/wav', 'Paws.Pilot.S01E01.mkv'), 'Paws-Pilot-S01E01.wav');
     assert.equal(buildGroqSafeAudioFilename('audio/wav', 'klip z telefonu.mov'), 'klip-z-telefonu.wav');
     assert.equal(buildGroqSafeAudioFilename('audio/mp3', 'voice.mp3'), 'voice.mp3');
     assert.equal(buildGroqSafeAudioFilename('audio/x-m4a', 'sample.m4a'), 'sample.m4a');

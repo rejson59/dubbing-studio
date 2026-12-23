@@ -157,7 +157,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
   const tabs: Array<{ id: InspectorTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'cue', label: 'Kwestia', icon: Mic },
-    { id: 'fx', label: 'DSP', icon: Wand2 },
+    { id: 'fx', label: 'Głos', icon: Wand2 },
     { id: 'mixer', label: 'Mikser', icon: Sliders },
     { id: 'sfx', label: 'SFX', icon: Sparkles },
   ];
@@ -218,10 +218,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   };
 
   return (
-    <aside className="flex h-full min-h-0 flex-col bg-[#120b0d]">
+    <aside className="flex h-full min-h-0 flex-col bg-[var(--bg-panel)]">
       {/* macOS Icon-Only Segmented Pill Tab Control */}
       <div className="shrink-0 p-2.5 pb-2">
-        <div className="grid grid-cols-4 gap-0.5 rounded-full bg-white/[0.045] p-1 ring-1 ring-white/[0.06]">
+        <div className="grid grid-cols-4 gap-0.5 rounded-2xl bg-overlay/[0.045] p-1 ring-1 ring-overlay/[0.06]">
           {tabs.map((t) => {
             const Icon = t.icon;
             const active = tab === t.id;
@@ -229,16 +229,15 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               <button
                 key={t.id}
                 onClick={() => onTabChange(t.id)}
-                title={t.label}
-                aria-label={t.label}
                 aria-pressed={active}
-                className={`flex items-center justify-center rounded-full py-1.5 transition ${
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[12px] font-semibold transition ${
                   active
-                    ? 'bg-[#b6434c] text-white shadow-[0_4px_14px_-4px_rgba(182,67,76,0.75)]'
-                    : 'text-[#b8a3a6] hover:bg-white/[0.05] hover:text-white'
+                    ? 'bg-[var(--accent)] text-white shadow-[0_4px_14px_-4px_rgba(182,67,76,0.75)]'
+                    : 'text-[var(--text-secondary)] hover:bg-overlay/[0.05] hover:text-[var(--text-primary)]'
                 }`}
               >
                 <Icon className="h-4 w-4" />
+                {t.label}
               </button>
             );
           })}
@@ -250,7 +249,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         {/* === TAB 1: CUE / TAKES === */}
         {tab === 'cue' &&
           (!selectedCue ? (
-            <div className="rounded-xl border border-dashed border-white/[0.085] p-5 text-center text-[#a1a1aa]">
+            <div className="rounded-xl border border-dashed border-overlay/[0.085] p-5 text-center text-[var(--text-secondary)]">
               Kliknij kwestię na osi czasu lub w scenariuszu, aby ją edytować i nagrywać duble.
             </div>
           ) : (
@@ -261,8 +260,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     className="h-3 w-3 rounded-full"
                     style={{ backgroundColor: activeChar?.color ?? '#f4f4f5' }}
                   />
-                  <span className="font-bold text-white">{activeChar?.name ?? 'Postać'}</span>
-                  <span className="font-mono-tabular text-[10px] text-[#7a7a85]">
+                  <span className="font-bold text-[var(--text-primary)]">{activeChar?.name ?? 'Postać'}</span>
+                  <span className="font-mono-tabular text-[12px] text-[var(--text-muted)]">
                     {selectedCue.startSec.toFixed(2)}s · {getCueEffectiveDuration(selectedCue).toFixed(2)}s
                   </span>
                 </div>
@@ -273,7 +272,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   className={`flex h-7 w-7 items-center justify-center rounded-full border transition ${
                     selectedCue.locked
                       ? 'border-amber-400/50 bg-amber-400/15 text-amber-300'
-                      : 'border-[#382228] text-[#a1a1aa] hover:bg-white/[0.06] hover:text-white'
+                      : 'border-[var(--border-strong)] text-[var(--text-secondary)] hover:bg-overlay/[0.06] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {selectedCue.locked ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
@@ -289,8 +288,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   aria-label={isRecording ? 'Zatrzymaj nagrywanie' : 'Nagraj dubel'}
                   className={`flex h-9 items-center justify-center rounded-xl transition disabled:opacity-40 ${
                     isRecording
-                      ? 'bg-[#e11d48] text-white shadow-[0_0_20px_rgba(244,63,94,0.45)]'
-                      : 'border border-[#e11d48]/50 bg-[#e11d48]/15 text-[#fecdd3] hover:bg-[#e11d48]/28'
+                      ? 'bg-[var(--accent)] text-white shadow-[0_0_20px_rgba(244,63,94,0.45)]'
+                      : 'border border-[var(--accent)]/50 bg-[var(--accent)]/15 text-[var(--accent-ink)] hover:bg-[var(--accent)]/28'
                   }`}
                 >
                   <Mic className="h-4 w-4" />
@@ -299,7 +298,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   onClick={() => onPreviewCue(selectedCue.id)}
                   title="Odsłuchaj aktywną kwestię"
                   aria-label="Odsłuchaj kwestię"
-                  className="flex h-9 items-center justify-center rounded-xl border border-white/[0.08] bg-[#1b1114] text-[#dc717a] transition hover:border-[#dc717a]/60 hover:bg-white/[0.07]"
+                  className="flex h-9 items-center justify-center rounded-xl border border-overlay/[0.08] bg-[var(--bg-card)] text-[var(--accent-text)] transition hover:border-[var(--accent)]/60 hover:bg-overlay/[0.07]"
                 >
                   <Play className="h-4 w-4 fill-current" />
                 </button>
@@ -308,7 +307,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   disabled={selectedCue.locked}
                   title="Wgraj plik audio jako dubel"
                   aria-label="Wgraj plik audio"
-                  className="flex h-9 items-center justify-center rounded-xl border border-white/[0.08] bg-[#1b1114] text-[#e4e4e7] transition hover:border-[#dc717a]/60 hover:bg-white/[0.07] disabled:opacity-40"
+                  className="flex h-9 items-center justify-center rounded-xl border border-overlay/[0.08] bg-[var(--bg-card)] text-[var(--text-primary)] transition hover:border-[var(--accent)]/60 hover:bg-overlay/[0.07] disabled:opacity-40"
                 >
                   <Upload className="h-4 w-4" />
                 </button>
@@ -326,9 +325,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </div>
 
               {/* Multi-Take Selector (collapsible CapCut-style section) */}
-              <details open className="group rounded-xl border border-white/[0.06] bg-[#1c1215] p-2.5">
+              <details open className="group rounded-xl border border-overlay/[0.06] bg-[var(--bg-card)] p-2.5">
                 <summary className="mb-1.5 flex cursor-pointer list-none items-center justify-between">
-                  <span className="text-[11px] font-semibold text-[#d4d4d8]">
+                  <span className="text-[12px] font-semibold text-[var(--text-secondary)]">
                     Duble ({selectedCue.takes.length})
                   </span>
                   {activeTake && (
@@ -340,14 +339,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       }}
                       title="Auto-trim ciszy na początku i końcu dubla"
                       aria-label="Auto-trim ciszy"
-                      className="flex h-6 w-6 items-center justify-center rounded-full border border-[#dc717a]/40 bg-[#dc717a]/12 text-[#dc717a] transition hover:bg-[#dc717a]/25"
+                      className="flex h-6 w-6 items-center justify-center rounded-full border border-[var(--accent)]/40 bg-[var(--accent-hover)]/12 text-[var(--accent-text)] transition hover:bg-[var(--accent-hover)]/25"
                     >
                       <Scissors className="h-3 w-3" />
                     </button>
                   )}
                 </summary>
                 {selectedCue.takes.length === 0 ? (
-                  <div className="text-[11px] text-[#7a7a85]">Brak własnych dubli — aktywny głos podglądu demo.</div>
+                  <div className="text-[12px] text-[var(--text-muted)]">Brak własnych dubli — aktywny głos podglądu demo.</div>
                 ) : (
                   <div className="space-y-1">
                     {selectedCue.takes.map((t) => {
@@ -356,7 +355,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         <div
                           key={t.id}
                           className={`flex items-center justify-between rounded-lg border px-2 py-1.5 ${
-                            active ? 'border-[#dc717a] bg-[#e11d48]/16' : 'border-white/[0.065] bg-white/[0.02]'
+                            active ? 'border-[var(--accent)] bg-[var(--accent)]/16' : 'border-overlay/[0.065] bg-overlay/[0.02]'
                           }`}
                         >
                           <button
@@ -365,13 +364,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                           >
                             <span
                               className={`flex h-4 w-4 items-center justify-center rounded-full border ${
-                                active ? 'border-[#dc717a] bg-[#f4f4f5] text-[#080405]' : 'border-white/25'
+                                active ? 'border-[var(--accent)] bg-[var(--text-primary)] text-[var(--bg-canvas)]' : 'border-overlay/25'
                               }`}
                             >
                               {active && <Check className="h-2.5 w-2.5" />}
                             </span>
-                            <span className="font-semibold text-white">{t.label}</span>
-                            <span className="font-mono-tabular text-[10px] text-[#9ca3af]">{t.durationSec.toFixed(2)}s</span>
+                            <span className="font-semibold text-[var(--text-primary)]">{t.label}</span>
+                            <span className="font-mono-tabular text-[12px] text-[var(--text-secondary)]">{t.durationSec.toFixed(2)}s</span>
                           </button>
                           <button
                             onClick={() =>
@@ -382,7 +381,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                               })
                             }
                             className={`rounded p-1 transition ${
-                              t.starred ? 'text-amber-300' : 'text-[#6b6b76] hover:text-amber-200'
+                              t.starred ? 'text-amber-300' : 'text-[var(--text-muted)] hover:text-amber-200'
                             }`}
                             title={t.starred ? 'Usuń gwiazdkę' : 'Oznacz jako najlepszy dubel'}
                             aria-label="Oznacz jako najlepszy dubel"
@@ -391,7 +390,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                           </button>
                           <button
                             onClick={() => onDeleteTake(selectedCue.id, t.id)}
-                            className="rounded p-1 text-[#7a7a85] hover:bg-red-500/15 hover:text-red-400"
+                            className="rounded p-1 text-[var(--text-muted)] hover:bg-red-500/15 hover:text-red-400"
                             aria-label="Usuń dubel"
                           >
                             <Trash2 className="h-3 w-3" />
@@ -406,12 +405,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               {/* Speaker & Emotion */}
               <div className="grid grid-cols-2 gap-2">
                 <label className="block">
-                  <span className="mb-1 block text-[10px] font-semibold uppercase text-[#a1a1aa]">Postać</span>
+                  <span className="mb-1 block text-[12px] font-semibold uppercase text-[var(--text-secondary)]">Postać</span>
                   <select
                     value={selectedCue.characterId}
                     disabled={selectedCue.locked}
                     onChange={(e) => onUpdateCue(selectedCue.id, { characterId: e.target.value })}
-                    className="w-full rounded-lg border border-white/[0.08] bg-[#1b1114] px-2 py-1.5 text-xs text-white focus:border-[#dc717a] focus:outline-none disabled:opacity-40"
+                    className="w-full rounded-lg border border-overlay/[0.08] bg-[var(--bg-card)] px-2 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-40"
                   >
                     {project.characters.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -421,12 +420,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   </select>
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[10px] font-semibold uppercase text-[#a1a1aa]">Emocja</span>
+                  <span className="mb-1 block text-[12px] font-semibold uppercase text-[var(--text-secondary)]">Emocja</span>
                   <select
                     value={selectedCue.emotion}
                     disabled={selectedCue.locked}
                     onChange={(e) => onUpdateCue(selectedCue.id, { emotion: e.target.value as CueEmotion })}
-                    className="w-full rounded-lg border border-white/[0.08] bg-[#1b1114] px-2 py-1.5 text-xs text-white focus:border-[#dc717a] focus:outline-none disabled:opacity-40"
+                    className="w-full rounded-lg border border-overlay/[0.08] bg-[var(--bg-card)] px-2 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-40"
                   >
                     {EMOTIONS.map((em) => (
                       <option key={em.id} value={em.id}>
@@ -440,12 +439,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               {/* Dialogue Text */}
               <label className="block">
                 <div className="mb-1 flex items-center justify-between">
-                  <span className="text-[10px] font-semibold uppercase text-[#a1a1aa]">Tekst kwestii</span>
+                  <span className="text-[12px] font-semibold uppercase text-[var(--text-secondary)]">Tekst kwestii</span>
                   <span
-                    className={`font-mono-tabular text-[10px] ${
+                    className={`font-mono-tabular text-[12px] ${
                       computeCps(selectedCue.text, getCueEffectiveDuration(selectedCue)) > HIGH_CPS_THRESHOLD
                         ? 'text-amber-400'
-                        : 'text-[#7a7a85]'
+                        : 'text-[var(--text-muted)]'
                     }`}
                   >
                     {computeCps(selectedCue.text, getCueEffectiveDuration(selectedCue))} zn./s
@@ -456,9 +455,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   value={selectedCue.text}
                   disabled={selectedCue.locked}
                   onChange={(e) => onUpdateCue(selectedCue.id, { text: e.target.value })}
-                  className="w-full rounded-xl border border-white/[0.08] bg-[#201418] p-2 text-xs text-white focus:border-[#dc717a] focus:outline-none disabled:opacity-40"
+                  className="w-full rounded-xl border border-overlay/[0.08] bg-[var(--bg-elevated)] p-2 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-40"
                 />
-                <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5 text-[10px] text-[#7a7a85]">
+                <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5 text-[12px] text-[var(--text-muted)]">
                   <span className="font-mono-tabular">
                     {countWords(selectedCue.text)} słów · {selectedCue.text.trim().length} zn.
                   </span>
@@ -472,7 +471,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                               text: normalizePolishDialogueTypography(selectedCue.text),
                             })
                           }
-                          className="rounded border border-white/[0.1] bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-semibold text-[#e8d4d7] hover:border-[#dc717a]"
+                          className="rounded border border-overlay/[0.1] bg-overlay/[0.04] px-1.5 py-0.5 text-[12px] font-semibold text-[var(--accent-ink)] hover:border-[var(--accent)]"
                           title="Usuń podwójne spacje i odstępy przed interpunkcją"
                         >
                           Wyczyść spacje
@@ -487,7 +486,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                               onUpdateCue(selectedCue.id, { text: `${parts[0]}\n${parts[1]}` });
                             }
                           }}
-                          className="flex items-center gap-0.5 rounded border border-amber-400/35 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200 hover:bg-amber-500/20"
+                          className="flex items-center gap-0.5 rounded border border-amber-400/35 bg-amber-500/10 px-1.5 py-0.5 text-[12px] font-semibold text-amber-200 hover:bg-amber-500/20"
                           title="Złam długą kwestię na dwie naturalne linie napisów"
                         >
                           <Scissors className="h-2.5 w-2.5" /> Złam na 2 linie
@@ -500,7 +499,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
               {/* Alt language */}
               <label className="block">
-                <span className="mb-1 block text-[10px] font-semibold uppercase text-[#a1a1aa]">
+                <span className="mb-1 block text-[12px] font-semibold uppercase text-[var(--text-secondary)]">
                   Drugi język ({project.altLanguageCode.toUpperCase()})
                 </span>
                 <input
@@ -509,15 +508,15 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   disabled={selectedCue.locked}
                   placeholder="Opcjonalne tłumaczenie do dual-SRT…"
                   onChange={(e) => onUpdateCue(selectedCue.id, { textAlt: e.target.value })}
-                  className="w-full rounded-lg border border-white/[0.08] bg-[#201418] px-2 py-1.5 text-xs text-white focus:border-[#dc717a] focus:outline-none disabled:opacity-40"
+                  className="w-full rounded-lg border border-overlay/[0.08] bg-[var(--bg-elevated)] px-2 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-40"
                 />
               </label>
 
               {/* Timing / Trim / Fade */}
-              <div className="space-y-2 rounded-xl border border-white/[0.06] bg-[#1c1215] p-2.5">
+              <div className="space-y-2 rounded-xl border border-overlay/[0.06] bg-[var(--bg-card)] p-2.5">
                 <div className="grid grid-cols-2 gap-2">
                   <label>
-                    <span className="mb-1 block text-[10px] text-[#a1a1aa]">Start (s)</span>
+                    <span className="mb-1 block text-[12px] text-[var(--text-secondary)]">Start (s)</span>
                     <input
                       type="number"
                       step={0.1}
@@ -525,11 +524,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       disabled={selectedCue.locked}
                       value={Number(selectedCue.startSec.toFixed(2))}
                       onChange={(e) => onUpdateCue(selectedCue.id, { startSec: Math.max(0, Number(e.target.value) || 0) })}
-                      className="font-mono-tabular w-full rounded-lg border border-white/[0.08] bg-[#120b0d] px-2 py-1 text-white"
+                      className="font-mono-tabular w-full rounded-lg border border-overlay/[0.08] bg-[var(--bg-panel)] px-2 py-1 text-[var(--text-primary)]"
                     />
                   </label>
                   <label>
-                    <span className="mb-1 block text-[10px] text-[#a1a1aa]">Czas trwania (s)</span>
+                    <span className="mb-1 block text-[12px] text-[var(--text-secondary)]">Czas trwania (s)</span>
                     <input
                       type="number"
                       step={0.1}
@@ -537,15 +536,15 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       disabled={selectedCue.locked}
                       value={Number(selectedCue.durationSec.toFixed(2))}
                       onChange={(e) => onUpdateCue(selectedCue.id, { durationSec: Math.max(0.3, Number(e.target.value) || 0.3) })}
-                      className="font-mono-tabular w-full rounded-lg border border-white/[0.08] bg-[#120b0d] px-2 py-1 text-white"
+                      className="font-mono-tabular w-full rounded-lg border border-overlay/[0.08] bg-[var(--bg-panel)] px-2 py-1 text-[var(--text-primary)]"
                     />
                   </label>
                 </div>
 
                 <label className="block">
-                  <div className="flex justify-between text-[10px] text-[#a1a1aa]">
+                  <div className="flex justify-between text-[12px] text-[var(--text-secondary)]">
                     <span>Głośność klipu</span>
-                    <span className="font-mono-tabular text-[#f4f4f5]">{Math.round(selectedCue.clipGain * 100)}%</span>
+                    <span className="font-mono-tabular text-[var(--text-primary)]">{Math.round(selectedCue.clipGain * 100)}%</span>
                   </div>
                   <input
                     type="range"
@@ -560,7 +559,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
                 <div className="grid grid-cols-2 gap-2">
                   <label className="block">
-                    <div className="flex justify-between text-[10px] text-[#a1a1aa]">
+                    <div className="flex justify-between text-[12px] text-[var(--text-secondary)]">
                       <span>Fade In</span>
                       <span className="font-mono-tabular">{selectedCue.fadeInSec.toFixed(2)}s</span>
                     </div>
@@ -575,7 +574,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     />
                   </label>
                   <label className="block">
-                    <div className="flex justify-between text-[10px] text-[#a1a1aa]">
+                    <div className="flex justify-between text-[12px] text-[var(--text-secondary)]">
                       <span>Fade Out</span>
                       <span className="font-mono-tabular">{selectedCue.fadeOutSec.toFixed(2)}s</span>
                     </div>
@@ -593,20 +592,20 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </div>
 
               {/* Review Status & Lip-Sync Auto-Fit */}
-              <div className="space-y-1.5 rounded-xl border border-[#321920] bg-[#180f12] p-2.5">
-                <div className="flex items-center justify-between text-[10px] font-semibold uppercase text-[#b8979c]">
+              <div className="space-y-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] p-2.5">
+                <div className="flex items-center justify-between text-[12px] font-semibold uppercase text-[var(--text-secondary)]">
                   <span>Status kwestii</span>
                   {onAutoFitSpeed && selectedCue.takes.length > 0 && (
                     <button
                       onClick={() => onAutoFitSpeed(selectedCue.id)}
-                      className="rounded border border-[#f4f4f5]/35 bg-[#e11d48]/16 px-1.5 py-0.5 text-[9px] font-bold text-[#f4f4f5] normal-case hover:bg-[#f4f4f5]/22"
+                      className="rounded border border-overlay/35 bg-[var(--accent)]/16 px-1.5 py-0.5 text-[12px] font-bold text-[var(--text-primary)] normal-case hover:bg-[var(--text-primary)]/22"
                       title="Dopasuj tempo dubla do długości okna bez zmiany wysokości głosu"
                     >
                       Auto-Fit tempo
                     </button>
                   )}
                 </div>
-                <div className="grid grid-cols-4 gap-1 text-[10px]">
+                <div className="grid grid-cols-4 gap-1 text-[12px]">
                   {(
                     [
                       { id: 'todo', label: 'Brak' },
@@ -629,8 +628,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                               ? 'border-rose-400/60 bg-rose-500/22 text-rose-200'
                               : st.id === 'review'
                               ? 'border-amber-400/60 bg-amber-500/20 text-amber-200'
-                              : 'border-[#f4f4f5]/45 bg-[#f4f4f5]/16 text-[#f4f4f5]'
-                            : 'border-[#2f171e] bg-transparent text-[#9c7b80] hover:text-white'
+                              : 'border-overlay/45 bg-[var(--text-primary)]/16 text-[var(--text-primary)]'
+                            : 'border-[var(--border-strong)] bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                         }`}
                       >
                         {st.label}
@@ -642,23 +641,23 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
               {/* Notes */}
               <label className="block">
-                <span className="mb-1 block text-[10px] font-semibold uppercase text-[#a1a1aa]">Wskazówka aktorska (Prompter)</span>
+                <span className="mb-1 block text-[12px] font-semibold uppercase text-[var(--text-secondary)]">Wskazówka aktorska (Prompter)</span>
                 <input
                   type="text"
                   value={selectedCue.voiceNote ?? ''}
                   placeholder="Np. cicho, ironicznie, przyspiesz…"
                   onChange={(e) => onUpdateCue(selectedCue.id, { voiceNote: e.target.value })}
-                  className="w-full rounded-lg border border-white/[0.08] bg-[#201418] px-2 py-1.5 text-xs text-white focus:border-[#dc717a] focus:outline-none"
+                  className="w-full rounded-lg border border-overlay/[0.08] bg-[var(--bg-elevated)] px-2 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-[10px] font-semibold uppercase text-[#a1a1aa]">Notatka reżyserska</span>
+                <span className="mb-1 block text-[12px] font-semibold uppercase text-[var(--text-secondary)]">Notatka reżyserska</span>
                 <input
                   type="text"
                   value={selectedCue.collabNote ?? ''}
                   placeholder="Np. powtórzyć końcówkę zdania…"
                   onChange={(e) => onUpdateCue(selectedCue.id, { collabNote: e.target.value })}
-                  className="w-full rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1.5 text-xs text-white focus:border-[#dc717a] focus:outline-none"
+                  className="w-full rounded-lg border border-overlay/[0.08] bg-overlay/[0.03] px-2 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
                 />
               </label>
 
@@ -674,7 +673,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         {/* === TAB 2: VOICE DSP / FX === */}
         {tab === 'fx' &&
           (!selectedCue ? (
-            <div className="rounded-xl border border-dashed border-white/[0.085] p-5 text-center text-[#a1a1aa]">
+            <div className="rounded-xl border border-dashed border-overlay/[0.085] p-5 text-center text-[var(--text-secondary)]">
               Zaznacz kwestię, aby edytować łańcuch DSP i zmianę głosu.
             </div>
           ) : (
@@ -682,7 +681,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <button
                   onClick={() => onUpdateCueFx(selectedCue.id, { bypass: !selectedCue.voiceEffects.bypass })}
-                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold ${
+                  className={`rounded-lg border px-2.5 py-1 text-[12px] font-bold ${
                     selectedCue.voiceEffects.bypass
                       ? 'border-amber-400 bg-amber-400/20 text-amber-300'
                       : 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
@@ -692,7 +691,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 </button>
                 <button
                   onClick={() => onApplyFxToCharacter(selectedCue.characterId, selectedCue.voiceEffects)}
-                  className="rounded-lg border border-[#dc717a]/45 bg-[#dc717a]/12 px-2 py-1 text-[10px] font-semibold text-[#dc717a] hover:bg-[#dc717a]/20"
+                  className="rounded-lg border border-[var(--accent)]/45 bg-[var(--accent-hover)]/12 px-2 py-1 text-[12px] font-semibold text-[var(--accent-text)] hover:bg-[var(--accent-hover)]/20"
                   title="Zastosuj te ustawienia do wszystkich kwestii tej postaci"
                 >
                   Cała postać
@@ -701,7 +700,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
               {/* Built-in Preset Grid */}
               <div>
-                <div className="mb-1.5 text-[10px] font-semibold uppercase text-[#a1a1aa]">Presety głosu (17)</div>
+                <div className="mb-1.5 text-[12px] font-semibold uppercase text-[var(--text-secondary)]">Presety głosu (17)</div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {(Object.keys(VOICE_PRESETS) as VoicePresetId[]).map((id) => {
                     const p = VOICE_PRESETS[id];
@@ -710,10 +709,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       <button
                         key={id}
                         onClick={() => onUpdateCueFx(selectedCue.id, cloneVoicePreset(id))}
-                        className={`rounded-lg border px-2 py-1.5 text-left text-[10px] font-semibold transition ${
+                        className={`rounded-lg border px-2 py-1.5 text-left text-[12px] font-semibold transition ${
                           active
-                            ? 'border-[#dc717a] bg-[#f4f4f5]/16 text-[#f4f4f5]'
-                            : 'border-white/[0.065] bg-[#201418] text-[#d4d4d8] hover:border-[#52525e]'
+                            ? 'border-[var(--accent)] bg-[var(--text-primary)]/16 text-[var(--text-primary)]'
+                            : 'border-overlay/[0.065] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
                         }`}
                         title={p.desc}
                       >
@@ -725,23 +724,23 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </div>
 
               {/* Interactive SVG EQ Curve */}
-              <div className="rounded-xl border border-white/[0.06] bg-[#0e1219] p-2.5">
-                <div className="mb-1 flex items-center justify-between text-[10px] font-semibold text-[#a1a1aa]">
+              <div className="rounded-xl border border-overlay/[0.06] bg-[var(--bg-card)] p-2.5">
+                <div className="mb-1 flex items-center justify-between text-[12px] font-semibold text-[var(--text-secondary)]">
                   <span>Korektor 4-pasmowy (EQ)</span>
                   <button
                     onClick={() => onUpdateCueFx(selectedCue.id, { eqLowDb: 0, eqMidDb: 0, eqHighDb: 0, eqAirDb: 0 })}
-                    className="inline-flex items-center gap-1 text-[#7a7a85] hover:text-white"
+                    className="inline-flex items-center gap-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                   >
                     <RotateCcw className="h-2.5 w-2.5" /> Reset
                   </button>
                 </div>
-                <svg viewBox="0 0 280 64" className="mb-2 h-16 w-full rounded bg-[#090c12]">
-                  <line x1="0" y1="32" x2="280" y2="32" stroke="#391c25" strokeDasharray="3 3" />
-                  <path d={eqPath} fill="none" stroke="#f4f4f5" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-                  <text x="10" y="58" fill="#64748b" fontSize="8">150 Hz</text>
-                  <text x="95" y="58" fill="#64748b" fontSize="8">380 Hz</text>
-                  <text x="165" y="58" fill="#64748b" fontSize="8">3.3 kHz</text>
-                  <text x="236" y="58" fill="#64748b" fontSize="8">Air</text>
+                <svg viewBox="0 0 280 64" className="mb-2 h-16 w-full rounded bg-[var(--bg-panel)]">
+                  <line x1="0" y1="32" x2="280" y2="32" stroke="var(--border-strong)" strokeDasharray="3 3" />
+                  <path d={eqPath} fill="none" stroke="var(--text-primary)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                  <text x="10" y="58" fill="var(--text-muted)" fontSize="12">150 Hz</text>
+                  <text x="95" y="58" fill="var(--text-muted)" fontSize="12">380 Hz</text>
+                  <text x="165" y="58" fill="var(--text-muted)" fontSize="12">3.3 kHz</text>
+                  <text x="236" y="58" fill="var(--text-muted)" fontSize="12">Air</text>
                 </svg>
                 <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
                   {[
@@ -751,9 +750,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     { k: 'eqAirDb' as const, label: 'Powietrze (10k)', min: -6, max: 8 },
                   ].map((b) => (
                     <label key={b.k}>
-                      <div className="flex justify-between text-[10px] text-[#a1a1aa]">
+                      <div className="flex justify-between text-[12px] text-[var(--text-secondary)]">
                         <span>{b.label}</span>
-                        <span className="font-mono-tabular text-white">
+                        <span className="font-mono-tabular text-[var(--text-primary)]">
                           {selectedCue.voiceEffects[b.k] > 0 ? '+' : ''}
                           {selectedCue.voiceEffects[b.k].toFixed(1)} dB
                         </span>
@@ -773,11 +772,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </div>
 
               {/* Pitch / Speed / Gain */}
-              <div className="space-y-2 rounded-xl border border-white/[0.06] bg-[#1c1215] p-2.5">
+              <div className="space-y-2 rounded-xl border border-overlay/[0.06] bg-[var(--bg-card)] p-2.5">
                 <label className="block">
-                  <div className="flex justify-between text-[10px]">
-                    <span className="text-[#a1a1aa]">Wysokość głosu (Pitch OLA)</span>
-                    <span className="font-mono-tabular text-[#f4f4f5]">
+                  <div className="flex justify-between text-[12px]">
+                    <span className="text-[var(--text-secondary)]">Wysokość głosu (Pitch OLA)</span>
+                    <span className="font-mono-tabular text-[var(--text-primary)]">
                       {selectedCue.voiceEffects.pitchSemitones > 0 ? '+' : ''}
                       {selectedCue.voiceEffects.pitchSemitones} półt.
                     </span>
@@ -794,9 +793,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 </label>
 
                 <label className="block">
-                  <div className="flex justify-between text-[10px]">
-                    <span className="text-[#a1a1aa]">Tempo (Speed)</span>
-                    <span className="font-mono-tabular text-[#f4f4f5]">{selectedCue.voiceEffects.speed.toFixed(2)}×</span>
+                  <div className="flex justify-between text-[12px]">
+                    <span className="text-[var(--text-secondary)]">Tempo (Speed)</span>
+                    <span className="font-mono-tabular text-[var(--text-primary)]">{selectedCue.voiceEffects.speed.toFixed(2)}×</span>
                   </div>
                   <input
                     type="range"
@@ -810,9 +809,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 </label>
 
                 <label className="block">
-                  <div className="flex justify-between text-[10px]">
-                    <span className="text-[#a1a1aa]">Wzmocnienie (Pre-Gain)</span>
-                    <span className="font-mono-tabular text-[#f4f4f5]">{selectedCue.voiceEffects.gain.toFixed(2)}×</span>
+                  <div className="flex justify-between text-[12px]">
+                    <span className="text-[var(--text-secondary)]">Wzmocnienie (Pre-Gain)</span>
+                    <span className="font-mono-tabular text-[var(--text-primary)]">{selectedCue.voiceEffects.gain.toFixed(2)}×</span>
                   </div>
                   <input
                     type="range"
@@ -827,14 +826,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </div>
 
               {/* Filter + Echo + Reverb */}
-              <div className="space-y-2 rounded-xl border border-white/[0.06] bg-[#1c1215] p-2.5">
+              <div className="space-y-2 rounded-xl border border-overlay/[0.06] bg-[var(--bg-card)] p-2.5">
                 <div className="grid grid-cols-2 gap-2">
                   <label>
-                    <span className="mb-1 block text-[10px] text-[#a1a1aa]">Filtr charakteru</span>
+                    <span className="mb-1 block text-[12px] text-[var(--text-secondary)]">Filtr charakteru</span>
                     <select
                       value={selectedCue.voiceEffects.filterMode}
                       onChange={(e) => onUpdateCueFx(selectedCue.id, { filterMode: e.target.value as VoiceFilterMode })}
-                      className="w-full rounded-lg border border-white/[0.08] bg-[#120b0d] px-2 py-1 text-white"
+                      className="w-full rounded-lg border border-overlay/[0.08] bg-[var(--bg-panel)] px-2 py-1 text-[var(--text-primary)]"
                     >
                       <option value="none">Brak (naturalny)</option>
                       <option value="phone">Telefon</option>
@@ -845,11 +844,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     </select>
                   </label>
                   <label>
-                    <span className="mb-1 block text-[10px] text-[#a1a1aa]">Przestrzeń (Reverb)</span>
+                    <span className="mb-1 block text-[12px] text-[var(--text-secondary)]">Przestrzeń (Reverb)</span>
                     <select
                       value={selectedCue.voiceEffects.reverbRoom}
                       onChange={(e) => onUpdateCueFx(selectedCue.id, { reverbRoom: e.target.value as ReverbRoom })}
-                      className="w-full rounded-lg border border-white/[0.08] bg-[#120b0d] px-2 py-1 text-white"
+                      className="w-full rounded-lg border border-overlay/[0.08] bg-[var(--bg-panel)] px-2 py-1 text-[var(--text-primary)]"
                     >
                       {(Object.keys(REVERB_ROOMS) as ReverbRoom[]).map((r) => (
                         <option key={r} value={r}>
@@ -861,8 +860,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 </div>
 
                 <label className="block">
-                  <div className="flex justify-between text-[10px]">
-                    <span className="text-[#a1a1aa]">Pogłos (Reverb)</span>
+                  <div className="flex justify-between text-[12px]">
+                    <span className="text-[var(--text-secondary)]">Pogłos (Reverb)</span>
                     <span className="font-mono-tabular">{Math.round(selectedCue.voiceEffects.reverbAmount * 100)}%</span>
                   </div>
                   <input
@@ -877,8 +876,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 </label>
 
                 <label className="block">
-                  <div className="flex justify-between text-[10px]">
-                    <span className="text-[#a1a1aa]">Echo / Delay</span>
+                  <div className="flex justify-between text-[12px]">
+                    <span className="text-[var(--text-secondary)]">Echo / Delay</span>
                     <span className="font-mono-tabular">{Math.round(selectedCue.voiceEffects.echoAmount * 100)}%</span>
                   </div>
                   <input
@@ -892,7 +891,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   />
                 </label>
 
-                <div className="grid grid-cols-2 gap-1.5 pt-1 text-[11px]">
+                <div className="grid grid-cols-2 gap-1.5 pt-1 text-[12px]">
                   {[
                     { k: 'noiseGate' as const, label: 'Bramka szumów' },
                     { k: 'deEsser' as const, label: 'De-Esser (s/sz)' },
@@ -900,12 +899,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     { k: 'normalize' as const, label: 'Wyrównanie RMS' },
                     { k: 'subLayer' as const, label: 'Sub-oktawa (−12)' },
                   ].map((opt) => (
-                    <label key={opt.k} className="flex cursor-pointer items-center gap-1.5 text-[#d4d4d8]">
+                    <label key={opt.k} className="flex cursor-pointer items-center gap-1.5 text-[var(--text-secondary)]">
                       <input
                         type="checkbox"
                         checked={Boolean(selectedCue.voiceEffects[opt.k])}
                         onChange={(e) => onUpdateCueFx(selectedCue.id, { [opt.k]: e.target.checked })}
-                        className="accent-[#e11d48]"
+                        className="accent-[var(--accent)]"
                       />
                       <span>{opt.label}</span>
                     </label>
@@ -914,19 +913,19 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </div>
 
               {/* Custom Voice Bank */}
-              <div className="rounded-xl border border-white/[0.06] bg-[#1c1215] p-2.5">
-                <div className="mb-1.5 text-[10px] font-semibold uppercase text-[#a1a1aa]">Twój bank brzmień</div>
+              <div className="rounded-xl border border-overlay/[0.06] bg-[var(--bg-card)] p-2.5">
+                <div className="mb-1.5 text-[12px] font-semibold uppercase text-[var(--text-secondary)]">Twój bank brzmień</div>
                 <div className="flex gap-1.5">
                   <input
                     type="text"
                     value={newPresetName}
                     onChange={(e) => setNewPresetName(e.target.value)}
                     placeholder="Nazwa (np. Szef telefon)…"
-                    className="flex-1 rounded-lg border border-white/[0.08] bg-[#120b0d] px-2 py-1 text-white focus:border-[#dc717a] focus:outline-none"
+                    className="flex-1 rounded-lg border border-overlay/[0.08] bg-[var(--bg-panel)] px-2 py-1 text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
                   />
                   <button
                     onClick={savePreset}
-                    className="flex items-center gap-1 rounded-lg bg-[#f4f4f5] px-2.5 py-1 font-bold text-[#080405]"
+                    className="flex items-center gap-1 rounded-lg bg-[var(--text-primary)] px-2.5 py-1 font-bold text-[var(--bg-canvas)]"
                   >
                     <Save className="h-3 w-3" /> Zapisz
                   </button>
@@ -934,16 +933,16 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 {customPresets.length > 0 && (
                   <div className="mt-2 space-y-1">
                     {customPresets.map((p) => (
-                      <div key={p.id} className="flex items-center justify-between rounded-lg border border-white/[0.065] bg-[#180f12] px-2 py-1">
+                      <div key={p.id} className="flex items-center justify-between rounded-lg border border-overlay/[0.065] bg-[var(--bg-card)] px-2 py-1">
                         <button
                           onClick={() => onUpdateCueFx(selectedCue.id, { ...p.effects })}
-                          className="flex-1 text-left font-medium text-[#e4e4e7] hover:text-[#f4f4f5]"
+                          className="flex-1 text-left font-medium text-[var(--text-primary)] hover:text-[var(--text-primary)]"
                         >
                           {p.name}
                         </button>
                         <button
                           onClick={() => deletePreset(p.id)}
-                          className="p-0.5 text-[#7a7a85] hover:text-red-400"
+                          className="p-0.5 text-[var(--text-muted)] hover:text-red-400"
                           aria-label="Usuń preset"
                         >
                           <Trash2 className="h-3 w-3" />
@@ -960,17 +959,17 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         {tab === 'mixer' && (
           <>
             {/* Master Loudness */}
-            <div className="space-y-2 rounded-xl border border-white/[0.06] bg-[#1c1215] p-2.5">
+            <div className="space-y-2 rounded-xl border border-overlay/[0.06] bg-[var(--bg-card)] p-2.5">
               <div className="flex items-center justify-between gap-1.5">
-                <span className="flex items-center gap-1.5 font-bold text-white">
-                  <Activity className="h-3.5 w-3.5 text-[#dc717a]" />
+                <span className="flex items-center gap-1.5 font-bold text-[var(--text-primary)]">
+                  <Activity className="h-3.5 w-3.5 text-[var(--accent-text)]" />
                   Master & Głośność (LUFS)
                 </span>
                 <div className="flex items-center gap-1">
                   {onAutoMasterScene && (
                     <button
                       onClick={onAutoMasterScene}
-                      className="rounded-md bg-[#f4f4f5] px-2 py-0.5 text-[10px] font-bold text-[#080405] hover:bg-white"
+                      className="rounded-md bg-[var(--text-primary)] px-2 py-0.5 text-[12px] font-bold text-[var(--bg-canvas)] hover:bg-white"
                       title="Wyrównaj głośność wszystkich aktorów, włącz kompresor/de-esser/gate i ustaw -14 LUFS"
                     >
                       Auto-Master
@@ -979,22 +978,22 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   <button
                     onClick={onMeasureLoudness}
                     disabled={measuringLoudness}
-                    className="rounded-md border border-[#dc717a]/50 bg-[#dc717a]/14 px-2 py-0.5 text-[10px] font-bold text-[#f7c8cc] hover:bg-[#dc717a]/24 disabled:opacity-50"
+                    className="rounded-md border border-[var(--accent)]/50 bg-[var(--accent-hover)]/14 px-2 py-0.5 text-[12px] font-bold text-[var(--accent-ink)] hover:bg-[var(--accent-hover)]/24 disabled:opacity-50"
                   >
                     {measuringLoudness ? 'Mierzę…' : 'Zmierz mix'}
                   </button>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 rounded-lg bg-[#0f080a] p-2 font-mono-tabular">
+              <div className="grid grid-cols-2 gap-2 rounded-lg bg-[var(--bg-panel)] p-2 font-mono-tabular">
                 <div>
-                  <div className="text-[9px] uppercase text-[#7a7a85]">Poziom LUFS</div>
-                  <div className="text-sm font-bold text-[#f4f4f5]">
+                  <div className="text-[12px] uppercase text-[var(--text-muted)]">Poziom LUFS</div>
+                  <div className="text-sm font-bold text-[var(--text-primary)]">
                     {loudnessReading ? formatLufs(loudnessReading.lufs) : '—'}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[9px] uppercase text-[#7a7a85]">Peak (dBFS)</div>
+                  <div className="text-[12px] uppercase text-[var(--text-muted)]">Peak (dBFS)</div>
                   <div
                     className={`text-sm font-bold ${
                       loudnessReading && loudnessReading.peakDb > -0.5 ? 'text-red-400' : 'text-emerald-300'
@@ -1006,13 +1005,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </div>
 
               <label className="block">
-                <span className="mb-1 block text-[10px] text-[#a1a1aa]">Cel normalizacji (ITU-R BS.1770)</span>
+                <span className="mb-1 block text-[12px] text-[var(--text-secondary)]">Cel normalizacji (ITU-R BS.1770)</span>
                 <select
                   value={project.targetLufs === null ? 'off' : String(project.targetLufs)}
                   onChange={(e) =>
                     onUpdateProject({ targetLufs: e.target.value === 'off' ? null : Number(e.target.value) })
                   }
-                  className="w-full rounded-lg border border-white/[0.08] bg-[#120b0d] px-2 py-1.5 text-white"
+                  className="w-full rounded-lg border border-overlay/[0.08] bg-[var(--bg-panel)] px-2 py-1.5 text-[var(--text-primary)]"
                 >
                   <option value="-14">−14 LUFS (YouTube / TikTok / Spotify)</option>
                   <option value="-16">−16 LUFS (Podcast / Web)</option>
@@ -1022,9 +1021,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </label>
 
               <label className="block">
-                <div className="flex justify-between text-[10px]">
-                  <span className="text-[#a1a1aa]">Master Gain</span>
-                  <span className="font-mono-tabular text-[#f4f4f5]">{Math.round(project.masterGain * 100)}%</span>
+                <div className="flex justify-between text-[12px]">
+                  <span className="text-[var(--text-secondary)]">Master Gain</span>
+                  <span className="font-mono-tabular text-[var(--text-primary)]">{Math.round(project.masterGain * 100)}%</span>
                 </div>
                 <input
                   type="range"
@@ -1037,27 +1036,27 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 />
               </label>
 
-              <label className="flex cursor-pointer items-center gap-2 pt-0.5 text-[11px] text-[#d4d4d8]">
+              <label className="flex cursor-pointer items-center gap-2 pt-0.5 text-[12px] text-[var(--text-secondary)]">
                 <input
                   type="checkbox"
                   checked={project.demoAudioEnabled}
                   onChange={(e) => onUpdateProject({ demoAudioEnabled: e.target.checked })}
-                  className="accent-[#e11d48]"
+                  className="accent-[var(--accent)]"
                 />
                 <span>Syntetyzuj głos demo dla nienagranych kwestii</span>
               </label>
             </div>
 
             {/* Original Video Audio */}
-            <div className="space-y-2 rounded-xl border border-white/[0.06] bg-[#1c1215] p-2.5">
+            <div className="space-y-2 rounded-xl border border-overlay/[0.06] bg-[var(--bg-card)] p-2.5">
               <div className="flex items-center gap-1.5 font-bold text-cyan-200">
-                <Volume2 className="h-3.5 w-3.5 text-[#dc717a]" />
+                <Volume2 className="h-3.5 w-3.5 text-[var(--accent-text)]" />
                 Oryginalne audio wideo (M&E)
               </div>
               <label className="block">
-                <div className="flex justify-between text-[10px]">
-                  <span className="text-[#a1a1aa]">Głośność oryginału</span>
-                  <span className="font-mono-tabular text-[#dc717a]">{Math.round(project.originalAudio.volume * 100)}%</span>
+                <div className="flex justify-between text-[12px]">
+                  <span className="text-[var(--text-secondary)]">Głośność oryginału</span>
+                  <span className="font-mono-tabular text-[var(--accent-text)]">{Math.round(project.originalAudio.volume * 100)}%</span>
                 </div>
                 <input
                   type="range"
@@ -1069,28 +1068,28 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   className="studio-range studio-range-cyan w-full"
                 />
               </label>
-              <label className="flex cursor-pointer items-center gap-2 text-[11px] text-[#d4d4d8]">
+              <label className="flex cursor-pointer items-center gap-2 text-[12px] text-[var(--text-secondary)]">
                 <input
                   type="checkbox"
                   checked={project.originalAudio.vocalCut}
                   onChange={(e) => onUpdateOrig({ vocalCut: e.target.checked })}
-                  className="accent-[#dc717a]"
+                  className="accent-[var(--accent)]"
                 />
                 <span>Redukcja wokalu (L−R M&E karaoke)</span>
               </label>
-              <label className="flex cursor-pointer items-center gap-2 text-[11px] text-[#d4d4d8]">
+              <label className="flex cursor-pointer items-center gap-2 text-[12px] text-[var(--text-secondary)]">
                 <input
                   type="checkbox"
                   checked={project.originalAudio.duckUnderDub}
                   onChange={(e) => onUpdateOrig({ duckUnderDub: e.target.checked })}
-                  className="accent-[#dc717a]"
+                  className="accent-[var(--accent)]"
                 />
                 <span>Ściszaj oryginał pod dubbingiem (−{project.originalAudio.duckAmountDb} dB)</span>
               </label>
             </div>
 
             {/* Music Bed + Ducking */}
-            <div className="space-y-2 rounded-xl border border-white/[0.06] bg-[#1c1215] p-2.5">
+            <div className="space-y-2 rounded-xl border border-overlay/[0.06] bg-[var(--bg-card)] p-2.5">
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-1.5 font-bold text-emerald-200">
                   <Music className="h-3.5 w-3.5 text-emerald-400" />
@@ -1098,7 +1097,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 </span>
                 <button
                   onClick={() => bgmInputRef.current?.click()}
-                  className="rounded border border-emerald-500/40 bg-emerald-500/12 px-2 py-0.5 text-[10px] font-semibold text-emerald-300"
+                  className="rounded border border-emerald-500/40 bg-emerald-500/12 px-2 py-0.5 text-[12px] font-semibold text-emerald-300"
                 >
                   Wgraj MP3/WAV
                 </button>
@@ -1118,7 +1117,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               <select
                 value={project.music.id}
                 onChange={(e) => onUpdateMusic({ id: e.target.value as BuiltinBgmId })}
-                className="w-full rounded-lg border border-white/[0.08] bg-[#120b0d] px-2 py-1.5 text-white"
+                className="w-full rounded-lg border border-overlay/[0.08] bg-[var(--bg-panel)] px-2 py-1.5 text-[var(--text-primary)]"
               >
                 {BGM_OPTIONS.map((b) => (
                   <option key={b.id} value={b.id}>
@@ -1128,8 +1127,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </select>
 
               <label className="block">
-                <div className="flex justify-between text-[10px]">
-                  <span className="text-[#a1a1aa]">Głośność podkładu</span>
+                <div className="flex justify-between text-[12px]">
+                  <span className="text-[var(--text-secondary)]">Głośność podkładu</span>
                   <span className="font-mono-tabular text-emerald-300">{Math.round(project.music.volume * 100)}%</span>
                 </div>
                 <input
@@ -1143,22 +1142,22 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 />
               </label>
 
-              <label className="flex cursor-pointer items-center gap-2 text-[11px] text-[#d4d4d8]">
+              <label className="flex cursor-pointer items-center gap-2 text-[12px] text-[var(--text-secondary)]">
                 <input
                   type="checkbox"
                   checked={project.music.duckingEnabled}
                   onChange={(e) => onUpdateMusic({ duckingEnabled: e.target.checked })}
-                  className="accent-[#e11d48]"
+                  className="accent-[var(--accent)]"
                 />
                 <span>Automatyczny ducking pod mowę</span>
               </label>
 
               {project.music.duckingEnabled && (
-                <div className="space-y-1.5 rounded-lg bg-[#0f080a] p-2">
+                <div className="space-y-1.5 rounded-lg bg-[var(--bg-panel)] p-2">
                   <svg viewBox="0 0 280 56" className="h-12 w-full">
                     <rect x="42" y="0" width="84" height="56" fill="#dc717a14" />
                     <rect x="174" y="0" width="56" height="56" fill="#dc717a14" />
-                    <path d={duckPreviewPath} fill="none" stroke="#f4f4f5" strokeWidth="2.2" />
+                    <path d={duckPreviewPath} fill="none" stroke="var(--text-primary)" strokeWidth="2.2" />
                     <text x="64" y="50" fill="#dc717a" fontSize="8">mowa</text>
                     <text x="188" y="50" fill="#dc717a" fontSize="8">mowa</text>
                   </svg>
@@ -1173,14 +1172,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                             duckReleaseSec: dp.releaseSec,
                           })
                         }
-                        className="flex-1 rounded border border-[#391c25] bg-[#180b0f] py-1 text-[9px] font-semibold text-[#d4d4d8] hover:border-[#dc717a]"
+                        className="flex-1 rounded border border-[var(--border-strong)] bg-[var(--bg-card)] py-1 text-[12px] font-semibold text-[var(--text-secondary)] hover:border-[var(--accent)]"
                       >
                         {dp.label}
                       </button>
                     ))}
                   </div>
                   <label className="block">
-                    <div className="flex justify-between text-[10px] text-[#a1a1aa]">
+                    <div className="flex justify-between text-[12px] text-[var(--text-secondary)]">
                       <span>Głębokość ściszenia</span>
                       <span className="font-mono-tabular">−{project.music.duckAmountDb} dB</span>
                     </div>
@@ -1203,26 +1202,26 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         {/* === TAB 4: SFX PADS === */}
         {tab === 'sfx' && (
           <>
-            <p className="text-[11px] text-[#a1a1aa]">
-              Kliknij pad, aby odsłuchać, lub <strong className="text-white">+ Oś</strong>, aby wrzucić efekt dźwiękowy w miejscu kursora.
+            <p className="text-[12px] text-[var(--text-secondary)]">
+              Kliknij pad, aby odsłuchać, lub <strong className="text-[var(--text-primary)]">+ Oś</strong>, aby wrzucić efekt dźwiękowy w miejscu kursora.
             </p>
             <div className="grid grid-cols-2 gap-2">
               {SFX_PADS.map((pad) => (
                 <div
                   key={pad.id}
-                  className="flex flex-col gap-1.5 rounded-xl border bg-[#1c1215] p-2"
+                  className="flex flex-col gap-1.5 rounded-xl border bg-[var(--bg-card)] p-2"
                   style={{ borderColor: `${pad.color}55` }}
                 >
                   <button
                     onClick={() => onPreviewSfx(pad.id)}
-                    className="flex items-center gap-1.5 text-left font-bold text-white hover:brightness-125"
+                    className="flex items-center gap-1.5 text-left font-bold text-[var(--text-primary)] hover:brightness-125"
                   >
                     <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: pad.color }} />
                     <span className="truncate">{pad.label}</span>
                   </button>
                   <button
                     onClick={() => onAddBuiltinSfx(pad.id, pad.label)}
-                    className="rounded-lg py-1 text-[10px] font-bold text-[#080405] hover:brightness-110"
+                    className="rounded-lg py-1 text-[12px] font-bold text-[#080405] hover:brightness-110"
                     style={{ backgroundColor: pad.color }}
                   >
                     + Wrzuć na oś
@@ -1233,7 +1232,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
             <button
               onClick={() => sfxInputRef.current?.click()}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[#4a2530] bg-[#180b0f] py-3 font-semibold text-[#e4e4e7] hover:border-[#dc717a] hover:text-[#f4f4f5]"
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-card)] py-3 font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)]"
             >
               <Upload className="h-4 w-4" /> Wgraj własny efekt SFX (WAV/MP3)
             </button>

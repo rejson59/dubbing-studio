@@ -2,18 +2,16 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  compareAgainstProfile,
   compareVoiceFeatures,
   computeBarsFromMono,
   computeBestCastAssignment,
   extractVoiceFeatures,
 } from '../src/lib/voiceMatcher.ts';
 import {
-  HAZBIN_ROSTER,
   HELLUVA_ROSTER,
   PAWS_ROSTER,
   getCastingRosterForSeries,
-} from '../src/lib/hazbinRoster.ts';
+} from '../src/lib/castRoster.ts';
 import { getBuiltinCharacterPortraitUrl, inferCharacterKey } from '../src/lib/avatarStore.ts';
 
 /**
@@ -55,6 +53,9 @@ function synthVoice(opts: {
   return out;
 }
 
+/** Made-up voiceprints: the same direction means the same voice. */
+const voiceprint = (angle: number) => Array.from({ length: 256 }, (_, i) => (i === 0 ? Math.cos(angle) : i === 1 ? Math.sin(angle) : 0));
+
 describe('voiceMatcher feature extraction & comparison', () => {
   it('extracts accurate F0 without subharmonic drop for low and high harmonic voices', () => {
     const low = extractVoiceFeatures(synthVoice({ f0Hz: 112, brightness: 0.45 }), 16000);
@@ -67,37 +68,30 @@ describe('voiceMatcher feature extraction & comparison', () => {
     assert.equal(low.mfcc12.length, 12);
   });
 
-  it('scores identical voices (even at different loudness) near 95-100% and far higher than mismatched voices', () => {
-    const refVoice = extractVoiceFeatures(synthVoice({ f0Hz: 185, brightness: 0.72, gain: 0.85 }), 16000);
-    const sameQuiet = extractVoiceFeatures(synthVoice({ f0Hz: 186, brightness: 0.72, gain: 0.25 }), 16000);
-    const different = extractVoiceFeatures(synthVoice({ f0Hz: 96, brightness: 0.34, vibratoSemitones: 0.1, gain: 0.7 }), 16000);
+  it('gives the same voice a high score at any loudness and a different voice a low one', () => {
+    const voice = (f0Hz: number, brightness: number, gain: number, angle: number) => ({
+      ...extractVoiceFeatures(synthVoice({ f0Hz, brightness, gain }), 16000),
+      voiceprint: voiceprint(angle),
+    });
+    const original = voice(185, 0.72, 0.85, 0);
+    const same = compareVoiceFeatures(voice(186, 0.72, 0.25, 0.3), original)!;
+    const other = compareVoiceFeatures(voice(96, 0.34, 0.7, 1.2), original)!;
 
-    const highMatch = compareVoiceFeatures(sameQuiet, refVoice);
-    const lowMatch = compareVoiceFeatures(different, refVoice);
+    assert.ok(same.overall >= 90, `same voice: ${same.overall}%`);
+    assert.ok(other.overall < 40, `different voice: ${other.overall}%`);
+    assert.ok(other.suggestedFx.pitchSemitones > 6, 'suggests raising the low voice');
+    assert.ok(other.cautions!.length > 0);
 
-    assert.equal(highMatch.mode, 'sample');
-    assert.ok(highMatch.overall >= 90, `Expected same voice >= 90%, got ${highMatch.overall}%`);
-    assert.ok(highMatch.overall > lowMatch.overall + 30, `Expected clear separation (${highMatch.overall} vs ${lowMatch.overall})`);
-    assert.ok(lowMatch.suggestedFx.pitchSemitones > 6, 'Should suggest shifting low voice upward toward 185 Hz');
+    const lower = voice(160, 0.72, 0.5, 0.3);
+    const natural = compareVoiceFeatures(lower, original, 'clean', { strategy: 'natural' })!;
+    const withFx = compareVoiceFeatures(lower, original, 'clean', { strategy: 'with_fx' })!;
+    assert.ok(withFx.overall > natural.overall);
   });
 
-  it('computes preliminary profile scores against Hazbin Hotel roster templates', () => {
-    const alastor = HAZBIN_ROSTER.find((c) => c.key === 'alastor')!;
-    const niffty = HAZBIN_ROSTER.find((c) => c.key === 'niffty')!;
-    const husk = HAZBIN_ROSTER.find((c) => c.key === 'husk')!;
-
-    const baritone = extractVoiceFeatures(synthVoice({ f0Hz: 108, brightness: 0.36 }), 16000);
-    const soprano = extractVoiceFeatures(synthVoice({ f0Hz: 335, brightness: 0.84, vibratoSemitones: 2.0 }), 16000);
-
-    const huskFit = compareAgainstProfile(baritone, husk);
-    const nifftyMismatch = compareAgainstProfile(baritone, niffty);
-    const nifftyFit = compareAgainstProfile(soprano, niffty);
-    const alastorProfile = compareAgainstProfile(baritone, alastor);
-
-    assert.equal(huskFit.mode, 'profile');
-    assert.ok(huskFit.overall > nifftyMismatch.overall + 25, `Baritone should fit Husk (${huskFit.overall}%) >> Niffty (${nifftyMismatch.overall}%)`);
-    assert.ok(nifftyFit.overall > huskFit.overall - 20 && nifftyFit.overall >= 70, `Soprano should fit Niffty well, got ${nifftyFit.overall}%`);
-    assert.ok(alastorProfile.overall >= 0 && alastorProfile.overall <= 100);
+  it('has no score when either recording was not measured', () => {
+    const plain = extractVoiceFeatures(synthVoice({ f0Hz: 185 }), 16000);
+    assert.equal(compareVoiceFeatures(plain, { ...plain, voiceprint: voiceprint(0) }), null);
+    assert.equal(compareVoiceFeatures({ ...plain, voiceprint: voiceprint(0) }, plain), null);
   });
 
   it('finds exact optimal 1-to-1 casting assignment across collaborators', () => {
@@ -105,12 +99,9 @@ describe('voiceMatcher feature extraction & comparison', () => {
       overall,
       pitchScore: overall,
       timbreScore: overall,
-      rangeScore: overall,
       brightnessScore: overall,
-      dynamicsScore: overall,
       pitchDiffSemitones: 0,
       confidence: 'high' as const,
-      mode: 'sample' as const,
       verdict: 'test',
       suggestedFx: { pitchSemitones: 0, eqLowDb: 0, eqHighDb: 0, presetId: 'clean' as const },
     });
@@ -121,22 +112,22 @@ describe('voiceMatcher feature extraction & comparison', () => {
       { id: 'u3', name: 'Celina' },
     ];
     const chars = [
-      { key: 'alastor', name: 'Alastor' },
-      { key: 'charlie', name: 'Charlie' },
-      { key: 'husk', name: 'Husk' },
+      { key: 'rico', name: 'Rico' },
+      { key: 'ivy', name: 'Ivy' },
+      { key: 'sox', name: 'Sox' },
     ];
     const matrix = {
-      u1: { alastor: mkScore(40), charlie: mkScore(92), husk: mkScore(20) },
-      u2: { alastor: mkScore(88), charlie: mkScore(35), husk: mkScore(60) },
-      u3: { alastor: mkScore(55), charlie: mkScore(89), husk: mkScore(84) },
+      u1: { rico: mkScore(40), ivy: mkScore(92), sox: mkScore(20) },
+      u2: { rico: mkScore(88), ivy: mkScore(35), sox: mkScore(60) },
+      u3: { rico: mkScore(55), ivy: mkScore(89), sox: mkScore(84) },
     };
 
     const assigned = computeBestCastAssignment(collaborators, chars, matrix);
     assert.equal(assigned.length, 3);
     const byCollab = new Map(assigned.map((a) => [a.collaboratorId, a.characterKey]));
-    assert.equal(byCollab.get('u1'), 'charlie');
-    assert.equal(byCollab.get('u2'), 'alastor');
-    assert.equal(byCollab.get('u3'), 'husk');
+    assert.equal(byCollab.get('u1'), 'ivy');
+    assert.equal(byCollab.get('u2'), 'rico');
+    assert.equal(byCollab.get('u3'), 'sox');
   });
 
   it('computes normalized waveform bars safely for empty and active buffers', () => {
@@ -148,42 +139,14 @@ describe('voiceMatcher feature extraction & comparison', () => {
   });
 
   it('provides full casting rosters for all 3 series and official Paws of Purity wiki portraits', () => {
-    assert.equal(getCastingRosterForSeries('hazbin-hotel').length, HAZBIN_ROSTER.length);
     assert.equal(getCastingRosterForSeries('helluva-boss').length, HELLUVA_ROSTER.length);
     assert.equal(getCastingRosterForSeries('paws-of-purity').length, PAWS_ROSTER.length);
     assert.equal(inferCharacterKey('Blitzø'), 'blitzo');
-    assert.equal(inferCharacterKey('Charlie Morningstar'), 'charlie');
+    assert.equal(inferCharacterKey('Mal'), 'malachi');
     for (const ch of PAWS_ROSTER) {
       const url = getBuiltinCharacterPortraitUrl(ch.key);
       assert.ok(url?.startsWith('https://static.wikia.nocookie.net/'), `Expected wiki URL for ${ch.key}, got ${url}`);
     }
-    assert.equal(getBuiltinCharacterPortraitUrl('Alastor'), undefined);
-  });
-
-  it('scores multi-feature profiles with reasons/cautions and rewards FX strategy on shifted pitch', () => {
-    const lowGravelly = extractVoiceFeatures(
-      synthVoice({ f0Hz: 112, durationSec: 5, sampleRate: 48000, brightness: 0.35, vibratoSemitones: 0.8 }),
-      48000,
-    );
-    const husk = HAZBIN_ROSTER.find((c) => c.key === 'husk')!;
-    const niffty = HAZBIN_ROSTER.find((c) => c.key === 'niffty')!;
-    const natHusk = compareAgainstProfile(lowGravelly, husk, { strategy: 'natural' });
-    const natNiffty = compareAgainstProfile(lowGravelly, niffty, { strategy: 'natural' });
-
-    assert.ok(natHusk.overall > natNiffty.overall + 25, `Expected Husk >> Niffty (${natHusk.overall} vs ${natNiffty.overall})`);
-    assert.ok(typeof natHusk.textureScore === 'number' && typeof natHusk.energyScore === 'number');
-    assert.ok((natHusk.reasons?.length ?? 0) > 0);
-    assert.equal(natHusk.matchStrategy, 'natural');
-
-    // Voice ~3 semitones below Charlie's min should score higher with FX pitch flexibility
-    const borderline = extractVoiceFeatures(
-      synthVoice({ f0Hz: 178, durationSec: 4.5, sampleRate: 48000, brightness: 0.72 }),
-      48000,
-    );
-    const charlie = HAZBIN_ROSTER.find((c) => c.key === 'charlie')!;
-    const nat = compareAgainstProfile(borderline, charlie, { strategy: 'natural' });
-    const fx = compareAgainstProfile(borderline, charlie, { strategy: 'with_fx' });
-    assert.ok(fx.overall >= nat.overall, `Expected with_fx >= natural (${fx.overall} vs ${nat.overall})`);
-    assert.equal(fx.matchStrategy, 'with_fx');
+    assert.equal(getBuiltinCharacterPortraitUrl('Blitzø'), undefined);
   });
 });

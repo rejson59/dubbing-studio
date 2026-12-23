@@ -1,26 +1,6 @@
 const CUSTOM_AVATAR_STORAGE_KEY = 'haraka_character_avatars_v1';
 
 const NAME_TO_KEY_ALIASES: Record<string, string> = {
-  'charlie morningstar': 'charlie',
-  'charlie': 'charlie',
-  'vaggie': 'vaggie',
-  'angel dust': 'angel-dust',
-  'angel': 'angel-dust',
-  'alastor': 'alastor',
-  'husk': 'husk',
-  'niffty': 'niffty',
-  'sir pentious': 'sir-pentious',
-  'cherri bomb': 'cherri-bomb',
-  'lucifer morningstar': 'lucifer',
-  'lucifer': 'lucifer',
-  'vox': 'vox',
-  'velvette': 'velvette',
-  'valentino': 'valentino',
-  'adam': 'adam',
-  'lute': 'lute',
-  'carmilla carmine': 'carmilla',
-  'carmilla': 'carmilla',
-  'rosie': 'rosie',
   'blitzø': 'blitzo',
   'blitzo': 'blitzo',
   'blitz': 'blitzo',
@@ -45,12 +25,16 @@ const NAME_TO_KEY_ALIASES: Record<string, string> = {
   'ivy': 'ivy',
   'malachi (mal)': 'malachi',
   'malachi': 'malachi',
+  'mal': 'malachi',
   'shiloh moore': 'shiloh',
   'shiloh': 'shiloh',
   'sonya': 'sonya',
   'rico': 'rico',
   'mr. howl': 'mr-howl',
   'mr howl': 'mr-howl',
+  'pan howl (mr. howl)': 'mr-howl',
+  'pan howl': 'mr-howl',
+  'howl': 'mr-howl',
 };
 
 export function inferCharacterKey(nameOrKey: string | null | undefined): string {

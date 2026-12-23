@@ -49,16 +49,16 @@ export const CueCommentsSection: React.FC<CueCommentsSectionProps> = ({
   };
 
   return (
-    <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-3">
+    <div className="rounded-xl border border-overlay/[0.06] bg-overlay/[0.025] p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-[10px] font-semibold tracking-wider uppercase text-[#c7a9ae]">
-          <MessageSquare className="h-3.5 w-3.5 text-[#f43f5e]" />
+        <div className="flex items-center gap-1.5 text-[12px] font-semibold tracking-wider uppercase text-[var(--text-secondary)]">
+          <MessageSquare className="h-3.5 w-3.5 text-[var(--accent-text)]" />
           Komentarze do kwestii
         </div>
         {comments.length > 0 && (
           <span
-            className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${
-              openCount > 0 ? 'bg-[#e11d48]/25 text-[#ffe4e6]' : 'bg-emerald-500/15 text-emerald-300'
+            className={`rounded-full px-1.5 py-0.5 text-[12px] font-bold ${
+              openCount > 0 ? 'bg-[var(--accent)]/25 text-[var(--accent-ink)]' : 'bg-emerald-500/15 text-emerald-300'
             }`}
           >
             {openCount > 0 ? `${openCount} otw.` : 'Wszystkie OK'}
@@ -71,21 +71,21 @@ export const CueCommentsSection: React.FC<CueCommentsSectionProps> = ({
           {comments.map((cm) => (
             <div
               key={cm.id}
-              className={`group rounded-lg border px-2.5 py-1.5 text-[11px] transition ${
+              className={`group rounded-lg border px-2.5 py-1.5 text-[12px] transition ${
                 cm.resolved
-                  ? 'border-white/[0.04] bg-white/[0.015] opacity-60'
-                  : 'border-white/[0.07] bg-[#141418]/85'
+                  ? 'border-overlay/[0.04] bg-overlay/[0.015] opacity-60'
+                  : 'border-overlay/[0.07] bg-[var(--bg-card)]/85'
               }`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 text-[10px]">
-                    <span className="font-semibold text-[#f6d9dc]">{cm.author}</span>
-                    <span className="font-mono-tabular text-[#8b6d72]">
+                  <div className="flex items-center gap-1.5 text-[12px]">
+                    <span className="font-semibold text-[var(--accent-ink)]">{cm.author}</span>
+                    <span className="font-mono-tabular text-[var(--text-muted)]">
                       {new Date(cm.createdAt).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}
                     </span>
                   </div>
-                  <p className={`mt-0.5 leading-snug text-[#f2e8e8] ${cm.resolved ? 'line-through' : ''}`}>
+                  <p className={`mt-0.5 leading-snug text-[var(--text-primary)] ${cm.resolved ? 'line-through' : ''}`}>
                     {cm.text}
                   </p>
                 </div>
@@ -96,7 +96,7 @@ export const CueCommentsSection: React.FC<CueCommentsSectionProps> = ({
                     className={`rounded p-1 transition ${
                       cm.resolved
                         ? 'text-emerald-300 hover:bg-emerald-500/15'
-                        : 'text-[#9b7c82] hover:bg-white/[0.07] hover:text-emerald-300'
+                        : 'text-[var(--text-muted)] hover:bg-overlay/[0.07] hover:text-emerald-300'
                     }`}
                     title={cm.resolved ? 'Otwórz ponownie' : 'Oznacz jako załatwione'}
                   >
@@ -105,7 +105,7 @@ export const CueCommentsSection: React.FC<CueCommentsSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => remove(cm.id)}
-                    className="rounded p-1 text-[#826368] hover:bg-rose-500/15 hover:text-rose-300"
+                    className="rounded p-1 text-[var(--text-muted)] hover:bg-rose-500/15 hover:text-rose-300"
                     title="Usuń komentarz"
                   >
                     <Trash2 className="h-3 w-3" />
@@ -129,13 +129,13 @@ export const CueCommentsSection: React.FC<CueCommentsSectionProps> = ({
             }
           }}
           placeholder="Dodaj uwagę (Enter)…"
-          className="min-w-0 flex-1 rounded-lg border border-white/[0.08] bg-[#0c0c0f] px-2.5 py-1.5 text-[11px] text-[#f4f4f5] placeholder:text-[#7a5d62] focus:border-[#f43f5e] focus:outline-none"
+          className="min-w-0 flex-1 rounded-lg border border-overlay/[0.08] bg-[var(--bg-panel)] px-2.5 py-1.5 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
         />
         <button
           type="button"
           onClick={submit}
           disabled={!draft.trim()}
-          className="flex shrink-0 items-center justify-center rounded-lg bg-[#e11d48] px-2.5 text-[#ffffff] transition hover:brightness-110 disabled:opacity-35"
+          className="flex shrink-0 items-center justify-center rounded-lg bg-[var(--accent)] px-2.5 text-white transition hover:brightness-110 disabled:opacity-35"
           title="Wyślij komentarz"
           aria-label="Wyślij komentarz"
         >

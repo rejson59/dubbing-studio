@@ -10,6 +10,7 @@ import type {
 } from '../types/dubbing';
 import { HARAKA_MEDIA_FUNCTION_URL, SUPABASE_ANON_KEY, SUPABASE_URL } from './supabaseConfig';
 import { mergeProjectsSmart } from './projectMerge';
+import type { RoomSyncSaveResult } from './roomSyncQueue';
 
 export const COLLAB_SESSION_KEY = 'haraka_active_room_session_v1';
 export const COLLAB_NICK_KEY = 'haraka_nickname_v1';
@@ -121,11 +122,9 @@ export function generateAccessCode(): string {
 
 export function generateRoomCode(prefix = 'HRK'): string {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let code = '';
-  for (let i = 0; i < 4; i++) {
-    code += alphabet[Math.floor(Math.random() * alphabet.length)];
-  }
-  return `${prefix}-${code}`;
+  // The alphabet has 32 letters, so the remainder is not biased.
+  const letters = Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => alphabet[n % alphabet.length]);
+  return `${prefix}-${letters.slice(0, 4).join('')}-${letters.slice(4).join('')}`;
 }
 
 export function buildRoomInviteUrl(roomId: string): string {
@@ -157,8 +156,15 @@ export function setRoomCodeInUrl(roomId: string | null): void {
 
 /** Strip heavy local-only video filmstrip base64 thumbnails before syncing JSON to Supabase. */
 export function serializeProjectForCloud(project: DubbingProject): DubbingProject {
+  // The room library and the Discord bot read `name` and `cue.status` for titles and progress.
+  const cues = (project.cues ?? []).map((cue) => ({
+    ...cue,
+    status: cue.reviewStatus === 'approved' ? 'approved' : cue.takes.length > 0 ? 'recorded' : 'todo',
+  }));
   return {
     ...project,
+    ...({ name: project.title } as object),
+    cues,
     video: {
       ...project.video,
       thumbnails: [],
@@ -190,8 +196,8 @@ export function collectProjectAudioIds(project: DubbingProject): Array<{ id: str
   if (project.music.id === 'custom' && project.music.customAudioId) {
     push(project.music.customAudioId, 'music', project.music.customFileName || 'Muzyka');
   }
-  // Only sync standalone audio files (not large video containers used as originalAudio)
-  if (project.originalAudio.audioId && project.originalAudio.audioId !== project.video.videoId) {
+  push(project.video.videoId, 'original', project.video.fileName || 'Film');
+  if (project.originalAudio.audioId) {
     push(project.originalAudio.audioId, 'original', project.video.fileName || 'Oryginał audio');
   }
   return list;
@@ -342,12 +348,14 @@ export async function uploadRoomAudio(
   }
 }
 
+/** The room token travels in headers only: URLs end up in logs and browser history. */
+function mediaHeaders(session: CollabSession, audioId: string): Record<string, string> {
+  return { 'x-room-id': session.roomId, 'x-room-token': session.token, 'x-audio-id': audioId };
+}
+
 export async function downloadRoomAudio(session: CollabSession, audioId: string): Promise<Blob | null> {
   try {
-    const url = `${HARAKA_MEDIA_FUNCTION_URL}?room_id=${encodeURIComponent(session.roomId)}&token=${encodeURIComponent(
-      session.token,
-    )}&audio_id=${encodeURIComponent(audioId)}`;
-    const res = await fetch(url, { method: 'GET' });
+    const res = await fetch(HARAKA_MEDIA_FUNCTION_URL, { method: 'GET', headers: mediaHeaders(session, audioId) });
     if (!res.ok) return null;
     return await res.blob();
   } catch {
@@ -357,10 +365,7 @@ export async function downloadRoomAudio(session: CollabSession, audioId: string)
 
 export async function deleteRoomAudio(session: CollabSession, audioId: string): Promise<void> {
   try {
-    const url = `${HARAKA_MEDIA_FUNCTION_URL}?room_id=${encodeURIComponent(session.roomId)}&token=${encodeURIComponent(
-      session.token,
-    )}&audio_id=${encodeURIComponent(audioId)}`;
-    await fetch(url, { method: 'DELETE' });
+    await fetch(HARAKA_MEDIA_FUNCTION_URL, { method: 'DELETE', headers: mediaHeaders(session, audioId) });
   } catch {
     /* ignore */
   }
@@ -447,14 +452,14 @@ export interface RoomChannelHandle {
   broadcastMediaUploaded: (audioId: string, kind: RoomMediaMeta['kind'], label: string, by: string) => void;
   broadcastCastingUpdated: (action: 'upsert' | 'delete', sampleId: string, by: string) => void;
   broadcastDirectorState: (state: DirectorScreenState) => void;
-  updatePresence: (patch: { view: StudioView; selectedCueId: string | null; recordingCueId?: string | null; isDirector: boolean }) => void;
+  updatePresence: (patch: { view: StudioView; selectedCueId: string | null; recordingCueId?: string | null; isDirector: boolean; projectId?: string }) => void;
   disconnect: () => void;
 }
 
 export function connectRoomChannel(
   session: CollabSession,
   clientId: string,
-  initialPresence: { view: StudioView; selectedCueId: string | null; recordingCueId?: string | null; isDirector: boolean },
+  initialPresence: { view: StudioView; selectedCueId: string | null; recordingCueId?: string | null; isDirector: boolean; projectId?: string },
   callbacks: {
     onPeersChange: (peers: CollabPeer[]) => void;
     onProjectBroadcast: (payload: { project: DubbingProject; version: number; by: string; senderId: string }) => void;
@@ -486,6 +491,7 @@ export function connectRoomChannel(
         selectedCueId: latest.selectedCueId ?? null,
         recordingCueId: latest.recordingCueId ?? null,
         isDirector: Boolean(latest.isDirector),
+        projectId: latest.projectId,
         onlineAt: Number(latest.onlineAt) || Date.now(),
       });
     }
@@ -524,6 +530,7 @@ export function connectRoomChannel(
         view: initialPresence.view,
         selectedCueId: initialPresence.selectedCueId,
         isDirector: initialPresence.isDirector,
+        projectId: initialPresence.projectId,
         onlineAt: Date.now(),
       });
     } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
@@ -574,6 +581,7 @@ export function connectRoomChannel(
         selectedCueId: patch.selectedCueId,
         recordingCueId: patch.recordingCueId ?? null,
         isDirector: patch.isDirector,
+        projectId: patch.projectId,
         onlineAt: Date.now(),
       });
     },
@@ -648,7 +656,7 @@ export async function fetchRoomProject(
     message?: string;
   };
   if (!payload?.ok || !payload.project_json) {
-    return { ok: false, error: payload?.message ?? 'Nie znaleziono projektu w chmurze.' };
+    return { ok: false, error: payload?.message ?? 'Ekipa nie ma tego projektu.' };
   }
   return {
     ok: true,
@@ -659,11 +667,28 @@ export async function fetchRoomProject(
   };
 }
 
+/** Like `fetchRoomProject`, but tells "not in the room yet" apart from a failed request. */
+export async function fetchRoomProjectForSync(
+  session: CollabSession,
+  projectId: string
+): Promise<{ project?: DubbingProject; version?: number }> {
+  const { data, error } = await getSupabase().rpc('haraka_get_room_project', {
+    p_room_id: session.roomId.trim().toUpperCase(),
+    p_token: session.token,
+    p_project_id: projectId,
+  });
+  if (error) throw new Error(error.message);
+  const payload = data as { ok?: boolean; error?: string; message?: string; version?: number; project_json?: DubbingProject };
+  if (payload?.ok && payload.project_json) return { project: payload.project_json, version: payload.version };
+  if (payload?.error === 'not_found') return {};
+  throw new Error(payload?.message ?? 'Nie udało się pobrać odcinka z pokoju.');
+}
+
 export async function saveRoomProjectToLibrary(
   session: CollabSession,
   project: DubbingProject,
   expectedVersion: number | null = null
-): Promise<{ ok: boolean; version?: number; conflict?: boolean; error?: string }> {
+): Promise<RoomSyncSaveResult> {
   const { data, error } = await getSupabase().rpc('haraka_save_room_project', {
     p_room_id: session.roomId.trim().toUpperCase(),
     p_token: session.token,
@@ -673,10 +698,19 @@ export async function saveRoomProjectToLibrary(
     p_updated_by: session.nickname.trim(),
   });
   if (error) return { ok: false, error: error.message };
-  const payload = data as { ok?: boolean; version?: number; conflict?: boolean; message?: string };
+  const payload = data as {
+    ok?: boolean;
+    version?: number;
+    conflict?: boolean;
+    message?: string;
+    error?: string;
+    project_json?: DubbingProject;
+  };
   if (!payload?.ok) {
     return {
       ok: false,
+      unauthorized: payload?.error === 'unauthorized',
+      project: payload?.project_json,
       conflict: Boolean(payload?.conflict),
       version: payload?.version,
       error: payload?.message ?? 'Nie udało się zapisać odcinka do biblioteki pokoju.',
@@ -800,4 +834,46 @@ export async function saveRoomCatalogState(
   const payload = data as { ok?: boolean; message?: string };
   if (!payload?.ok) return { ok: false, error: payload?.message ?? 'Nie udało się zapisać katalogu seriali.' };
   return { ok: true };
+}
+
+export interface RoomProjectVersion {
+  id: number;
+  version: number;
+  name: string;
+  progress_recorded: number;
+  progress_approved: number;
+  progress_total: number;
+  updated_by: string;
+  updated_at: string;
+}
+
+export async function listRoomProjectVersions(
+  session: CollabSession,
+  projectId: string
+): Promise<{ ok: true; versions: RoomProjectVersion[] } | { ok: false; error: string }> {
+  const { data, error } = await getSupabase().rpc('haraka_list_room_project_versions', {
+    p_room_id: session.roomId.trim().toUpperCase(),
+    p_token: session.token,
+    p_project_id: projectId,
+  });
+  if (error) {
+    // PGRST202: the function is missing because the migration has not been applied yet.
+    return { ok: false, error: error.code === 'PGRST202' ? 'serwer nie ma jeszcze włączonej historii.' : error.message };
+  }
+  const payload = data as { ok?: boolean; versions?: RoomProjectVersion[]; message?: string };
+  if (!payload?.ok) return { ok: false, error: payload?.message ?? 'nie udało się pobrać listy.' };
+  return { ok: true, versions: Array.isArray(payload.versions) ? payload.versions : [] };
+}
+
+export async function fetchRoomProjectVersion(session: CollabSession, projectId: string, versionId: number): Promise<DubbingProject> {
+  const { data, error } = await getSupabase().rpc('haraka_get_room_project_version', {
+    p_room_id: session.roomId.trim().toUpperCase(),
+    p_token: session.token,
+    p_project_id: projectId,
+    p_version_id: versionId,
+  });
+  if (error) throw new Error(error.message);
+  const payload = data as { ok?: boolean; project_json?: DubbingProject; message?: string };
+  if (!payload?.ok || !payload.project_json) throw new Error(payload?.message ?? 'Nie udało się pobrać wersji.');
+  return payload.project_json;
 }

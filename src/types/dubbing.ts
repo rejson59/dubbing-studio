@@ -93,6 +93,7 @@ export interface DubCharacter {
   pan: number;    // -1 .. 1
   armed: boolean;
   actorName?: string;
+  dueDate?: string;     // YYYY-MM-DD, deadline for this role's recordings
   updatedAt?: number;
 }
 
@@ -106,6 +107,7 @@ export interface DubTake {
   source: 'mic' | 'upload' | 'continuous' | 'scratchpad';
   peakDb?: number;
   starred?: boolean;
+  restoredAt?: number;  // set when an undo brings a deleted take back
 }
 
 export interface DubCue {
@@ -192,6 +194,7 @@ export interface TimelineMarker {
   timeSec: number;
   label: string;
   color: string;
+  updatedAt?: number;
 }
 
 export interface VideoMediaMeta {
@@ -238,7 +241,8 @@ export interface DubbingProject {
   cues: DubCue[];
   sfxClips: SfxClip[];
   markers: TimelineMarker[];
-  deletedCueIds?: string[]; // Tombstones for conflict-free collaborative deletion sync
+  deletedCueIds?: string[]; // Legacy cue tombstones (kept for clients without `tombstones`)
+  tombstones?: Record<string, number>; // entity/take id -> deletion time, for collaborative merge
   updatedAt: number;
   createdAt: number;
 }
@@ -261,7 +265,7 @@ export interface ScratchpadRecording {
   source: 'mic' | 'upload';
 }
 
-export type StudioView = 'studio' | 'booth' | 'script' | 'cast' | 'casting' | 'series';
+export type StudioView = 'studio' | 'booth' | 'script' | 'cast' | 'casting' | 'projects' | 'tasks';
 export type InspectorTab = 'cue' | 'fx' | 'mixer' | 'sfx';
 
 export interface VoiceFeatures {
@@ -288,6 +292,8 @@ export interface VoiceFeatures {
   dynamicRangeDb: number;
   speechRateHint: number;
   energyContour8: number[];
+  /** Speaker embedding (256 numbers), see lib/voiceEmbedding.ts. Older samples do not have it yet. */
+  voiceprint?: number[];
 }
 
 export type VoiceSampleKind = 'collaborator' | 'character_ref';
@@ -312,14 +318,9 @@ export interface VoiceMatchScore {
   overall: number; // 0 .. 100
   pitchScore: number;
   timbreScore: number;
-  rangeScore: number;
   brightnessScore: number;
-  dynamicsScore: number;
-  textureScore?: number;
-  energyScore?: number;
   pitchDiffSemitones: number;
   confidence: 'high' | 'medium' | 'low';
-  mode: 'sample' | 'profile';
   matchStrategy?: 'natural' | 'with_fx';
   verdict: string;
   reasons?: string[];
@@ -351,10 +352,12 @@ export interface CollabPeer {
   selectedCueId: string | null;
   recordingCueId?: string | null;
   isDirector: boolean;
+  projectId?: string;
   onlineAt: number;
 }
 
 export interface DirectorScreenState {
+  projectId?: string;
   view: StudioView;
   selectedCueId: string | null;
   playheadSec: number;

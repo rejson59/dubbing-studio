@@ -1,11 +1,11 @@
-import type { VoiceMatchScore } from '../types/dubbing';
+import type { VoiceMatchScore, VoiceSampleRecord } from '../types/dubbing.ts';
+import { aggregateVoiceFeatures } from './voiceMatcher.ts';
 
 export interface CastingCharacterLike {
   key: string;
   name: string;
   role?: string;
   voiceNote?: string;
-  expectedF0Hz: [number, number];
 }
 
 export interface CastingAssignmentLike {
@@ -52,7 +52,7 @@ export function filterCastingCharacters<T extends CastingCharacterLike>(
     if (!q) return true;
     const collabNames = options.collaboratorNamesByChar?.get(ch.key)?.join(' ') ?? '';
     const haystack = normalizePl(
-      `${ch.name} ${ch.role ?? ''} ${ch.voiceNote ?? ''} ${ch.expectedF0Hz[0]}-${ch.expectedF0Hz[1]} ${collabNames}`
+      `${ch.name} ${ch.role ?? ''} ${ch.voiceNote ?? ''} ${collabNames}`
     );
     return haystack.includes(q);
   });
@@ -79,7 +79,6 @@ export function exportCastingToCsv(
   const header = [
     'Projekt',
     'Postać',
-    'Zakres F0 (Hz)',
     'Aktor / Współpracownik',
     'Dopasowanie (%)',
     'Preset FX',
@@ -89,13 +88,11 @@ export function exportCastingToCsv(
 
   const lines = assignments.map((a) => {
     const ch = charMap.get(a.characterKey);
-    const f0Range = ch ? `${ch.expectedF0Hz[0]}-${ch.expectedF0Hz[1]}` : '';
     const fx = a.score.suggestedFx;
     const reason = (a.score.reasons ?? []).slice(0, 2).join(' | ');
     return [
       escapeCsvCell(projectTitle),
       escapeCsvCell(ch?.name ?? a.characterName),
-      escapeCsvCell(f0Range),
       escapeCsvCell(a.collaboratorName),
       escapeCsvCell(a.score.overall),
       escapeCsvCell(fx.presetId),
@@ -146,4 +143,32 @@ export function compareCastingCandidates(
     timbreDelta,
     summary: `${winName} prowadzi o +${diff} pkt % w ogólnym dopasowaniu głosowym.`,
   };
+}
+
+export function personId(name: string): string {
+  return `person:${normalizePl(name).trim().replace(/\s+/g, ' ')}`;
+}
+
+/**
+ * Joins all samples of one person, so everyone gets one result and at most one role.
+ * Playback uses the longest sample.
+ */
+export function groupPeople(samples: readonly VoiceSampleRecord[]): VoiceSampleRecord[] {
+  const groups = new Map<string, VoiceSampleRecord[]>();
+  for (const s of samples) {
+    if (s.kind !== 'collaborator') continue;
+    const id = personId(s.subjectName);
+    groups.set(id, [...(groups.get(id) ?? []), s]);
+  }
+  return [...groups].map(([id, list]) => {
+    const measured = list.filter((s) => s.features.voiceprint?.length);
+    const used = measured.length > 0 ? measured : list;
+    const longest = used.reduce((a, b) => (b.durationSec > a.durationSec ? b : a));
+    return {
+      ...longest,
+      id,
+      durationSec: used.reduce((sum, s) => sum + s.durationSec, 0),
+      features: aggregateVoiceFeatures(used.map((s) => s.features)),
+    };
+  });
 }

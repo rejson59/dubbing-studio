@@ -33,10 +33,11 @@ function makeScore(overall: number, pitchScore: number, timbreScore: number): Vo
     overall,
     pitchScore,
     timbreScore,
-    rangeScore: overall,
-    energyScore: overall,
+    brightnessScore: overall,
+    pitchDiffSemitones: 0,
+    confidence: 'high',
+    verdict: '',
     suggestedFx: cloneVoicePreset('clean'),
-    mode: 'sample',
     reasons: ['Zgodny rejestr głosowy', 'Podobna jasność barwy'],
     cautions: [],
   };
@@ -101,9 +102,9 @@ describe('QA threshold alignment & line wrapping auto-fix', () => {
 
 describe('Casting tools (filter, CSV export, A/B compare)', () => {
   const roster = [
-    { key: 'mylo', name: 'Mylo', role: 'Główny bohater', voiceNote: 'Młody, żywy', expectedF0Hz: [140, 230] as [number, number] },
-    { key: 'ivy', name: 'Ivy', role: 'Łowczyni', voiceNote: 'Chłodny alt', expectedF0Hz: [170, 260] as [number, number] },
-    { key: 'rico', name: 'Rico', role: 'Antagonista', voiceNote: 'Niski bas', expectedF0Hz: [85, 145] as [number, number] },
+    { key: 'mylo', name: 'Mylo', role: 'Główny bohater', voiceNote: 'Młody, żywy' },
+    { key: 'ivy', name: 'Ivy', role: 'Łowczyni', voiceNote: 'Chłodny alt' },
+    { key: 'rico', name: 'Rico', role: 'Antagonista', voiceNote: 'Niski bas' },
   ];
 
   it('filters casting roster with diacritic-insensitive Polish search and status mode', () => {
@@ -121,10 +122,9 @@ describe('Casting tools (filter, CSV export, A/B compare)', () => {
       roster
     );
     assert.ok(csv.startsWith('\uFEFF'));
-    assert.ok(csv.includes('Projekt;Postać;Zakres F0 (Hz);Aktor / Współpracownik;Dopasowanie (%)'));
+    assert.ok(csv.includes('Projekt;Postać;Aktor / Współpracownik;Dopasowanie (%)'));
     assert.ok(csv.includes('Łapy Oczyszczenia'));
     assert.ok(csv.includes('Ivy'));
-    assert.ok(csv.includes('170-260'));
     assert.ok(csv.includes('Ania'));
   });
 

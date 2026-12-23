@@ -63,7 +63,7 @@ export function saveGroqChatModel(modelId: string): void {
 }
 
 function buildGroqHttpError(status: number, bodyText: string, stage: string): Error {
-  let msg = '';
+  let msg: string;
   try {
     const parsed = JSON.parse(bodyText) as { error?: { message?: string } };
     msg = parsed.error?.message ?? '';

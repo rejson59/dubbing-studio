@@ -18,7 +18,7 @@ export function buildProjectDiscordSummary(project: DubbingProject): string {
     `**🎙️ Haraka Studio — Status projektu: ${project.title}**`,
     total > 0
       ? `• Postęp nagrań: **${recorded}/${total}** (**${pctRec}%**) · Zatwierdzone: **${approved}/${total}** (**${pctApp}%**)`
-      : '• Brak kwestii w scenariuszu (pusty szablon lub podgląd YT).',
+      : '• Brak kwestii w scenariuszu .',
   ];
 
   if (retakes > 0) {
@@ -76,7 +76,7 @@ export function buildSeriesDiscordSummary(
   if (activeEpisodes.length > 0) {
     lines.push('', '**Odcinki w trakcie / zarezerwowane:**', ...activeEpisodes);
   } else {
-    lines.push('', '*Brak jeszcze zarezerwowanych odcinków — wybierz odcinek w zakładce Seriale.*');
+    lines.push('', '*Brak jeszcze zarezerwowanych odcinków — wybierz projekt w zakładce Projekty.*');
   }
 
   return lines.join('\n');
