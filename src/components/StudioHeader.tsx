@@ -7,7 +7,6 @@ import {
   Cloud,
   Download,
   FileText,
-  FolderOpen,
   HelpCircle,
   Inbox,
   Library,
@@ -128,16 +127,18 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
   const qaTotal = qaErrorCount + qaWarnCount;
 
   return (
-    <header className="surface-chrome relative z-40 flex h-[52px] shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-4">
-      {/* Zone 1: Brand + Project Switcher + Room pill (strictly single line, zero overlap) */}
+    <header className="surface-chrome relative z-40 flex h-12 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-4">
+      {/* Zone 1: Brand + Borderless Breadcrumb Project Switcher + Room pill */}
       <div className="flex min-w-0 items-center gap-2">
         <button
           onClick={() => onViewChange('studio')}
-          className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full ring-1 ring-white/20 shadow-[0_0_20px_-4px_rgba(201,59,68,0.65)] transition hover:scale-105 hover:ring-[#e35b64]/70"
+          className="relative flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full ring-1 ring-white/15 transition hover:scale-105 hover:ring-white/35"
           title="Haraka Studio"
         >
           <img src="./haraka-logo.jpg" alt="Haraka Studio" className="h-full w-full object-cover" />
         </button>
+
+        <span className="hidden text-sm font-light text-white/15 sm:inline">/</span>
 
         {editingTitle ? (
           <input
@@ -149,7 +150,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               if (e.key === 'Enter' || e.key === 'Escape') setEditingTitle(false);
             }}
             aria-label="Nazwa projektu"
-            className="w-36 rounded-md border border-[#e35b64]/60 bg-white/[0.06] px-2 py-1 text-xs font-semibold text-[#f6eeee] focus:outline-none sm:w-48"
+            className="w-36 rounded-lg border border-white/20 bg-white/[0.06] px-2 py-1 text-xs font-medium text-[#f4f4f5] focus:outline-none sm:w-48"
           />
         ) : (
           <button
@@ -158,11 +159,10 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               e.preventDefault();
               setEditingTitle(true);
             }}
-            className="group flex min-w-0 max-w-[140px] items-center gap-1.5 rounded-lg border border-white/[0.07] bg-white/[0.03] px-2 py-1 text-left transition hover:border-[#e35b64]/50 hover:bg-white/[0.06] sm:max-w-[190px] xl:max-w-[230px]"
+            className="group flex min-w-0 max-w-[145px] items-center gap-1.5 rounded-lg px-2 py-1 text-left transition hover:bg-white/[0.05] sm:max-w-[200px] xl:max-w-[250px]"
             title={`Kliknij: Projekty · Dwuklik: zmień nazwę · ${recorded}/${project.cues.length}${approved > 0 ? ` (${approved} OK)` : ''}`}
           >
-            <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[#e35b64]" />
-            <span className="font-display truncate text-[12px] font-bold text-[#f6eeee]">
+            <span className="font-display truncate text-[13px] font-semibold text-[#f4f4f5]">
               {project.title}
             </span>
             <span
@@ -174,11 +174,11 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                   : 'bg-rose-400'
               }`}
             />
-            <ChevronDown className="h-3 w-3 shrink-0 text-[#9c7e83] transition group-hover:text-[#f6eeee]" />
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#71717a] transition group-hover:text-[#f4f4f5]" />
           </button>
         )}
 
-        <span className="font-mono-tabular hidden shrink-0 text-[10px] text-[#9c7e83] 2xl:inline">
+        <span className="font-mono-tabular hidden shrink-0 text-[10px] text-[#71717a] 2xl:inline">
           {recorded}/{project.cues.length}
         </span>
 
@@ -188,11 +188,11 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
           className={`flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-medium transition ${
             collabSession
               ? collabStatus === 'connected'
-                ? 'bg-emerald-500/12 text-emerald-200 ring-1 ring-emerald-500/30 hover:bg-emerald-500/20'
+                ? 'bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/18'
                 : collabStatus === 'error'
-                ? 'bg-rose-500/15 text-rose-200 ring-1 ring-rose-500/30'
-                : 'bg-amber-500/12 text-amber-200 ring-1 ring-amber-500/30'
-              : 'bg-white/[0.045] text-[#e8d5d8] ring-1 ring-white/[0.08] hover:bg-[#c93b44]/20 hover:ring-[#e35b64]/45'
+                ? 'bg-rose-500/12 text-rose-300 hover:bg-rose-500/20'
+                : 'bg-amber-500/10 text-amber-300 hover:bg-amber-500/18'
+              : 'text-[#a1a1aa] hover:bg-white/[0.06] hover:text-[#f4f4f5]'
           }`}
           title={
             collabSession
@@ -213,29 +213,19 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
               />
               <Radio className="h-3 w-3 shrink-0" />
               <span className="font-mono-tabular font-semibold">{onlineCount}</span>
-              {collabSession.isDirector && (
-                <span className="hidden rounded bg-[#f6eeee] px-1 text-[9px] font-bold text-[#14070a] xl:inline">
-                  LIVE
-                </span>
-              )}
-              {!collabSession.isDirector && followDirector && (
-                <span className="hidden rounded bg-[#c93b44] px-1 text-[9px] font-bold text-white xl:inline">
-                  SYNC
-                </span>
-              )}
             </>
           ) : (
             <>
-              <Cloud className="h-3.5 w-3.5 text-[#e35b64]" />
+              <Cloud className="h-3.5 w-3.5 text-[#71717a]" />
               <span className="hidden md:inline">Pokój</span>
             </>
           )}
         </button>
       </div>
 
-      {/* Zone 2: Floating View Capsule */}
+      {/* Zone 2: Minimalist Floating Pill Navigation */}
       <nav
-        className="flex shrink-0 items-center gap-0.5 rounded-xl bg-white/[0.04] p-0.5 ring-1 ring-white/[0.07]"
+        className="flex shrink-0 items-center gap-0.5 rounded-full bg-white/[0.04] p-0.5 ring-1 ring-white/[0.06]"
         aria-label="Widoki studia"
       >
         {navItems.map((item) => {
@@ -245,14 +235,12 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
             <button
               key={item.id}
               onClick={() => onViewChange(item.id)}
-              className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-2.5 py-1.5 text-xs font-medium transition ${
+              className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-[12px] font-medium transition ${
                 active
-                  ? item.id === 'casting'
-                    ? 'bg-gradient-to-r from-[#a8323c] to-[#d9505a] text-white shadow-[0_2px_14px_-2px_rgba(201,59,68,0.6)]'
-                    : item.id === 'booth'
-                    ? 'bg-[#c93b44] text-white shadow-[0_2px_14px_-2px_rgba(201,59,68,0.6)]'
-                    : 'bg-[#f6eeee] font-semibold text-[#14070a] shadow-sm'
-                  : 'text-[#c3a8ad] hover:bg-white/[0.06] hover:text-[#f6eeee]'
+                  ? item.id === 'booth'
+                    ? 'bg-rose-500 text-white shadow-sm'
+                    : 'bg-white font-semibold text-[#09090b] shadow-sm'
+                  : 'text-[#a1a1aa] hover:bg-white/[0.05] hover:text-[#f4f4f5]'
               }`}
               title={item.label}
             >
@@ -263,36 +251,36 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
         })}
       </nav>
 
-      {/* Zone 3: Command Palette + Tools Popover + Primary Export CTA */}
-      <div className="flex shrink-0 items-center gap-1.5">
+      {/* Zone 3: Minimal Ghost Actions + White Pill Export */}
+      <div className="flex shrink-0 items-center gap-1">
         <button
           onClick={onOpenPalette}
-          className="hidden items-center gap-1.5 rounded-lg bg-white/[0.04] px-2.5 py-1.5 text-xs text-[#bfa4a9] ring-1 ring-white/[0.07] transition hover:bg-white/[0.08] hover:text-[#f6eeee] sm:flex"
+          className="hidden items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs text-[#a1a1aa] transition hover:bg-white/[0.06] hover:text-white sm:flex"
           title="Paleta poleceń (Ctrl+K)"
         >
           <Search className="h-3.5 w-3.5" />
-          <kbd className="font-mono-tabular hidden text-[10px] text-[#8f7278] xl:inline">Ctrl+K</kbd>
+          <kbd className="font-mono-tabular hidden text-[10px] text-[#71717a] xl:inline">⌘K</kbd>
         </button>
 
         {/* Compact Tools Menu */}
         <div className="relative" ref={menuRef}>
           <button
             onClick={() => setMenuOpen((o) => !o)}
-            className={`relative flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium ring-1 transition ${
+            className={`relative flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-medium transition ${
               menuOpen
-                ? 'bg-white/[0.1] text-[#f6eeee] ring-white/20'
-                : 'bg-white/[0.04] text-[#d6bcc0] ring-white/[0.07] hover:bg-white/[0.08] hover:text-[#f6eeee]'
+                ? 'bg-white/[0.1] text-white'
+                : 'text-[#a1a1aa] hover:bg-white/[0.06] hover:text-white'
             }`}
             aria-expanded={menuOpen}
             aria-haspopup="menu"
             title="Narzędzia, historia zmian i kontrola jakości"
           >
-            <SlidersHorizontal className="h-3.5 w-3.5 text-[#e35b64]" />
+            <SlidersHorizontal className="h-3.5 w-3.5" />
             <span className="hidden xl:inline">Narzędzia</span>
             {qaTotal > 0 && (
               <span
                 className={`flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold ${
-                  qaErrorCount > 0 ? 'bg-rose-500 text-white' : 'bg-amber-400 text-[#14070a]'
+                  qaErrorCount > 0 ? 'bg-rose-500 text-white' : 'bg-amber-400 text-[#09090b]'
                 }`}
               >
                 {qaTotal}
@@ -300,7 +288,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
             )}
             {inboxNewCount > 0 && (
               <span
-                className="h-2 w-2 rounded-full bg-[#63e6be] shadow-[0_0_8px_#63e6be]"
+                className="h-2 w-2 rounded-full bg-emerald-400"
                 title={`Nowe zgłoszenia w skrzynce: ${inboxNewCount}`}
                 aria-label={`Nowe zgłoszenia: ${inboxNewCount}`}
               />
@@ -343,9 +331,9 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                 className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[#f0e0e2] hover:bg-white/[0.07]"
               >
                 <span className="flex items-center gap-2">
-                  <Sparkles className="h-3.5 w-3.5 text-[#e35b64]" /> Teleprompter
+                  <Sparkles className="h-3.5 w-3.5 text-[#f43f5e]" /> Teleprompter
                 </span>
-                <kbd className="font-mono-tabular text-[10px] text-[#8f7278]">T</kbd>
+                <kbd className="font-mono-tabular text-[10px] text-[#71717a]">T</kbd>
               </button>
 
               <button
@@ -356,9 +344,9 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                 className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[#f0e0e2] hover:bg-white/[0.07]"
               >
                 <span className="flex items-center gap-2">
-                  <Library className="h-3.5 w-3.5 text-[#e35b64]" /> Bank nagrań
+                  <Library className="h-3.5 w-3.5 text-[#f43f5e]" /> Bank nagrań
                 </span>
-                <kbd className="font-mono-tabular text-[10px] text-[#8f7278]">B</kbd>
+                <kbd className="font-mono-tabular text-[10px] text-[#71717a]">B</kbd>
               </button>
 
               {onOpenInbox && (
@@ -370,10 +358,10 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                   className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[#f0e0e2] hover:bg-white/[0.07]"
                 >
                   <span className="flex items-center gap-2">
-                    <Inbox className="h-3.5 w-3.5 text-[#63e6be]" /> Skrzynka zgłoszeń
+                    <Inbox className="h-3.5 w-3.5 text-[#34d399]" /> Skrzynka zgłoszeń
                   </span>
                   {inboxNewCount > 0 && (
-                    <span className="rounded-full bg-[#e35b64] px-1.5 py-0.5 font-mono-tabular text-[9px] font-bold text-white">
+                    <span className="rounded-full bg-[#f43f5e] px-1.5 py-0.5 font-mono-tabular text-[9px] font-bold text-white">
                       {inboxNewCount}
                     </span>
                   )}
@@ -390,9 +378,9 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                 >
                   <span className="flex items-center gap-2">
                     {inspectorOpen ? (
-                      <PanelRightClose className="h-3.5 w-3.5 text-[#d9a0a4]" />
+                      <PanelRightClose className="h-3.5 w-3.5 text-[#a1a1aa]" />
                     ) : (
-                      <PanelRightOpen className="h-3.5 w-3.5 text-[#d9a0a4]" />
+                      <PanelRightOpen className="h-3.5 w-3.5 text-[#a1a1aa]" />
                     )}
                     {inspectorOpen ? 'Ukryj Inspektor' : 'Pokaż Inspektor'}
                   </span>
@@ -407,7 +395,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                 className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[#f0e0e2] hover:bg-white/[0.07] sm:hidden"
               >
                 <span className="flex items-center gap-2">
-                  <Search className="h-3.5 w-3.5 text-[#d9a0a4]" /> Paleta poleceń
+                  <Search className="h-3.5 w-3.5 text-[#a1a1aa]" /> Paleta poleceń
                 </span>
               </button>
 
@@ -417,12 +405,12 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                     onInstallPwa();
                     setMenuOpen(false);
                   }}
-                  className="flex w-full items-center justify-between rounded-lg bg-[#c93b44]/16 px-2.5 py-2 text-left font-medium text-[#ffd9dc] hover:bg-[#c93b44]/28"
+                  className="flex w-full items-center justify-between rounded-lg bg-[#e11d48]/16 px-2.5 py-2 text-left font-medium text-[#ffe4e6] hover:bg-[#e11d48]/28"
                 >
                   <span className="flex items-center gap-2">
-                    <Download className="h-3.5 w-3.5 text-[#e35b64]" /> Zainstaluj aplikację
+                    <Download className="h-3.5 w-3.5 text-[#f43f5e]" /> Zainstaluj aplikację
                   </span>
-                  <span className="text-[9px] font-bold uppercase text-[#e35b64]">PWA</span>
+                  <span className="text-[9px] font-bold uppercase text-[#f43f5e]">PWA</span>
                 </button>
               )}
 
@@ -434,12 +422,12 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                     onOpenGuide();
                     setMenuOpen(false);
                   }}
-                  className="flex w-full items-center justify-between rounded-lg bg-[#63e6be]/10 px-2.5 py-2 text-left font-medium text-[#c9ffec] hover:bg-[#63e6be]/18"
+                  className="flex w-full items-center justify-between rounded-lg bg-[#34d399]/10 px-2.5 py-2 text-left font-medium text-[#c9ffec] hover:bg-[#34d399]/18"
                 >
                   <span className="flex items-center gap-2">
-                    <BookOpen className="h-3.5 w-3.5 text-[#63e6be]" /> Przewodnik & Co nowego?
+                    <BookOpen className="h-3.5 w-3.5 text-[#34d399]" /> Przewodnik & Co nowego?
                   </span>
-                  <span className="text-[9px] font-bold uppercase text-[#63e6be]">Tour</span>
+                  <span className="text-[9px] font-bold uppercase text-[#34d399]">Tour</span>
                 </button>
               )}
 
@@ -469,20 +457,20 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                   {qaErrorCount > 0 ? (
                     <AlertCircle className="h-3.5 w-3.5 text-rose-400" />
                   ) : (
-                    <HelpCircle className="h-3.5 w-3.5 text-[#d9a0a4]" />
+                    <HelpCircle className="h-3.5 w-3.5 text-[#a1a1aa]" />
                   )}
                   Kontrola jakości & Skróty
                 </span>
                 {qaTotal > 0 ? (
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${
-                      qaErrorCount > 0 ? 'bg-rose-500 text-white' : 'bg-amber-400 text-[#14070a]'
+                      qaErrorCount > 0 ? 'bg-rose-500 text-white' : 'bg-amber-400 text-[#09090b]'
                     }`}
                   >
                     {qaTotal}
                   </span>
                 ) : (
-                  <kbd className="font-mono-tabular text-[10px] text-[#8f7278]">?</kbd>
+                  <kbd className="font-mono-tabular text-[10px] text-[#71717a]">?</kbd>
                 )}
               </button>
             </div>
@@ -491,10 +479,10 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
 
         <button
           onClick={onOpenExport}
-          className="comic-badge flex items-center gap-1.5 rounded-lg bg-[#f6eeee] px-3 py-1.5 text-xs font-semibold text-[#14070a] hover:bg-white"
+          className="ml-0.5 flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-xs font-semibold text-[#09090b] shadow-sm transition hover:brightness-95 active:scale-[0.98]"
           title="Eksportuj WAV / Stems / MP4 / WebM / SRT (Ctrl+E)"
         >
-          <Download className="h-3.5 w-3.5 stroke-[2.25]" />
+          <Download className="h-3.5 w-3.5 stroke-[2]" />
           <span className="hidden sm:inline">Eksport</span>
         </button>
       </div>

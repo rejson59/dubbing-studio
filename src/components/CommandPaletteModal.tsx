@@ -85,7 +85,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2.5 border-b border-white/[0.06] px-4 py-3">
-          <Search className="h-4 w-4 shrink-0 text-[#e35b64]" />
+          <Search className="h-4 w-4 shrink-0 text-[#f43f5e]" />
           <input
             ref={inputRef}
             value={query}
@@ -107,9 +107,9 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
               }
             }}
             placeholder="Wpisz polecenie (np. przewodnik, zwiastun, eksport, srt, dsp)…"
-            className="w-full bg-transparent text-sm text-[#f6eeee] placeholder:text-[#8f7278] focus:outline-none"
+            className="w-full bg-transparent text-sm text-[#f4f4f5] placeholder:text-[#71717a] focus:outline-none"
           />
-          <kbd className="rounded border border-white/[0.1] bg-white/[0.05] px-1.5 py-0.5 text-[10px] text-[#bfa4a9]">
+          <kbd className="rounded border border-white/[0.1] bg-white/[0.05] px-1.5 py-0.5 text-[10px] text-[#a1a1aa]">
             Esc
           </kbd>
         </div>
@@ -126,7 +126,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                     key={chip.id}
                     type="button"
                     onClick={() => runItem(cmd)}
-                    className="rounded-full border border-white/[0.09] bg-white/[0.04] px-2.5 py-0.5 text-[10px] font-semibold text-[#e6d0d3] transition hover:border-[#e35b64]/50 hover:text-white"
+                    className="rounded-full border border-white/[0.09] bg-white/[0.04] px-2.5 py-0.5 text-[10px] font-semibold text-[#e6d0d3] transition hover:border-[#f43f5e]/50 hover:text-white"
                   >
                     {chip.label}
                   </button>
@@ -151,23 +151,23 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                   onMouseEnter={() => setActiveIdx(idx)}
                   onClick={() => runItem(it)}
                   className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition ${
-                    idx === activeIdx ? 'bg-[#c93b44]/24 text-[#fff7f7]' : 'text-[#dcc6c9] hover:bg-white/[0.05]'
+                    idx === activeIdx ? 'bg-[#e11d48]/24 text-[#ffffff]' : 'text-[#dcc6c9] hover:bg-white/[0.05]'
                   }`}
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-2">
-                    <span className="inline-flex items-center gap-1 rounded bg-white/[0.06] px-1.5 py-0.5 text-[9px] font-semibold uppercase text-[#b89a9e]">
-                      {isRecent && <Clock className="h-2.5 w-2.5 text-[#63e6be]" />}
+                    <span className="inline-flex items-center gap-1 rounded bg-white/[0.06] px-1.5 py-0.5 text-[9px] font-semibold uppercase text-[#a1a1aa]">
+                      {isRecent && <Clock className="h-2.5 w-2.5 text-[#34d399]" />}
                       {it.group}
                     </span>
                     <span className="truncate font-semibold">{it.label}</span>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     {it.shortcut && (
-                      <kbd className="font-mono-tabular rounded border border-white/[0.1] bg-[#0c0508] px-1.5 py-0.5 text-[10px] text-[#f6eeee]">
+                      <kbd className="font-mono-tabular rounded border border-white/[0.1] bg-[#0c0c0f] px-1.5 py-0.5 text-[10px] text-[#f4f4f5]">
                         {it.shortcut}
                       </kbd>
                     )}
-                    {idx === activeIdx && <CornerDownLeft className="h-3.5 w-3.5 text-[#f6eeee]" />}
+                    {idx === activeIdx && <CornerDownLeft className="h-3.5 w-3.5 text-[#f4f4f5]" />}
                   </div>
                 </button>
               );

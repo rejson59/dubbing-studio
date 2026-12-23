@@ -136,7 +136,7 @@ const HEADER_W = 228;
 const REVIEW_OPTIONS: Array<{ id: CueReviewStatus; label: string; dot: string }> = [
   { id: 'todo', label: 'Robocza', dot: '#9ca3af' },
   { id: 'review', label: 'Do oceny', dot: '#fbbf24' },
-  { id: 'retake', label: 'Powtórka', dot: '#e35b64' },
+  { id: 'retake', label: 'Powtórka', dot: '#f43f5e' },
   { id: 'approved', label: 'OK', dot: '#34d399' },
 ];
 
@@ -682,17 +682,17 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
 
   return (
     <div
-      className="relative flex h-full min-h-0 flex-col bg-[#0b0608]"
+      className="relative flex h-full min-h-0 flex-col bg-[#0a0a0c]"
       onClick={() => setCtxMenu(null)}
     >
       {/* Clean Single-Line Timeline Toolbar (zero right-edge clipping) */}
-      <div className="relative z-30 flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] bg-[#0e0709] px-2.5 py-1.5 text-[11px]">
+      <div className="relative z-30 flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] bg-[#0f0f12] px-2.5 py-1.5 text-[11px]">
         <div className="flex min-w-0 items-center gap-1">
           {onUndo && (
             <button
               onClick={onUndo}
               disabled={!canUndo}
-              className="rounded-lg p-1.5 text-[#d8c0c3] hover:bg-[#231017] hover:text-white disabled:opacity-30"
+              className="rounded-lg p-1.5 text-[#d4d4d8] hover:bg-[#22222a] hover:text-white disabled:opacity-30"
               title="Cofnij (Ctrl+Z)"
               aria-label="Cofnij"
             >
@@ -703,7 +703,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
             <button
               onClick={onRedo}
               disabled={!canRedo}
-              className="rounded-lg p-1.5 text-[#d8c0c3] hover:bg-[#231017] hover:text-white disabled:opacity-30"
+              className="rounded-lg p-1.5 text-[#d4d4d8] hover:bg-[#22222a] hover:text-white disabled:opacity-30"
               title="Ponów (Ctrl+Shift+Z)"
               aria-label="Ponów"
             >
@@ -711,11 +711,11 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
             </button>
           )}
 
-          {(onUndo || onRedo) && <div className="mx-0.5 h-4 w-px bg-[#341923]" />}
+          {(onUndo || onRedo) && <div className="mx-0.5 h-4 w-px bg-[#2e2e36]" />}
 
           <button
             onClick={() => onAddCueAtPlayhead()}
-            className="flex shrink-0 items-center gap-1 rounded-lg bg-[#f6eeee] px-2.5 py-1 font-bold text-[#14070a] hover:brightness-105"
+            className="flex shrink-0 items-center gap-1 rounded-full bg-white px-3 py-1 font-semibold text-[#09090b] shadow-sm transition hover:brightness-95"
             title="Dodaj nową kwestię na kursorze (N)"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -725,7 +725,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
           <button
             onClick={onSplitCueAtPlayhead}
             disabled={!canSplitNow}
-            className="flex shrink-0 items-center gap-1 rounded-lg border border-white/[0.08] bg-[#190d11] px-2 py-1 text-[#efe3e3] hover:border-[#e35b64]/60 disabled:opacity-35"
+            className="flex shrink-0 items-center gap-1 rounded-lg border border-white/[0.08] bg-[#18181d] px-2 py-1 text-[#e4e4e7] hover:border-[#f43f5e]/60 disabled:opacity-35"
             title="Podziel kwestię na kursorze (Ctrl+B / S)"
           >
             <Scissors className="h-3.5 w-3.5" />
@@ -737,8 +737,8 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
               onClick={onToggleRazorMode}
               className={`flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 font-semibold transition ${
                 razorMode
-                  ? 'border-amber-300 bg-amber-400 text-[#14070a]'
-                  : 'border-white/[0.08] bg-[#190d11] text-[#d8c0c3] hover:border-amber-300/60 hover:text-white'
+                  ? 'border-amber-300 bg-amber-400 text-[#09090b]'
+                  : 'border-white/[0.08] bg-[#18181d] text-[#d4d4d8] hover:border-amber-300/60 hover:text-white'
               }`}
               title="Tryb Żyletki (C): kliknij bezpośrednio w dowolne miejsce kwestii, aby ją przeciąć"
               aria-label="Tryb Żyletki"
@@ -751,7 +751,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
           <button
             onClick={() => selectedCueId && onDeleteCue(selectedCueId)}
             disabled={!selectedCueId}
-            className="shrink-0 rounded-lg border border-white/[0.08] bg-[#190d11] p-1.5 text-[#f0a8af] hover:border-red-400/60 hover:bg-red-500/15 disabled:opacity-30"
+            className="shrink-0 rounded-lg border border-white/[0.08] bg-[#18181d] p-1.5 text-[#fda4af] hover:border-red-400/60 hover:bg-red-500/15 disabled:opacity-30"
             title="Usuń zaznaczoną kwestię (Delete · Shift+Delete = Usuń i dosuń)"
             aria-label="Usuń kwestię"
           >
@@ -760,14 +760,14 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
 
           <button
             onClick={() => onAddMarkerAtPlayhead()}
-            className="hidden shrink-0 items-center gap-1 rounded-lg border border-white/[0.08] bg-[#190d11] px-2 py-1 text-[#efe3e3] hover:border-[#e35b64]/60 sm:flex"
+            className="hidden shrink-0 items-center gap-1 rounded-lg border border-white/[0.08] bg-[#18181d] px-2 py-1 text-[#e4e4e7] hover:border-[#f43f5e]/60 sm:flex"
             title="Dodaj znacznik na kursorze (M)"
             aria-label="Dodaj znacznik"
           >
-            <Flag className="h-3.5 w-3.5 text-[#f6eeee]" />
+            <Flag className="h-3.5 w-3.5 text-[#f4f4f5]" />
           </button>
 
-          <div className="mx-0.5 hidden h-4 w-px bg-[#341923] sm:block" />
+          <div className="mx-0.5 hidden h-4 w-px bg-[#2e2e36] sm:block" />
 
           <select
             aria-label="Filtruj role na osi czasu"
@@ -775,8 +775,8 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
             onChange={(e) => setRoleFilter(e.target.value)}
             className={`max-w-[130px] rounded-md border px-2 py-1 text-[11px] font-medium focus:outline-none ${
               roleFilter === 'all'
-                ? 'border-white/[0.08] bg-[#190d11] text-[#d6bcc0]'
-                : 'border-[#e35b64]/55 bg-[#c93b44]/22 text-[#ffd9dc]'
+                ? 'border-white/[0.08] bg-[#18181d] text-[#d4d4d8]'
+                : 'border-[#f43f5e]/55 bg-[#e11d48]/22 text-[#ffe4e6]'
             }`}
             title="Pokaż tylko ścieżkę wybranej roli"
           >
@@ -796,8 +796,8 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
             }
             className={`hidden max-w-[126px] rounded-md border px-2 py-1 text-[11px] font-medium focus:outline-none md:block ${
               statusFilter === 'all'
-                ? 'border-white/[0.08] bg-[#190d11] text-[#d6bcc0]'
-                : 'border-[#63e6be]/45 bg-[#63e6be]/14 text-[#b7f5e1]'
+                ? 'border-white/[0.08] bg-[#18181d] text-[#d4d4d8]'
+                : 'border-[#34d399]/45 bg-[#34d399]/14 text-[#a7f3d0]'
             }`}
             title="Wyróżnij kwestie według statusu"
           >
@@ -813,21 +813,21 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
               <button
                 type="button"
                 onClick={() => handleJumpUnrecorded(-1)}
-                className="px-1.5 py-1 text-[10px] font-semibold text-[#d8c0c3] transition hover:bg-[#c93b44]/22 hover:text-white"
+                className="px-1.5 py-1 text-[10px] font-semibold text-[#d4d4d8] transition hover:bg-[#e11d48]/22 hover:text-white"
                 title="Poprzednia nienagrana kwestia"
                 aria-label="Poprzednia nienagrana kwestia"
               >
-                <SkipBack className="h-3 w-3 text-[#e35b64]" />
+                <SkipBack className="h-3 w-3 text-[#f43f5e]" />
               </button>
               <button
                 type="button"
                 onClick={() => handleJumpUnrecorded(1)}
-                className="flex items-center gap-1 border-l border-white/[0.08] px-2 py-1 text-[10px] font-semibold text-[#f0dede] transition hover:bg-[#c93b44]/22 hover:text-white"
+                className="flex items-center gap-1 border-l border-white/[0.08] px-2 py-1 text-[10px] font-semibold text-[#e4e4e7] transition hover:bg-[#e11d48]/22 hover:text-white"
                 title="Następna nienagrana kwestia (Shift+N)"
               >
                 <span>Pusta</span>
-                <span className="font-mono-tabular text-[9px] text-[#b39498]">{unrecordedCount}</span>
-                <SkipForward className="h-3 w-3 text-[#e35b64]" />
+                <span className="font-mono-tabular text-[9px] text-[#a1a1aa]">{unrecordedCount}</span>
+                <SkipForward className="h-3 w-3 text-[#f43f5e]" />
               </button>
             </div>
           )}
@@ -849,8 +849,8 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
               onClick={() => setMoreToolsOpen((o) => !o)}
               className={`flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 font-medium transition ${
                 moreToolsOpen || showSfxAndMusic || hasRange
-                  ? 'border-[#e35b64]/50 bg-[#c93b44]/18 text-[#ffd9dc]'
-                  : 'border-white/[0.08] bg-[#190d11] text-[#d8c0c3] hover:text-white'
+                  ? 'border-[#f43f5e]/50 bg-[#e11d48]/18 text-[#ffe4e6]'
+                  : 'border-white/[0.08] bg-[#18181d] text-[#d4d4d8] hover:text-white'
               }`}
               title="Więcej narzędzi osi czasu: Snap, Śledź, Kopiuj/Wklej, In/Out, SFX/Muzyka, Skrypt PL"
               aria-label="Więcej narzędzi osi czasu"
@@ -866,8 +866,8 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                     onClick={() => setSnapEnabled((v) => !v)}
                     className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-medium ${
                       snapEnabled
-                        ? 'border-[#e35b64]/50 bg-[#c93b44]/20 text-[#f6eeee]'
-                        : 'border-white/[0.08] bg-white/[0.03] text-[#b39498]'
+                        ? 'border-[#f43f5e]/50 bg-[#e11d48]/20 text-[#f4f4f5]'
+                        : 'border-white/[0.08] bg-white/[0.03] text-[#a1a1aa]'
                     }`}
                   >
                     <Magnet className="h-3.5 w-3.5" /> Snap
@@ -876,8 +876,8 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                     onClick={() => setAutoFollow((v) => !v)}
                     className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-medium ${
                       autoFollow
-                        ? 'border-[#e35b64]/50 bg-[#c93b44]/20 text-[#f6eeee]'
-                        : 'border-white/[0.08] bg-white/[0.03] text-[#b39498]'
+                        ? 'border-[#f43f5e]/50 bg-[#e11d48]/20 text-[#f4f4f5]'
+                        : 'border-white/[0.08] bg-white/[0.03] text-[#a1a1aa]'
                     }`}
                   >
                     <Crosshair className="h-3.5 w-3.5" /> Śledź
@@ -893,7 +893,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                           setMoreToolsOpen(false);
                         }}
                         disabled={!selectedCueId}
-                        className="flex items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1.5 text-[11px] text-[#efe3e3] hover:bg-white/[0.08] disabled:opacity-35"
+                        className="flex items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1.5 text-[11px] text-[#e4e4e7] hover:bg-white/[0.08] disabled:opacity-35"
                       >
                         <Copy className="h-3.5 w-3.5" /> Kopiuj
                       </button>
@@ -905,7 +905,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                           setMoreToolsOpen(false);
                         }}
                         disabled={!hasClipboardCue}
-                        className="flex items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1.5 text-[11px] text-[#efe3e3] hover:bg-white/[0.08] disabled:opacity-35"
+                        className="flex items-center justify-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1.5 text-[11px] text-[#e4e4e7] hover:bg-white/[0.08] disabled:opacity-35"
                       >
                         <ClipboardPaste className="h-3.5 w-3.5" /> Wklej
                       </button>
@@ -915,7 +915,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
 
                 {onSetRangeIn && onSetRangeOut && (
                   <div className="border-t border-white/[0.07] pt-1.5">
-                    <div className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-wider text-[#9c7e83]">
+                    <div className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-wider text-[#858590]">
                       Zakres sceny (In–Out)
                     </div>
                     <div className="flex items-center gap-1">
@@ -924,7 +924,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                         className={`flex-1 rounded-lg border px-2 py-1 font-mono-tabular text-[10px] font-bold ${
                           typeof project.rangeInSec === 'number'
                             ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
-                            : 'border-white/[0.08] bg-white/[0.03] text-[#d8c0c3]'
+                            : 'border-white/[0.08] bg-white/[0.03] text-[#d4d4d8]'
                         }`}
                       >
                         [ In
@@ -934,7 +934,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                         className={`flex-1 rounded-lg border px-2 py-1 font-mono-tabular text-[10px] font-bold ${
                           typeof project.rangeOutSec === 'number'
                             ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
-                            : 'border-white/[0.08] bg-white/[0.03] text-[#d8c0c3]'
+                            : 'border-white/[0.08] bg-white/[0.03] text-[#d4d4d8]'
                         }`}
                       >
                         Out ]
@@ -945,7 +945,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                           className={`rounded-lg border px-2 py-1 text-[10px] font-bold ${
                             loopRange
                               ? 'border-emerald-300 bg-emerald-400 text-[#071610]'
-                              : 'border-white/[0.08] bg-white/[0.03] text-[#d8c0c3]'
+                              : 'border-white/[0.08] bg-white/[0.03] text-[#d4d4d8]'
                           }`}
                         >
                           ↻
@@ -969,9 +969,9 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                       onAddMarkerAtPlayhead();
                       setMoreToolsOpen(false);
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] text-[#efe3e3] hover:bg-white/[0.07] sm:hidden"
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] text-[#e4e4e7] hover:bg-white/[0.07] sm:hidden"
                   >
-                    <Flag className="h-3.5 w-3.5 text-[#f6eeee]" /> Dodaj znacznik (M)
+                    <Flag className="h-3.5 w-3.5 text-[#f4f4f5]" /> Dodaj znacznik (M)
                   </button>
                   <button
                     onClick={() => {
@@ -981,7 +981,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                     className={`flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-[11px] font-medium ${
                       showSfxAndMusic
                         ? 'bg-purple-500/20 text-purple-200'
-                        : 'text-[#efe3e3] hover:bg-white/[0.07]'
+                        : 'text-[#e4e4e7] hover:bg-white/[0.07]'
                     }`}
                   >
                     <span>Ścieżki SFX i Muzyka</span>
@@ -993,7 +993,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                         onLoadPilotScript();
                         setMoreToolsOpen(false);
                       }}
-                      className="flex w-full items-center gap-2 rounded-lg border border-[#63e6be]/35 bg-[#63e6be]/12 px-2 py-1.5 text-left text-[11px] font-semibold text-[#b8ffea] hover:bg-[#63e6be]/22"
+                      className="flex w-full items-center gap-2 rounded-lg border border-[#34d399]/35 bg-[#34d399]/12 px-2 py-1.5 text-left text-[11px] font-semibold text-[#a7f3d0] hover:bg-[#34d399]/22"
                     >
                       Skrypt PL (Pilot)
                     </button>
@@ -1013,7 +1013,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                 Number(Math.max(zoomBounds.minPxPerSec, z * (z <= 12 ? 0.65 : 0.78)).toFixed(2))
               );
             }}
-            className="rounded p-1 text-[#b39498] hover:bg-[#28131a] hover:text-white"
+            className="rounded p-1 text-[#a1a1aa] hover:bg-[#26262f] hover:text-white"
             aria-label="Oddal oś czasu"
             title="Oddal oś czasu (Ctrl+Scroll)"
           >
@@ -1039,7 +1039,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                 Number(Math.min(zoomBounds.maxPxPerSec, z < 4 ? z + 2 : z * 1.28).toFixed(2))
               );
             }}
-            className="rounded p-1 text-[#b39498] hover:bg-[#28131a] hover:text-white"
+            className="rounded p-1 text-[#a1a1aa] hover:bg-[#26262f] hover:text-white"
             aria-label="Przybliż oś czasu"
             title="Przybliż oś czasu (Ctrl+Scroll)"
           >
@@ -1047,14 +1047,14 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
           </button>
           <button
             onClick={handleFit}
-            className="flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#190d11] px-2 py-1 text-[10px] font-semibold text-[#d8c0c3] hover:text-white"
+            className="flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#18181d] px-2 py-1 text-[10px] font-semibold text-[#d4d4d8] hover:text-white"
             title="Dopasuj cały film / odcinek do szerokości ekranu"
             aria-label="Dopasuj cały projekt"
           >
             <Maximize className="h-3 w-3" />
             <span className="hidden md:inline">Dopasuj</span>
           </button>
-          <span className="font-mono-tabular hidden text-[10px] text-[#96777c] sm:inline">
+          <span className="font-mono-tabular hidden text-[10px] text-[#7a7a85] sm:inline">
             {formatZoom(pxPerSec)} px/s
           </span>
         </div>
@@ -1062,7 +1062,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
 
       {/* Multi-select batch toolbar when 2+ cues selected via Shift+Click */}
       {activeSelectionSet.size > 1 && (
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#e35b64]/40 bg-[#c93b44]/16 px-3 py-1 text-[11px] text-[#ffe2e5]">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#f43f5e]/40 bg-[#e11d48]/16 px-3 py-1 text-[11px] text-[#ffe4e6]">
           <span className="font-bold">
             Zaznaczono {activeSelectionSet.size} kwestii (Shift+klik dodaje/odejmuje · przeciągnij, aby przesunąć razem)
           </span>
@@ -1077,7 +1077,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   e.target.value = '';
                 }}
                 aria-label="Przenieś zaznaczone kwestie na postać"
-                className="rounded-md border border-white/15 bg-[#12080b] px-1.5 py-0.5 text-[10px] font-semibold text-white"
+                className="rounded-md border border-white/15 bg-[#121216] px-1.5 py-0.5 text-[10px] font-semibold text-white"
               >
                 <option value="">Przenieś na…</option>
                 {project.characters.map((ch) => (
@@ -1097,7 +1097,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   e.target.value = '';
                 }}
                 aria-label="Zmień preset głosu dla zaznaczonych kwestii"
-                className="rounded-md border border-white/15 bg-[#12080b] px-1.5 py-0.5 text-[10px] font-semibold text-white"
+                className="rounded-md border border-white/15 bg-[#121216] px-1.5 py-0.5 text-[10px] font-semibold text-white"
               >
                 <option value="">Preset głosu…</option>
                 {(Object.keys(VOICE_PRESETS) as VoicePresetId[]).map((pid) => (
@@ -1134,7 +1134,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
             {onClearSelection && (
               <button
                 onClick={onClearSelection}
-                className="rounded-md bg-black/35 px-2 py-0.5 text-[10px] font-semibold text-[#e8d2d5] hover:bg-black/55"
+                className="rounded-md bg-black/35 px-2 py-0.5 text-[10px] font-semibold text-[#e4e4e7] hover:bg-black/55"
               >
                 Odznacz
               </button>
@@ -1147,16 +1147,16 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* Left Track Headers */}
         <div
-          className="flex shrink-0 flex-col overflow-y-auto border-r border-[#2e151e] bg-[#10080b]"
+          className="flex shrink-0 flex-col overflow-y-auto border-r border-[#27272e] bg-[#111114]"
           style={{ width: HEADER_W }}
         >
           {/* Ruler corner (matches 20px Chapters lane + 24px Time Ruler = 44px) */}
-          <div className="flex h-11 shrink-0 flex-col justify-end border-b border-[#2c141c] px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#96777c]">
+          <div className="flex h-11 shrink-0 flex-col justify-end border-b border-[#27272e] px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#7a7a85]">
             <div className="flex items-center justify-between">
-              <span className="text-[9px] text-[#7f6268]">Rozdz.</span>
-              <span className="font-mono-tabular text-[10px] text-[#f6eeee]">{formatClock(totalDurationSec)}</span>
+              <span className="text-[9px] text-[#6b6b76]">Rozdz.</span>
+              <span className="font-mono-tabular text-[10px] text-[#f4f4f5]">{formatClock(totalDurationSec)}</span>
             </div>
-            <div className="text-[9px] text-[#96777c]">Ścieżki</div>
+            <div className="text-[9px] text-[#7a7a85]">Ścieżki</div>
           </div>
 
           {/* Video lane header */}
@@ -1165,17 +1165,17 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
               e.preventDefault();
               setCtxMenu({ kind: 'video', x: e.clientX, y: e.clientY, timeSec: playheadSec });
             }}
-            className="flex h-12 shrink-0 items-center justify-between gap-1 border-b border-[#241017] px-2.5 text-[11px] font-semibold text-[#d8c0c3]"
+            className="flex h-12 shrink-0 items-center justify-between gap-1 border-b border-[#22222a] px-2.5 text-[11px] font-semibold text-[#d4d4d8]"
             title="Kliknij prawym, aby wgrać/zmienić MP4"
           >
             <div className="flex min-w-0 items-center gap-1.5">
-              <Film className="h-3.5 w-3.5 shrink-0 text-[#e35b64]" />
+              <Film className="h-3.5 w-3.5 shrink-0 text-[#f43f5e]" />
               <span className="truncate">Wideo</span>
             </div>
             {onTriggerImportVideo && (
               <button
                 onClick={onTriggerImportVideo}
-                className="rounded bg-[#251218] px-1.5 py-0.5 text-[9px] font-bold text-[#ffd6d9] hover:bg-[#3a1c25]"
+                className="rounded bg-[#24242c] px-1.5 py-0.5 text-[9px] font-bold text-[#ffe4e6] hover:bg-[#3a1c25]"
                 title="Wgraj lub podmień plik MP4"
               >
                 MP4
@@ -1189,21 +1189,21 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
               e.preventDefault();
               setCtxMenu({ kind: 'orig', x: e.clientX, y: e.clientY, timeSec: playheadSec });
             }}
-            className="flex h-11 shrink-0 items-center justify-between gap-1 border-b border-[#241017] px-2"
+            className="flex h-11 shrink-0 items-center justify-between gap-1 border-b border-[#22222a] px-2"
           >
             <button
               onClick={() => onUpdateOrig({ muted: !project.originalAudio.muted })}
               className={`flex min-w-0 flex-1 items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] font-bold transition ${
                 project.originalAudio.muted
                   ? 'border-red-400/70 bg-red-500/25 text-red-100 hover:bg-red-500/35'
-                  : 'border-white/[0.1] bg-[#1e0d13] text-[#efe3e3] hover:border-[#e35b64]/60'
+                  : 'border-white/[0.1] bg-[#1e0d13] text-[#e4e4e7] hover:border-[#f43f5e]/60'
               }`}
               title={project.originalAudio.muted ? 'Kliknij, aby włączyć oryginalny głos filmu' : 'Kliknij raz, aby wyciszyć oryginalny głos filmu'}
             >
               {project.originalAudio.muted ? (
                 <VolumeX className="h-3.5 w-3.5 shrink-0 text-red-300" />
               ) : (
-                <Volume2 className="h-3.5 w-3.5 shrink-0 text-[#63e6be]" />
+                <Volume2 className="h-3.5 w-3.5 shrink-0 text-[#34d399]" />
               )}
               <span className="truncate">
                 {project.originalAudio.muted ? 'Oryginał OFF' : 'Wycisz orig.'}
@@ -1212,8 +1212,8 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
           </div>
 
           {/* Subtitles lane header right under Original Audio */}
-          <div className="flex h-9 shrink-0 items-center gap-2 border-b border-[#241017] px-2.5 text-[11px] font-semibold text-[#d8c0c3]">
-            <Subtitles className="h-3.5 w-3.5 shrink-0 text-[#f6eeee]" />
+          <div className="flex h-9 shrink-0 items-center gap-2 border-b border-[#22222a] px-2.5 text-[11px] font-semibold text-[#d4d4d8]">
+            <Subtitles className="h-3.5 w-3.5 shrink-0 text-[#f4f4f5]" />
             <span className="truncate">Napisy ({project.cues.length})</span>
           </div>
 
@@ -1236,13 +1236,13 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                 <div className="flex items-center justify-between gap-1.5">
                   <div className="flex min-w-0 items-center gap-1.5">
                     <span className="text-xs leading-none">{ch.avatarEmoji}</span>
-                    <span className="truncate text-[11px] font-semibold text-[#f6eeee]">{ch.name}</span>
+                    <span className="truncate text-[11px] font-semibold text-[#f4f4f5]">{ch.name}</span>
                   </div>
                   <div className="flex shrink-0 items-center gap-0.5">
                     <button
                       onClick={() => onUpdateCharacter(ch.id, { muted: !ch.muted })}
                       className={`rounded px-1 py-0.5 text-[9px] font-bold transition ${
-                        ch.muted ? 'bg-rose-500 text-white' : 'bg-white/[0.06] text-[#b39498] hover:text-white'
+                        ch.muted ? 'bg-rose-500 text-white' : 'bg-white/[0.06] text-[#a1a1aa] hover:text-white'
                       }`}
                       title="Wycisz (Mute)"
                     >
@@ -1251,7 +1251,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                     <button
                       onClick={() => onUpdateCharacter(ch.id, { solo: !ch.solo })}
                       className={`rounded px-1 py-0.5 text-[9px] font-bold transition ${
-                        ch.solo ? 'bg-[#f6eeee] text-[#14070a]' : 'bg-white/[0.06] text-[#b39498] hover:text-white'
+                        ch.solo ? 'bg-[#f4f4f5] text-[#09090b]' : 'bg-white/[0.06] text-[#a1a1aa] hover:text-white'
                       }`}
                       title="Solo"
                     >
@@ -1260,7 +1260,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                     <button
                       onClick={() => onUpdateCharacter(ch.id, { armed: !ch.armed })}
                       className={`rounded px-1 py-0.5 text-[9px] font-bold transition ${
-                        ch.armed ? 'bg-[#c93b44] text-white' : 'bg-white/[0.06] text-[#b39498] hover:text-white'
+                        ch.armed ? 'bg-[#e11d48] text-white' : 'bg-white/[0.06] text-[#a1a1aa] hover:text-white'
                       }`}
                       title="Uzbrój do nagrywania"
                     >
@@ -1270,7 +1270,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                       <button
                         type="button"
                         onClick={() => downloadRolePack(project, ch)}
-                        className="rounded bg-white/[0.05] p-0.5 text-[#a98d91] transition hover:bg-white/[0.14] hover:text-[#f6eeee]"
+                        className="rounded bg-white/[0.05] p-0.5 text-[#9ca3af] transition hover:bg-white/[0.14] hover:text-[#f4f4f5]"
                         title={`Pobierz paczkę roli (.txt) dla ${ch.name} — gotowa na telefon`}
                         aria-label={`Pobierz paczkę roli dla ${ch.name}`}
                       >
@@ -1293,7 +1293,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   {totalForChar > 0 && (
                     <span
                       className={`shrink-0 font-mono-tabular text-[9px] font-semibold ${
-                        recForChar === totalForChar ? 'text-[#63e6be]' : 'text-[#9e8086]'
+                        recForChar === totalForChar ? 'text-[#34d399]' : 'text-[#8b8b96]'
                       }`}
                     >
                       {recForChar}/{totalForChar}
@@ -1306,7 +1306,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                       className="h-full rounded-full transition-all duration-300"
                       style={{
                         width: `${pctForChar}%`,
-                        backgroundColor: recForChar === totalForChar ? '#63e6be' : ch.color,
+                        backgroundColor: recForChar === totalForChar ? '#34d399' : ch.color,
                       }}
                     />
                   </div>
@@ -1318,7 +1318,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
           {showSfxAndMusic && (
             <>
               {/* SFX lane header */}
-              <div className="flex h-10 shrink-0 items-center gap-2 border-b border-[#241017] px-2.5 text-[11px] font-semibold text-purple-200">
+              <div className="flex h-10 shrink-0 items-center gap-2 border-b border-[#22222a] px-2.5 text-[11px] font-semibold text-purple-200">
                 <Sparkles className="h-3.5 w-3.5 text-purple-400" />
                 <span>SFX ({project.sfxClips.length})</span>
               </div>
@@ -1339,7 +1339,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   <button
                     onClick={() => onUpdateMusic({ muted: !project.music.muted })}
                     className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                      project.music.muted ? 'bg-red-500 text-white' : 'bg-[#251218] text-[#b39498] hover:text-white'
+                      project.music.muted ? 'bg-red-500 text-white' : 'bg-[#24242c] text-[#a1a1aa] hover:text-white'
                     }`}
                   >
                     M
@@ -1347,7 +1347,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   <button
                     onClick={() => onUpdateMusic({ solo: !project.music.solo })}
                     className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                      project.music.solo ? 'bg-[#f6eeee] text-[#14070a]' : 'bg-[#251218] text-[#b39498] hover:text-white'
+                      project.music.solo ? 'bg-[#f4f4f5] text-[#09090b]' : 'bg-[#24242c] text-[#a1a1aa] hover:text-white'
                     }`}
                   >
                     S
@@ -1362,12 +1362,12 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
         <div
           ref={scrollRef}
           onWheel={handleWheel}
-          className="relative flex-1 overflow-x-auto overflow-y-auto bg-[#070405]"
+          className="relative flex-1 overflow-x-auto overflow-y-auto bg-[#09090b]"
         >
           <div ref={lanesContainerRef} className="relative" style={{ width: trackWidth }}>
             {lassoBox && (
               <div
-                className="pointer-events-none absolute z-40 rounded border border-[#e35b64] bg-[#c93b44]/20"
+                className="pointer-events-none absolute z-40 rounded border border-[#f43f5e] bg-[#e11d48]/20"
                 style={{
                   left: Math.min(lassoBox.startX, lassoBox.curX),
                   top: Math.min(lassoBox.startY, lassoBox.curY),
@@ -1377,9 +1377,9 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
               />
             )}
             {/* Sticky Chapters Lane + Clean Time Ruler (separated so labels NEVER collide) */}
-            <div className="sticky top-0 z-20 select-none border-b border-white/[0.065] bg-[#11080b]">
+            <div className="sticky top-0 z-20 select-none border-b border-white/[0.065] bg-[#111114]">
               {/* Row 1: Chapter / Marker Pins (20px) */}
-              <div className="relative h-5 border-b border-white/[0.04] bg-[#140a0e]">
+              <div className="relative h-5 border-b border-white/[0.04] bg-[#141418]">
                 {markerLayout.map(({ marker: mk, leftPx, showLabel }) => (
                   <button
                     key={mk.id}
@@ -1397,12 +1397,12 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                       setCtxMenu({ kind: 'marker', x: e.clientX, y: e.clientY, markerId: mk.id });
                     }}
                     className={`absolute top-0.5 z-30 flex items-center rounded shadow transition hover:z-40 hover:brightness-110 ${
-                      showLabel ? 'h-4 gap-1 px-1.5 text-[9px] font-bold text-[#14070a]' : 'h-3.5 w-3.5 justify-center'
+                      showLabel ? 'h-4 gap-1 px-1.5 text-[9px] font-bold text-[#09090b]' : 'h-3.5 w-3.5 justify-center'
                     }`}
                     style={{ left: leftPx, backgroundColor: mk.color }}
                     title={`${mk.label} (${formatClock(mk.timeSec)}) — klik = skocz, PPM = opcje, dwuklik = usuń`}
                   >
-                    <Flag className="h-2.5 w-2.5 shrink-0 text-[#14070a]" />
+                    <Flag className="h-2.5 w-2.5 shrink-0 text-[#09090b]" />
                     {showLabel && <span className="max-w-[92px] truncate">{mk.label}</span>}
                   </button>
                 ))}
@@ -1418,7 +1418,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                 {rulerTicks.map((s) => (
                   <div
                     key={s}
-                    className="pointer-events-none absolute bottom-0 border-l border-[#4a2531] pl-1 text-[10px] leading-none text-[#b39498] font-mono-tabular"
+                    className="pointer-events-none absolute bottom-0 border-l border-[#3f3f4a] pl-1 text-[10px] leading-none text-[#a1a1aa] font-mono-tabular"
                     style={{ left: s * pxPerSec, height: s % (rulerStep * 2) === 0 ? 17 : 9 }}
                   >
                     {formatClock(s)}
@@ -1461,7 +1461,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   timeSec: timeFromClientX(e.clientX),
                 });
               }}
-              className="relative flex h-12 items-center overflow-hidden border-b border-[#200e14] bg-[#11080c]"
+              className="relative flex h-12 items-center overflow-hidden border-b border-[#202027] bg-[#111114]"
             >
               {project.video.thumbnails && project.video.thumbnails.length > 0 ? (() => {
                 const stripW = Math.max(86, (project.video.durationSec ?? totalDurationSec) * pxPerSec);
@@ -1474,7 +1474,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                 );
                 return (
                   <div
-                    className="pointer-events-none relative h-full overflow-hidden rounded-sm border-y border-[#e35b64]/35 bg-[#090407]"
+                    className="pointer-events-none relative h-full overflow-hidden rounded-sm border-y border-[#f43f5e]/35 bg-[#090407]"
                     style={{ width: stripW }}
                   >
                     {tiles.map((tile) => (
@@ -1499,7 +1499,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
               })() : (
                 <div
                   onClick={() => onTriggerImportVideo?.()}
-                  className="flex h-8 cursor-pointer items-center rounded border border-dashed border-[#4d2430] bg-[#180a0f] px-3 text-[10px] text-[#cbb0b5] hover:border-[#e35b64] hover:text-white"
+                  className="flex h-8 cursor-pointer items-center rounded border border-dashed border-[#4d2430] bg-[#18181d] px-3 text-[10px] text-[#a1a1aa] hover:border-[#f43f5e] hover:text-white"
                   style={{ width: Math.max(220, (project.video.durationSec ?? totalDurationSec) * pxPerSec) }}
                 >
                   {project.video.fileName ||
@@ -1522,21 +1522,21 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   timeSec: timeFromClientX(e.clientX),
                 });
               }}
-              className="relative flex h-11 items-center border-b border-[#200e14] bg-[#10070a]"
+              className="relative flex h-11 items-center border-b border-[#202027] bg-[#10070a]"
             >
               {project.originalAudio.waveform && project.originalAudio.waveform.length > 0 ? (
                 <div
                   className={`pointer-events-none flex h-8 items-center gap-[1px] overflow-hidden rounded border px-1 ${
                     project.originalAudio.muted
                       ? 'border-[#3f1f29] bg-[#241117]/65 opacity-30'
-                      : 'border-[#63e6be]/40 bg-[#63e6be]/10'
+                      : 'border-[#34d399]/40 bg-[#34d399]/10'
                   }`}
                   style={{ width: Math.max(120, (project.originalAudio.durationSec ?? totalDurationSec) * pxPerSec) }}
                 >
                   {project.originalAudio.waveform.map((v, i) => (
                     <div
                       key={i}
-                      className="flex-1 rounded-full bg-[#63e6be]"
+                      className="flex-1 rounded-full bg-[#34d399]"
                       style={{ height: `${Math.max(10, Math.round(v * 90))}%` }}
                     />
                   ))}
@@ -1546,7 +1546,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   className={`pointer-events-none flex h-7 items-center rounded border px-3 text-[10px] ${
                     project.originalAudio.muted
                       ? 'border-red-500/35 bg-red-950/35 text-red-200/80 line-through'
-                      : 'border-[#63e6be]/30 bg-[#63e6be]/10 text-[#b8f7e3]'
+                      : 'border-[#34d399]/30 bg-[#34d399]/10 text-[#a7f3d0]'
                   }`}
                   style={{ width: Math.max(240, (project.video.durationSec ?? totalDurationSec) * pxPerSec) }}
                 >
@@ -1562,7 +1562,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
             {/* Subtitles Track (placed right below Original Audio) */}
             <div
               onPointerDown={handleEmptyLanePointerDown}
-              className="relative h-9 border-b border-[#200e14] bg-[#0d1016]"
+              className="relative h-9 border-b border-[#202027] bg-[#0d1016]"
             >
               {project.cues
                 .filter(
@@ -1599,10 +1599,10 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                       showSubText ? 'border px-1.5 text-[10px] font-medium' : 'border-0'
                     } ${
                       cue.id === selectedCueId
-                        ? 'z-10 ring-1 ring-[#e35b64] bg-[#c93b44]/60 text-[#f6eeee]'
+                        ? 'z-10 ring-1 ring-[#f43f5e] bg-[#e11d48]/60 text-[#f4f4f5]'
                         : showSubText
-                        ? 'border-[#42202b] bg-[#1d0d13] text-[#d8c0c3] hover:border-[#6e3a46]'
-                        : 'bg-[#8f5260]/55 hover:bg-[#e35b64]/75'
+                        ? 'border-[#35353f] bg-[#1c1c22] text-[#d4d4d8] hover:border-[#52525e]'
+                        : 'bg-[#8f5260]/55 hover:bg-[#f43f5e]/75'
                     }`}
                     style={{ left: cue.startSec * pxPerSec, width: w }}
                     title={`${cue.text} (PPM = menu kontekstowe)`}
@@ -1632,13 +1632,13 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                       timeSec: Number(timeFromClientX(e.clientX).toFixed(2)),
                     });
                   }}
-                  className={`relative h-14 border-b border-[#200e14] transition-colors ${ch.muted ? 'opacity-40' : ''} ${
+                  className={`relative h-14 border-b border-[#202027] transition-colors ${ch.muted ? 'opacity-40' : ''} ${
                     hoverLaneCharId === ch.id && ch.id !== (project.cues.find((x) => x.id === selectedCueId)?.characterId)
-                      ? 'ring-2 ring-inset ring-[#e35b64]/70'
+                      ? 'ring-2 ring-inset ring-[#f43f5e]/70'
                       : ''
                   } ${razorMode ? 'cursor-crosshair' : ''}`}
                   style={{
-                    backgroundColor: hoverLaneCharId === ch.id ? '#1f0d14' : '#0f0609',
+                    backgroundColor: hoverLaneCharId === ch.id ? '#1f1f26' : '#0f0f12',
                   }}
                 >
                   {cues
@@ -1676,7 +1676,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                       cue.reviewStatus === 'approved'
                         ? '#34d399'
                         : cue.reviewStatus === 'retake'
-                        ? '#e35b64'
+                        ? '#f43f5e'
                         : cue.reviewStatus === 'review'
                         ? '#fbbf24'
                         : null;
@@ -1696,9 +1696,9 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                           !matchesStatus && !isSelected ? 'opacity-25 saturate-50' : ''
                         } ${
                           peerRecording
-                            ? 'z-20 ring-2 ring-[#c93b44] shadow-[0_0_16px_rgba(201,59,68,0.65)]'
+                            ? 'z-20 ring-2 ring-[#e11d48] shadow-[0_0_16px_rgba(0,0,0,0.55)]'
                             : isSelected
-                            ? 'z-10 ring-2 ring-[#f6eeee] shadow-lg'
+                            ? 'z-10 ring-2 ring-[#f4f4f5] shadow-lg'
                             : isOverlapping && lod !== 'dot'
                             ? 'z-10 ring-2 ring-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.45)]'
                             : 'hover:brightness-125'
@@ -1720,9 +1720,9 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                               ? `${ch.color}38`
                               : `${ch.color}1c`,
                           borderColor: peerRecording
-                            ? '#e35b64'
+                            ? '#f43f5e'
                             : isSelected
-                            ? '#f6eeee'
+                            ? '#f4f4f5'
                             : take
                             ? ch.color
                             : `${ch.color}66`,
@@ -1779,13 +1779,13 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                                   </span>
                                 )}
                                 {peerRecording && (
-                                  <span className="animate-pulse rounded bg-[#c93b44] px-1 text-[8px] font-bold text-[#f6eeee]">
+                                  <span className="animate-pulse rounded bg-[#e11d48] px-1 text-[8px] font-bold text-[#f4f4f5]">
                                     REC · {peerRecording.slice(0, 8)}
                                   </span>
                                 )}
                                 {(cue.comments?.some((cm) => !cm.resolved) ?? false) && (
                                   <span
-                                    className="rounded bg-white/15 px-1 text-[8px] font-bold text-[#f6eeee]"
+                                    className="rounded bg-white/15 px-1 text-[8px] font-bold text-[#f4f4f5]"
                                     title="Otwarte komentarze do kwestii"
                                   >
                                     {cue.comments!.filter((cm) => !cm.resolved).length} uw.
@@ -1793,14 +1793,14 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                                 )}
                                 {cue.locked && <Lock className="h-2.5 w-2.5 text-amber-300" />}
                                 {fxActive && (
-                                  <span className="rounded bg-black/55 px-1 text-[8px] font-bold text-[#f6eeee]">FX</span>
+                                  <span className="rounded bg-black/55 px-1 text-[8px] font-bold text-[#f4f4f5]">FX</span>
                                 )}
                                 {cue.takes.length > 0 ? (
-                                  <span className="rounded bg-emerald-500/80 px-1 text-[8px] font-bold text-[#14070a]">
+                                  <span className="rounded bg-emerald-500/80 px-1 text-[8px] font-bold text-[#09090b]">
                                     T{cue.takes.length}
                                   </span>
                                 ) : (
-                                  <span className="rounded bg-black/50 px-1 text-[8px] text-[#d8c0c3]">demo</span>
+                                  <span className="rounded bg-black/50 px-1 text-[8px] text-[#d4d4d8]">demo</span>
                                 )}
                               </div>
                             )}
@@ -1813,20 +1813,20 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                             <div
                               onPointerDown={(e) => startTrimCue(e, cue, 'left')}
                               className={`absolute top-0 bottom-0 left-0 flex w-2.5 cursor-ew-resize items-center justify-center transition ${
-                                isSelected ? 'bg-[#f6eeee]/85' : 'bg-white/0 group-hover:bg-[#f6eeee]/55'
+                                isSelected ? 'bg-[#f4f4f5]/85' : 'bg-white/0 group-hover:bg-[#f4f4f5]/55'
                               }`}
                               title="Przytnij początek (przeciągnij)"
                             >
-                              <div className={`h-4 w-0.5 rounded-full ${isSelected ? 'bg-[#14070a]/70' : 'bg-transparent group-hover:bg-[#14070a]/60'}`} />
+                              <div className={`h-4 w-0.5 rounded-full ${isSelected ? 'bg-[#09090b]/70' : 'bg-transparent group-hover:bg-[#09090b]/60'}`} />
                             </div>
                             <div
                               onPointerDown={(e) => startTrimCue(e, cue, 'right')}
                               className={`absolute top-0 right-0 bottom-0 flex w-2.5 cursor-ew-resize items-center justify-center transition ${
-                                isSelected ? 'bg-[#f6eeee]/85' : 'bg-white/0 group-hover:bg-[#f6eeee]/55'
+                                isSelected ? 'bg-[#f4f4f5]/85' : 'bg-white/0 group-hover:bg-[#f4f4f5]/55'
                               }`}
                               title="Przytnij koniec (przeciągnij)"
                             >
-                              <div className={`h-4 w-0.5 rounded-full ${isSelected ? 'bg-[#14070a]/70' : 'bg-transparent group-hover:bg-[#14070a]/60'}`} />
+                              <div className={`h-4 w-0.5 rounded-full ${isSelected ? 'bg-[#09090b]/70' : 'bg-transparent group-hover:bg-[#09090b]/60'}`} />
                             </div>
                           </>
                         )}
@@ -1842,7 +1842,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                 {/* SFX Track */}
                 <div
                   onPointerDown={handleEmptyLanePointerDown}
-                  className="relative h-10 border-b border-[#200e14] bg-[#100d18]"
+                  className="relative h-10 border-b border-[#202027] bg-[#101014]"
                 >
                   {project.sfxClips.map((sfx) => (
                     <div
@@ -1856,7 +1856,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                         setCtxMenu({ kind: 'sfx', x: e.clientX, y: e.clientY, sfxId: sfx.id });
                       }}
                       className={`absolute top-1.5 flex h-7 cursor-grab items-center justify-between gap-1 rounded-md border px-2 text-[10px] font-semibold text-white ${
-                        sfx.id === selectedSfxId ? 'ring-2 ring-[#e35b64]' : ''
+                        sfx.id === selectedSfxId ? 'ring-2 ring-[#f43f5e]' : ''
                       }`}
                       style={{
                         left: sfx.startSec * pxPerSec,
@@ -1904,12 +1904,12 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                           preserveAspectRatio="none"
                           viewBox={`0 0 ${totalDurationSec * pxPerSec} 38`}
                         >
-                          <path d={duckPath} fill="none" stroke="#f6eeee" strokeWidth="1.8" opacity="0.88" />
+                          <path d={duckPath} fill="none" stroke="#f4f4f5" strokeWidth="1.8" opacity="0.88" />
                         </svg>
                       )}
                     </div>
                   ) : (
-                    <div className="pointer-events-none flex h-full items-center px-3 text-[10px] text-[#7f6267]">
+                    <div className="pointer-events-none flex h-full items-center px-3 text-[10px] text-[#6b6b76]">
                       Brak podkładu — wybierz muzykę w zakładce „Mikser & Audio”
                     </div>
                   )}
@@ -1934,10 +1934,10 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
 
             {/* Playhead Vertical Line */}
             <div
-              className="pointer-events-none absolute top-0 bottom-0 z-30 w-[2px] bg-[#f6eeee] shadow-[0_0_10px_rgba(246,238,238,0.65)]"
+              className="pointer-events-none absolute top-0 bottom-0 z-30 w-[2px] bg-[#f4f4f5] shadow-[0_0_10px_rgba(246,238,238,0.65)]"
               style={{ left: playheadSec * pxPerSec }}
             >
-              <div className="h-3 w-3 -translate-x-[5px] rounded-b-sm bg-[#f6eeee]" />
+              <div className="h-3 w-3 -translate-x-[5px] rounded-b-sm bg-[#f4f4f5]" />
             </div>
           </div>
         </div>
@@ -1954,7 +1954,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
           const pos = clampMenuPosition(ctxMenu.x, ctxMenu.y, 240, 420, vw, vh);
           return (
             <div
-              className="fixed z-[95] w-[240px] rounded-xl border border-white/[0.1] bg-[#150b0e]/98 p-1.5 text-xs shadow-2xl backdrop-blur"
+              className="fixed z-[95] w-[240px] rounded-xl border border-white/[0.1] bg-[#15151a]/98 p-1.5 text-xs shadow-2xl backdrop-blur"
               style={{ left: pos.left, top: pos.top }}
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => e.stopPropagation()}
@@ -1964,10 +1964,10 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   onRecordCue(cue.id);
                   setCtxMenu(null);
                 }}
-                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#ffb3ba] hover:bg-[#c93b44]/20"
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#fecdd3] hover:bg-[#e11d48]/20"
               >
                 <span className="flex items-center gap-2"><Mic className="h-3.5 w-3.5" /> Nagraj dubel</span>
-                <span className="text-[10px] text-[#9b7f84]">R</span>
+                <span className="text-[10px] text-[#858590]">R</span>
               </button>
               {onPlayCue && (
                 <button
@@ -1975,9 +1975,9 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                     onPlayCue(cue.id);
                     setCtxMenu(null);
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#27272e]"
                 >
-                  <Play className="h-3.5 w-3.5 text-[#f6eeee]" /> Odtwórz kwestię
+                  <Play className="h-3.5 w-3.5 text-[#f4f4f5]" /> Odtwórz kwestię
                 </button>
               )}
               <button
@@ -1986,10 +1986,10 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   setCtxMenu(null);
                 }}
                 disabled={!canSplitNow}
-                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e] disabled:opacity-35"
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#27272e] disabled:opacity-35"
               >
                 <span className="flex items-center gap-2"><Scissors className="h-3.5 w-3.5" /> Podziel na kursorze</span>
-                <span className="text-[10px] text-[#9b7f84]">Ctrl+B</span>
+                <span className="text-[10px] text-[#858590]">Ctrl+B</span>
               </button>
               {onCopyCue && (
                 <button
@@ -1997,10 +1997,10 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                     onCopyCue(cue.id);
                     setCtxMenu(null);
                   }}
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#27272e]"
                 >
                   <span className="flex items-center gap-2"><Copy className="h-3.5 w-3.5" /> Kopiuj</span>
-                  <span className="text-[10px] text-[#9b7f84]">Ctrl+C</span>
+                  <span className="text-[10px] text-[#858590]">Ctrl+C</span>
                 </button>
               )}
               <button
@@ -2008,10 +2008,10 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   onDuplicateCue(cue.id);
                   setCtxMenu(null);
                 }}
-                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#27272e]"
               >
                 <span className="flex items-center gap-2"><Plus className="h-3.5 w-3.5" /> Duplikuj</span>
-                <span className="text-[10px] text-[#9b7f84]">Ctrl+D</span>
+                <span className="text-[10px] text-[#858590]">Ctrl+D</span>
               </button>
 
               {/* Move to character quick switcher */}
@@ -2031,7 +2031,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                         }}
                         className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold transition ${
                           ch.id === cue.characterId
-                            ? 'bg-[#f6eeee] text-[#14070a]'
+                            ? 'bg-[#f4f4f5] text-[#09090b]'
                             : 'bg-[#261219] text-[#e0c8cb] hover:bg-[#3a1c26]'
                         }`}
                       >
@@ -2055,7 +2055,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                     className={`flex flex-1 items-center justify-center gap-1 rounded-md py-1 text-[9px] font-bold transition ${
                       (cue.reviewStatus ?? 'todo') === st.id
                         ? 'bg-white/15 text-white ring-1 ring-white/30'
-                        : 'bg-black/30 text-[#b39498] hover:text-white'
+                        : 'bg-black/30 text-[#a1a1aa] hover:text-white'
                     }`}
                     title={`Status: ${st.label}`}
                   >
@@ -2071,7 +2071,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   onToggleLockCue(cue.id);
                   setCtxMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#27272e]"
               >
                 {cue.locked ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
                 {cue.locked ? 'Odblokuj' : 'Zablokuj'}
@@ -2084,7 +2084,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                 className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-red-400 hover:bg-red-500/15"
               >
                 <span className="flex items-center gap-2"><Trash2 className="h-3.5 w-3.5" /> Usuń</span>
-                <span className="text-[10px] text-[#9b7f84]">Del</span>
+                <span className="text-[10px] text-[#858590]">Del</span>
               </button>
               {onRippleDeleteCue && (
                 <button
@@ -2095,7 +2095,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-amber-300 hover:bg-amber-500/15"
                 >
                   <span className="flex items-center gap-2"><CheckCircle2 className="h-3.5 w-3.5" /> Usuń i dosuń</span>
-                  <span className="text-[10px] text-[#9b7f84]">Shift+Del</span>
+                  <span className="text-[10px] text-[#858590]">Shift+Del</span>
                 </button>
               )}
             </div>
@@ -2108,12 +2108,12 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
           const pos = clampMenuPosition(ctxMenu.x, ctxMenu.y, 235, 250, vw, vh);
           return (
             <div
-              className="fixed z-[95] w-[235px] rounded-xl border border-white/[0.1] bg-[#150b0e]/98 p-1.5 text-xs shadow-2xl backdrop-blur"
+              className="fixed z-[95] w-[235px] rounded-xl border border-white/[0.1] bg-[#15151a]/98 p-1.5 text-xs shadow-2xl backdrop-blur"
               style={{ left: pos.left, top: pos.top }}
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#9e8086]">
+              <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#8b8b96]">
                 {ch.avatarEmoji} {ch.name} · {formatClock(ctxMenu.timeSec)}
               </div>
               <button
@@ -2121,9 +2121,9 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   onAddCueAtPlayhead(ctxMenu.timeSec, ch.id);
                   setCtxMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#f6eeee] hover:bg-[#2e151e]"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#f4f4f5] hover:bg-[#27272e]"
               >
-                <Plus className="h-3.5 w-3.5 text-[#f6eeee]" /> Dodaj kwestię tutaj
+                <Plus className="h-3.5 w-3.5 text-[#f4f4f5]" /> Dodaj kwestię tutaj
               </button>
               {onPasteCueAt && hasClipboardCue && (
                 <button
@@ -2131,10 +2131,10 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                     onPasteCueAt(ctxMenu.timeSec, ch.id);
                     setCtxMenu(null);
                   }}
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#ffd9dc] hover:bg-[#c93b44]/20"
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#ffe4e6] hover:bg-[#e11d48]/20"
                 >
                   <span className="flex items-center gap-2"><ClipboardPaste className="h-3.5 w-3.5" /> Wklej kwestię tutaj</span>
-                  <span className="text-[10px] text-[#9b7f84]">Ctrl+V</span>
+                  <span className="text-[10px] text-[#858590]">Ctrl+V</span>
                 </button>
               )}
               <button
@@ -2142,7 +2142,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   onAddMarkerAtPlayhead(ctxMenu.timeSec);
                   setCtxMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#27272e]"
               >
                 <Flag className="h-3.5 w-3.5" /> Dodaj znacznik tutaj
               </button>
@@ -2151,7 +2151,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   onScrub(ctxMenu.timeSec);
                   setCtxMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#27272e]"
               >
                 <Play className="h-3.5 w-3.5" /> Przesuń kursor tutaj
               </button>
@@ -2161,7 +2161,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   onUpdateCharacter(ch.id, { muted: !ch.muted });
                   setCtxMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#27272e]"
               >
                 {ch.muted ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
                 {ch.muted ? 'Odcisz ścieżkę' : 'Wycisz ścieżkę'}
@@ -2171,7 +2171,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   onUpdateCharacter(ch.id, { solo: !ch.solo });
                   setCtxMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#27272e]"
               >
                 <Crosshair className="h-3.5 w-3.5" /> {ch.solo ? 'Wyłącz Solo' : 'Solo ścieżka'}
               </button>
@@ -2207,12 +2207,12 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
           const pos = clampMenuPosition(ctxMenu.x, ctxMenu.y, 220, 180, vw, vh);
           return (
             <div
-              className="fixed z-[95] w-[220px] rounded-xl border border-white/[0.1] bg-[#150b0e]/98 p-1.5 text-xs shadow-2xl backdrop-blur"
+              className="fixed z-[95] w-[220px] rounded-xl border border-white/[0.1] bg-[#15151a]/98 p-1.5 text-xs shadow-2xl backdrop-blur"
               style={{ left: pos.left, top: pos.top }}
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#9e8086]">
+              <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#8b8b96]">
                 {ch.avatarEmoji} {ch.name}
               </div>
               <button
@@ -2220,7 +2220,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   onAddCueAtPlayhead(playheadSec, ch.id);
                   setCtxMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#f6eeee] hover:bg-[#2e151e]"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#f4f4f5] hover:bg-[#27272e]"
               >
                 <Plus className="h-3.5 w-3.5" /> Dodaj kwestię na kursorze
               </button>
@@ -2229,7 +2229,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   onUpdateCharacter(ch.id, { muted: !ch.muted });
                   setCtxMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#27272e]"
               >
                 {ch.muted ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
                 {ch.muted ? 'Odcisz' : 'Wycisz'}
@@ -2239,7 +2239,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   onUpdateCharacter(ch.id, { solo: !ch.solo });
                   setCtxMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#27272e]"
               >
                 <Crosshair className="h-3.5 w-3.5" /> {ch.solo ? 'Wyłącz Solo' : 'Solo'}
               </button>
@@ -2248,7 +2248,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   onUpdateCharacter(ch.id, { armed: !ch.armed });
                   setCtxMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#ffb3ba] hover:bg-[#c93b44]/20"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#fecdd3] hover:bg-[#e11d48]/20"
               >
                 <Mic className="h-3.5 w-3.5" /> {ch.armed ? 'Rozbrój nagrywanie' : 'Uzbrój do nagrywania'}
               </button>
@@ -2271,7 +2271,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
           const pos = clampMenuPosition(ctxMenu.x, ctxMenu.y, 220, 175, vw, vh);
           return (
             <div
-              className="fixed z-[95] w-[220px] rounded-xl border border-white/[0.1] bg-[#150b0e]/98 p-1.5 text-xs shadow-2xl backdrop-blur"
+              className="fixed z-[95] w-[220px] rounded-xl border border-white/[0.1] bg-[#15151a]/98 p-1.5 text-xs shadow-2xl backdrop-blur"
               style={{ left: pos.left, top: pos.top }}
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => e.stopPropagation()}
@@ -2282,9 +2282,9 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                     onTriggerImportVideo();
                     setCtxMenu(null);
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#f6eeee] hover:bg-[#2e151e]"
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#f4f4f5] hover:bg-[#27272e]"
                 >
-                  <Upload className="h-3.5 w-3.5 text-[#e35b64]" />
+                  <Upload className="h-3.5 w-3.5 text-[#f43f5e]" />
                   {project.video.videoId ? 'Zmień plik MP4…' : 'Wgraj plik MP4…'}
                 </button>
               )}
@@ -2293,7 +2293,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   onScrub(ctxMenu.timeSec);
                   setCtxMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#27272e]"
               >
                 <Play className="h-3.5 w-3.5" /> Przesuń kursor tutaj
               </button>
@@ -2302,7 +2302,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   onAddMarkerAtPlayhead(ctxMenu.timeSec);
                   setCtxMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#27272e]"
               >
                 <Flag className="h-3.5 w-3.5" /> Dodaj znacznik tutaj
               </button>
@@ -2328,7 +2328,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
           const pos = clampMenuPosition(ctxMenu.x, ctxMenu.y, 220, 140, vw, vh);
           return (
             <div
-              className="fixed z-[95] w-[220px] rounded-xl border border-white/[0.1] bg-[#150b0e]/98 p-1.5 text-xs shadow-2xl backdrop-blur"
+              className="fixed z-[95] w-[220px] rounded-xl border border-white/[0.1] bg-[#15151a]/98 p-1.5 text-xs shadow-2xl backdrop-blur"
               style={{ left: pos.left, top: pos.top }}
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => e.stopPropagation()}
@@ -2338,7 +2338,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   onUpdateOrig({ muted: !project.originalAudio.muted });
                   setCtxMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#27272e]"
               >
                 {project.originalAudio.muted ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
                 {project.originalAudio.muted ? 'Odcisz oryginał' : 'Wycisz oryginał'}
@@ -2348,7 +2348,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   onUpdateOrig({ solo: !project.originalAudio.solo });
                   setCtxMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#27272e]"
               >
                 <Crosshair className="h-3.5 w-3.5" /> {project.originalAudio.solo ? 'Wyłącz Solo' : 'Solo oryginał'}
               </button>
@@ -2358,7 +2358,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                     onOpenAutoDub();
                     setCtxMenu(null);
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#ffd9dc] hover:bg-[#c93b44]/20"
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#ffe4e6] hover:bg-[#e11d48]/20"
                 >
                   <Sparkles className="h-3.5 w-3.5" /> Auto-napisy PL…
                 </button>
@@ -2371,7 +2371,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
           const pos = clampMenuPosition(ctxMenu.x, ctxMenu.y, 220, 140, vw, vh);
           return (
             <div
-              className="fixed z-[95] w-[220px] rounded-xl border border-white/[0.1] bg-[#150b0e]/98 p-1.5 text-xs shadow-2xl backdrop-blur"
+              className="fixed z-[95] w-[220px] rounded-xl border border-white/[0.1] bg-[#15151a]/98 p-1.5 text-xs shadow-2xl backdrop-blur"
               style={{ left: pos.left, top: pos.top }}
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => e.stopPropagation()}
@@ -2381,7 +2381,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   onUpdateMusic({ muted: !project.music.muted });
                   setCtxMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#27272e]"
               >
                 {project.music.muted ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
                 {project.music.muted ? 'Odcisz muzykę' : 'Wycisz muzykę'}
@@ -2391,7 +2391,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   onUpdateMusic({ solo: !project.music.solo });
                   setCtxMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#27272e]"
               >
                 <Crosshair className="h-3.5 w-3.5" /> {project.music.solo ? 'Wyłącz Solo' : 'Solo muzyka'}
               </button>
@@ -2415,7 +2415,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
           const pos = clampMenuPosition(ctxMenu.x, ctxMenu.y, 210, 140, vw, vh);
           return (
             <div
-              className="fixed z-[95] w-[210px] rounded-xl border border-white/[0.1] bg-[#150b0e]/98 p-1.5 text-xs shadow-2xl backdrop-blur"
+              className="fixed z-[95] w-[210px] rounded-xl border border-white/[0.1] bg-[#15151a]/98 p-1.5 text-xs shadow-2xl backdrop-blur"
               style={{ left: pos.left, top: pos.top }}
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => e.stopPropagation()}
@@ -2425,7 +2425,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   onMoveSfx(sfx.id, Number(playheadSec.toFixed(2)));
                   setCtxMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#27272e]"
               >
                 <Play className="h-3.5 w-3.5" /> Przesuń do kursora
               </button>
@@ -2435,7 +2435,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                     onDuplicateSfx(sfx.id);
                     setCtxMenu(null);
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#27272e]"
                 >
                   <Copy className="h-3.5 w-3.5" /> Duplikuj SFX
                 </button>
@@ -2459,7 +2459,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
         const pos = clampMenuPosition(ctxMenu.x, ctxMenu.y, 200, 140, vw, vh);
         return (
           <div
-            className="fixed z-[95] w-[200px] rounded-xl border border-white/[0.1] bg-[#150b0e]/98 p-1.5 text-xs shadow-2xl backdrop-blur"
+            className="fixed z-[95] w-[200px] rounded-xl border border-white/[0.1] bg-[#15151a]/98 p-1.5 text-xs shadow-2xl backdrop-blur"
             style={{ left: pos.left, top: pos.top }}
             onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
@@ -2469,7 +2469,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                 onScrub(mk.timeSec);
                 setCtxMenu(null);
               }}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#27272e]"
             >
               <Play className="h-3.5 w-3.5" /> Skocz tutaj ({formatClock(mk.timeSec)})
             </button>
@@ -2480,7 +2480,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   if (next && next.trim()) onRenameMarker(mk.id, next.trim());
                   setCtxMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2e151e]"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#27272e]"
               >
                 <Flag className="h-3.5 w-3.5" /> Zmień nazwę…
               </button>

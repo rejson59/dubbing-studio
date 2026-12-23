@@ -718,7 +718,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
     if (!text) return null;
     const speaker = project.showSpeakerInSubs && activeCharForSub ? activeCharForSub.name : '';
     const alt = showEnSubtitle ? (activeCueForSub.textAlt || '').trim() : '';
-    const accent = activeCharForSub?.color || '#e35b64';
+    const accent = activeCharForSub?.color || '#f43f5e';
 
     // No backdrop-blur directly over 4K GPU-decoded <video> — prevents expensive compositor readbacks!
     const shadowCls = qualityCfg.allowShadows ? 'shadow-[0_8px_24px_rgba(0,0,0,0.6)]' : '';
@@ -726,7 +726,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
       project.subtitleStyle === 'shorts-pop'
         ? `rounded-xl border border-black/60 bg-[#0d070a]/88 px-3.5 py-1.5 ${shadowCls}`
         : project.subtitleStyle === 'bubble'
-        ? `rounded-2xl border border-white/25 bg-[#f6eeee] px-4 py-1.5 text-[#14070a] ${shadowCls}`
+        ? `rounded-2xl border border-white/25 bg-[#f4f4f5] px-4 py-1.5 text-[#09090b] ${shadowCls}`
         : project.subtitleStyle === 'cinema'
         ? 'px-3 py-1 [text-shadow:0_2px_6px_rgba(0,0,0,0.95),0_0_2px_rgba(0,0,0,1)]'
         : `rounded-lg bg-black/84 px-3.5 py-1.5 ${shadowCls}`;
@@ -741,14 +741,14 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
         aria-live="off"
       >
         {cueBadge && (
-          <div className="max-w-[88%] truncate rounded-full border border-[#e35b64]/45 bg-[#14070a]/92 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-[#ffd4d8]">
+          <div className="max-w-[88%] truncate rounded-full border border-[#f43f5e]/45 bg-[#09090b]/92 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-[#ffd4d8]">
             {cueBadge}
           </div>
         )}
         <div className={`max-w-[92%] leading-snug ${styleBoxClass}`}>
           <p
             className={`font-semibold tracking-[-0.01em] ${
-              isBubble ? 'text-[#14070a]' : 'text-[#f8f4f4]'
+              isBubble ? 'text-[#09090b]' : 'text-[#f8f4f4]'
             }`}
             style={{ fontSize: `${subFontPx}px` }}
           >
@@ -756,7 +756,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
               <span
                 className="mr-1.5 font-extrabold uppercase tracking-[0.04em]"
                 style={{
-                  color: isBubble ? '#a8323c' : accent,
+                  color: isBubble ? '#be123c' : accent,
                   fontSize: `${Math.max(10, Math.round(subFontPx * 0.84))}px`,
                 }}
               >
@@ -779,20 +779,20 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
   };
 
   return (
-    <div ref={wrapRef} className="flex h-full min-h-0 flex-col bg-[#070405]">
+    <div ref={wrapRef} className="flex h-full min-h-0 flex-col bg-[#09090b]">
       {/* Minimalist Monitor Top Strip */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] bg-[#0c0608]/90 px-3 py-1.5 text-[11px] backdrop-blur">
+      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-white/[0.05] bg-[#0c0c0f]/80 px-3.5 text-[11px] backdrop-blur-xl">
         <div className="flex min-w-0 items-center gap-2">
-          <Film className="h-3.5 w-3.5 shrink-0 text-[#e35b64]" />
-          <span className="truncate font-medium text-[#d9c5c8]">
+          <Film className="h-3.5 w-3.5 shrink-0 text-[#71717a]" />
+          <span className="truncate font-medium text-[#e4e4e7]">
             {project.video.fileName || (activeYtId ? project.video.youtubeTitle || `YouTube · ${activeYtId}` : 'Brak pliku wideo')}
           </span>
           <button
             onClick={() => fileInputRef.current?.click()}
-            className={`shrink-0 rounded-md px-2.5 py-0.5 text-[10px] font-semibold ring-1 transition ${
+            className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-medium transition ${
               activeYtId
-                ? 'bg-[#f6eeee] text-[#14070a] ring-white hover:brightness-105'
-                : 'bg-white/[0.06] text-[#f0dede] ring-white/[0.1] hover:bg-white/[0.12] hover:text-white'
+                ? 'bg-white text-[#09090b] hover:brightness-95'
+                : 'text-[#a1a1aa] hover:bg-white/[0.07] hover:text-white'
             }`}
             title={
               videoUrl
@@ -802,7 +802,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                 : 'Wgraj lokalny plik wideo MP4 / WebM / MOV / MKV'
             }
           >
-            <Upload className={`mr-1 inline h-3 w-3 ${activeYtId ? 'text-[#c93b44]' : 'text-[#e35b64]'}`} />
+            <Upload className={`mr-1 inline h-3 w-3 ${activeYtId ? 'text-[#09090b]' : ''}`} />
             {videoUrl ? 'Zmień MP4' : activeYtId ? 'MP4 zamiast YT' : 'Wgraj MP4'}
           </button>
           {!videoUrl && (
@@ -810,8 +810,8 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
               onClick={() => setYtPickerOpen((o) => !o)}
               className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-medium ring-1 transition ${
                 activeYtId
-                  ? 'bg-[#63e6be]/15 text-[#9af2d7] ring-[#63e6be]/40'
-                  : 'bg-white/[0.05] text-[#f0dede] ring-white/[0.08] hover:bg-white/[0.1]'
+                  ? 'bg-[#34d399]/15 text-[#6ee7b7] ring-[#34d399]/40'
+                  : 'bg-white/[0.05] text-[#e4e4e7] ring-white/[0.08] hover:bg-white/[0.1]'
               }`}
               title="Osadź wyciszony film/zwiastun z YouTube jako podgląd do dubbingu"
             >
@@ -859,8 +859,8 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
               onClick={() => setTapperOpen((v) => !v)}
               className={`hidden shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold ring-1 transition sm:inline-flex ${
                 tapperOpen
-                  ? 'bg-[#c93b44] text-white ring-[#e35b64]'
-                  : 'bg-white/[0.05] text-[#f0dede] ring-white/[0.08] hover:bg-white/[0.1]'
+                  ? 'bg-[#e11d48] text-white ring-[#f43f5e]'
+                  : 'bg-white/[0.05] text-[#e4e4e7] ring-white/[0.08] hover:bg-white/[0.1]'
               }`}
               title="Ręcznie stukaj kwestie (klawisz T) w trakcie oglądania wideo"
             >
@@ -872,7 +872,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
             className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold ring-1 transition ${
               pendingSubtitleCount > 0
                 ? 'bg-emerald-500/20 text-emerald-200 ring-emerald-400/50 hover:bg-emerald-500/30'
-                : 'bg-[#c93b44]/18 text-[#ffd9dc] ring-[#e35b64]/35 hover:bg-[#c93b44]/28'
+                : 'bg-[#e11d48]/18 text-[#ffe4e6] ring-[#f43f5e]/35 hover:bg-[#e11d48]/28'
             }`}
             title="Wykryj napisy lub wygeneruj je z głosów postaci i przetłumacz na polski"
           >
@@ -886,20 +886,20 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
               onClick={() => setViewMenuOpen((o) => !o)}
               className={`flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-medium ring-1 transition ${
                 viewMenuOpen
-                  ? 'bg-white/[0.1] text-[#f6eeee] ring-white/20'
-                  : 'bg-white/[0.04] text-[#cbb0b5] ring-white/[0.07] hover:bg-white/[0.08] hover:text-white'
+                  ? 'bg-white/[0.1] text-[#f4f4f5] ring-white/20'
+                  : 'bg-white/[0.04] text-[#a1a1aa] ring-white/[0.07] hover:bg-white/[0.08] hover:text-white'
               }`}
               title="Opcje podglądu: proporcje, styl napisów, ADR, strefy"
             >
-              <SlidersHorizontal className="h-3 w-3 text-[#e35b64]" />
+              <SlidersHorizontal className="h-3 w-3 text-[#f43f5e]" />
               <span className="hidden sm:inline">Widok</span>
-              <span className="font-mono-tabular text-[9px] text-[#9b7f84]">{project.aspectRatio}</span>
+              <span className="font-mono-tabular text-[9px] text-[#858590]">{project.aspectRatio}</span>
             </button>
 
             {viewMenuOpen && (
               <div className="surface-glass animate-fade-up absolute top-full right-0 z-30 mt-2 w-60 space-y-3 rounded-2xl p-3 text-xs shadow-[0_20px_50px_rgba(0,0,0,0.65)]">
                 <div>
-                  <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#a8898e]">
+                  <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#9ca3af]">
                     Proporcje kadru
                   </div>
                   <div className="grid grid-cols-2 gap-1 rounded-lg bg-black/35 p-0.5 ring-1 ring-white/[0.06]">
@@ -908,7 +908,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                         key={r}
                         onClick={() => onUpdateProject({ aspectRatio: r })}
                         className={`rounded-md py-1 text-[11px] font-semibold transition ${
-                          project.aspectRatio === r ? 'bg-[#f6eeee] text-[#14070a]' : 'text-[#bfa4a9] hover:text-white'
+                          project.aspectRatio === r ? 'bg-[#f4f4f5] text-[#09090b]' : 'text-[#a1a1aa] hover:text-white'
                         }`}
                       >
                         {r}
@@ -918,7 +918,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                 </div>
 
                 <div>
-                  <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#a8898e]">
+                  <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#9ca3af]">
                     Dopasowanie wideo
                   </div>
                   <div className="grid grid-cols-2 gap-1 rounded-lg bg-black/35 p-0.5 ring-1 ring-white/[0.06]">
@@ -934,7 +934,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                             onUpdateProject({ video: { ...project.video, fitMode: m.id } })
                           }
                           className={`rounded-md py-1 text-[10px] font-semibold transition ${
-                            active ? 'bg-[#f6eeee] text-[#14070a]' : 'text-[#bfa4a9] hover:text-white'
+                            active ? 'bg-[#f4f4f5] text-[#09090b]' : 'text-[#a1a1aa] hover:text-white'
                           }`}
                         >
                           {m.label}
@@ -945,13 +945,13 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                 </div>
 
                 <div>
-                  <div className="mb-1.5 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[#a8898e]">
+                  <div className="mb-1.5 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-[#9ca3af]">
                     <Subtitles className="h-3 w-3" /> Styl napisów
                   </div>
                   <select
                     value={project.subtitleStyle}
                     onChange={(e) => onUpdateProject({ subtitleStyle: e.target.value as SubtitleStyle })}
-                    className="w-full rounded-lg border border-white/[0.08] bg-[#0c0508] px-2.5 py-1.5 text-xs text-[#f6eeee] focus:border-[#e35b64] focus:outline-none"
+                    className="w-full rounded-lg border border-white/[0.08] bg-[#0c0c0f] px-2.5 py-1.5 text-xs text-[#f4f4f5] focus:border-[#f43f5e] focus:outline-none"
                     aria-label="Styl napisów"
                   >
                     {SUB_STYLES.map((s) => (
@@ -967,8 +967,8 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                     onClick={() => onUpdateProject({ showAdrStreamer: !project.showAdrStreamer })}
                     className={`rounded-lg py-1.5 text-[11px] font-medium ring-1 transition ${
                       project.showAdrStreamer
-                        ? 'bg-[#c93b44]/22 text-[#ffd9dc] ring-[#e35b64]/45'
-                        : 'bg-white/[0.03] text-[#bfa4a9] ring-white/[0.07] hover:text-white'
+                        ? 'bg-[#e11d48]/22 text-[#ffe4e6] ring-[#f43f5e]/45'
+                        : 'bg-white/[0.03] text-[#a1a1aa] ring-white/[0.07] hover:text-white'
                     }`}
                   >
                     Pasek ADR
@@ -977,8 +977,8 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                     onClick={() => onUpdateProject({ showSafeZones: !project.showSafeZones })}
                     className={`rounded-lg py-1.5 text-[11px] font-medium ring-1 transition ${
                       project.showSafeZones
-                        ? 'bg-[#c93b44]/22 text-[#ffd9dc] ring-[#e35b64]/45'
-                        : 'bg-white/[0.03] text-[#bfa4a9] ring-white/[0.07] hover:text-white'
+                        ? 'bg-[#e11d48]/22 text-[#ffe4e6] ring-[#f43f5e]/45'
+                        : 'bg-white/[0.03] text-[#a1a1aa] ring-white/[0.07] hover:text-white'
                     }`}
                   >
                     Strefy kadru
@@ -989,8 +989,8 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                     onClick={onToggleAdrCountIn}
                     className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[11px] font-medium ring-1 transition ${
                       adrCountInEnabled
-                        ? 'bg-[#c93b44]/22 text-[#ffd9dc] ring-[#e35b64]/45'
-                        : 'bg-white/[0.03] text-[#bfa4a9] ring-white/[0.07] hover:text-white'
+                        ? 'bg-[#e11d48]/22 text-[#ffe4e6] ring-[#f43f5e]/45'
+                        : 'bg-white/[0.03] text-[#a1a1aa] ring-white/[0.07] hover:text-white'
                     }`}
                   >
                     <span>Odliczanie ADR (3-2-1)</span>
@@ -999,7 +999,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                 )}
                 {(hasAnyAltText || videoUrl || activeYtId) && (
                   <div className="space-y-1.5 border-t border-white/[0.08] pt-2.5">
-                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#a8898e]">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#9ca3af]">
                       Źródło & Jakość
                     </div>
                     {hasAnyAltText && (
@@ -1008,8 +1008,8 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                         onClick={toggleShowEnSubtitle}
                         className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[11px] font-medium ring-1 transition ${
                           showEnSubtitle
-                            ? 'bg-[#f6eeee] text-[#14070a] ring-white'
-                            : 'bg-white/[0.03] text-[#bfa4a9] ring-white/[0.07] hover:text-white'
+                            ? 'bg-[#f4f4f5] text-[#09090b] ring-white'
+                            : 'bg-white/[0.03] text-[#a1a1aa] ring-white/[0.07] hover:text-white'
                         }`}
                       >
                         <span>Napisy dwujęzyczne (PL + EN)</span>
@@ -1020,10 +1020,10 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                       <button
                         type="button"
                         onClick={cycleQualityMode}
-                        className="flex w-full items-center justify-between rounded-lg bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-medium text-[#f0dede] ring-1 ring-white/[0.08] hover:bg-white/[0.09]"
+                        className="flex w-full items-center justify-between rounded-lg bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-medium text-[#e4e4e7] ring-1 ring-white/[0.08] hover:bg-white/[0.09]"
                       >
                         <span>Jakość podglądu</span>
-                        <span className="text-[10px] font-bold text-[#63e6be]">
+                        <span className="text-[10px] font-bold text-[#34d399]">
                           {qualityMode === 'auto' ? `Auto · ${qualityCfg.label}` : qualityCfg.label}
                           {liveFps !== null ? ` (${liveFps})` : ''}
                         </span>
@@ -1035,8 +1035,8 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                         onClick={onToggleAbOriginal}
                         className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[11px] font-medium ring-1 transition ${
                           abOriginalMode
-                            ? 'bg-amber-400 text-[#14070a] ring-amber-300'
-                            : 'bg-white/[0.03] text-[#bfa4a9] ring-white/[0.07] hover:text-white'
+                            ? 'bg-amber-400 text-[#09090b] ring-amber-300'
+                            : 'bg-white/[0.03] text-[#a1a1aa] ring-white/[0.07] hover:text-white'
                         }`}
                       >
                         <span>Porównanie A/B (O)</span>
@@ -1060,7 +1060,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                   </div>
                 )}
                 <div className="border-t border-white/[0.08] pt-2.5">
-                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#a8898e]">
+                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#9ca3af]">
                     Link do MP4 dla ekipy
                   </div>
                   <form
@@ -1077,7 +1077,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                       value={sharedLinkDraft}
                       onChange={(e) => setSharedLinkDraft(e.target.value)}
                       placeholder="https://drive.google.com/…"
-                      className="min-w-0 flex-1 rounded-lg border border-white/[0.08] bg-[#0c0508] px-2 py-1 text-[10px] text-white placeholder:text-[#7c5f65] focus:border-[#e35b64] focus:outline-none"
+                      className="min-w-0 flex-1 rounded-lg border border-white/[0.08] bg-[#0c0c0f] px-2 py-1 text-[10px] text-white placeholder:text-[#6b6b76] focus:border-[#f43f5e] focus:outline-none"
                     />
                     <button
                       type="submit"
@@ -1092,7 +1092,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                       href={project.video.sharedSourceUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-[#9af2d7] hover:underline"
+                      className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-[#6ee7b7] hover:underline"
                     >
                       <Link2 className="h-3 w-3" /> Otwórz plik ekipy ↗
                     </a>
@@ -1105,7 +1105,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
           {onToggleInspector && (
             <button
               onClick={onToggleInspector}
-              className="hidden rounded-md p-1 text-[#b89a9e] transition hover:bg-white/[0.08] hover:text-[#f6eeee] lg:inline-flex"
+              className="hidden rounded-md p-1 text-[#a1a1aa] transition hover:bg-white/[0.08] hover:text-[#f4f4f5] lg:inline-flex"
               title={inspectorOpen ? 'Zwiń prawy Inspektor (tryb Focus)' : 'Rozwiń prawy Inspektor'}
               aria-label={inspectorOpen ? 'Zwiń Inspektor' : 'Rozwiń Inspektor'}
             >
@@ -1115,7 +1115,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
 
           <button
             onClick={toggleFullscreen}
-            className="rounded-md p-1 text-[#b89a9e] transition hover:bg-white/[0.08] hover:text-[#f6eeee]"
+            className="rounded-md p-1 text-[#a1a1aa] transition hover:bg-white/[0.08] hover:text-[#f4f4f5]"
             title="Pełny ekran (F)"
             aria-label="Pełny ekran"
           >
@@ -1128,7 +1128,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
       <div
         ref={stageBoxRef}
         className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-1.5 sm:p-2 ${
-          dragOver ? 'ring-2 ring-inset ring-[#e35b64] bg-[#c93b44]/10' : 'bg-studio-dots'
+          dragOver ? 'ring-2 ring-inset ring-[#f43f5e] bg-[#e11d48]/10' : 'bg-studio-dots'
         }`}
         onContextMenu={(e) => {
           e.preventDefault();
@@ -1151,7 +1151,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
         {activeYtId ? (
           <div
             style={{ width: `${stageSize.width}px`, height: `${stageSize.height}px` }}
-            className="relative shrink-0 overflow-hidden rounded-xl bg-[#070405] shadow-[0_24px_70px_-16px_rgba(0,0,0,0.85)] ring-1 ring-[#63e6be]/30"
+            className="relative shrink-0 overflow-hidden rounded-xl bg-[#09090b] shadow-[0_24px_70px_-16px_rgba(0,0,0,0.85)] ring-1 ring-[#34d399]/30"
           >
             <iframe
               key={activeYtId}
@@ -1179,7 +1179,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
             )}
             {renderCrispSubtitleOverlay()}
             {activeYtMuted && !isPlaying && !isRecording && (
-              <div className="pointer-events-none absolute top-3 right-3 rounded-full bg-black/82 px-2.5 py-1 text-[10px] font-bold text-[#9af2d7] ring-1 ring-[#63e6be]/40">
+              <div className="pointer-events-none absolute top-3 right-3 rounded-full bg-black/82 px-2.5 py-1 text-[10px] font-bold text-[#6ee7b7] ring-1 ring-[#34d399]/40">
                 Wyciszony pod dubbing · kliknij Play lub Nagraj
               </div>
             )}
@@ -1188,7 +1188,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
           <div
             onClick={onTogglePlay}
             style={{ width: `${stageSize.width}px`, height: `${stageSize.height}px` }}
-            className="relative shrink-0 cursor-pointer overflow-hidden rounded-xl bg-[#070405] shadow-[0_24px_70px_-16px_rgba(0,0,0,0.85)] ring-1 ring-white/[0.1]"
+            className="relative shrink-0 cursor-pointer overflow-hidden rounded-xl bg-[#09090b] shadow-[0_24px_70px_-16px_rgba(0,0,0,0.85)] ring-1 ring-white/[0.1]"
           >
             <video
               ref={videoRef}
@@ -1210,20 +1210,20 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
             ref={canvasRef}
             onClick={onTogglePlay}
             style={{ width: `${stageSize.width}px`, height: `${stageSize.height}px` }}
-            className="shrink-0 cursor-pointer rounded-xl bg-[#070405] shadow-[0_24px_70px_-16px_rgba(0,0,0,0.85)] ring-1 ring-white/[0.1]"
+            className="shrink-0 cursor-pointer rounded-xl bg-[#09090b] shadow-[0_24px_70px_-16px_rgba(0,0,0,0.85)] ring-1 ring-white/[0.1]"
           />
         )}
 
         {/* Quick YouTube Link Popover from Top Strip */}
         {ytPickerOpen && (
           <div className="surface-glass absolute top-3 left-3 z-30 w-[min(92vw,360px)] rounded-2xl p-3.5 shadow-2xl">
-            <div className="mb-2 flex items-center justify-between text-xs font-bold text-[#f6eeee]">
+            <div className="mb-2 flex items-center justify-between text-xs font-bold text-[#f4f4f5]">
               <span className="flex items-center gap-1.5">
                 <Youtube className="h-4 w-4 text-[#ff5b7f]" /> Podgląd YouTube (wyciszony)
               </span>
               <button
                 onClick={() => setYtPickerOpen(false)}
-                className="text-[#9e8086] hover:text-white"
+                className="text-[#8b8b96] hover:text-white"
               >
                 ×
               </button>
@@ -1234,7 +1234,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                   key={preset.id}
                   type="button"
                   onClick={() => handleAttachYouTube(preset.id, preset.label)}
-                  className="rounded-lg border border-[#63e6be]/35 bg-[#63e6be]/10 px-2 py-1 text-[10px] font-bold text-[#b8f7e3] hover:bg-[#63e6be]/20"
+                  className="rounded-lg border border-[#34d399]/35 bg-[#34d399]/10 px-2 py-1 text-[10px] font-bold text-[#a7f3d0] hover:bg-[#34d399]/20"
                 >
                   {preset.shortLabel}
                 </button>
@@ -1251,12 +1251,12 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                 value={ytInput}
                 onChange={(e) => setYtInput(e.target.value)}
                 placeholder="Wklej link YouTube lub ID…"
-                className="min-w-0 flex-1 rounded-lg border border-white/[0.1] bg-[#0f0609] px-2.5 py-1.5 text-[11px] text-white placeholder:text-[#84666b] focus:border-[#63e6be] focus:outline-none"
+                className="min-w-0 flex-1 rounded-lg border border-white/[0.1] bg-[#0f0f12] px-2.5 py-1.5 text-[11px] text-white placeholder:text-[#71717a] focus:border-[#34d399] focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={!extractYouTubeVideoId(ytInput)}
-                className="rounded-lg bg-[#63e6be] px-2.5 py-1.5 text-[11px] font-bold text-[#091512] disabled:opacity-40"
+                className="rounded-lg bg-[#34d399] px-2.5 py-1.5 text-[11px] font-bold text-[#091512] disabled:opacity-40"
               >
                 Osadź
               </button>
@@ -1271,10 +1271,10 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
               <img
                 src="./haraka-logo.jpg"
                 alt="Haraka Studio"
-                className="h-14 w-14 rounded-full object-cover ring-1 ring-white/20 shadow-[0_0_32px_rgba(201,59,68,0.5)]"
+                className="h-14 w-14 rounded-full object-cover ring-1 ring-white/20 shadow-[0_0_32px_rgba(0,0,0,0.55)]"
               />
               <div>
-                <h2 className="font-display text-base font-bold text-[#f6eeee]">Wrzuć wideo lub odpal zwiastun YT</h2>
+                <h2 className="font-display text-base font-bold text-[#f4f4f5]">Wrzuć wideo lub odpal zwiastun YT</h2>
                 <p className="mt-1 text-xs leading-relaxed text-[#bda0a5]">
                   Upuść swój plik <strong>MP4 / WebM / MOV</strong> (np. odcinek <em>Paws of Purity</em>), aby edytować jak w CapCut — albo włącz wyciszony zwiastun z YT.
                 </p>
@@ -1284,7 +1284,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                   href={project.video.sharedSourceUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#63e6be]/45 bg-[#63e6be]/15 px-3 py-1 text-[11px] font-bold text-[#a9f5dd] hover:bg-[#63e6be]/25"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#34d399]/45 bg-[#34d399]/15 px-3 py-1 text-[11px] font-bold text-[#a9f5dd] hover:bg-[#34d399]/25"
                 >
                   <Link2 className="h-3 w-3" /> Pobierz wspólne MP4 ekipy ({project.video.fileName || 'link'}) ↗
                 </a>
@@ -1292,7 +1292,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
               <div className="flex w-full flex-wrap justify-center gap-2 pt-1">
                 <button
                   onClick={() => fileInputRef.current?.click()}
-                  className="comic-badge flex items-center gap-1.5 rounded-xl bg-[#f6eeee] px-3.5 py-2 text-xs font-bold text-[#14070a] hover:bg-white"
+                  className="comic-badge flex items-center gap-1.5 rounded-xl bg-[#f4f4f5] px-3.5 py-2 text-xs font-bold text-[#09090b] hover:bg-white"
                 >
                   <Upload className="h-3.5 w-3.5" /> Wgraj MP4
                 </button>
@@ -1303,13 +1303,13 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                       PAWS_OF_PURITY_YOUTUBE_PRESETS[0].label,
                     )
                   }
-                  className="flex items-center gap-1.5 rounded-xl bg-[#63e6be]/20 px-3.5 py-2 text-xs font-bold text-[#9af2d7] ring-1 ring-[#63e6be]/45 hover:bg-[#63e6be]/30"
+                  className="flex items-center gap-1.5 rounded-xl bg-[#34d399]/20 px-3.5 py-2 text-xs font-bold text-[#6ee7b7] ring-1 ring-[#34d399]/45 hover:bg-[#34d399]/30"
                 >
                   <Youtube className="h-3.5 w-3.5" /> Lub zwiastun YT
                 </button>
                 <button
                   onClick={onOpenAutoDub}
-                  className="flex items-center gap-1.5 rounded-xl bg-[#c93b44] px-3.5 py-2 text-xs font-semibold text-[#fff7f7] transition hover:brightness-110"
+                  className="flex items-center gap-1.5 rounded-xl bg-[#e11d48] px-3.5 py-2 text-xs font-semibold text-[#ffffff] transition hover:brightness-110"
                 >
                   <Sparkles className="h-3.5 w-3.5" /> Auto-napisy PL
                 </button>
@@ -1320,7 +1320,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                     key={preset.id}
                     type="button"
                     onClick={() => handleAttachYouTube(preset.id, preset.label)}
-                    className="rounded-full border border-white/[0.1] bg-white/[0.04] px-2.5 py-0.5 text-[#d8c0c3] hover:border-[#63e6be]/50 hover:text-[#9af2d7]"
+                    className="rounded-full border border-white/[0.1] bg-white/[0.04] px-2.5 py-0.5 text-[#d4d4d8] hover:border-[#34d399]/50 hover:text-[#6ee7b7]"
                   >
                     + {preset.shortLabel}
                   </button>
@@ -1339,13 +1339,13 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                     value={ytInput}
                     onChange={(e) => setYtInput(e.target.value)}
                     placeholder="Wklej inny link YouTube (np. youtu.be/…)"
-                    className="w-full rounded-xl border border-white/[0.08] bg-black/40 py-1.5 pr-2.5 pl-7 text-[11px] text-white placeholder:text-[#84666b] focus:border-[#63e6be] focus:outline-none"
+                    className="w-full rounded-xl border border-white/[0.08] bg-black/40 py-1.5 pr-2.5 pl-7 text-[11px] text-white placeholder:text-[#71717a] focus:border-[#34d399] focus:outline-none"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={!extractYouTubeVideoId(ytInput)}
-                  className="rounded-xl border border-[#63e6be]/45 bg-[#63e6be]/15 px-3 py-1.5 text-[11px] font-bold text-[#9af2d7] hover:bg-[#63e6be]/25 disabled:opacity-35"
+                  className="rounded-xl border border-[#34d399]/45 bg-[#34d399]/15 px-3 py-1.5 text-[11px] font-bold text-[#6ee7b7] hover:bg-[#34d399]/25 disabled:opacity-35"
                 >
                   Osadź
                 </button>
@@ -1358,10 +1358,10 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
         {adrCountdown !== null && adrCountdown > 0 && (
           <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/35 backdrop-blur-[2px]">
             <div className="flex flex-col items-center gap-2">
-              <div className="font-display flex h-28 w-28 items-center justify-center rounded-full bg-[#c93b44]/90 text-6xl font-extrabold text-[#fff7f7] shadow-[0_0_60px_rgba(201,59,68,0.75)] ring-4 ring-[#f6eeee]/50">
+              <div className="font-display flex h-28 w-28 items-center justify-center rounded-full bg-[#e11d48]/90 text-6xl font-extrabold text-[#ffffff] shadow-[0_0_60px_rgba(0,0,0,0.55)] ring-4 ring-[#f4f4f5]/50">
                 {adrCountdown}
               </div>
-              <span className="rounded-full bg-black/75 px-3 py-1 text-xs font-bold tracking-wider uppercase text-[#ffd9dc]">
+              <span className="rounded-full bg-black/75 px-3 py-1 text-xs font-bold tracking-wider uppercase text-[#ffe4e6]">
                 Przygotuj się…
               </span>
             </div>
@@ -1370,10 +1370,10 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
 
         {/* Active Recording Overlay HUD */}
         {isRecording && (
-          <div className="pointer-events-none absolute top-4 left-4 flex items-center gap-2 rounded-full bg-[#240a0e]/90 px-3 py-1 text-xs font-bold text-[#ffd2d6] ring-1 ring-[#e35b64]/60 shadow-lg backdrop-blur">
+          <div className="pointer-events-none absolute top-4 left-4 flex items-center gap-2 rounded-full bg-[#240a0e]/90 px-3 py-1 text-xs font-bold text-[#ffe4e6] ring-1 ring-[#f43f5e]/60 shadow-lg backdrop-blur">
             <span className="animate-rec h-2.5 w-2.5 rounded-full bg-[#ff4757]" />
             <span>REC {recSec.toFixed(1)}s</span>
-            {activeCharForRec && <span className="text-[#f0dede]">· {activeCharForRec.name}</span>}
+            {activeCharForRec && <span className="text-[#e4e4e7]">· {activeCharForRec.name}</span>}
             <div className="ml-1 h-1.5 w-16 overflow-hidden rounded-full bg-black/50">
               <div
                 className="h-full rounded-full transition-all duration-75"
@@ -1401,8 +1401,8 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                     onClick={() => setTapCharId(ch.id)}
                     className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold transition ${
                       tapCharId === ch.id
-                        ? 'bg-[#f6eeee] text-[#14070a] ring-1 ring-white'
-                        : 'bg-white/[0.06] text-[#e6d1d4] hover:bg-white/[0.12]'
+                        ? 'bg-[#f4f4f5] text-[#09090b] ring-1 ring-white'
+                        : 'bg-white/[0.06] text-[#e4e4e7] hover:bg-white/[0.12]'
                     }`}
                   >
                     <CharacterAvatar
@@ -1426,7 +1426,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                 className={`rounded-xl px-3 py-1.5 text-xs font-bold transition disabled:opacity-40 ${
                   tapStartSec !== null
                     ? 'animate-pulse bg-emerald-400 text-[#08150f]'
-                    : 'bg-[#c93b44] text-white hover:brightness-110'
+                    : 'bg-[#e11d48] text-white hover:brightness-110'
                 }`}
               >
                 {tapStartSec !== null
@@ -1437,7 +1437,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                 <button
                   type="button"
                   onClick={() => setTapStartSec(null)}
-                  className="rounded-lg bg-white/[0.08] px-2 py-1 text-[10px] font-semibold text-[#e6d1d4] hover:bg-white/[0.14]"
+                  className="rounded-lg bg-white/[0.08] px-2 py-1 text-[10px] font-semibold text-[#e4e4e7] hover:bg-white/[0.14]"
                 >
                   Anuluj
                 </button>
@@ -1448,16 +1448,16 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
 
         {dragOver && (
           <div
-            className="absolute inset-3 z-40 flex items-center justify-center rounded-2xl border-2 border-dashed border-[#e35b64] bg-[#16070a]/92 text-center backdrop-blur"
+            className="absolute inset-3 z-40 flex items-center justify-center rounded-2xl border-2 border-dashed border-[#f43f5e] bg-[#16070a]/92 text-center backdrop-blur"
             onDragOver={(e) => e.preventDefault()}
             onDrop={handleDrop}
           >
             <div className="pointer-events-none px-4">
-              <Upload className="mx-auto mb-2 h-9 w-9 text-[#e35b64]" />
+              <Upload className="mx-auto mb-2 h-9 w-9 text-[#f43f5e]" />
               <div className="text-base font-bold text-white">
                 {activeYtId ? 'Upuść MP4, aby zastąpić YouTube' : 'Upuść plik wideo tutaj'}
               </div>
-              <div className="mt-1 text-xs text-[#cbb0b5]">
+              <div className="mt-1 text-xs text-[#a1a1aa]">
                 MP4, WebM, MOV, MKV — od razu załaduje się na podgląd i oś czasu
               </div>
             </div>
@@ -1477,7 +1477,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
           const fitMode = project.video.fitMode ?? 'contain';
           return (
             <div
-              className="fixed z-[95] w-[230px] rounded-xl border border-white/[0.1] bg-[#150b0e]/98 p-1 text-xs shadow-2xl backdrop-blur"
+              className="fixed z-[95] w-[230px] rounded-xl border border-white/[0.1] bg-[#15151a]/98 p-1 text-xs shadow-2xl backdrop-blur"
               style={{ left: pos.left, top: pos.top }}
               onMouseDown={(e) => e.stopPropagation()}
             >
@@ -1486,26 +1486,26 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                   onTogglePlay();
                   setStageCtxMenu(null);
                 }}
-                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#f6eeee] hover:bg-[#2a131a]"
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#f4f4f5] hover:bg-[#272730]"
               >
                 <span className="flex items-center gap-2">
                   {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
                   {isPlaying ? 'Pauza' : 'Odtwórz'}
                 </span>
-                <span className="text-[10px] text-[#9b7f84]">Spacja</span>
+                <span className="text-[10px] text-[#858590]">Spacja</span>
               </button>
               <button
                 onClick={() => {
                   onToggleRecord();
                   setStageCtxMenu(null);
                 }}
-                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#ffb3ba] hover:bg-[#c93b44]/20"
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#fecdd3] hover:bg-[#e11d48]/20"
               >
                 <span className="flex items-center gap-2">
                   <Mic className="h-3.5 w-3.5" />
                   {isRecording ? 'Zatrzymaj nagrywanie' : 'Nagraj dubel'}
                 </span>
-                <span className="text-[10px] text-[#9b7f84]">R</span>
+                <span className="text-[10px] text-[#858590]">R</span>
               </button>
               <div className="my-1 h-px bg-white/[0.07]" />
               {onAddCueHere && (
@@ -1514,12 +1514,12 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                     onAddCueHere(playheadSec);
                     setStageCtxMenu(null);
                   }}
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2a131a]"
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#272730]"
                 >
                   <span className="flex items-center gap-2">
-                    <Plus className="h-3.5 w-3.5 text-[#f6eeee]" /> Dodaj kwestię tutaj
+                    <Plus className="h-3.5 w-3.5 text-[#f4f4f5]" /> Dodaj kwestię tutaj
                   </span>
-                  <span className="text-[10px] text-[#9b7f84]">N</span>
+                  <span className="text-[10px] text-[#858590]">N</span>
                 </button>
               )}
               {onSplitCueAtPlayhead && (
@@ -1528,12 +1528,12 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                     onSplitCueAtPlayhead();
                     setStageCtxMenu(null);
                   }}
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2a131a]"
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#272730]"
                 >
                   <span className="flex items-center gap-2">
                     <Scissors className="h-3.5 w-3.5" /> Podziel na kursorze
                   </span>
-                  <span className="text-[10px] text-[#9b7f84]">Ctrl+B</span>
+                  <span className="text-[10px] text-[#858590]">Ctrl+B</span>
                 </button>
               )}
               {onAddMarkerHere && (
@@ -1542,12 +1542,12 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                     onAddMarkerHere(playheadSec);
                     setStageCtxMenu(null);
                   }}
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2a131a]"
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#272730]"
                 >
                   <span className="flex items-center gap-2">
-                    <Flag className="h-3.5 w-3.5 text-[#f6eeee]" /> Dodaj znacznik
+                    <Flag className="h-3.5 w-3.5 text-[#f4f4f5]" /> Dodaj znacznik
                   </span>
-                  <span className="text-[10px] text-[#9b7f84]">M</span>
+                  <span className="text-[10px] text-[#858590]">M</span>
                 </button>
               )}
               <div className="my-1 h-px bg-white/[0.07]" />
@@ -1556,9 +1556,9 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                   fileInputRef.current?.click();
                   setStageCtxMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#f6eeee] hover:bg-[#2a131a]"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#f4f4f5] hover:bg-[#272730]"
               >
-                <Upload className="h-3.5 w-3.5 text-[#e35b64]" />
+                <Upload className="h-3.5 w-3.5 text-[#f43f5e]" />
                 {videoUrl ? 'Zmień plik MP4…' : 'Wgraj plik MP4…'}
               </button>
               <button
@@ -1568,17 +1568,17 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                   });
                   setStageCtxMenu(null);
                 }}
-                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2a131a]"
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#272730]"
               >
                 <span>Kadr: {fitMode === 'contain' ? 'Dopasuj (cały)' : 'Wypełnij'}</span>
-                <span className="text-[10px] text-[#e35b64]">Zmień</span>
+                <span className="text-[10px] text-[#f43f5e]">Zmień</span>
               </button>
               <button
                 onClick={() => {
                   onToggleOrigMute();
                   setStageCtxMenu(null);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2a131a]"
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#272730]"
               >
                 {project.originalAudio.muted ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
                 {project.originalAudio.muted ? 'Odcisz oryginał' : 'Wycisz oryginał'}
@@ -1588,13 +1588,13 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                   toggleFullscreen();
                   setStageCtxMenu(null);
                 }}
-                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#efe3e3] hover:bg-[#2a131a]"
+                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[#e4e4e7] hover:bg-[#272730]"
               >
                 <span className="flex items-center gap-2">
                   {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
                   {isFullscreen ? 'Wyjdź z pełnego ekranu' : 'Pełny ekran'}
                 </span>
-                <span className="text-[10px] text-[#9b7f84]">F</span>
+                <span className="text-[10px] text-[#858590]">F</span>
               </button>
             </div>
           );
@@ -1602,11 +1602,22 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
       </div>
 
       {/* Minimal Transport Bar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] bg-[#0c0608]/95 px-3 py-1.5 backdrop-blur">
-        <div className="flex items-center gap-1.5">
+      {/* Centered Cinema Transport Dock (Apple / Frame.io style) */}
+      <div className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-t border-white/[0.06] bg-[#0c0c0f]/95 px-4 py-2 backdrop-blur-xl">
+        {/* Left: Clean Timecode Display */}
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="font-mono-tabular whitespace-nowrap text-[12px] font-medium tracking-tight">
+            <span className="text-[#f4f4f5]">{formatTimecode(playheadSec, project.fps)}</span>
+            <span className="mx-1.5 text-white/20">/</span>
+            <span className="text-[#71717a]">{formatTimecode(totalDurationSec, project.fps)}</span>
+          </div>
+        </div>
+
+        {/* Center: Iconic Circular Play + Controls + REC */}
+        <div className="flex items-center justify-center gap-1">
           <button
             onClick={() => onJumpCue(-1)}
-            className="rounded-lg p-1.5 text-[#d8c0c3] hover:bg-[#28131a] hover:text-white"
+            className="rounded-full p-1.5 text-[#a1a1aa] transition hover:bg-white/[0.07] hover:text-white"
             title="Poprzednia kwestia (←)"
             aria-label="Poprzednia kwestia"
           >
@@ -1614,7 +1625,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
           </button>
           <button
             onClick={() => onStepFrame(-1)}
-            className="hidden rounded-lg p-1.5 text-[#b39498] hover:bg-[#28131a] hover:text-white sm:inline-flex"
+            className="hidden rounded-full p-1.5 text-[#71717a] transition hover:bg-white/[0.07] hover:text-white sm:inline-flex"
             title="−1 klatka (Shift+←)"
             aria-label="Poprzednia klatka"
           >
@@ -1623,22 +1634,22 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
 
           <button
             onClick={onTogglePlay}
-            className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f6eeee] text-[#14070a] shadow hover:brightness-105 active:scale-95"
+            className="mx-1 flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#09090b] shadow-[0_4px_18px_-4px_rgba(255,255,255,0.45)] transition hover:scale-105 active:scale-95"
             title={isBuffering ? 'Przygotowywanie audio…' : 'Odtwórz / pauza (Spacja)'}
             aria-label={isBuffering ? 'Ładowanie audio' : isPlaying ? 'Pauza' : 'Odtwórz'}
           >
             {isBuffering ? (
-              <Loader2 className="h-4.5 w-4.5 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : isPlaying ? (
-              <Pause className="h-4.5 w-4.5 fill-current" />
+              <Pause className="h-4 w-4 fill-current" />
             ) : (
-              <Play className="ml-0.5 h-4.5 w-4.5 fill-current" />
+              <Play className="ml-0.5 h-4 w-4 fill-current" />
             )}
           </button>
 
           <button
             onClick={() => onStepFrame(1)}
-            className="hidden rounded-lg p-1.5 text-[#b39498] hover:bg-[#28131a] hover:text-white sm:inline-flex"
+            className="hidden rounded-full p-1.5 text-[#71717a] transition hover:bg-white/[0.07] hover:text-white sm:inline-flex"
             title="+1 klatka (Shift+→)"
             aria-label="Następna klatka"
           >
@@ -1646,7 +1657,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
           </button>
           <button
             onClick={() => onJumpCue(1)}
-            className="rounded-lg p-1.5 text-[#d8c0c3] hover:bg-[#28131a] hover:text-white"
+            className="rounded-full p-1.5 text-[#a1a1aa] transition hover:bg-white/[0.07] hover:text-white"
             title="Następna kwestia (→)"
             aria-label="Następna kwestia"
           >
@@ -1655,57 +1666,52 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
 
           <button
             onClick={onToggleLoop}
-            className={`ml-1 rounded-lg border px-2 py-1.5 text-xs font-semibold transition ${
+            className={`ml-1 rounded-full p-1.5 transition ${
               loopCue
-                ? 'border-[#e35b64]/60 bg-[#e35b64]/15 text-[#e35b64]'
-                : 'border-transparent text-[#b39498] hover:bg-[#28131a] hover:text-white'
+                ? 'bg-emerald-500/15 text-emerald-300'
+                : 'text-[#71717a] hover:bg-white/[0.07] hover:text-white'
             }`}
             title="Zapętlaj aktywną kwestię (ADR Loop — L)"
+            aria-label="Zapętlaj kwestię"
           >
             <Repeat className="h-3.5 w-3.5" />
           </button>
 
-          <div className="h-5 w-px bg-[#381b23] mx-1" />
+          <div className="mx-1.5 h-4 w-px bg-white/[0.08]" />
 
           <button
             onClick={onToggleRecord}
-            className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+            className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
               isRecording
-                ? 'bg-[#c93b44] text-white shadow-[0_0_20px_rgba(255,61,31,0.45)]'
-                : 'border border-[#c93b44]/50 bg-[#c93b44]/12 text-[#f7c4c9] hover:bg-[#c93b44]/22'
+                ? 'bg-rose-500 text-white shadow-[0_0_20px_rgba(244,63,94,0.45)]'
+                : 'bg-rose-500/12 text-rose-300 hover:bg-rose-500/22'
             }`}
             title="Nagraj dubel do aktywnej kwestii (R)"
           >
             {isRecording ? (
               <>
-                <Square className="h-3.5 w-3.5 fill-current" />
+                <Square className="h-3 w-3 fill-current" />
                 <span>Stop ({recSec.toFixed(1)}s)</span>
               </>
             ) : (
               <>
-                <Mic className="h-3.5 w-3.5" />
-                <span>Nagraj dubel</span>
+                <span className="h-2 w-2 rounded-full bg-rose-500" />
+                <span className="hidden sm:inline">Nagraj</span>
               </>
             )}
           </button>
         </div>
 
-        {/* Timecode + Speed + Orig mute */}
-        <div className="flex items-center gap-2">
-          <div className="font-mono-tabular rounded-lg border border-white/[0.06] bg-[#0b0507] px-2.5 py-1 text-xs font-semibold">
-            <span className="text-[#f6eeee]">{formatTimecode(playheadSec, project.fps)}</span>
-            <span className="mx-1.5 text-[#7f6267]">/</span>
-            <span className="text-[#b39498]">{formatTimecode(totalDurationSec, project.fps)}</span>
-          </div>
-
+        {/* Right: Playback Rate + Original Audio Mute */}
+        <div className="flex items-center justify-end gap-1.5">
           <select
             value={playbackRate}
             onChange={(e) => onPlaybackRateChange(Number(e.target.value))}
-            className="hidden rounded-lg border border-white/[0.06] bg-[#1c0c11] px-1.5 py-1 text-[11px] font-medium text-[#efe3e3] focus:border-[#e35b64] focus:outline-none sm:block"
+            className="hidden rounded-full bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-[#d4d4d8] transition hover:bg-white/[0.08] focus:outline-none sm:block"
             aria-label="Prędkość odtwarzania"
           >
             {[0.5, 0.75, 1, 1.25, 1.5, 2].map((r) => (
-              <option key={r} value={r}>
+              <option key={r} value={r} className="bg-[#111114]">
                 {r}×
               </option>
             ))}
@@ -1713,15 +1719,15 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
 
           <button
             onClick={onToggleOrigMute}
-            className={`rounded-lg border p-1.5 ${
+            className={`rounded-full p-1.5 transition ${
               project.originalAudio.muted
-                ? 'border-red-500/40 bg-red-500/12 text-red-300'
-                : 'border-white/[0.06] text-[#d8c0c3] hover:bg-[#28131a]'
+                ? 'bg-rose-500/15 text-rose-300'
+                : 'text-[#a1a1aa] hover:bg-white/[0.07] hover:text-white'
             }`}
             title={project.originalAudio.muted ? 'Włącz oryginalne audio wideo' : 'Wycisz oryginalne audio wideo'}
             aria-label="Przełącz wyciszenie oryginalnego audio"
           >
-            {project.originalAudio.muted ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+            {project.originalAudio.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
           </button>
         </div>
       </div>

@@ -52,13 +52,13 @@ export const CueCommentsSection: React.FC<CueCommentsSectionProps> = ({
     <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[10px] font-semibold tracking-wider uppercase text-[#c7a9ae]">
-          <MessageSquare className="h-3.5 w-3.5 text-[#e35b64]" />
+          <MessageSquare className="h-3.5 w-3.5 text-[#f43f5e]" />
           Komentarze do kwestii
         </div>
         {comments.length > 0 && (
           <span
             className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${
-              openCount > 0 ? 'bg-[#c93b44]/25 text-[#ffd2d6]' : 'bg-emerald-500/15 text-emerald-300'
+              openCount > 0 ? 'bg-[#e11d48]/25 text-[#ffe4e6]' : 'bg-emerald-500/15 text-emerald-300'
             }`}
           >
             {openCount > 0 ? `${openCount} otw.` : 'Wszystkie OK'}
@@ -74,7 +74,7 @@ export const CueCommentsSection: React.FC<CueCommentsSectionProps> = ({
               className={`group rounded-lg border px-2.5 py-1.5 text-[11px] transition ${
                 cm.resolved
                   ? 'border-white/[0.04] bg-white/[0.015] opacity-60'
-                  : 'border-white/[0.07] bg-[#14090c]/85'
+                  : 'border-white/[0.07] bg-[#141418]/85'
               }`}
             >
               <div className="flex items-start justify-between gap-2">
@@ -129,13 +129,13 @@ export const CueCommentsSection: React.FC<CueCommentsSectionProps> = ({
             }
           }}
           placeholder="Dodaj uwagę (Enter)…"
-          className="min-w-0 flex-1 rounded-lg border border-white/[0.08] bg-[#0c0508] px-2.5 py-1.5 text-[11px] text-[#f6eeee] placeholder:text-[#7a5d62] focus:border-[#e35b64] focus:outline-none"
+          className="min-w-0 flex-1 rounded-lg border border-white/[0.08] bg-[#0c0c0f] px-2.5 py-1.5 text-[11px] text-[#f4f4f5] placeholder:text-[#7a5d62] focus:border-[#f43f5e] focus:outline-none"
         />
         <button
           type="button"
           onClick={submit}
           disabled={!draft.trim()}
-          className="flex shrink-0 items-center justify-center rounded-lg bg-[#c93b44] px-2.5 text-[#fff7f7] transition hover:brightness-110 disabled:opacity-35"
+          className="flex shrink-0 items-center justify-center rounded-lg bg-[#e11d48] px-2.5 text-[#ffffff] transition hover:brightness-110 disabled:opacity-35"
           title="Wyślij komentarz"
           aria-label="Wyślij komentarz"
         >

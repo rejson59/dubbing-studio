@@ -16,11 +16,11 @@ export const ProjectProgressBar: React.FC<ProjectProgressBarProps> = ({ project,
   return (
     <div className={compact ? 'space-y-1.5' : 'space-y-2'}>
       <div className="flex items-center justify-between gap-2 text-[10px]">
-        <span className="font-medium text-[#b89a9e]">
+        <span className="font-medium text-[#a1a1aa]">
           {s.recorded}/{s.total} nagranych · {s.approved} zatw.
           {s.retake > 0 ? ` · ${s.retake} do poprawy` : ''}
         </span>
-        <span className="font-mono-tabular font-semibold text-[#f6eeee]">{s.pctApproved}% gotowe</span>
+        <span className="font-mono-tabular font-semibold text-[#f4f4f5]">{s.pctApproved}% gotowe</span>
       </div>
       <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]">
         {wApproved > 0 && (
@@ -30,11 +30,11 @@ export const ProjectProgressBar: React.FC<ProjectProgressBarProps> = ({ project,
           <div className="h-full bg-amber-400/90 transition-all duration-300" style={{ width: `${wReview}%` }} />
         )}
         {wRetake > 0 && (
-          <div className="h-full bg-[#e35b64] transition-all duration-300" style={{ width: `${wRetake}%` }} />
+          <div className="h-full bg-[#f43f5e] transition-all duration-300" style={{ width: `${wRetake}%` }} />
         )}
       </div>
       {!compact && (
-        <div className="flex flex-wrap items-center gap-3 text-[10px] text-[#9b7f84]">
+        <div className="flex flex-wrap items-center gap-3 text-[10px] text-[#858590]">
           <span className="flex items-center gap-1">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Zatw. ({s.approved})
           </span>
@@ -42,7 +42,7 @@ export const ProjectProgressBar: React.FC<ProjectProgressBarProps> = ({ project,
             <span className="h-1.5 w-1.5 rounded-full bg-amber-400/90" /> Do oceny ({s.review})
           </span>
           <span className="flex items-center gap-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#e35b64]" /> Powtórka ({s.retake})
+            <span className="h-1.5 w-1.5 rounded-full bg-[#f43f5e]" /> Powtórka ({s.retake})
           </span>
           <span className="flex items-center gap-1">
             <span className="h-1.5 w-1.5 rounded-full bg-white/20" /> Brak ({s.todo})

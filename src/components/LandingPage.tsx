@@ -34,14 +34,14 @@ const PROJECTS = [
     id: 'paws-of-purity',
     title: 'Łapy Oczyszczenia — Zwiastun i Pilot',
     status: 'W produkcji · Priorytet #1',
-    accent: '#63e6be',
+    accent: '#34d399',
     note: 'Startujemy od polskiego dubbingu zwiastuna, a równolegle szlifujemy pełny skrypt pilota (Paws of Purity) i kompletujemy obsadę.',
   },
   {
     id: 'hazbin-hotel',
     title: 'Hotel Hazbin',
     status: 'Casting i testy głosów',
-    accent: '#e35b64',
+    accent: '#f43f5e',
     note: 'Zbieramy głosy do postaci z Hazbin Hotel i sprawdzamy dopasowania. Jeszcze bez gotowych odcinków — wszystko dopiero powstaje.',
   },
   {
@@ -217,12 +217,12 @@ export const LandingPage: React.FC = () => {
   };
 
   return (
-    <div className="relative min-h-screen overflow-x-clip bg-[#070405] text-[#f6eeee]">
+    <div className="relative min-h-screen overflow-x-clip bg-[#09090b] text-[#f4f4f5]">
       {/* Subtle atmospheric Haraka Noir lighting */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
-        <div className="absolute -top-48 right-[-10%] h-[640px] w-[640px] rounded-full bg-[#c93b44]/[0.14] blur-[140px]" />
+        <div className="absolute -top-48 right-[-10%] h-[640px] w-[640px] rounded-full bg-[#e11d48]/[0.14] blur-[140px]" />
         <div className="absolute top-[40%] -left-56 h-[520px] w-[520px] rounded-full bg-[#7f1d28]/[0.11] blur-[150px]" />
-        <div className="absolute bottom-[-120px] right-[18%] h-[420px] w-[420px] rounded-full bg-[#e35b64]/[0.07] blur-[130px]" />
+        <div className="absolute bottom-[-120px] right-[18%] h-[420px] w-[420px] rounded-full bg-[#f43f5e]/[0.07] blur-[130px]" />
         <div
           className="absolute inset-0 opacity-[0.03]"
           style={{
@@ -233,10 +233,10 @@ export const LandingPage: React.FC = () => {
       </div>
 
       {/* Header */}
-      <header className="sticky top-0 z-40 border-b border-white/[0.065] bg-[#070405]/82 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-white/[0.065] bg-[#09090b]/82 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
           <a href="#top" className="group flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-[#f6eeee]/20 bg-[#14080c] shadow-[0_0_20px_rgba(201,59,68,0.32)] transition group-hover:border-[#e35b64]/60">
+            <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-[#f4f4f5]/20 bg-[#141418] shadow-[0_0_20px_rgba(0,0,0,0.55)] transition group-hover:border-[#f43f5e]/60">
               <img
                 src="./haraka-logo.jpg"
                 alt="Haraka Studio"
@@ -244,29 +244,29 @@ export const LandingPage: React.FC = () => {
               />
             </div>
             <div className="flex items-center gap-2.5">
-              <span className="font-display text-base font-bold tracking-tight text-[#f6eeee]">
+              <span className="font-display text-base font-bold tracking-tight text-[#f4f4f5]">
                 Haraka Studio
               </span>
-              <span className="hidden rounded-full border border-[#e35b64]/35 bg-[#c93b44]/15 px-2 py-0.5 font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#ffc9ce] sm:inline-flex">
+              <span className="hidden rounded-full border border-[#f43f5e]/35 bg-[#e11d48]/15 px-2 py-0.5 font-mono-tabular text-[10px] font-semibold uppercase tracking-wider text-[#ffc9ce] sm:inline-flex">
                 W rozwoju
               </span>
             </div>
           </a>
 
-          <nav className="hidden items-center gap-7 text-[13px] font-medium text-[#b99ca0] md:flex">
-            <a href="#o-nas" className="transition hover:text-[#f6eeee]">
+          <nav className="hidden items-center gap-7 text-[13px] font-medium text-[#a1a1aa] md:flex">
+            <a href="#o-nas" className="transition hover:text-[#f4f4f5]">
               O nas
             </a>
-            <a href="#projekty" className="transition hover:text-[#f6eeee]">
+            <a href="#projekty" className="transition hover:text-[#f4f4f5]">
               Projekty
             </a>
-            <a href="#rekrutacja" className="transition hover:text-[#f6eeee]">
+            <a href="#rekrutacja" className="transition hover:text-[#f4f4f5]">
               Rekrutacja
             </a>
-            <a href="#faq" className="transition hover:text-[#f6eeee]">
+            <a href="#faq" className="transition hover:text-[#f4f4f5]">
               FAQ
             </a>
-            <a href="#kontakt" className="transition hover:text-[#f6eeee]">
+            <a href="#kontakt" className="transition hover:text-[#f4f4f5]">
               Kontakt
             </a>
           </nav>
@@ -275,7 +275,7 @@ export const LandingPage: React.FC = () => {
             href={DISCORD_INVITE_URL}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-2 rounded-full bg-[#f6eeee] px-4 py-2 text-[13px] font-bold text-[#14070a] shadow-[0_4px_20px_rgba(246,238,238,0.12)] transition hover:brightness-95 active:scale-[0.98]"
+            className="inline-flex items-center gap-2 rounded-full bg-[#f4f4f5] px-4 py-2 text-[13px] font-bold text-[#09090b] shadow-[0_4px_20px_rgba(246,238,238,0.12)] transition hover:brightness-95 active:scale-[0.98]"
           >
             <DiscordIcon className="h-4 w-4 text-[#5865F2]" />
             <span>Discord</span>
@@ -287,20 +287,20 @@ export const LandingPage: React.FC = () => {
         {/* Hero */}
         <section className="mx-auto grid max-w-6xl items-center gap-12 px-5 pt-14 pb-20 sm:px-8 sm:pt-20 sm:pb-24 lg:grid-cols-[1.15fr_0.85fr] lg:gap-16 lg:pt-24">
           <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#e35b64]/30 bg-[#180a0e]/90 px-3.5 py-1.5 text-[11px] font-semibold tracking-wide text-[#f0cdd0]">
-              <span className="h-2 w-2 rounded-full bg-[#e35b64] shadow-[0_0_10px_#e35b64]" />
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#f43f5e]/30 bg-[#180a0e]/90 px-3.5 py-1.5 text-[11px] font-semibold tracking-wide text-[#f0cdd0]">
+              <span className="h-2 w-2 rounded-full bg-[#f43f5e] shadow-[0_0_10px_#f43f5e]" />
               Niezależne polskie studio dubbingowe · w budowie
             </div>
 
-            <h1 className="font-display mt-6 text-[2.45rem] font-extrabold leading-[1.06] tracking-[-0.03em] text-[#f6eeee] sm:text-5xl lg:text-[3.5rem]">
+            <h1 className="font-display mt-6 text-[2.45rem] font-extrabold leading-[1.06] tracking-[-0.03em] text-[#f4f4f5] sm:text-5xl lg:text-[3.5rem]">
               Polskie głosy dla{' '}
-              <span className="bg-gradient-to-r from-[#f6eeee] via-[#f2b8bc] to-[#e35b64] bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-[#f4f4f5] via-[#f2b8bc] to-[#f43f5e] bg-clip-text text-transparent">
                 historii, które kochamy.
               </span>
             </h1>
 
             <p className="mt-5 max-w-xl text-base leading-relaxed text-[#c9afb3] sm:text-[1.06rem]">
-              <strong className="font-semibold text-[#f6eeee]">Haraka Studio</strong> to świeża,
+              <strong className="font-semibold text-[#f4f4f5]">Haraka Studio</strong> to świeża,
               niezależna ekipa fanów dubbingu i animacji. Dopiero się rozwijamy, kompletujemy skład
               i tworzymy nasze pierwsze polskie dubbingi — bez korporacyjnej otoczki, za to z sercem
               do klimatu i dźwięku.
@@ -311,7 +311,7 @@ export const LandingPage: React.FC = () => {
                 href={DISCORD_INVITE_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-2 rounded-xl bg-[#f6eeee] px-5 py-3 text-sm font-bold text-[#14070a] shadow-[0_10px_32px_rgba(201,59,68,0.22)] transition hover:brightness-95 active:scale-[0.99]"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#f4f4f5] px-5 py-3 text-sm font-bold text-[#09090b] shadow-[0_10px_32px_rgba(0,0,0,0.55)] transition hover:brightness-95 active:scale-[0.99]"
               >
                 <DiscordIcon className="h-4 w-4 text-[#5865F2]" />
                 <span>Wbijaj na Discorda</span>
@@ -319,24 +319,24 @@ export const LandingPage: React.FC = () => {
               </a>
               <a
                 href="#kontakt"
-                className="inline-flex items-center gap-2 rounded-xl border border-white/[0.12] bg-[#14090c]/90 px-5 py-3 text-sm font-semibold text-[#f6eeee] transition hover:border-[#e35b64]/50 hover:bg-[#1e0d12]"
+                className="inline-flex items-center gap-2 rounded-xl border border-white/[0.12] bg-[#141418]/90 px-5 py-3 text-sm font-semibold text-[#f4f4f5] transition hover:border-[#f43f5e]/50 hover:bg-[#1e0d12]"
               >
-                <MessageSquare className="h-4 w-4 text-[#e35b64]" />
+                <MessageSquare className="h-4 w-4 text-[#f43f5e]" />
                 <span>Napisz do nas</span>
               </a>
             </div>
 
-            <div className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-white/[0.065] pt-5 text-xs text-[#a5858a]">
+            <div className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-white/[0.065] pt-5 text-xs text-[#8e8e98]">
               <span className="inline-flex items-center gap-2">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#63e6be]" />
+                <span className="h-1.5 w-1.5 rounded-full bg-[#34d399]" />
                 Dubbingi są dopiero tworzone
               </span>
               <span className="inline-flex items-center gap-2">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#e35b64]" />
+                <span className="h-1.5 w-1.5 rounded-full bg-[#f43f5e]" />
                 Rekrutacja otwarta
               </span>
               <span className="inline-flex items-center gap-2">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#f6eeee]" />
+                <span className="h-1.5 w-1.5 rounded-full bg-[#f4f4f5]" />
                 Jedyny wymóg: bez mikrofalówki
               </span>
             </div>
@@ -345,15 +345,15 @@ export const LandingPage: React.FC = () => {
           {/* Emblem card */}
           <div className="relative mx-auto w-full max-w-[360px] lg:max-w-[400px]">
             <div className="relative rounded-[2rem] border border-white/[0.09] bg-gradient-to-b from-[#1a0a0f] via-[#11070a] to-[#0a0406] p-6 shadow-[0_30px_90px_rgba(0,0,0,0.72)]">
-              <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.18em] text-[#b39498]">
+              <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.18em] text-[#a1a1aa]">
                 <span className="inline-flex items-center gap-1.5 font-mono-tabular">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#e35b64]" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#f43f5e]" />
                   PL Fan-Dub
                 </span>
-                <span className="font-mono-tabular text-[#d9a0a4]">v0.1 · W budowie</span>
+                <span className="font-mono-tabular text-[#a1a1aa]">v0.1 · W budowie</span>
               </div>
 
-              <div className="relative mx-auto my-6 aspect-square w-full max-w-[270px] overflow-hidden rounded-full border border-[#f6eeee]/20 bg-[#070405] p-2 shadow-[0_0_60px_rgba(201,59,68,0.28)]">
+              <div className="relative mx-auto my-6 aspect-square w-full max-w-[270px] overflow-hidden rounded-full border border-[#f4f4f5]/20 bg-[#09090b] p-2 shadow-[0_0_60px_rgba(0,0,0,0.55)]">
                 <img
                   src="./haraka-logo.jpg"
                   alt="Logo Haraka Studio — karmazynowa róża w pierścieniu"
@@ -361,12 +361,12 @@ export const LandingPage: React.FC = () => {
                 />
               </div>
 
-              <div className="rounded-xl border border-white/[0.07] bg-[#0b0507]/90 px-4 py-3 text-center">
-                <p className="font-display text-sm font-bold text-[#f6eeee]">
+              <div className="rounded-xl border border-white/[0.07] bg-[#0a0a0c]/90 px-4 py-3 text-center">
+                <p className="font-display text-sm font-bold text-[#f4f4f5]">
                   „Nie mamy jeszcze Oscara.
                   <br className="hidden sm:block" /> Ale mamy zapał i mikrofony.”
                 </p>
-                <p className="mt-1 text-[11px] text-[#a5858a]">
+                <p className="mt-1 text-[11px] text-[#8e8e98]">
                   (I nie nagrywamy w kuchni przez mikrofalówkę.)
                 </p>
               </div>
@@ -378,10 +378,10 @@ export const LandingPage: React.FC = () => {
         <section id="o-nas" className="scroll-mt-20 border-t border-white/[0.06]">
           <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8">
             <div className="max-w-2xl">
-              <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.2em] text-[#e35b64]">
+              <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.2em] text-[#f43f5e]">
                 01 · Kim jesteśmy
               </p>
-              <h2 className="font-display mt-2.5 text-3xl font-bold tracking-tight text-[#f6eeee] sm:text-4xl">
+              <h2 className="font-display mt-2.5 text-3xl font-bold tracking-tight text-[#f4f4f5] sm:text-4xl">
                 Dopiero się rozwijamy — i mówimy o tym wprost.
               </h2>
               <p className="mt-3.5 text-sm leading-relaxed text-[#bfa3a7] sm:text-base">
@@ -392,11 +392,11 @@ export const LandingPage: React.FC = () => {
             </div>
 
             <div className="mt-10 grid gap-5 md:grid-cols-3">
-              <article className="rounded-2xl border border-white/[0.075] bg-[#10080b]/95 p-6 transition hover:border-[#e35b64]/35">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#e35b64]/25 bg-[#c93b44]/12 text-[#f0a8ae]">
+              <article className="rounded-2xl border border-white/[0.075] bg-[#111114]/95 p-6 transition hover:border-[#f43f5e]/35">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#f43f5e]/25 bg-[#e11d48]/12 text-[#f0a8ae]">
                   <Sparkles className="h-5 w-5" />
                 </div>
-                <h3 className="font-display mt-4 text-lg font-bold text-[#f6eeee]">
+                <h3 className="font-display mt-4 text-lg font-bold text-[#f4f4f5]">
                   Świeży start bez spinki
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-[#b6989d]">
@@ -405,11 +405,11 @@ export const LandingPage: React.FC = () => {
                 </p>
               </article>
 
-              <article className="rounded-2xl border border-white/[0.075] bg-[#10080b]/95 p-6 transition hover:border-[#e35b64]/35">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#f6eeee]/15 bg-white/[0.05] text-[#f6eeee]">
+              <article className="rounded-2xl border border-white/[0.075] bg-[#111114]/95 p-6 transition hover:border-[#f43f5e]/35">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#f4f4f5]/15 bg-white/[0.05] text-[#f4f4f5]">
                   <Headphones className="h-5 w-5" />
                 </div>
-                <h3 className="font-display mt-4 text-lg font-bold text-[#f6eeee]">
+                <h3 className="font-display mt-4 text-lg font-bold text-[#f4f4f5]">
                   Dubbingi są w trakcie tworzenia
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-[#b6989d]">
@@ -418,11 +418,11 @@ export const LandingPage: React.FC = () => {
                 </p>
               </article>
 
-              <article className="rounded-2xl border border-white/[0.075] bg-[#10080b]/95 p-6 transition hover:border-[#e35b64]/35">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#63e6be]/25 bg-[#63e6be]/10 text-[#63e6be]">
+              <article className="rounded-2xl border border-white/[0.075] bg-[#111114]/95 p-6 transition hover:border-[#f43f5e]/35">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#34d399]/25 bg-[#34d399]/10 text-[#34d399]">
                   <Users className="h-5 w-5" />
                 </div>
-                <h3 className="font-display mt-4 text-lg font-bold text-[#f6eeee]">
+                <h3 className="font-display mt-4 text-lg font-bold text-[#f4f4f5]">
                   Ekipa na pierwszym miejscu
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-[#b6989d]">
@@ -435,18 +435,18 @@ export const LandingPage: React.FC = () => {
         </section>
 
         {/* 02 · Nad czym pracujemy */}
-        <section id="projekty" className="scroll-mt-20 border-t border-white/[0.06] bg-[#0a0507]/70">
+        <section id="projekty" className="scroll-mt-20 border-t border-white/[0.06] bg-[#0a0a0c]/70">
           <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div className="max-w-2xl">
-                <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.2em] text-[#e35b64]">
+                <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.2em] text-[#f43f5e]">
                   02 · Nad czym pracujemy
                 </p>
-                <h2 className="font-display mt-2.5 text-3xl font-bold tracking-tight text-[#f6eeee] sm:text-4xl">
+                <h2 className="font-display mt-2.5 text-3xl font-bold tracking-tight text-[#f4f4f5] sm:text-4xl">
                   Pierwsze dubbingi w przygotowaniu
                 </h2>
               </div>
-              <span className="inline-flex w-fit items-center gap-2 rounded-full border border-white/[0.1] bg-[#160c0f] px-3.5 py-1.5 text-xs font-medium text-[#d8c0c3]">
+              <span className="inline-flex w-fit items-center gap-2 rounded-full border border-white/[0.1] bg-[#16161b] px-3.5 py-1.5 text-xs font-medium text-[#d4d4d8]">
                 <span className="h-2 w-2 rounded-full bg-[#ffa94d]" />
                 Brak gotowych premier — trwa produkcja
               </span>
@@ -459,14 +459,14 @@ export const LandingPage: React.FC = () => {
                   className="flex flex-col justify-between rounded-2xl border border-white/[0.075] bg-[#12080c] p-6 transition hover:border-white/[0.16]"
                 >
                   <div>
-                    <div className="inline-flex items-center gap-2 rounded-full border border-white/[0.09] bg-[#0a0507] px-3 py-1 text-[11px] font-semibold text-[#d8c0c3]">
+                    <div className="inline-flex items-center gap-2 rounded-full border border-white/[0.09] bg-[#0a0a0c] px-3 py-1 text-[11px] font-semibold text-[#d4d4d8]">
                       <span
                         className="h-2 w-2 rounded-full"
                         style={{ backgroundColor: proj.accent }}
                       />
                       {proj.status}
                     </div>
-                    <h3 className="font-display mt-4 text-xl font-bold text-[#f6eeee]">
+                    <h3 className="font-display mt-4 text-xl font-bold text-[#f4f4f5]">
                       {proj.title}
                     </h3>
                     <p className="mt-2.5 text-sm leading-relaxed text-[#b6989d]">{proj.note}</p>
@@ -482,10 +482,10 @@ export const LandingPage: React.FC = () => {
         <section id="rekrutacja" className="scroll-mt-20 border-t border-white/[0.06]">
           <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8">
             <div className="max-w-2xl">
-              <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.2em] text-[#e35b64]">
+              <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.2em] text-[#f43f5e]">
                 03 · Rekrutacja
               </p>
-              <h2 className="font-display mt-2.5 text-3xl font-bold tracking-tight text-[#f6eeee] sm:text-4xl">
+              <h2 className="font-display mt-2.5 text-3xl font-bold tracking-tight text-[#f4f4f5] sm:text-4xl">
                 Szukamy nowych osób do ekipy
               </h2>
               <p className="mt-3.5 text-sm leading-relaxed text-[#bfa3a7] sm:text-base">
@@ -495,13 +495,13 @@ export const LandingPage: React.FC = () => {
             </div>
 
             <div className="mt-10 grid gap-6 lg:grid-cols-[1.08fr_0.92fr]">
-              <div className="relative overflow-hidden rounded-3xl border border-[#e35b64]/35 bg-gradient-to-br from-[#270c14] via-[#14080c] to-[#0b0406] p-7 shadow-[0_24px_80px_rgba(201,59,68,0.14)] sm:p-10">
+              <div className="relative overflow-hidden rounded-3xl border border-white/[0.08] bg-gradient-to-br from-[#18181f] via-[#111115] to-[#0a0a0c] p-7 shadow-[0_24px_80px_rgba(0,0,0,0.55)] sm:p-10">
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute -top-20 -right-20 h-60 w-60 rounded-full bg-[#e35b64]/20 blur-3xl"
+                  className="pointer-events-none absolute -top-20 -right-20 h-60 w-60 rounded-full bg-[#f43f5e]/20 blur-3xl"
                 />
                 <div className="relative">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e35b64]/45 bg-[#c93b44]/20 px-3 py-1 font-mono-tabular text-[10px] font-bold uppercase tracking-[0.18em] text-[#ffd2d6]">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#f43f5e]/45 bg-[#e11d48]/20 px-3 py-1 font-mono-tabular text-[10px] font-bold uppercase tracking-[0.18em] text-[#ffe4e6]">
                     Jedyne wymaganie
                   </span>
 
@@ -509,7 +509,7 @@ export const LandingPage: React.FC = () => {
                     Warunek, żeby dołączyć do Haraka Studio:
                   </p>
 
-                  <blockquote className="font-display mt-2 text-3xl font-extrabold leading-[1.1] tracking-tight text-[#f6eeee] sm:text-4xl lg:text-[2.65rem]">
+                  <blockquote className="font-display mt-2 text-3xl font-extrabold leading-[1.1] tracking-tight text-[#f4f4f5] sm:text-4xl lg:text-[2.65rem]">
                     „Żebyś nie gadał przez mikrofalówkę.”
                   </blockquote>
 
@@ -521,13 +521,13 @@ export const LandingPage: React.FC = () => {
                   </p>
 
                   <div className="mt-7 flex flex-wrap gap-2.5 text-xs font-medium">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#63e6be]/30 bg-[#63e6be]/10 px-3 py-1 text-[#b7f5e1]">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#34d399]/30 bg-[#34d399]/10 px-3 py-1 text-[#a7f3d0]">
                       <Check className="h-3.5 w-3.5" /> Zwykły USB / dobry headset
                     </span>
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#63e6be]/30 bg-[#63e6be]/10 px-3 py-1 text-[#b7f5e1]">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#34d399]/30 bg-[#34d399]/10 px-3 py-1 text-[#a7f3d0]">
                       <Check className="h-3.5 w-3.5" /> W miarę cichy pokój
                     </span>
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e35b64]/40 bg-[#c93b44]/15 px-3 py-1 text-[#ffc9ce]">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#f43f5e]/40 bg-[#e11d48]/15 px-3 py-1 text-[#ffc9ce]">
                       <X className="h-3.5 w-3.5" /> Głos z mikrofalówki
                     </span>
                   </div>
@@ -545,17 +545,17 @@ export const LandingPage: React.FC = () => {
                         setRole(roleItem.formRole);
                         document.getElementById('kontakt')?.scrollIntoView({ behavior: 'smooth' });
                       }}
-                      className="group flex w-full items-start gap-3.5 rounded-2xl border border-white/[0.075] bg-[#10080b] p-4 text-left transition hover:border-[#e35b64]/45 hover:bg-[#170b10]"
+                      className="group flex w-full items-start gap-3.5 rounded-2xl border border-white/[0.075] bg-[#111114] p-4 text-left transition hover:border-[#f43f5e]/45 hover:bg-[#170b10]"
                     >
-                      <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#e35b64]/25 bg-[#c93b44]/12 text-[#f0a8ae] transition group-hover:bg-[#c93b44]/25">
+                      <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#f43f5e]/25 bg-[#e11d48]/12 text-[#f0a8ae] transition group-hover:bg-[#e11d48]/25">
                         <Icon className="h-4 w-4" />
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <h3 className="font-display text-sm font-bold text-[#f6eeee]">
+                          <h3 className="font-display text-sm font-bold text-[#f4f4f5]">
                             {roleItem.title}
                           </h3>
-                          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#8f7278] transition group-hover:translate-x-0.5 group-hover:text-[#e35b64]" />
+                          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#71717a] transition group-hover:translate-x-0.5 group-hover:text-[#f43f5e]" />
                         </div>
                         <p className="mt-0.5 text-xs leading-relaxed text-[#b29398]">
                           {roleItem.desc}
@@ -574,23 +574,23 @@ export const LandingPage: React.FC = () => {
           <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8">
             <div className="grid gap-12 lg:grid-cols-[0.95fr_1.05fr]">
               <div>
-                <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.2em] text-[#e35b64]">
+                <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.2em] text-[#f43f5e]">
                   Jak to działa
                 </p>
-                <h2 className="font-display mt-2.5 text-2xl font-bold tracking-tight text-[#f6eeee] sm:text-3xl">
+                <h2 className="font-display mt-2.5 text-2xl font-bold tracking-tight text-[#f4f4f5] sm:text-3xl">
                   3 proste kroki, żeby dołączyć
                 </h2>
                 <div className="mt-6 space-y-3">
                   {HOW_TO_JOIN_STEPS.map((step) => (
                     <div
                       key={step.num}
-                      className="flex gap-4 rounded-2xl border border-white/[0.07] bg-[#10080b] p-4"
+                      className="flex gap-4 rounded-2xl border border-white/[0.07] bg-[#111114] p-4"
                     >
-                      <span className="font-mono-tabular flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#e35b64]/35 bg-[#c93b44]/15 text-xs font-bold text-[#ffd2d6]">
+                      <span className="font-mono-tabular flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#f43f5e]/35 bg-[#e11d48]/15 text-xs font-bold text-[#ffe4e6]">
                         {step.num}
                       </span>
                       <div>
-                        <h3 className="font-display text-sm font-bold text-[#f6eeee]">
+                        <h3 className="font-display text-sm font-bold text-[#f4f4f5]">
                           {step.title}
                         </h3>
                         <p className="mt-1 text-xs leading-relaxed text-[#b29398]">
@@ -603,10 +603,10 @@ export const LandingPage: React.FC = () => {
               </div>
 
               <div>
-                <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.2em] text-[#e35b64]">
+                <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.2em] text-[#f43f5e]">
                   FAQ
                 </p>
-                <h2 className="font-display mt-2.5 text-2xl font-bold tracking-tight text-[#f6eeee] sm:text-3xl">
+                <h2 className="font-display mt-2.5 text-2xl font-bold tracking-tight text-[#f4f4f5] sm:text-3xl">
                   Najczęstsze pytania
                 </h2>
                 <div className="mt-6 space-y-2.5">
@@ -615,17 +615,17 @@ export const LandingPage: React.FC = () => {
                     return (
                       <div
                         key={item.q}
-                        className="overflow-hidden rounded-2xl border border-white/[0.07] bg-[#10080b]"
+                        className="overflow-hidden rounded-2xl border border-white/[0.07] bg-[#111114]"
                       >
                         <button
                           type="button"
                           aria-expanded={isOpen}
                           onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
-                          className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left text-sm font-semibold text-[#f6eeee] transition hover:bg-white/[0.03]"
+                          className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left text-sm font-semibold text-[#f4f4f5] transition hover:bg-white/[0.03]"
                         >
                           <span>{item.q}</span>
                           <ChevronDown
-                            className={`h-4 w-4 shrink-0 text-[#e35b64] transition-transform ${
+                            className={`h-4 w-4 shrink-0 text-[#f43f5e] transition-transform ${
                               isOpen ? 'rotate-180' : ''
                             }`}
                           />
@@ -645,14 +645,14 @@ export const LandingPage: React.FC = () => {
         </section>
 
         {/* 04 · Kontakt i Discord */}
-        <section id="kontakt" className="scroll-mt-20 border-t border-white/[0.06] bg-[#0a0507]/75">
+        <section id="kontakt" className="scroll-mt-20 border-t border-white/[0.06] bg-[#0a0a0c]/75">
           <div className="mx-auto max-w-6xl px-5 py-20 sm:px-8">
             <div className="grid gap-8 lg:grid-cols-[0.88fr_1.12fr] lg:items-start">
               <div>
-                <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.2em] text-[#e35b64]">
+                <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.2em] text-[#f43f5e]">
                   04 · Kontakt
                 </p>
-                <h2 className="font-display mt-2.5 text-3xl font-bold tracking-tight text-[#f6eeee] sm:text-4xl">
+                <h2 className="font-display mt-2.5 text-3xl font-bold tracking-tight text-[#f4f4f5] sm:text-4xl">
                   Napisz do nas albo wpadnij na Discorda
                 </h2>
                 <p className="mt-3.5 text-sm leading-relaxed text-[#bfa3a7]">
@@ -720,10 +720,10 @@ export const LandingPage: React.FC = () => {
               <div className="rounded-3xl border border-white/[0.085] bg-[#12080c] p-6 shadow-[0_24px_70px_rgba(0,0,0,0.5)] sm:p-8">
                 {submitState === 'success' ? (
                   <div className="flex flex-col items-center py-8 text-center">
-                    <div className="flex h-14 w-14 items-center justify-center rounded-full border border-[#63e6be]/35 bg-[#63e6be]/12 text-[#63e6be]">
+                    <div className="flex h-14 w-14 items-center justify-center rounded-full border border-[#34d399]/35 bg-[#34d399]/12 text-[#34d399]">
                       <CheckCircle2 className="h-7 w-7" />
                     </div>
-                    <h3 className="font-display mt-4 text-xl font-bold text-[#f6eeee]">
+                    <h3 className="font-display mt-4 text-xl font-bold text-[#f4f4f5]">
                       Wiadomość poszła!
                     </h3>
                     <p className="mt-2 max-w-md text-sm leading-relaxed text-[#bfa3a7]">
@@ -743,7 +743,7 @@ export const LandingPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setSubmitState('idle')}
-                        className="rounded-xl border border-white/[0.12] bg-[#0b0507] px-4 py-2.5 text-xs font-semibold text-[#f6eeee] hover:border-[#e35b64]/50"
+                        className="rounded-xl border border-white/[0.12] bg-[#0a0a0c] px-4 py-2.5 text-xs font-semibold text-[#f4f4f5] hover:border-[#f43f5e]/50"
                       >
                         Wyślij kolejną wiadomość
                       </button>
@@ -752,10 +752,10 @@ export const LandingPage: React.FC = () => {
                 ) : (
                   <form onSubmit={handleSubmit} className="space-y-4" noValidate>
                     <div>
-                      <h3 className="font-display text-lg font-bold text-[#f6eeee]">
+                      <h3 className="font-display text-lg font-bold text-[#f4f4f5]">
                         Formularz kontaktowy / zgłoszenie
                       </h3>
-                      <p className="mt-1 text-xs text-[#a5858a]">
+                      <p className="mt-1 text-xs text-[#8e8e98]">
                         Wszystkie pola z gwiazdką są wymagane. Zero spamu — trafia prosto do ekipy.
                       </p>
                     </div>
@@ -774,7 +774,7 @@ export const LandingPage: React.FC = () => {
 
                     <div className="grid gap-4 sm:grid-cols-2">
                       <label className="block">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#b99ca0]">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#a1a1aa]">
                           Nick / Imię *
                         </span>
                         <input
@@ -784,12 +784,12 @@ export const LandingPage: React.FC = () => {
                           placeholder="np. Kuba / MyloFan"
                           maxLength={80}
                           required
-                          className="mt-1.5 w-full rounded-xl border border-white/[0.1] bg-[#0b0507] px-3.5 py-2.5 text-sm text-[#f6eeee] placeholder:text-[#6f5459] focus:border-[#e35b64] focus:outline-none"
+                          className="mt-1.5 w-full rounded-xl border border-white/[0.1] bg-[#0a0a0c] px-3.5 py-2.5 text-sm text-[#f4f4f5] placeholder:text-[#6f5459] focus:border-[#f43f5e] focus:outline-none"
                         />
                       </label>
 
                       <label className="block">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#b99ca0]">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#a1a1aa]">
                           Discord lub e-mail *
                         </span>
                         <input
@@ -799,23 +799,23 @@ export const LandingPage: React.FC = () => {
                           placeholder="np. @nick lub mail@domena.pl"
                           maxLength={160}
                           required
-                          className="mt-1.5 w-full rounded-xl border border-white/[0.1] bg-[#0b0507] px-3.5 py-2.5 text-sm text-[#f6eeee] placeholder:text-[#6f5459] focus:border-[#e35b64] focus:outline-none"
+                          className="mt-1.5 w-full rounded-xl border border-white/[0.1] bg-[#0a0a0c] px-3.5 py-2.5 text-sm text-[#f4f4f5] placeholder:text-[#6f5459] focus:border-[#f43f5e] focus:outline-none"
                         />
                       </label>
                     </div>
 
                     <div className="grid gap-4 sm:grid-cols-2">
                       <label className="block">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#b99ca0]">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#a1a1aa]">
                           Czym chcesz się zająć?
                         </span>
                         <select
                           value={role}
                           onChange={(e) => setRole(e.target.value)}
-                          className="mt-1.5 w-full rounded-xl border border-white/[0.1] bg-[#0b0507] px-3.5 py-2.5 text-sm text-[#f6eeee] focus:border-[#e35b64] focus:outline-none"
+                          className="mt-1.5 w-full rounded-xl border border-white/[0.1] bg-[#0a0a0c] px-3.5 py-2.5 text-sm text-[#f4f4f5] focus:border-[#f43f5e] focus:outline-none"
                         >
                           {ROLE_OPTIONS.map((opt) => (
-                            <option key={opt} value={opt} className="bg-[#12080c] text-[#f6eeee]">
+                            <option key={opt} value={opt} className="bg-[#12080c] text-[#f4f4f5]">
                               {opt}
                             </option>
                           ))}
@@ -823,7 +823,7 @@ export const LandingPage: React.FC = () => {
                       </label>
 
                       <label className="block">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#b99ca0]">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#a1a1aa]">
                           Link do próbki (opcjonalnie)
                         </span>
                         <input
@@ -832,13 +832,13 @@ export const LandingPage: React.FC = () => {
                           onChange={(e) => setSampleUrl(e.target.value)}
                           placeholder="https://drive.google.com/…"
                           maxLength={300}
-                          className="mt-1.5 w-full rounded-xl border border-white/[0.1] bg-[#0b0507] px-3.5 py-2.5 text-sm text-[#f6eeee] placeholder:text-[#6f5459] focus:border-[#e35b64] focus:outline-none"
+                          className="mt-1.5 w-full rounded-xl border border-white/[0.1] bg-[#0a0a0c] px-3.5 py-2.5 text-sm text-[#f4f4f5] placeholder:text-[#6f5459] focus:border-[#f43f5e] focus:outline-none"
                         />
                       </label>
                     </div>
 
                     <label className="block">
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#b99ca0]">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#a1a1aa]">
                         Wiadomość *
                       </span>
                       <textarea
@@ -848,19 +848,19 @@ export const LandingPage: React.FC = () => {
                         rows={4}
                         maxLength={2000}
                         required
-                        className="mt-1.5 w-full resize-y rounded-xl border border-white/[0.1] bg-[#0b0507] px-3.5 py-2.5 text-sm text-[#f6eeee] placeholder:text-[#6f5459] focus:border-[#e35b64] focus:outline-none"
+                        className="mt-1.5 w-full resize-y rounded-xl border border-white/[0.1] bg-[#0a0a0c] px-3.5 py-2.5 text-sm text-[#f4f4f5] placeholder:text-[#6f5459] focus:border-[#f43f5e] focus:outline-none"
                       />
                     </label>
 
-                    <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-white/[0.07] bg-[#0d0609] px-3.5 py-2.5 text-xs text-[#d8c0c3]">
+                    <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-white/[0.07] bg-[#0d0609] px-3.5 py-2.5 text-xs text-[#d4d4d8]">
                       <input
                         type="checkbox"
                         checked={noMicrowave}
                         onChange={(e) => setNoMicrowave(e.target.checked)}
-                        className="mt-0.5 accent-[#e35b64]"
+                        className="mt-0.5 accent-[#f43f5e]"
                       />
                       <span>
-                        Potwierdzam, że <strong className="text-[#f6eeee]">nie gadam przez mikrofalówkę</strong>{' '}
+                        Potwierdzam, że <strong className="text-[#f4f4f5]">nie gadam przez mikrofalówkę</strong>{' '}
                         (zwykły headset lub mikrofon USB w cichym pokoju w zupełności wystarczy).
                       </span>
                     </label>
@@ -874,7 +874,7 @@ export const LandingPage: React.FC = () => {
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#f6eeee] px-5 py-3 text-sm font-bold text-[#14070a] transition hover:brightness-95 disabled:opacity-55"
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#f4f4f5] px-5 py-3 text-sm font-bold text-[#09090b] transition hover:brightness-95 disabled:opacity-55"
                     >
                       {submitting ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
@@ -892,7 +892,7 @@ export const LandingPage: React.FC = () => {
       </main>
 
       {/* Footer */}
-      <footer className="relative z-10 border-t border-white/[0.065] bg-[#070405]">
+      <footer className="relative z-10 border-t border-white/[0.065] bg-[#09090b]">
         <div className="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-10 sm:flex-row sm:items-center sm:justify-between sm:px-8">
           <div className="flex items-center gap-3">
             <img
@@ -901,29 +901,29 @@ export const LandingPage: React.FC = () => {
               className="h-8 w-8 rounded-full border border-white/[0.15] object-cover"
             />
             <div>
-              <p className="font-display text-sm font-bold text-[#f6eeee]">Haraka Studio</p>
-              <p className="text-[11px] text-[#96777c]">
+              <p className="font-display text-sm font-bold text-[#f4f4f5]">Haraka Studio</p>
+              <p className="text-[11px] text-[#7a7a85]">
                 Niezależne polskie studio fan-dubbingowe · w rozwoju
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-5 text-xs text-[#a5858a]">
+          <div className="flex flex-wrap items-center gap-5 text-xs text-[#8e8e98]">
             <a
               href={DISCORD_INVITE_URL}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1.5 font-medium text-[#f6eeee] transition hover:text-[#b9bede]"
+              className="inline-flex items-center gap-1.5 font-medium text-[#f4f4f5] transition hover:text-[#b9bede]"
             >
               <DiscordIcon className="h-3.5 w-3.5 text-[#5865F2]" />
               Discord
             </a>
-            <a href="#kontakt" className="transition hover:text-[#f6eeee]">
+            <a href="#kontakt" className="transition hover:text-[#f4f4f5]">
               Kontakt
             </a>
             <a
               href="#top"
-              className="inline-flex items-center gap-1 rounded-full border border-white/[0.1] bg-white/[0.04] px-3 py-1 text-[11px] font-medium text-[#d8c0c3] transition hover:border-[#e35b64]/50 hover:text-[#f6eeee]"
+              className="inline-flex items-center gap-1 rounded-full border border-white/[0.1] bg-white/[0.04] px-3 py-1 text-[11px] font-medium text-[#d4d4d8] transition hover:border-[#f43f5e]/50 hover:text-[#f4f4f5]"
             >
               <ArrowUp className="h-3 w-3" /> Góra
             </a>
