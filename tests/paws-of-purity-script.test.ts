@@ -5,6 +5,7 @@ import {
   PAWS_PILOT_CAST,
   PAWS_PILOT_CHAPTERS,
   buildPawsOfPurityPilotData,
+  fixPilotSpeakers,
   shouldAutoLoadPawsPilot,
   shouldAutoUpgradePawsPilotTiming,
 } from '../src/lib/pawsOfPurityPilotScript.ts';
@@ -15,7 +16,7 @@ describe('Paws of Purity Pilot Polish script', () => {
   it('contains all 8 chapters, full cast, valid chronological timings inside 25:38, and zero same-speaker overlaps', () => {
     const data = buildPawsOfPurityPilotData();
     assert.equal(PAWS_PILOT_CHAPTERS.length, 8);
-    assert.equal(PAWS_PILOT_CAST.length, 8);
+    assert.equal(PAWS_PILOT_CAST.length, 9);
     assert.equal(data.durationSec, 1538);
     assert.ok(data.cues.length >= 220, `expected >= 220 individual cues, got ${data.cues.length}`);
 
@@ -67,7 +68,7 @@ describe('Paws of Purity Pilot Polish script', () => {
     assert.equal(teaseLine?.characterId, 'pop-sox');
     const ivyReact = data.cues.find((c) => c.text === 'Wolałabym umrzeć!');
     assert.equal(ivyReact?.characterId, 'pop-ivy');
-    assert.ok(data.cues.some((c) => c.characterId === 'pop-ivy' && c.text.includes('Myślałam')));
+    assert.ok(data.cues.some((c) => c.characterId === 'pop-sonya' && c.text.includes('Myślałam')));
     assert.ok(data.cues.some((c) => c.characterId === 'pop-ivy' && c.text.includes('samej nie zginąć')));
     assert.ok(data.cues.some((c) => c.characterId === 'pop-ivy' && c.text.includes('nie winiłabym')));
 
@@ -105,6 +106,34 @@ describe('Paws of Purity Pilot Polish script', () => {
       shouldAutoUpgradePawsPilotTiming({ ...baseProj, cues: data.cues } as unknown as DubbingProject),
       false
     );
+  });
+
+  it('gives lines to the characters who say them in the film, also in a saved project', () => {
+    const { cues, characters } = buildPawsOfPurityPilotData();
+    const who = (start: string) => cues.find((c) => c.textAlt?.startsWith(start))?.characterId;
+    assert.equal(who('We all get a restart here in the dark'), 'pop-rico');
+    assert.equal(who("Sorry. Sorry. I didn't mean to scare you"), 'pop-ivy');
+    assert.equal(who("You're a Sinner, old man"), 'pop-sonya');
+    assert.equal(who("What's church boy doing"), 'pop-malachi');
+    assert.equal(who("I guess. I haven't been the best"), 'pop-sox');
+    assert.equal(who('No thanks to you!'), 'pop-mylo');
+    assert.equal(who('You think I wanted to?'), 'pop-malachi');
+
+    const line = (n: number) => cues.find((c) => c.id === `pop-cue-${n}`)!;
+    const old = {
+      characters: characters.filter((c) => c.id !== 'pop-sonya'),
+      cues: [
+        { ...line(100), characterId: 'pop-sox', text: 'Przepraszam, przepraszam. Nie chciałem cię wystraszyć.' },
+        { ...line(101), characterId: 'pop-ivy', text: 'Nasza wersja' },
+        { ...line(390), characterId: 'pop-shiloh' },
+      ],
+    } as unknown as DubbingProject;
+    const fixed = fixPilotSpeakers(old);
+    assert.deepEqual(fixed.cues.map((c) => c.characterId), ['pop-ivy', 'pop-sonya', 'pop-shiloh']);
+    assert.match(fixed.cues[0].text, /chciałam/);
+    assert.equal(fixed.cues[1].text, 'Nasza wersja');
+    assert.ok(fixed.characters.some((c) => c.id === 'pop-sonya'));
+    assert.equal(fixPilotSpeakers(fixed), fixed);
   });
 
   it('computes razor-sharp windowed filmstrip tiles without DOM explosion on 25-min timelines', () => {
