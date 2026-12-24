@@ -32,6 +32,6 @@ describe('audioStore pure helpers', () => {
     } as unknown as DubbingProject;
 
     const ids = collectProjectMediaIds(mockProject);
-    assert.deepEqual([...ids].sort(), ['bgm-1', 'orig-1', 'sfx-1', 'take-1', 'take-2', 'vid-1']);
+    assert.deepEqual([...ids].sort(), ['bg-orig-1', 'bgm-1', 'orig-1', 'sfx-1', 'take-1', 'take-2', 'vid-1']);
   });
 });

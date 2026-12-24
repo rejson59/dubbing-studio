@@ -81,8 +81,8 @@ export function useRecording({
       let trimStart = Math.max(0, Math.min(cueAtSec, decoded.duration - 0.2));
       let trimEnd = 0;
       if (autoTrim) {
-        // The count-in before the line is not searched, except for an actor who came in a moment early.
-        const from = Math.max(0, trimStart - 0.3);
+        // The count-in before the line is not searched, except for an actor who came in too early.
+        const from = Math.max(0, trimStart - 0.8);
         const b = detectSpeechBounds(sliceAudioBuffer(decoded, from));
         if (cueAtSec === 0) trimStart = b.trimStart;
         else if (b.trimStart > 0) trimStart = Math.min(trimStart, from + b.trimStart);
@@ -173,6 +173,8 @@ export function useRecording({
         if (recorded) setPlayheadSec(recorded.startSec);
         if (!session || !targetId) return;
         try {
+          // People press Stop with the last word still in the air.
+          await new Promise((resolve) => setTimeout(resolve, 300));
           const blob = await session.stop();
           const autoTrim = (() => {
             try {

@@ -1,3 +1,4 @@
+import { backgroundIdOf } from './backgroundTrack.ts';
 import { joinParts, MAX_ROOM_FILE_BYTES, partsForUpload, partsInRoom } from './roomFiles';
 import { readableError } from './networkError.ts';
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
@@ -203,6 +204,7 @@ export function collectProjectAudioIds(project: DubbingProject): Array<{ id: str
   push(project.video.videoId, 'original', project.video.fileName || 'Film');
   if (project.originalAudio.audioId) {
     push(project.originalAudio.audioId, 'original', project.video.fileName || 'Oryginał audio');
+    push(backgroundIdOf(project.originalAudio.audioId), 'original', `${project.video.fileName || 'Film'} (bez głosów)`);
   }
   return list;
 }
