@@ -421,6 +421,19 @@ test('the film runs in silence while recording and the take starts with the pict
       starts.push(performance.now());
       return start.apply(this, args);
     };
+    // An actor who speaks for 0.8 s, 2.2 s after the microphone is on.
+    navigator.mediaDevices.getUserMedia = async () => {
+      const ctx = new AudioContext();
+      await ctx.resume();
+      const voice = new OscillatorNode(ctx, { type: 'sawtooth', frequency: 140 });
+      const level = new GainNode(ctx, { gain: 0 });
+      level.gain.setValueAtTime(0.4, ctx.currentTime + 2.2);
+      level.gain.setValueAtTime(0, ctx.currentTime + 3);
+      const out = ctx.createMediaStreamDestination();
+      voice.connect(level).connect(out);
+      voice.start();
+      return out.stream;
+    };
   });
   await openRoom(page);
   await nav(page, 'Projekty');
@@ -458,9 +471,20 @@ test('the film runs in silence while recording and the take starts with the pict
     const count = view === 'Kabina' ? 1 : 2;
     const takes = () => rico().cues.find((c) => c.id === line.id)!.takes;
     await expect.poll(() => takes().length, { timeout: 20_000 }).toBe(count);
-    // The count-in is 1.74 s; the film may start a moment later than the microphone.
-    expect(takes()[count - 1].trimStart).toBeGreaterThan(1.2);
-    expect(takes()[count - 1].trimStart).toBeLessThan(3);
+    // The silence before and after the voice is cut, and the tempo brings the take to the length of the line.
+    const { trimStart = 0, trimEnd = 0 } = takes()[count - 1];
+    expect(trimStart).toBeGreaterThan(1.9);
+    expect(trimStart).toBeLessThan(2.5);
+    const fitted = Math.min(0.8 / 0.75, Math.max(0.8 / 1.4, line.durationSec));
+    expect(Math.abs(trimEnd - trimStart - fitted)).toBeLessThan(0.08);
+    if (view === 'Kabina') {
+      // The actor hears the take together with a silent picture.
+      await page.getByText(line.text).first().click();
+      await page.getByRole('button', { name: 'Odsłuchaj dubel' }).click();
+      await expect.poll(async () => { const s = await state(); return !s.paused && s.muted && s.at >= line.startSec; }, { intervals: [50] }).toBe(true);
+      expect(await starts()).toBe(before + 1);
+      await expect.poll(async () => (await state()).paused).toBe(true);
+    }
   }
 });
 

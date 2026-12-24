@@ -49,7 +49,9 @@ interface BoothViewProps {
   adrCountdown?: number | null;
   onSelectCue: (cueId: string) => void;
   onToggleRecord: (cueId: string) => void;
-  onPreviewCue: (cueId: string) => void;
+  /** Plays the active take; gives back its length when the sound starts, or 0. */
+  onPreviewCue: (cueId: string) => Promise<number>;
+  onStopPreview: () => void;
   onPlayOriginalWindow: (startSec: number, endSec: number) => void;
   onUpdateCue: (cueId: string, patch: Partial<DubCue>) => void;
   onSelectTake: (cueId: string, takeId: string) => void;
@@ -82,6 +84,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
   onSelectCue,
   onToggleRecord,
   onPreviewCue,
+  onStopPreview,
   onPlayOriginalWindow,
   onUpdateCue,
   onSelectTake,
@@ -105,6 +108,8 @@ export const BoothView: React.FC<BoothViewProps> = ({
   const isPhone = useMediaQuery('(max-width: 767px)');
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const origTimerRef = useRef<number | undefined>(undefined);
+  /** Grows with every new use of the picture, so an older one knows it is over. */
+  const pictureUseRef = useRef(0);
   const ytRef = useRef<HTMLIFrameElement | null>(null);
   const [ytMuted, setYtMuted] = useState(true);
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -223,8 +228,11 @@ export const BoothView: React.FC<BoothViewProps> = ({
   // Seek preview video gently when active cue changes
   React.useEffect(() => {
     const v = videoRef.current;
+    pictureUseRef.current += 1;
+    window.clearTimeout(origTimerRef.current);
     if (!v || !activeCue || !videoUrl) return;
     try {
+      v.pause();
       v.currentTime = Math.max(0, activeCue.startSec);
     } catch {
       /* ignore */
@@ -238,6 +246,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
   cueStartRef.current = Math.max(0, activeCue?.startSec ?? 0);
   useEffect(() => {
     if (!isRolling) return;
+    pictureUseRef.current += 1;
     window.clearTimeout(origTimerRef.current);
     const v = videoRef.current;
     const yt = ytRef.current;
@@ -273,7 +282,9 @@ export const BoothView: React.FC<BoothViewProps> = ({
   };
 
   const handlePlayOrig = () => {
-    if (!activeCue || isRolling || adrCountdown) return;
+    if (!activeCue || isRecording || isRolling || adrCountdown) return;
+    pictureUseRef.current += 1;
+    onStopPreview();
     if (videoRef.current && videoUrl) {
       const v = videoRef.current;
       try {
@@ -293,6 +304,44 @@ export const BoothView: React.FC<BoothViewProps> = ({
     onPlayOriginalWindow(activeCue.startSec, activeCue.startSec + activeCue.durationSec);
   };
 
+  /** The actor's own take together with the picture. The film is silent, so only the new voice is heard. */
+  const handlePlayTake = async () => {
+    if (!activeCue || isRecording || isRolling || adrCountdown) return;
+    const use = (pictureUseRef.current += 1);
+    const v = videoUrl ? videoRef.current : null;
+    const yt = ytRef.current;
+    const at = Math.max(0, activeCue.startSec);
+    window.clearTimeout(origTimerRef.current);
+    onStopPreview();
+    if (v && activeCue.takes.length > 0) {
+      v.pause();
+      v.muted = true;
+      // The voice waits for the right frame, or the lips would be late.
+      const ready = new Promise<void>((resolve) => {
+        v.addEventListener('seeked', () => resolve(), { once: true });
+        window.setTimeout(resolve, 1200);
+      });
+      v.currentTime = at;
+      await ready;
+      if (use !== pictureUseRef.current) return;
+    }
+    const lengthSec = await onPreviewCue(activeCue.id);
+    if (lengthSec <= 0 || use !== pictureUseRef.current) return;
+    if (v) void v.play().catch(() => {});
+    else if (yt) {
+      sendYouTubeCommand(yt, 'mute');
+      sendYouTubeCommand(yt, 'seekTo', [at, true]);
+      sendYouTubeCommand(yt, 'playVideo');
+    }
+    origTimerRef.current = window.setTimeout(() => {
+      if (v) v.pause();
+      else if (yt) {
+        sendYouTubeCommand(yt, 'pauseVideo');
+        if (!ytMuted) sendYouTubeCommand(yt, 'unMute');
+      }
+    }, lengthSec * 1000);
+  };
+
   // Booth-specific quick shortcuts for fast actor & director workflow
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -305,7 +354,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
         handlePlayOrig();
       } else if (k === 'p') {
         e.preventDefault();
-        onPreviewCue(activeCue.id);
+        void handlePlayTake();
       } else if (k === 'a') {
         e.preventDefault();
         onUpdateCue(activeCue.id, { reviewStatus: 'approved' });
@@ -396,7 +445,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
         onStep={jumpStep}
         onToggleRecord={() => activeCue && onToggleRecord(activeCue.id)}
         onPlayOriginal={handlePlayOrig}
-        onPlayTake={() => activeCue && onPreviewCue(activeCue.id)}
+        onPlayTake={() => void handlePlayTake()}
         onExit={onExit}
       />
     );
@@ -774,8 +823,8 @@ export const BoothView: React.FC<BoothViewProps> = ({
                   </button>
 
                   <button
-                    onClick={() => onPreviewCue(activeCue.id)}
-                    disabled={activeCue.takes.length === 0}
+                    onClick={() => void handlePlayTake()}
+                    disabled={activeCue.takes.length === 0 || isRecording}
                     title="Odsłuchaj swój dubel"
                     aria-label="Odsłuchaj dubel"
                     className="flex h-12 w-12 items-center justify-center rounded-full border border-overlay/[0.1] bg-[var(--bg-card)] text-[var(--accent-text)] transition hover:border-[var(--accent)] hover:bg-[var(--accent)]/15 hover:text-[var(--text-primary)] active:scale-95 disabled:opacity-35"
@@ -873,7 +922,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                               type="button"
                               onClick={() => {
                                 onSelectTake(activeCue.id, t.id);
-                                window.setTimeout(() => onPreviewCue(activeCue.id), 40);
+                                window.setTimeout(() => void handlePlayTake(), 40);
                               }}
                               className={`rounded-lg px-2 py-1 font-bold transition ${
                                 isAct

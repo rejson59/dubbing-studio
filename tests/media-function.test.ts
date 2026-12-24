@@ -74,7 +74,10 @@ test('haraka-media stores, returns and deletes a file', async () => {
   const up = await call('POST', { 'x-mime-type': 'audio/wav', 'x-kind': 'ref_sample', 'x-label': encodeURIComponent('Żółć') }, 'abc');
   assert.equal(up.status, 200);
   assert.equal(rows.get('a1')?.label, 'Żółć');
-  assert.equal(await (await call('GET')).text(), 'abc');
+  const down = await call('GET');
+  assert.equal(await down.text(), 'abc');
+  // The address is the same for every file: a cached answer would replace all the others.
+  assert.equal(down.headers.get('cache-control'), 'no-store');
   assert.equal((await call('DELETE')).status, 200);
   assert.equal(files.size, 0);
   assert.equal((await call('GET')).status, 404);

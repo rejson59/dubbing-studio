@@ -383,7 +383,10 @@ function mediaHeaders(session: CollabSession, audioId: string): Record<string, s
 }
 
 export async function downloadRoomAudio(session: CollabSession, audioId: string): Promise<Blob | null> {
-  const get = (id: string) => fetch(HARAKA_MEDIA_FUNCTION_URL, { method: 'GET', headers: mediaHeaders(session, id) });
+  // The address has to differ for each file: browsers remember answers by address and ignore our headers.
+  // With one address for all, the first voice came back under the name of every other one.
+  const get = (id: string) =>
+    fetch(`${HARAKA_MEDIA_FUNCTION_URL}?audio_id=${encodeURIComponent(id)}`, { method: 'GET', cache: 'no-store', headers: mediaHeaders(session, id) });
   try {
     const res = await get(audioId);
     if (res.ok) return await res.blob();

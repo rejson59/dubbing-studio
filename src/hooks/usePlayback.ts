@@ -473,12 +473,12 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
     [isPlaying, startPlaybackFrom, totalDurationSec]
   );
 
-  // Preview single cue
+  // Preview single cue. Gives back its length at the moment the sound starts, or 0.
   const previewCue = useCallback(
-    async (cueId: string, takeId?: string) => {
+    async (cueId: string, takeId?: string): Promise<number> => {
       const proj = projectRef.current;
       const found = proj.cues.find((c) => c.id === cueId);
-      if (!found) return;
+      if (!found) return 0;
       // Listening to another take must not change which take is active in the mix.
       const cue =
         takeId && takeId !== found.activeTakeId ? withTake(found, takeId) : found;
@@ -489,18 +489,20 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
         const ctx = getAudioContext();
         if (ctx.state === 'suspended') await ctx.resume();
         const buf = await resolveCueAudio(cue, ch, proj.demoAudioEnabled, ctx.sampleRate);
-        if (token !== previewTokenRef.current) return;
+        if (token !== previewTokenRef.current) return 0;
         if (!buf) {
           notify('Ta kwestia nie ma jeszcze nagrania (włącz podgląd demo lub nagraj mikrofonem).', 'info');
-          return;
+          return 0;
         }
         const src = ctx.createBufferSource();
         src.buffer = buf;
         src.connect(ctx.destination);
         previewSourceRef.current = src;
         src.start();
+        return buf.duration;
       } catch (e) {
         notify(e instanceof Error ? e.message : 'Błąd odsłuchu kwestii.', 'warn');
+        return 0;
       }
     },
     [stopPreview, notify, projectRef]
@@ -529,6 +531,7 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
     togglePlay,
     handleScrub,
     previewCue,
+    stopPreview,
     handlePlayOriginalWindow,
     isRolling,
     rollPicture,

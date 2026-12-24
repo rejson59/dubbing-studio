@@ -125,7 +125,9 @@ async function handle(req: Request): Promise<Response> {
       headers: {
         ...CORS_HEADERS,
         'Content-Type': meta.mime_type || 'application/octet-stream',
-        'Cache-Control': 'private, max-age=3600',
+        // Every file has the same address and only a header tells them apart, so a cached answer
+        // would be given out for every other file. The studio keeps its own copies.
+        'Cache-Control': 'no-store',
       },
     });
   }

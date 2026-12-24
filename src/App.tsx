@@ -108,7 +108,7 @@ import { PAWS_ROSTER } from './lib/castRoster';
 import { exportProjectArchive, importProjectArchive } from './lib/projectArchive';
 import type { ProjectRow } from './lib/projectList';
 import { importVideoFile, withVideo } from './lib/videoImport';
-import { MAX_ROOM_FILE_BYTES, PART_BYTES } from './lib/roomFiles';
+import { isWrongCopy, MAX_ROOM_FILE_BYTES, PART_BYTES } from './lib/roomFiles';
 import { missingInRoom, rememberRoomProjects } from './lib/sharedProjects';
 import { useYouTubeImport } from './hooks/useYouTubeImport';
 import type { YouTubeDownload } from './lib/youtubeHelper';
@@ -220,6 +220,7 @@ export default function App() {
     togglePlay,
     handleScrub,
     previewCue,
+    stopPreview,
     handlePlayOriginalWindow,
     isRolling,
     rollPicture,
@@ -577,12 +578,13 @@ export default function App() {
   }, []);
 
   const downloadSingleRoomAudio = useCallback(
-    async (session: CollabSession, audioId: string) => {
+    async (session: CollabSession, audioId: string, inRoom: readonly RoomMediaMeta[] = []) => {
       try {
         const existing = await loadMediaBlob(audioId).catch(() => null);
-        if (existing) return false;
+        if (existing && !isWrongCopy(existing.size, audioId, inRoom)) return false;
         const blob = await downloadRoomAudio(session, audioId);
-        if (!blob) return false;
+        // A wrong copy gives way only to the right file.
+        if (!blob || (existing && blob.size !== inRoom.find((m) => m.id === audioId)?.size_bytes)) return false;
         // The room stores videos without their type, and some browsers refuse to play such a file.
         const isVideo = audioId.startsWith('vid-') && !blob.type.startsWith('video/');
         await saveMediaBlob(audioId, isVideo ? new Blob([blob], { type: 'video/mp4' }) : blob);
@@ -619,7 +621,7 @@ export default function App() {
         const needed = new Set(collectProjectAudioIds(proj).map((item) => item.id));
         for (const meta of remoteMeta) {
           if (!needed.has(meta.id) && meta.kind !== 'voice_sample' && meta.kind !== 'ref_sample') continue;
-          const got = await downloadSingleRoomAudio(sess, meta.id);
+          const got = await downloadSingleRoomAudio(sess, meta.id, remoteMeta);
           if (got) downloaded += 1;
         }
 
@@ -3246,6 +3248,7 @@ export default function App() {
               onSelectCue={setSelectedCueId}
               onToggleRecord={(cueId) => toggleRecordForCue(cueId)}
               onPreviewCue={previewCue}
+              onStopPreview={stopPreview}
               onPlayOriginalWindow={handlePlayOriginalWindow}
               onUpdateCue={updateCue}
               onSelectTake={(cueId, takeId) => {
@@ -3463,7 +3466,7 @@ export default function App() {
             onClose={() => setTeleprompterOpen(false)}
             onApplySegments={async (segments) => {
               for (const seg of segments) {
-                await attachTakeToCue(seg.cueId, seg.blob, 'continuous', seg.name, false);
+                await attachTakeToCue(seg.cueId, seg.blob, 'continuous', seg.name, true);
               }
               notify(`Przypisano ${segments.length} dubli z nagrania ciągłego!`, 'ok');
             }}
@@ -3482,7 +3485,7 @@ export default function App() {
                 notify('Najpierw wybierz kwestię na osi czasu.', 'warn');
                 return;
               }
-              await attachTakeToCue(targetId, blob, 'scratchpad', label, false);
+              await attachTakeToCue(targetId, blob, 'scratchpad', label, true);
               notify(`Przypisano nagranie „${label}” do kwestii.`, 'ok');
             }}
           />

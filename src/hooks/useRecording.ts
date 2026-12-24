@@ -2,14 +2,15 @@ import { useCallback, useRef, useState } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { DubbingProject } from '../types/dubbing';
 import {
+  audioBufferToWavBlob,
   AUTO_TRIM_KEY,
   clearVoiceCache,
   computeWaveformBars,
+  createPcmAudioBuffer,
   decodeBlobToAudioBuffer,
-  detectSpeechBounds,
-  sliceAudioBuffer,
 } from '../lib/audioEngine';
 import { loadAllProjects, saveMediaBlob, saveProject } from '../lib/audioStore';
+import { fitTake } from '../lib/fitTake';
 import { startMicSession, type ActiveMicSession } from '../lib/micRecorder';
 import { stampProjectChanges } from '../lib/projectChanges';
 import { uid } from '../lib/timecode';
@@ -74,20 +75,33 @@ export function useRecording({
       cueAtSec = 0
     ) => {
       const targetProjectId = projectRef.current.id;
-      const decoded = await decodeBlobToAudioBuffer(blob);
-      const audioId = uid('take-aud');
-      await saveMediaBlob(audioId, blob);
+      const lineSec = projectRef.current.cues.find((c) => c.id === cueId)?.durationSec ?? 0;
+      let decoded = await decodeBlobToAudioBuffer(blob);
+      let rate = 1;
 
       let trimStart = Math.max(0, Math.min(cueAtSec, decoded.duration - 0.2));
       let trimEnd = 0;
       if (autoTrim) {
         // The count-in before the line is not searched, except for an actor who came in too early.
         const from = Math.max(0, trimStart - 0.8);
-        const b = detectSpeechBounds(sliceAudioBuffer(decoded, from));
-        if (cueAtSec === 0) trimStart = b.trimStart;
-        else if (b.trimStart > 0) trimStart = Math.min(trimStart, from + b.trimStart);
-        trimEnd = b.trimEnd > 0 ? from + b.trimEnd : 0;
+        const mono = new Float32Array(decoded.length);
+        for (let c = 0; c < decoded.numberOfChannels; c += 1) {
+          const ch = decoded.getChannelData(c);
+          for (let i = 0; i < mono.length; i += 1) mono[i] += ch[i] / decoded.numberOfChannels;
+        }
+        const fitted = fitTake(mono, decoded.sampleRate, lineSec, from);
+        if (fitted) {
+          ({ trimStart, trimEnd, rate } = fitted);
+          if (rate !== 1) {
+            const buffer = createPcmAudioBuffer(1, fitted.samples.length, decoded.sampleRate);
+            buffer.copyToChannel(fitted.samples as Float32Array<ArrayBuffer>, 0);
+            decoded = buffer;
+            blob = audioBufferToWavBlob(buffer);
+          }
+        }
       }
+      const audioId = uid('take-aud');
+      await saveMediaBlob(audioId, blob);
       trimStart = Number(trimStart.toFixed(3));
       trimEnd = Number(trimEnd.toFixed(3));
 
@@ -142,6 +156,7 @@ export function useRecording({
       }
       clearVoiceCache();
       void onTakeSaved(audioId, blob, 'take', resolvedLabel || 'Nowy dubel', decoded.duration);
+      return { rate, spokenSec: trimEnd > 0 ? trimEnd - trimStart : 0, lineSec };
     },
     [commitProject, onTakeSaved]
   );
@@ -183,8 +198,13 @@ export function useRecording({
               return true;
             }
           })();
-          await attachTakeToCue(targetId, blob, 'mic', undefined, autoTrim, cueAtSec);
-          notify('Zapisano dubel, zsynchronizowany z obrazem.', 'ok');
+          const { rate, spokenSec, lineSec } = await attachTakeToCue(targetId, blob, 'mic', undefined, autoTrim, cueAtSec);
+          const over = spokenSec - lineSec;
+          const pace = rate === 1 ? '' : `, ${rate > 1 ? 'przyspieszony' : 'zwolniony'} o ${Math.round(Math.abs(rate - 1) * 100)}%`;
+          if (autoTrim && spokenSec === 0) notify('Zapisano dubel, ale nie słychać w nim głosu. Sprawdź mikrofon.', 'warn');
+          else if (spokenSec > 0 && over > 0.05) notify(`Zapisano dubel${pace}, ale nadal jest o ${over.toFixed(1)} s za długi. Powiedz tę kwestię szybciej.`, 'warn');
+          else if (spokenSec > 0 && over < -0.05) notify(`Zapisano dubel${pace}. Jest o ${(-over).toFixed(1)} s krótszy od kwestii.`, 'info');
+          else notify(`Zapisano dubel bez ciszy na brzegach${pace}, równo z kwestią.`, 'ok');
         } catch (e) {
           notify(e instanceof Error ? e.message : 'Błąd zapisu nagrania.', 'warn');
         }
