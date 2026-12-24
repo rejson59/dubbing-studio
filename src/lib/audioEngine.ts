@@ -626,8 +626,13 @@ export function synthesizeBgmBed(id: BuiltinBgmId, sampleRate = 48000): AudioBuf
 /** LRU cache for raw decoded blobs (video audio, custom BGM, SFX, takes) so Play/Scrub never re-decodes 100MB MP4s. */
 const decodedMediaCache = new Map<string, AudioBuffer>();
 
+/** Short takes are all kept; only long files count against memory. */
+const DECODED_LIMIT_BYTES = 96 * 1024 * 1024;
+
+/** Forget one file, and only that one, after its content has changed. */
 export function evictDecodedMedia(audioId: string) {
   decodedMediaCache.delete(audioId);
+  for (const key of cutCache.keys()) if (key.startsWith(`${audioId}|`)) cutCache.delete(key);
 }
 
 export async function decodeMediaCached(audioId: string, blob: Blob): Promise<AudioBuffer> {
@@ -640,10 +645,12 @@ export async function decodeMediaCached(audioId: string, blob: Blob): Promise<Au
   }
   const buf = await decodeBlobToAudioBuffer(blob);
   decodedMediaCache.set(audioId, buf);
-  while (decodedMediaCache.size > 16) {
-    const oldest = decodedMediaCache.keys().next().value;
-    if (oldest) decodedMediaCache.delete(oldest);
-    else break;
+  let bytes = 0;
+  for (const b of decodedMediaCache.values()) bytes += b.length * b.numberOfChannels * 4;
+  for (const [id, b] of decodedMediaCache) {
+    if (decodedMediaCache.size <= 16 || bytes <= DECODED_LIMIT_BYTES) break;
+    decodedMediaCache.delete(id);
+    bytes -= b.length * b.numberOfChannels * 4;
   }
   return buf;
 }
@@ -678,7 +685,7 @@ export async function resolveCueAudio(
         const raw = await decodeMediaCached(take.audioId, blob);
         const processed = cutTake(raw, cue);
         cutCache.set(key, processed);
-        if (cutCache.size > 72) {
+        if (cutCache.size > 200) {
           const oldest = cutCache.keys().next().value;
           if (oldest) cutCache.delete(oldest);
         }
@@ -781,14 +788,16 @@ export async function mixProjectAudio(
 
   if (includeDub) {
     const starts = placeTakes(project.cues);
-    for (const cue of project.cues) {
+    const heard = project.cues.filter((cue) => {
       const ch = charMap.get(cue.characterId);
-      if (stem.kind === 'character' && cue.characterId !== stem.characterId) continue;
-      if (stem.kind === 'master') {
-        if (ch?.muted) continue;
-        if (anySolo && !ch?.solo) continue;
-      }
-      const buf = await resolveCueAudio(cue, ch, project.demoAudioEnabled, sampleRate);
+      if (stem.kind === 'character') return cue.characterId === stem.characterId;
+      return stem.kind !== 'master' || (!ch?.muted && (!anySolo || Boolean(ch?.solo)));
+    });
+    // Browsers decode in parallel, so all takes together take about as long as the longest one.
+    const voices = await Promise.all(heard.map((cue) => resolveCueAudio(cue, charMap.get(cue.characterId), project.demoAudioEnabled, sampleRate)));
+    for (const [i, cue] of heard.entries()) {
+      const ch = charMap.get(cue.characterId);
+      const buf = voices[i];
       if (!buf) continue;
       const dur = buf.duration;
       const start = starts.get(cue.id) ?? cue.startSec;

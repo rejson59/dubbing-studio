@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBlankProject } from '../src/lib/demoProject.ts';
-import { joinParts, partsForUpload, partsInRoom } from '../src/lib/roomFiles.ts';
+import { isWrongCopy, joinParts, partsForUpload, partsInRoom } from '../src/lib/roomFiles.ts';
 import { selectUnshared } from '../src/lib/sharedProjects.ts';
 
 describe('files and projects of the whole crew', () => {
@@ -25,6 +25,19 @@ describe('files and projects of the whole crew', () => {
     ];
     assert.deepEqual(joinParts(items), [{ id: 'a', size_bytes: 15 }, { id: 'take-1', size_bytes: 3 }]);
     assert.equal(partsInRoom('b', items.map((i) => i.id)), null);
+  });
+
+  it('finds copies that hold another file, but keeps a full film next to its light copy', () => {
+    const room = [
+      { id: 'ref_mylo', kind: 'ref_sample', size_bytes: 100 },
+      { id: 'ref_sox', kind: 'ref_sample', size_bytes: 120 },
+      { id: 'vid-1', kind: 'original', size_bytes: 5000 },
+      { id: 'vid-2', kind: 'original', size_bytes: 7000 },
+    ];
+    assert.equal(isWrongCopy(100, 'ref_mylo', room), false);
+    assert.equal(isWrongCopy(100, 'ref_sox', room), true);
+    assert.equal(isWrongCopy(120, 'only-here', room), false);
+    assert.deepEqual([5000, 7000, 90, 90_000].map((size) => isWrongCopy(size, 'vid-1', room)), [false, true, true, false]);
   });
 
   it('picks projects the crew has never had, but not deleted or empty ones', () => {

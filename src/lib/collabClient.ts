@@ -209,6 +209,19 @@ export function collectProjectAudioIds(project: DubbingProject): Array<{ id: str
   return list;
 }
 
+/** Files to fetch, most needed first: the film, its sound and the takes one hears, then the rest and the casting. */
+export function downloadOrder(project: DubbingProject, inRoom: ReadonlyArray<{ id: string; kind: string }>): string[] {
+  const active = new Set(project.cues.map((c) => c.takes.find((t) => t.id === c.activeTakeId)?.audioId));
+  const used = new Set(collectProjectAudioIds(project).map((item) => item.id));
+  const rank = (m: { id: string; kind: string }) =>
+    m.id === project.video.videoId ? 0 : active.has(m.id) || m.id === project.originalAudio.audioId ? 1 : used.has(m.id) ? 2 : 3;
+  return inRoom
+    .filter((m) => used.has(m.id) || m.kind === 'voice_sample' || m.kind === 'ref_sample')
+    .map((m) => ({ id: m.id, rank: rank(m) }))
+    .sort((a, b) => a.rank - b.rank)
+    .map((m) => m.id);
+}
+
 export interface RoomRpcResult {
   ok: boolean;
   error?: string;
@@ -383,7 +396,10 @@ function mediaHeaders(session: CollabSession, audioId: string): Record<string, s
 }
 
 export async function downloadRoomAudio(session: CollabSession, audioId: string): Promise<Blob | null> {
-  const get = (id: string) => fetch(HARAKA_MEDIA_FUNCTION_URL, { method: 'GET', headers: mediaHeaders(session, id) });
+  // The address has to differ for each file: browsers remember answers by address and ignore our headers.
+  // With one address for all, the first voice came back under the name of every other one.
+  const get = (id: string) =>
+    fetch(`${HARAKA_MEDIA_FUNCTION_URL}?audio_id=${encodeURIComponent(id)}`, { method: 'GET', cache: 'no-store', headers: mediaHeaders(session, id) });
   try {
     const res = await get(audioId);
     if (res.ok) return await res.blob();

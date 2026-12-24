@@ -9,7 +9,7 @@ export const ToastBar: React.FC<{
 }> = ({ toasts, onDismiss, onDismissAll }) => {
   if (toasts.length === 0) return null;
   return (
-    <div className="pointer-events-none fixed right-4 bottom-4 z-[120] flex max-h-[60vh] max-w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 overflow-y-auto">
+    <div className="pointer-events-none fixed right-4 bottom-36 z-[120] md:bottom-4 flex max-h-[60vh] max-w-[min(24rem,calc(100vw-2rem))] flex-col gap-2 overflow-y-auto">
       {toasts.length > 1 && (
         <button
           onClick={onDismissAll}

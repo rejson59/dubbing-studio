@@ -19,7 +19,7 @@ Wspólne, przeglądarkowe studio dubbingowe z pokojami na żywo (link + PIN), wi
   - Postać bez oryginalnego głosu nie dostaje wyniku. Próbki jednej osoby są łączone, więc każdy ma jeden wynik i najwyżej jedną rolę.
   - Wynik to barwa (50%), wysokość (35%) i jasność (15%). Barwę mierzy w przeglądarce model głosu (`src/lib/voiceEmbedding.ts`, wagi w `public/voice-model.bin`, port [Resemblyzer](https://github.com/resemble-ai/Resemblyzer), licencja Apache 2.0 w `public/voice-model.LICENSE.txt`). Różne osoby zwykle mają 25–75%.
 - **Pełne studio dubbingowe (DAW w przeglądarce)**:
-  - Monitor wideo z filmstripem, napisami, bezpiecznymi kadrami (`9:16` / `16:9`), ADR Streamerem i pętlą kwestii.
+  - Monitor wideo z filmstripem, napisami, bezpiecznymi kadrami (`9:16` / `16:9`) i pętlą kwestii.
   - Wielościeżkowa oś czasu (drag-and-drop, trim, fade, split, lock, markery, SFX, muzyka z krzywą duckingu).
   - Nagrywanie z mikrofonu z VU-metrem, auto-przycinaniem ciszy, Teleprompterem (1 ciągłe nagranie → auto-cięcie) i bankiem Scratchpad.
   - Głosy aktorów brzmią tak, jak je nagrano: bez efektów i bez zmiany tempa. Podczas nagrywania film odtwarza się bez dźwięku, a dubel zachowuje moment wypowiedzi względem obrazu. Zbyt długie duble rozsuwają się w miksie, żeby głosy się nie nakładały.

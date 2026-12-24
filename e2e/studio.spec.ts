@@ -421,6 +421,19 @@ test('the film runs in silence while recording and the take starts with the pict
       starts.push(performance.now());
       return start.apply(this, args);
     };
+    // An actor who speaks for 0.8 s, 2.2 s after the microphone is on.
+    navigator.mediaDevices.getUserMedia = async () => {
+      const ctx = new AudioContext();
+      await ctx.resume();
+      const voice = new OscillatorNode(ctx, { type: 'sawtooth', frequency: 140 });
+      const level = new GainNode(ctx, { gain: 0 });
+      level.gain.setValueAtTime(0.4, ctx.currentTime + 2.2);
+      level.gain.setValueAtTime(0, ctx.currentTime + 3);
+      const out = ctx.createMediaStreamDestination();
+      voice.connect(level).connect(out);
+      voice.start();
+      return out.stream;
+    };
   });
   await openRoom(page);
   await nav(page, 'Projekty');
@@ -437,6 +450,7 @@ test('the film runs in silence while recording and the take starts with the pict
   const rico = () => [...room.projects.values()].find((r) => r.project.episodeCode === 'MEET-RICO')!.project;
   const line = rico().cues.find((c) => c.text.includes('DOBRA'))!;
 
+  let oldTake = '';
   for (const [view, record] of [['Kabina', /^Nagraj/], ['Studio', 'Nagraj dubel']] as const) {
     await nav(page, view);
     await expect(film).toHaveCount(1);
@@ -455,13 +469,87 @@ test('the film runs in silence while recording and the take starts with the pict
     await stop.click();
     expect(await starts()).toBe(before);
     await expect.poll(async () => (await state()).paused).toBe(true);
-    const count = view === 'Kabina' ? 1 : 2;
     const takes = () => rico().cues.find((c) => c.id === line.id)!.takes;
-    await expect.poll(() => takes().length, { timeout: 20_000 }).toBe(count);
-    // The count-in is 1.74 s; the film may start a moment later than the microphone.
-    expect(takes()[count - 1].trimStart).toBeGreaterThan(1.2);
-    expect(takes()[count - 1].trimStart).toBeLessThan(3);
+    // The new take replaces the one from the booth.
+    await expect.poll(() => takes().length === 1 && takes()[0].id !== oldTake, { timeout: 20_000 }).toBe(true);
+    oldTake = takes()[0].id;
+    // The silence before and after the voice is cut, and the tempo brings the take to the length of the line.
+    const { trimStart = 0, trimEnd = 0 } = takes()[0];
+    expect(trimStart).toBeGreaterThan(1.9);
+    expect(trimStart).toBeLessThan(2.5);
+    const fitted = Math.min(0.8 / 0.75, Math.max(0.8 / 1.4, line.durationSec));
+    expect(Math.abs(trimEnd - trimStart - fitted)).toBeLessThan(0.08);
+    if (view === 'Kabina') {
+      // The actor hears the take together with a silent picture.
+      await page.getByText(line.text).first().click();
+      await page.getByRole('button', { name: 'Odsłuchaj dubel' }).click();
+      await expect.poll(async () => { const s = await state(); return !s.paused && s.muted && s.at >= line.startSec; }, { intervals: [50] }).toBe(true);
+      expect(await starts()).toBe(before + 1);
+      await expect.poll(async () => (await state()).paused).toBe(true);
+    }
   }
+});
+
+test('watching goes on when somebody adds a take: the original stays muted and the film is not reloaded', async ({ page, context }) => {
+  test.slow();
+  const room = new FakeRoom(makeProject());
+  await room.connect(context, 'Ala');
+  // Like an iPhone: no film data before play().
+  await page.addInitScript(() => {
+    const played = new WeakSet<HTMLMediaElement>();
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      played.add(this);
+      return play.call(this);
+    };
+    const ready = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'readyState')!;
+    Object.defineProperty(HTMLMediaElement.prototype, 'readyState', {
+      get() {
+        return this.isConnected && !played.has(this) ? Math.min(1, ready.get!.call(this)) : ready.get!.call(this);
+      },
+    });
+  });
+  await openRoom(page);
+  await nav(page, 'Projekty');
+  const speech = readFileSync(new URL('./speech.mp4', import.meta.url));
+  await page.getByLabel('Pliki wideo').setInputFiles({ name: 'Meet Rico.mp4', mimeType: 'video/mp4', buffer: speech });
+  await expect(page.getByRole('button', { name: /Meet Rico \(PL\) Zapisane na tym urządzeniu i w pokoju/ })).toBeVisible({ timeout: 25_000 });
+  await nav(page, 'Studio');
+  const film = page.locator('video[data-picture]');
+  await expect(film).toHaveCount(1);
+  const src = await film.getAttribute('src');
+  await page.keyboard.press('Space');
+  await expect.poll(() => film.evaluate((v: HTMLVideoElement) => !v.paused && v.currentTime > 0.2), { timeout: 15_000 }).toBe(true);
+
+  // Meanwhile Bartek records a line; his copy has the original switched on.
+  const [id, row] = [...room.projects].find(([, r]) => r.project.episodeCode === 'MEET-RICO')!;
+  const at = Date.now() + 5000;
+  const take = { id: 'take-bartek', label: 'Dubel', audioId: 'take-aud-bartek', durationSec: 1, waveform: [], createdAt: at, source: 'mic' as const };
+  const theirs = structuredClone(row.project);
+  theirs.updatedAt = at;
+  theirs.cues[0] = { ...theirs.cues[0], takes: [take], activeTakeId: take.id, updatedAt: at };
+  room.projects.set(id, { version: row.version + 1, project: theirs });
+  room.media.set(take.audioId, speech);
+
+  await page.getByTitle('Wycisz oryginalne audio wideo').click();
+  // Both edits meet in the room.
+  await expect.poll(() => { const p = saved(room, id); return [p.cues[0].takes.length, p.originalAudio.muted]; }, { timeout: 20_000 }).toEqual([1, true]);
+  await expect(page.getByTitle('Włącz oryginalne audio wideo')).toBeVisible();
+  // The file of the take comes by itself, and the film stays in the player.
+  const hasFile = () =>
+    page.evaluate(
+      (key) =>
+        new Promise<boolean>((resolve) => {
+          const open = indexedDB.open('dubbing-studio-db-v1');
+          open.onsuccess = () => {
+            const get = open.result.transaction('media_blobs').objectStore('media_blobs').get(key);
+            get.onsuccess = () => { open.result.close(); resolve(Boolean(get.result)); };
+          };
+        }),
+      take.audioId
+    );
+  await expect.poll(hasFile, { timeout: 20_000 }).toBe(true);
+  expect(await film.getAttribute('src')).toBe(src);
 });
 
 /** Loudness of a part of a 16-bit stereo WAV. */

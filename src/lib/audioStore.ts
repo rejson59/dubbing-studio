@@ -47,6 +47,7 @@ function openDB(): Promise<IDBDatabase> {
 }
 
 export async function saveMediaBlob(id: string, blob: Blob): Promise<void> {
+  memoryBlobs.delete(id);
   const db = await openDB();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(BLOBS, 'readwrite');
@@ -58,7 +59,15 @@ export async function saveMediaBlob(id: string, blob: Blob): Promise<void> {
   });
 }
 
+/** Files that did not fit in the browser storage; they live until the page is closed. */
+const memoryBlobs = new Map<string, Blob>();
+export function keepMediaInMemory(id: string, blob: Blob): void {
+  memoryBlobs.set(id, blob);
+}
+
 export async function loadMediaBlob(id: string): Promise<Blob | null> {
+  const kept = memoryBlobs.get(id);
+  if (kept) return kept;
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(BLOBS, 'readonly');
@@ -69,6 +78,7 @@ export async function loadMediaBlob(id: string): Promise<Blob | null> {
 }
 
 export async function deleteMediaBlob(id: string): Promise<void> {
+  memoryBlobs.delete(id);
   const db = await openDB();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(BLOBS, 'readwrite');

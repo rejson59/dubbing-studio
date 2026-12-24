@@ -177,7 +177,6 @@ export interface DubbingProject {
   subtitleStyle: SubtitleStyle;
   showSpeakerInSubs: boolean;
   showSafeZones: boolean;
-  showAdrStreamer: boolean;
   altLanguageCode: string;
   targetLufs: number | null; // -14 | -16 | -23 | null
   demoAudioEnabled: boolean; // Synthesize cartoon babble for unrecorded cues

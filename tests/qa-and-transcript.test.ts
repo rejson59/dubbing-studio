@@ -17,7 +17,6 @@ function makeProject(overrides: Partial<DubbingProject> = {}): DubbingProject {
     subtitleStyle: 'classic',
     showSpeakerInSubs: true,
     showSafeZones: false,
-    showAdrStreamer: true,
     altLanguageCode: 'EN',
     targetLufs: -14,
     demoAudioEnabled: false,

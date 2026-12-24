@@ -42,12 +42,10 @@ import {
   type ResolvedPreviewQuality,
 } from '../lib/previewQuality';
 import {
-  drawAdrStreamerBar,
   drawProceduralStage,
   drawSafeZones,
   drawSubtitleOverlay,
   findActiveCue,
-  findUpcomingCue,
 } from '../lib/stageRenderer';
 import { formatTimecode } from '../lib/timecode';
 import {
@@ -65,6 +63,7 @@ import { clampMenuPosition, detectVideoMismatch, isSupportedMediaFile, normalize
 interface StageMonitorProps {
   project: DubbingProject;
   videoUrl: string | null;
+  onVideoError: () => void;
   playheadSec: number;
   totalDurationSec: number;
   isPlaying: boolean;
@@ -120,6 +119,7 @@ const SUB_STYLES: Array<{ id: SubtitleStyle; label: string }> = [
 const StageMonitorInner: React.FC<StageMonitorProps> = ({
   project,
   videoUrl,
+  onVideoError,
   playheadSec,
   totalDurationSec,
   isPlaying,
@@ -578,7 +578,8 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
           /* ignore */
         }
       }
-      if (v.paused && v.readyState >= 2) {
+      // iPhones load a film only after play(), so waiting here for its data would leave the picture black.
+      if (v.paused) {
         v.play().catch(() => {});
       }
     } else {
@@ -586,19 +587,21 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
       if (
         dur > 0 &&
         !v.seeking &&
-        shouldResyncVideoElement({
-          videoTimeSec: v.currentTime,
-          targetTimeSec: clampedTarget,
-          nowMs,
-          lastSeekMs: lastVideoSeekRef.current,
-          isPlaying: false,
-          isNativeMaster: true,
-          tier: resolvedQuality,
-        })
+        // Without any seek, phones show nothing until the film starts.
+        (v.currentTime === 0 ||
+          shouldResyncVideoElement({
+            videoTimeSec: v.currentTime,
+            targetTimeSec: clampedTarget,
+            nowMs,
+            lastSeekMs: lastVideoSeekRef.current,
+            isPlaying: false,
+            isNativeMaster: true,
+            tier: resolvedQuality,
+          }))
       ) {
         lastVideoSeekRef.current = nowMs;
         try {
-          v.currentTime = clampedTarget;
+          v.currentTime = Math.max(0.001, clampedTarget);
         } catch {
           /* ignore */
         }
@@ -649,13 +652,11 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
     return () => ro.disconnect();
   }, [project.aspectRatio]);
 
-  const hasCanvasOverlay =
-    Boolean(project.showSafeZones) ||
-    (Boolean(project.showAdrStreamer) && (isPlaying || isRecording));
+  const hasCanvasOverlay = Boolean(project.showSafeZones);
   const showOverlayCanvas =
     !(videoUrl || activeYtId) || (qualityCfg.allowOverlayCanvas && hasCanvasOverlay);
 
-  // Draw composite frame (procedural stage OR optional lightweight safe-zone/ADR overlay)
+  // Draw composite frame (procedural stage OR optional lightweight safe-zone overlay)
   useEffect(() => {
     if ((videoUrl || activeYtId) && !showOverlayCanvas) return;
     const canvas = canvasRef.current;
@@ -681,15 +682,10 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
 
     if (project.showSafeZones) drawSafeZones(ctx, targetW, targetH);
 
-    if (project.showAdrStreamer && (isPlaying || isRecording)) {
-      const upcoming = findUpcomingCue(project.cues, playheadSec, 2.0);
-      if (upcoming) drawAdrStreamerBar(ctx, targetW, targetH, upcoming, charMap.get(upcoming.cue.characterId));
-    }
-
     if (!videoUrl && !activeYtId) {
       drawSubtitleOverlay(ctx, targetW, targetH, activeCue, activeChar, project.subtitleStyle, project.showSpeakerInSubs);
     }
-  }, [playheadSec, project, videoUrl, activeYtId, isPlaying, isRecording, mediaVersion, showOverlayCanvas]);
+  }, [playheadSec, project, videoUrl, activeYtId, mediaVersion, showOverlayCanvas]);
 
   useEffect(() => {
     const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -980,16 +976,6 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
 
                 <div className="grid grid-cols-2 gap-1.5 pt-0.5">
                   <button
-                    onClick={() => onUpdateProject({ showAdrStreamer: !project.showAdrStreamer })}
-                    className={`rounded-lg py-1.5 text-[12px] font-medium ring-1 transition ${
-                      project.showAdrStreamer
-                        ? 'bg-[var(--accent)]/22 text-[var(--accent-ink)] ring-[var(--accent)]/45'
-                        : 'bg-overlay/[0.03] text-[var(--text-secondary)] ring-overlay/[0.07] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    Pasek ADR
-                  </button>
-                  <button
                     onClick={() => onUpdateProject({ showSafeZones: !project.showSafeZones })}
                     className={`rounded-lg py-1.5 text-[12px] font-medium ring-1 transition ${
                       project.showSafeZones
@@ -1222,6 +1208,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
               playsInline
               preload="auto"
               data-picture
+              onError={onVideoError}
               className={`block h-full w-full will-change-transform ${(project.video.fitMode ?? 'contain') === 'cover' ? 'object-cover' : 'object-contain'}`}
             />
             {showOverlayCanvas && (

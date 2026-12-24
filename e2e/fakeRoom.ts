@@ -127,7 +127,8 @@ export class FakeRoom {
         this.media.set(id, request.postDataBuffer() ?? Buffer.alloc(0));
         return route.fulfill({ json: { ok: true }, headers });
       }
-      const body = this.media.get(id);
+      // Browsers cache by address, so the address alone has to say which file it is.
+      const body = this.media.get(new URL(request.url()).searchParams.get('audio_id') ?? '');
       return body
         ? route.fulfill({ body, contentType: 'application/octet-stream', headers })
         : route.fulfill({ status: 404, json: { ok: false }, headers });

@@ -7,6 +7,8 @@ export default defineConfig({
   timeout: 45_000,
   workers: 2,
   retries: process.env.CI ? 1 : 0,
+  // In CI a failed test is named right in the pull request.
+  reporter: process.env.CI ? [['github'], ['line']] : 'line',
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
     serviceWorkers: 'block',

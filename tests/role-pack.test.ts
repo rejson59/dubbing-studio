@@ -35,7 +35,6 @@ const makeProject = (cues: DubbingProject['cues']): DubbingProject =>
     subtitleStyle: 'classic',
     showSpeakerInSubs: true,
     showSafeZones: false,
-    showAdrStreamer: false,
     video: {},
     music: { id: 'none', volume: 0.3, ducking: true },
   }) as unknown as DubbingProject;

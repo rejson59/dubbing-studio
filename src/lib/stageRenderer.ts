@@ -31,20 +31,6 @@ export function findActiveCue(cues: DubCue[], timeSec: number): DubCue | null {
   return null;
 }
 
-export function findUpcomingCue(cues: DubCue[], timeSec: number, windowSec = 2.0): { cue: DubCue; progress: number; secLeft: number } | null {
-  let best: DubCue | null = null;
-  let bestLeft = Infinity;
-  for (const c of cues) {
-    const left = c.startSec - timeSec;
-    if (left > 0 && left <= windowSec && left < bestLeft) {
-      best = c;
-      bestLeft = left;
-    }
-  }
-  if (!best) return null;
-  return { cue: best, progress: 1 - bestLeft / windowSec, secLeft: bestLeft };
-}
-
 /**
  * Draw animated studio stage backdrop (when user has not uploaded a video file yet)
  * so both the live preview and exported video look genuinely polished!
@@ -267,37 +253,6 @@ export function drawSubtitleOverlay(
     ctx.fillStyle = '#f8f5e6';
     lines.forEach((l, i) => ctx.fillText(i === 0 ? speakerLabel + l : l, width / 2, startY + i * lineH));
   }
-  ctx.restore();
-}
-
-export function drawAdrStreamerBar(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  upcoming: { cue: DubCue; progress: number; secLeft: number } | null,
-  char: DubCharacter | undefined
-) {
-  if (!upcoming) return;
-  const barX = width * upcoming.progress;
-  const color = char?.color ?? '#f6eeee';
-  ctx.save();
-  ctx.fillStyle = `${color}dd`;
-  ctx.fillRect(barX - 4, 0, 8, height);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(barX - 1.5, 0, 3, height);
-
-  const badgeW = 190;
-  roundRect(ctx, width / 2 - badgeW / 2, 24, badgeW, 38, 999);
-  ctx.fillStyle = 'rgba(13, 15, 19, 0.88)';
-  ctx.fill();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.font = '700 18px "JetBrains Mono", monospace';
-  ctx.fillStyle = color;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(`WEJŚCIE ${upcoming.secLeft.toFixed(1)}s`, width / 2, 43);
   ctx.restore();
 }
 

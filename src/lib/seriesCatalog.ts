@@ -147,7 +147,6 @@ function makeEmptyProjectBase(params: {
     subtitleStyle: 'classic',
     showSpeakerInSubs: true,
     showSafeZones: false,
-    showAdrStreamer: true,
     altLanguageCode: params.altLanguageCode,
     targetLufs: -14,
     demoAudioEnabled: false,
