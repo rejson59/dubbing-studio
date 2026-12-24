@@ -141,7 +141,7 @@ describe('Studio 30 upgrades helpers', () => {
     assert.ok(csv.includes('POPRAWKA'));
 
     const discordScript = formatScriptForDiscord(project);
-    assert.ok(discordScript.includes('Łapy Oczyszczenia — Zwiastun (PL)'));
+    assert.ok(discordScript.includes('Zwiastun'));
     assert.ok(discordScript.includes('(SZOK)'));
 
     const castSummary = buildCastDiscordSummary(project);

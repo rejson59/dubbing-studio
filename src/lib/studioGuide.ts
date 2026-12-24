@@ -33,7 +33,7 @@ export const GUIDE_TOUR_STEPS: GuideTourStep[] = [
     badge: 'Krok 1 · Szybki start',
     title: 'Osobny projekt na zwiastun (bez zacinania 4K)',
     summary:
-      'Zaczynamy od „Łap Oczyszczenia — Zwiastun (PL)”. Projekt ma już podpięty wyciszony podgląd YouTube oraz pełną obsadę 8 postaci — chodzi płynnie nawet na słabszym sprzęcie.',
+      'Zaczynamy od „Zwiastuna”. Projekt ma już podpięty wyciszony podgląd YouTube oraz pełną obsadę 8 postaci — chodzi płynnie nawet na słabszym sprzęcie.',
     tips: [
       'W oknie „Projekty” znajdziesz zielony przycisk otwierający zwiastun jednym kliknięciem.',
       'Jeśli pracujesz na ciężkim pliku MP4 4K, użyj przełącznika jakości podglądu pod wideo (Auto / Płynny / Pełny) — eksport i tak zawsze idzie w pełnej jakości.',
@@ -126,7 +126,7 @@ export const WHATS_NEW_GROUPS: WhatsNewGroup[] = [
     subtitle: 'Zero zacinania przy 4K i gotowy start',
     accent: '#63e6be',
     items: [
-      'Osobny projekt „Łapy Oczyszczenia — Zwiastun (PL)” z wyciszonym podglądem YouTube (w kodzie i w Supabase).',
+      'Osobny projekt „Zwiastun” z wyciszonym podglądem YouTube (w kodzie i w Supabase).',
       'Tryb jakości podglądu (Auto / Płynny / Pełny) — naprawia 2 FPS przy 4K, eksport bez zmian w 100% jakości.',
     ],
   },

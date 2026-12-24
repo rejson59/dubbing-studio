@@ -25,7 +25,8 @@ import { useToasts } from './hooks/useToasts';
 import { useAppUpdatePrompt } from './hooks/useAppUpdatePrompt';
 import { buildCloudAvatarMap, inferCharacterKey } from './lib/avatarStore';
 import { buildProjectDiscordSummary } from './lib/discordSummary';
-import { createPawsTrailerProject, PAWS_TRAILER_PROJECT_ID } from './lib/pawsOfPurityTrailerProject';
+import { hasDraftTimes, timeTrailer } from './lib/trailerScript';
+import { createPawsTrailerProject, matchPawsFilm, pawsProjectIdOfYouTube, PAWS_TRAILER_PROJECT_ID } from './lib/pawsOfPurityTrailerProject';
 import { normalizePolishDialogueTypography } from './lib/scriptStats';
 import type { GuideActionTarget } from './lib/studioGuide';
 import { useStudioGuide } from './hooks/useStudioGuide';
@@ -105,7 +106,7 @@ import {
 import type { ActiveMicSession } from './lib/micRecorder';
 import { buildRestoredProject } from './lib/projectDiff';
 import type { ProjectAction } from './components/ProjectsView';
-import { createMeetProject, isVideoFile, matchMeetClip, meetProjectIdOfYouTube, type MeetClip, titleFromFileName } from './lib/meetClips';
+import { createMeetProject, isVideoFile, matchMeetClip, type MeetClip, titleFromFileName } from './lib/meetClips';
 import { PAWS_ROSTER } from './lib/castRoster';
 import { exportProjectArchive, importProjectArchive } from './lib/projectArchive';
 import type { ProjectRow } from './lib/projectList';
@@ -426,16 +427,6 @@ export default function App() {
       projectRef.current.id === id ? projectRef.current : projects.find((p) => p.id === id),
     [projects]
   );
-
-  const openTrailerProject = useCallback(() => {
-    const existing = projects.find(
-      (p) => p.id === PAWS_TRAILER_PROJECT_ID || (p.seriesId === 'paws-of-purity' && p.episodeCode === 'TRAILER')
-    );
-    const target = (existing && findLocalProject(existing.id)) ?? { ...createPawsTrailerProject(), id: PAWS_TRAILER_PROJECT_ID, updatedAt: Date.now() };
-    if (openProject(target, { view: 'studio' })) {
-      notify(existing ? `Otwarto „${target.title}”.` : `Utworzono „${target.title}”.`, 'ok');
-    }
-  }, [projects, findLocalProject, openProject, notify]);
 
   // Load projects from IndexedDB on boot
   useEffect(() => {
@@ -1695,6 +1686,11 @@ export default function App() {
         commitProject((prev) => withVideo(prev, video));
         clearVoiceCache();
         setAutoDubFile(file);
+        if (hasDraftTimes(projectRef.current)) {
+          setAutoDubScan(null);
+          setAutoDubAuto(true);
+          setAutoDubOpen(true);
+        }
         const onlyHere = collabSessionRef.current && file.size > MAX_ROOM_FILE_BYTES;
         notify(
           onlyHere
@@ -1733,6 +1729,20 @@ export default function App() {
     },
     [findLocalProject]
   );
+
+  const openTrailerProject = useCallback(async () => {
+    const isTrailer = (id: string, code?: string | null, series?: string | null) =>
+      id === PAWS_TRAILER_PROJECT_ID || (series === 'paws-of-purity' && code === 'TRAILER');
+    const id =
+      roomProjects.find((p) => isTrailer(p.project_id, p.episode_code, p.series_id))?.project_id ??
+      projects.find((p) => isTrailer(p.id, p.episodeCode, p.seriesId))?.id;
+    try {
+      const target = id ? await loadLatestProject(id) : createPawsTrailerProject();
+      if (openProject(target, { view: 'studio' })) notify(id ? `Otwarto „${target.title}”.` : `Utworzono „${target.title}”.`, 'ok');
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Nie udało się otworzyć zwiastuna.', 'warn');
+    }
+  }, [projects, roomProjects, loadLatestProject, openProject, notify]);
 
   const roomPicturesRef = useRef(new Map<string, string[]>());
   const loadRoomPictures = useCallback(async (id: string): Promise<string[]> => {
@@ -1791,19 +1801,22 @@ export default function App() {
           setVideoUpload({ done: index, total: files.length, name: file.name });
           try {
             const clip = matchMeetClip(file.name);
+            const known = clip ?? matchPawsFilm(file.name);
             let base: DubbingProject | null = null;
-            if (clip) {
+            if (known) {
               const stored = await loadAllProjects();
               const existing =
-                inRoom.find((p) => p.project_id === clip.projectId || (p.series_id === 'paws-of-purity' && p.episode_code === clip.episodeCode))?.project_id ??
-                stored.find((p) => p.id === clip.projectId || (p.seriesId === 'paws-of-purity' && p.episodeCode === clip.episodeCode))?.id;
+                inRoom.find((p) => p.project_id === known.projectId || (p.series_id === 'paws-of-purity' && p.episode_code === known.episodeCode))?.project_id ??
+                stored.find((p) => p.id === known.projectId || (p.seriesId === 'paws-of-purity' && p.episodeCode === known.episodeCode))?.id;
               const storedCopy = stored.find((p) => p.id === existing);
               base = existing
                 ? await loadLatestProject(existing).catch((e) => {
                     if (storedCopy) return storedCopy;
                     throw e;
                   })
-                : createMeetProject(clip, catalogState.castBindings['paws-of-purity']);
+                : clip
+                  ? createMeetProject(clip, catalogState.castBindings['paws-of-purity'])
+                  : matchPawsFilm(file.name)!.create();
             }
             const video = await importVideoFile(file);
             base ??= createBlankProject(titleFromFileName(file.name));
@@ -1842,7 +1855,16 @@ export default function App() {
         notify('Wycinam oryginalne głosy z filmów. Nie zamykaj karty, dam znać, gdy będą gotowe.', 'info');
         void captureOriginalVoices(meetClips);
       }
-      if (files.length === 1 && last) openProject(projectRef.current.id === last.id ? projectRef.current : last, { view: 'studio' });
+      if (files.length === 1 && last) {
+        const opened = openProject(projectRef.current.id === last.id ? projectRef.current : last, { view: 'studio' });
+        // The film is here, so its lines can be put where they are said.
+        if (opened && hasDraftTimes(last)) {
+          setAutoDubFile(files[0]);
+          setAutoDubScan(null);
+          setAutoDubAuto(true);
+          setAutoDubOpen(true);
+        }
+      }
     },
     [roomProjects, catalogState.castBindings, loadLatestProject, changeProject, refreshRoomLists, notify, openProject, stopPlayback, mixCacheRef, captureOriginalVoices]
   );
@@ -1853,9 +1875,9 @@ export default function App() {
       if (activeMicRef.current) throw new Error('Najpierw zakończ nagrywanie, potem dodaj film.');
       const session = collabSessionRef.current;
       // The same link again joins the project it already has.
-      const meetId = youtubeId ? meetProjectIdOfYouTube(youtubeId) : undefined;
+      const pawsId = youtubeId ? pawsProjectIdOfYouTube(youtubeId) : undefined;
       const known = youtubeId
-        ? (projects.find((p) => p.video.youtubeId === youtubeId)?.id ?? roomProjects.find((r) => r.project_id === meetId)?.project_id)
+        ? (projects.find((p) => p.video.youtubeId === youtubeId)?.id ?? roomProjects.find((r) => r.project_id === pawsId)?.project_id)
         : undefined;
       const base = known ? await loadLatestProject(known) : createBlankProject(film.title);
       const video = await importVideoFile(film.video, film.audio);
@@ -1864,9 +1886,11 @@ export default function App() {
         mixCacheRef.current = null;
         clearVoiceCache();
       }
-      const saved = await changeProject(base, (p) =>
-        withVideo(youtubeId ? { ...p, video: { ...p.video, youtubeId, youtubeTitle: film.title, youtubeMuted: true } } : p, video)
-      );
+      const heard = film.captions?.cues ?? [];
+      const saved = await changeProject(base, (p) => {
+        const timed = timeTrailer(p, heard) ?? p;
+        return withVideo(youtubeId ? { ...timed, video: { ...timed.video, youtubeId, youtubeTitle: film.title, youtubeMuted: true } } : timed, video);
+      });
       if (!openProject(projectRef.current.id === saved.id ? projectRef.current : saved, { view: 'studio' })) return;
 
       if (session) {
@@ -1878,8 +1902,8 @@ export default function App() {
         if (video.soundId && film.audio) void uploadAndBroadcastAudio(video.soundId, film.audio, 'original', video.fileName, video.durationSec);
         void refreshRoomLists(session);
       }
-      if (saved.cues.length > 0) {
-        notify('Film jest w projekcie. Kwestie zostały bez zmian.', 'ok');
+      if (saved.cues.length > 0 && !hasDraftTimes(saved)) {
+        notify(hasDraftTimes(base) ? 'Film jest w projekcie, a kwestie są ustawione według niego.' : 'Film jest w projekcie. Kwestie zostały bez zmian.', 'ok');
         return;
       }
       setAutoDubFile(film.audio ? new File([film.audio], 'dzwiek.m4a', { type: 'audio/mp4' }) : film.video);
@@ -2181,6 +2205,19 @@ export default function App() {
   // Apply AI / Auto-Subtitle Dubbing cues
   const handleApplyAutoDub = useCallback(
     (payload: AutoDubApplyPayload) => {
+      if (payload.mode === 'replace' && hasDraftTimes(projectRef.current)) {
+        const timed = timeTrailer(projectRef.current, payload.cues.map((c) => ({ start: c.start, end: c.end, text: c.textAlt ?? c.text })));
+        if (timed) {
+          commitProject(() => timed);
+          setView('studio');
+          notify('Kwestie są ustawione według filmu.', 'ok');
+          return;
+        }
+        if (autoDubAuto) {
+          notify('Nie udało się ustawić kwestii według filmu. Zostały bez zmian.', 'warn');
+          return;
+        }
+      }
       const existingChars = [...projectRef.current.characters];
       const baseTime =
         payload.mode === 'append'
@@ -2270,7 +2307,7 @@ export default function App() {
       setView('studio');
       notify(`Dodano ${newCues.length} kwestii (${nextChars.length} ${nextChars.length === 1 ? 'rola' : 'role'}) gotowych pod dubbing!`, 'ok');
     },
-    [commitProject, notify, setPlayheadSec]
+    [commitProject, notify, setPlayheadSec, autoDubAuto]
   );
 
   // Command Palette Dispatcher
@@ -2447,7 +2484,7 @@ export default function App() {
           break;
         }
         case 'project.openTrailer':
-          openTrailerProject();
+          void openTrailerProject();
           break;
         case 'project.snapshot': {
           const label = `Wersja z ${new Date().toLocaleTimeString('pl-PL')}`;
@@ -2532,7 +2569,7 @@ export default function App() {
         setHelpOpen(true);
       } else if (target.modal === 'teleprompter') setTeleprompterOpen(true);
       else if (target.modal === 'palette') setPaletteOpen(true);
-      else if (target.modal === 'trailer') openTrailerProject();
+      else if (target.modal === 'trailer') void openTrailerProject();
     },
     [openTrailerProject]
   );

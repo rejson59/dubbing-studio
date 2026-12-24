@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from 'mediabunny';
+import { createPawsPilotProject, createPawsTrailerProject } from '../src/lib/pawsOfPurityTrailerProject';
 import { createMeetProject, matchMeetClip } from '../src/lib/meetClips';
 import { extractVoiceFeatures } from '../src/lib/voiceMatcher';
 import { FakeRoom, isolate, makeProject, storedProjects } from './fakeRoom';
@@ -409,6 +410,32 @@ test('a YouTube link becomes a project with translated lines', async ({ page, co
   expect(added()!.video.youtubeId).toBe('AbCdEfGhIjk');
   await expect.poll(() => room.media.has(added()!.video.videoId!)).toBe(true);
   await expect.poll(() => helper.deleted).toBe(true);
+});
+
+test('films of the trailer and the Pilot join the projects that wait for them', async ({ page, context }) => {
+  const room = new FakeRoom(makeProject());
+  const trailer = createPawsTrailerProject();
+  const pilot = createPawsPilotProject();
+  for (const p of [trailer, pilot]) room.projects.set(p.id, { version: 1, project: p });
+  await room.connect(context, 'Ala');
+  // Every line is said 3 s later than the draft has it.
+  const events = trailer.cues.map((c) => ({ tStartMs: (c.startSec + 3) * 1000, dDurationMs: c.durationSec * 1000, segs: [{ utf8: c.textAlt! }] }));
+  (await fakeHelper(context, { language: 'en', automatic: false, json3: { events } })).on = true;
+  await openRoom(page);
+  await nav(page, 'Projekty');
+  await page.getByRole('textbox', { name: 'Link do filmu na YouTube' }).fill('https://youtu.be/utFLIzgzaZo');
+  await page.getByRole('button', { name: 'Dodaj film', exact: true }).click();
+  await expect(page.getByText('kwestie są ustawione według niego', { exact: false })).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => saved(room, trailer.id).cues.length && saved(room, trailer.id).cues[0].startSec).toBeCloseTo(trailer.cues[0].startSec + 3, 1);
+  expect(saved(room, trailer.id).cues.map((c) => c.text)).toEqual(trailer.cues.map((c) => c.text));
+
+  await nav(page, 'Projekty');
+  await page.getByLabel('Pliki wideo').setInputFiles(video('Paws of Purity - Pilot.mp4'));
+  await expect.poll(() => saved(room, pilot.id).video.fileName, { timeout: 30_000 }).toBe('Paws of Purity - Pilot.mp4');
+  expect(saved(room, pilot.id).cues).toHaveLength(404);
+  expect(room.projects.size).toBe(3);
+  await nav(page, 'Studio');
+  await expect(page.locator('video').first()).toHaveJSProperty('videoWidth', 160, { timeout: 15_000 });
 });
 
 test('without a translator key the film is still added and the studio says what is missing', async ({ page, context }) => {

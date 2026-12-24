@@ -1,10 +1,15 @@
 import { buildMeetCues } from './meetScripts.ts';
+import { applyPawsOfPurityPilotScript } from './pawsOfPurityPilotScript.ts';
+import { buildTrailerCues } from './trailerScript.ts';
 import type { DubbingProject } from '../types/dubbing.ts';
 import { createEpisodeTemplateProject, SERIES_CATALOG } from './seriesCatalog.ts';
 
 export const PAWS_TRAILER_PROJECT_ID = 'paws-of-purity-trailer-pl';
 export const PAWS_TRAILER_YOUTUBE_ID = 'utFLIzgzaZo';
-export const PAWS_TRAILER_TITLE = 'Łapy Oczyszczenia — Zwiastun (PL)';
+export const PAWS_TRAILER_TITLE = 'Zwiastun';
+export const PAWS_PILOT_PROJECT_ID = 'paws-of-purity-pilot-pl';
+export const PAWS_PILOT_YOUTUBE_ID = 'isk2kWKeQBA';
+export const PAWS_PILOT_TITLE = 'Pilot';
 
 export type PawsShortCode = 'MEET-IVY' | 'MEET-MAL' | 'MEET-SOX' | 'MEET-RICO' | 'BROADCAST' | 'INTERROGATION';
 
@@ -97,28 +102,50 @@ export function createPawsShortProject(code: PawsShortCode): DubbingProject {
   };
 }
 
-/**
- * Creates a dedicated, lightweight standalone project for dubbing the
- * "Łapy Oczyszczenia" (Paws of Purity) Final Trailer using the embedded
- * muted YouTube preview — ideal for starting fast without 4K MP4 stutter.
- */
+/** The trailer (2:10) with its lines; see `trailerScript.ts` about their times. */
 export function createPawsTrailerProject(): DubbingProject {
-  const series = SERIES_CATALOG.find((s) => s.id === 'paws-of-purity')!;
-  const trailerSeason = series.seasons.find((s) => s.seasonNumber === 0)!;
-  const trailerEp = trailerSeason.episodes.find((e) => e.code === 'TRAILER')!;
-  const base = createEpisodeTemplateProject(series, trailerSeason, trailerEp);
-
+  const base = createPawsEpisode(0, 'TRAILER');
   return {
     ...base,
     id: PAWS_TRAILER_PROJECT_ID,
     title: PAWS_TRAILER_TITLE,
-    description:
-      'Osobny projekt na finałowy zwiastun serii Łapy Oczyszczenia (Paws of Purity). Wyciszony podgląd YouTube jest już podpięty — wgraj SRT, użyj Auto-napisów albo stukaj kwestie na żywo klawiszem T.',
-    durationSec: 120,
-    video: {
-      youtubeId: PAWS_TRAILER_YOUTUBE_ID,
-      youtubeTitle: 'Łapy Oczyszczenia — Finałowy zwiastun',
-      youtubeMuted: true,
-    },
+    description: 'Finałowy zwiastun serii. Kwestie ustawią się same według filmu po jego dodaniu.',
+    durationSec: 130,
+    cues: buildTrailerCues(base.characters),
   };
+}
+
+/** The whole Pilot (25:38) with the script set by the original subtitles. */
+export function createPawsPilotProject(): DubbingProject {
+  return { ...applyPawsOfPurityPilotScript(createPawsEpisode(1, 'S01E01')), id: PAWS_PILOT_PROJECT_ID, title: PAWS_PILOT_TITLE };
+}
+
+function createPawsEpisode(seasonNumber: number, code: string): DubbingProject {
+  const series = SERIES_CATALOG.find((s) => s.id === 'paws-of-purity')!;
+  const season = series.seasons.find((s) => s.seasonNumber === seasonNumber)!;
+  return createEpisodeTemplateProject(series, season, season.episodes.find((e) => e.code === code)!);
+}
+
+export interface PawsFilm {
+  projectId: string;
+  episodeCode: string;
+  youtubeId: string;
+  create: () => DubbingProject;
+}
+
+const PAWS_FILMS: readonly PawsFilm[] = [
+  { projectId: PAWS_TRAILER_PROJECT_ID, episodeCode: 'TRAILER', youtubeId: PAWS_TRAILER_YOUTUBE_ID, create: createPawsTrailerProject },
+  { projectId: PAWS_PILOT_PROJECT_ID, episodeCode: 'S01E01', youtubeId: PAWS_PILOT_YOUTUBE_ID, create: createPawsPilotProject },
+];
+
+/** Recognises "Paws of Purity | Trailer.mp4" and "Paws of Purity - Pilot_2160p.mp4", so they join their projects. */
+export function matchPawsFilm(fileName: string): PawsFilm | null {
+  const name = fileName.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ');
+  if (!/paws of purity|łapy oczyszczenia/.test(name) || /kickstarter/.test(name)) return null;
+  if (/trailer|zwiastun/.test(name)) return PAWS_FILMS[0];
+  return /\bpilot\b/.test(name) ? PAWS_FILMS[1] : null;
+}
+
+export function pawsProjectIdOfYouTube(youtubeId: string): string | undefined {
+  return [...PAWS_WARMUP_SHORTS, ...PAWS_FILMS].find((f) => f.youtubeId === youtubeId)?.projectId;
 }

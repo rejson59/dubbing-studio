@@ -44,10 +44,6 @@ export function meetClipOfProject(project: Pick<DubbingProject, 'episodeCode' | 
   return matchMeetClip((project.episodeCode ?? '').replace('-', ' ')) ?? matchMeetClip(project.video.fileName ?? '');
 }
 
-export function meetProjectIdOfYouTube(youtubeId: string): string | undefined {
-  return PAWS_WARMUP_SHORTS.find((s) => s.youtubeId === youtubeId)?.projectId;
-}
-
 export function createMeetProject(clip: MeetClip, bindings: Record<string, SeriesCastBinding> = {}): DubbingProject {
   const known = PAWS_WARMUP_SHORTS.find((s) => s.episodeCode === clip.episodeCode);
   const base = known

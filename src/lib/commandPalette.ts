@@ -68,7 +68,7 @@ export const STUDIO_COMMANDS: CommandDef[] = [
   { id: 'stage.safeZones', label: 'Pokaż / ukryj strefy bezpieczne (Safe Zones)', group: 'Widok', keywords: ['safe', 'zones', 'strefy', 'siatka', 'ramka'] },
   { id: 'script.cleanTypography', label: 'Wyczyść spacje i interpunkcję PL w całym scenariuszu', group: 'Edycja', keywords: ['spacje', 'interpunkcja', 'typografia', 'wyczysc', 'popraw', 'tekst'] },
   { id: 'script.copyDiscord', label: 'Kopiuj podsumowanie projektu na Discorda', group: 'Współpraca', keywords: ['discord', 'status', 'kopiuj', 'raport', 'postep'] },
-  { id: 'project.openTrailer', label: 'Otwórz projekt: Łapy Oczyszczenia — Zwiastun (PL)', group: 'Projekt', keywords: ['zwiastun', 'trailer', 'lapy', 'oczyszczenia', 'paws', 'purity'] },
+  { id: 'project.openTrailer', label: 'Otwórz projekt: Zwiastun', group: 'Projekt', keywords: ['zwiastun', 'trailer', 'lapy', 'oczyszczenia', 'paws', 'purity'] },
   { id: 'project.history', label: 'Wróć do starszej wersji projektu', group: 'Projekt', keywords: ['historia', 'wersje', 'przywroc', 'cofnij', 'kto'] },
   { id: 'project.snapshot', label: 'Zapisz wersję projektu', group: 'Projekt', keywords: ['migawka', 'snapshot', 'zapisz', 'wersja', 'backup'], shortcut: 'Ctrl+S' },
   { id: 'collab.open', label: 'Pokój współpracy na żywo (Wspólny ekran + PIN)', group: 'Współpraca', keywords: ['pokoj', 'room', 'collab', 'wspolpraca', 'link', 'pin', 'ekipa', 'live', 'online', 'haraka'] },
