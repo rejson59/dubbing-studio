@@ -194,8 +194,18 @@ test('four Meet clips become four projects that the crew can watch', async ({ br
   const other = await b.newPage();
   await openRoom(other);
   await nav(other, 'Projekty');
+  // Bartek sees a picture of every film before he opens any of them (YouTube is blocked here).
+  for (const code of ['Ivy', 'Mal', 'Sox', 'Rico']) {
+    const picture = list(other).getByRole('listitem').filter({ hasText: `Meet ${code}` }).locator('img[src^="data:"]');
+    await picture.scrollIntoViewIfNeeded();
+    await expect(picture).toHaveJSProperty('naturalWidth', 192);
+  }
+  const before = structuredClone([...room.projects.values()].map((r) => r.version));
   await list(other).getByRole('button', { name: /^Łapy Oczyszczenia — Meet Mal/ }).click();
   await expect(other.locator('video').first()).toHaveJSProperty('videoWidth', 160, { timeout: 15_000 });
+  // The film from the room gets frames on the timeline, and that alone is not an edit.
+  await expect(other.locator('img[src^="data:image/jpeg"]').first()).toBeVisible({ timeout: 15_000 });
+  expect([...room.projects.values()].map((r) => r.version)).toEqual(before);
   await a.close();
   await b.close();
 });

@@ -1,5 +1,6 @@
 import { backgroundIdOf } from './backgroundTrack.ts';
-import { joinParts, MAX_ROOM_FILE_BYTES, partsForUpload, partsInRoom } from './roomFiles';
+import { posterFrom } from './projectPicture.ts';
+import { joinParts, MAX_ROOM_FILE_BYTES, partsForUpload, partsInRoom } from './roomFiles.ts';
 import { readableError } from './networkError.ts';
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
 import type {
@@ -11,9 +12,9 @@ import type {
   VoiceSampleKind,
   VoiceSampleRecord,
 } from '../types/dubbing';
-import { HARAKA_MEDIA_FUNCTION_URL, SUPABASE_ANON_KEY, SUPABASE_URL } from './supabaseConfig';
-import { mergeProjectsSmart } from './projectMerge';
-import type { RoomSyncSaveResult } from './roomSyncQueue';
+import { HARAKA_MEDIA_FUNCTION_URL, SUPABASE_ANON_KEY, SUPABASE_URL } from './supabaseConfig.ts';
+import { mergeProjectsSmart } from './projectMerge.ts';
+import type { RoomSyncSaveResult } from './roomSyncQueue.ts';
 
 export const COLLAB_SESSION_KEY = 'haraka_active_room_session_v1';
 export const COLLAB_NICK_KEY = 'haraka_nickname_v1';
@@ -173,6 +174,7 @@ export function serializeProjectForCloud(project: DubbingProject): DubbingProjec
     video: {
       ...project.video,
       thumbnails: [],
+      poster: posterFrom(project.video.thumbnails) ?? project.video.poster,
     },
   };
 }

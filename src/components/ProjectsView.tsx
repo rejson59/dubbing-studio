@@ -4,6 +4,7 @@ import { cleanupOrphanedMedia, formatBytes, inspectOrphanedMedia } from '../lib/
 import type { RoomProjectSummary } from '../lib/collabClient';
 import { PLURAL, withCountPl } from '../lib/pluralizePl';
 import { buildProjectRows, type ProjectRow } from '../lib/projectList';
+import { projectPictures } from '../lib/projectPicture';
 import type { DubbingProject } from '../types/dubbing';
 import { YouTubeImportCard, type YouTubeImportCardProps } from './YouTubeImportCard';
 
@@ -24,6 +25,8 @@ interface ProjectsViewProps {
   onAction: (action: ProjectAction, row: ProjectRow) => Promise<void>;
   onRename: (row: ProjectRow, title: string) => Promise<void>;
   onMediaCleaned: () => void;
+  /** Pictures of a project that is only in the room. */
+  loadPictures: (id: string) => Promise<string[]>;
 }
 
 const primary =
@@ -31,15 +34,24 @@ const primary =
 const secondary =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-overlay/15 bg-[var(--bg-card)] px-4 text-sm font-semibold text-[var(--text-primary)] hover:border-overlay/30';
 
-const Thumbnail: React.FC<{ row: ProjectRow }> = ({ row }) => {
-  const [broken, setBroken] = useState(false);
-  const video = row.local?.video;
-  const frames = video?.thumbnails ?? [];
-  const src = frames[Math.floor(frames.length / 3)] ?? (video?.youtubeId ? `https://i.ytimg.com/vi/${video.youtubeId}/mqdefault.jpg` : null);
+const Thumbnail: React.FC<{ row: ProjectRow; loadPictures: ProjectsViewProps['loadPictures'] }> = ({ row, loadPictures }) => {
+  const [fromRoom, setFromRoom] = useState<string[]>([]);
+  const [broken, setBroken] = useState<string[]>([]);
+  const own = projectPictures(row.local?.video);
+  const ask = row.shared && own.length === 0;
+  useEffect(() => {
+    if (!ask) return;
+    let alive = true;
+    void loadPictures(row.id).then((found) => alive && setFromRoom(found));
+    return () => {
+      alive = false;
+    };
+  }, [ask, row.id, row.updatedAt, loadPictures]);
+  const src = (ask ? fromRoom : own).find((s) => !broken.includes(s));
   return (
     <span className="flex aspect-video w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-overlay/[0.07] sm:w-36">
-      {src && !broken ? (
-        <img src={src} alt="" loading="lazy" onError={() => setBroken(true)} className="h-full w-full object-cover" />
+      {src ? (
+        <img src={src} alt="" loading="lazy" onError={() => setBroken((b) => [...b, src])} className="h-full w-full object-cover" />
       ) : (
         <Film className="h-6 w-6 text-[var(--text-muted)]" />
       )}
@@ -53,7 +65,8 @@ const ProjectItem: React.FC<{
   inRoom: boolean;
   onAction: ProjectsViewProps['onAction'];
   onRename: ProjectsViewProps['onRename'];
-}> = ({ row, current, inRoom, onAction, onRename }) => {
+  loadPictures: ProjectsViewProps['loadPictures'];
+}> = ({ row, current, inRoom, onAction, onRename, loadPictures }) => {
   const [mode, setMode] = useState<'idle' | 'menu' | 'rename' | 'delete'>('idle');
   const [busy, setBusy] = useState(false);
   const [title, setTitle] = useState(row.title);
@@ -122,7 +135,7 @@ const ProjectItem: React.FC<{
       ) : (
         <div className="flex items-center gap-1 pr-2">
           <button type="button" disabled={busy} onClick={() => run(() => onAction('open', row))} className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-3 sm:gap-4 text-left hover:bg-overlay/[0.05]">
-            <Thumbnail row={row} />
+            <Thumbnail row={row} loadPictures={loadPictures} />
             <span className="min-w-0 flex-1">
               <span className="line-clamp-4 text-sm sm:line-clamp-2 sm:text-base font-semibold text-[var(--text-primary)]">{row.title}</span>
               <span className="mt-0.5 block text-[12px] text-[var(--text-secondary)]">
@@ -181,6 +194,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   onAction,
   onRename,
   onMediaCleaned,
+  loadPictures,
 }) => {
   const [query, setQuery] = useState('');
   const [dragOver, setDragOver] = useState(false);
@@ -285,7 +299,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
         {visible.length > 0 ? (
           <ul aria-label="Lista projektów" className="grid gap-2">
             {visible.map((row) => (
-              <ProjectItem key={row.id} row={row} current={row.id === currentProject.id} inRoom={inRoom} onAction={onAction} onRename={onRename} />
+              <ProjectItem key={row.id} row={row} current={row.id === currentProject.id} inRoom={inRoom} onAction={onAction} onRename={onRename} loadPictures={loadPictures} />
             ))}
           </ul>
         ) : (

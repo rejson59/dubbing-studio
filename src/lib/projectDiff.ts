@@ -71,6 +71,6 @@ export function buildRestoredProject(current: DubbingProject, version: DubbingPr
     tombstones: current.tombstones,
     deletedCueIds: current.deletedCueIds,
     // The video file lives on this device, not in the version.
-    video: { ...version.video, videoId: current.video.videoId, thumbnails: current.video.thumbnails },
+    video: { ...version.video, videoId: current.video.videoId, thumbnails: current.video.thumbnails, poster: current.video.poster },
   };
 }
