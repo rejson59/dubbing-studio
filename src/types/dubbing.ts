@@ -152,6 +152,7 @@ export interface VideoMediaMeta {
   width?: number;
   height?: number;
   thumbnails?: string[];    // Data URLs for timeline filmstrip
+  poster?: string;          // One small frame for project lists; unlike thumbnails it goes to the room
   hasAudioTrack?: boolean;
   youtubeId?: string;       // Optional embedded YouTube iframe (muted by default for dubbing)
   youtubeTitle?: string;

@@ -109,6 +109,8 @@ import { createMeetProject, isVideoFile, matchMeetClip, meetProjectIdOfYouTube, 
 import { PAWS_ROSTER } from './lib/castRoster';
 import { exportProjectArchive, importProjectArchive } from './lib/projectArchive';
 import type { ProjectRow } from './lib/projectList';
+import { projectPictures } from './lib/projectPicture';
+import { useFilmFrames } from './hooks/useFilmFrames';
 import { importVideoFile, withVideo } from './lib/videoImport';
 import { asFilm, eachLimited, isWrongCopy, MAX_ROOM_FILE_BYTES, PART_BYTES } from './lib/roomFiles';
 import { missingInRoom, rememberRoomProjects } from './lib/sharedProjects';
@@ -519,6 +521,12 @@ export default function App() {
       cancelled = true;
     };
   }, [project.video.videoId, mediaRevision]);
+
+  useFilmFrames(project, mediaRevision, (videoId, thumbnails) => {
+    const current = projectRef.current;
+    // Not an edit: nothing to send to the room or to undo.
+    if (current.video.videoId === videoId) setProject({ ...current, video: { ...current.video, thumbnails } });
+  });
 
   /** Phones sometimes cannot read a film kept in browser storage: give the player a copy from memory once. */
   const filmRetriedRef = useRef('');
@@ -1725,6 +1733,17 @@ export default function App() {
     },
     [findLocalProject]
   );
+
+  const roomPicturesRef = useRef(new Map<string, string[]>());
+  const loadRoomPictures = useCallback(async (id: string): Promise<string[]> => {
+    const known = roomPicturesRef.current.get(id);
+    if (known) return known;
+    const session = collabSessionRef.current;
+    const got = session ? await fetchRoomProject(session, id).catch(() => null) : null;
+    const pictures = projectPictures(got?.project?.video);
+    if (pictures.length > 0) roomPicturesRef.current.set(id, pictures);
+    return pictures;
+  }, []);
 
   /** Edit any project, open or not, and send it to the room. */
   const changeProject = useCallback(
@@ -3453,6 +3472,7 @@ export default function App() {
               }}
               onImportBackup={(file) => void handleImportBackup(file)}
               onAction={handleProjectAction}
+              loadPictures={loadRoomPictures}
               onRename={async (row, title) => {
                 try {
                   await changeProject(await loadLatestProject(row.id), (p) => ({ ...p, title }));

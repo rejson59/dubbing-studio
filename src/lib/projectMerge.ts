@@ -75,7 +75,8 @@ function mergeVideo(local: DubbingProject, remote: DubbingProject, remoteNewer: 
   const base = (remoteNewer ? remote.video : local.video) ?? local.video ?? remote.video ?? {};
   if (!local.video?.videoId) return base;
   const { videoId, fileName, durationSec, width, height, thumbnails, hasAudioTrack } = local.video;
-  return { ...base, videoId, fileName, durationSec, width, height, thumbnails, hasAudioTrack };
+  const poster = local.video.poster ?? (remote.video?.videoId === videoId ? remote.video?.poster : undefined);
+  return { ...base, videoId, fileName, durationSec, width, height, thumbnails, poster, hasAudioTrack };
 }
 
 /** Mute and solo say what THIS person listens to, so somebody else's edit must not switch them. */

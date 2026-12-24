@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { RoomProjectSummary } from '../src/lib/collabClient.ts';
+import { mergeIncomingCloudProject, serializeProjectForCloud, type RoomProjectSummary } from '../src/lib/collabClient.ts';
 import { createBlankProject } from '../src/lib/demoProject.ts';
 import { createMeetProject, isVideoFile, matchMeetClip, titleFromFileName } from '../src/lib/meetClips.ts';
 import { buildProjectRows } from '../src/lib/projectList.ts';
+import { projectPictures } from '../src/lib/projectPicture.ts';
 import { RoomSyncQueue } from '../src/lib/roomSyncQueue.ts';
 
 const at = (iso: string) => Date.parse(iso);
@@ -92,4 +93,19 @@ it('a project deleted from the room can be created again', async () => {
   await queue.flush();
   assert.equal(cloud.get('mal'), 1);
   queue.stop();
+});
+
+describe('project pictures', () => {
+  it('sends one frame to the room and prefers the detailed one', () => {
+    const p = createBlankProject('Film');
+    p.video = { videoId: 'vid-1', thumbnails: ['data:black', 'data:a-lot-of-detail', 'data:some'] };
+    const cloud = serializeProjectForCloud(p);
+    assert.deepEqual(cloud.video.thumbnails, []);
+    assert.equal(cloud.video.poster, 'data:a-lot-of-detail');
+    assert.deepEqual(projectPictures(cloud.video), ['data:a-lot-of-detail']);
+    assert.equal(projectPictures({ ...cloud.video, youtubeId: 'abc' }).length, 2);
+    // Someone without frames does not wipe the picture out.
+    assert.equal(serializeProjectForCloud(cloud).video.poster, 'data:a-lot-of-detail');
+    assert.equal(mergeIncomingCloudProject({ ...p, video: { videoId: 'vid-1' } }, cloud).video.poster, 'data:a-lot-of-detail');
+  });
 });
