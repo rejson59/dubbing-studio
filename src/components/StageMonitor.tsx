@@ -448,17 +448,11 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
       if (Number.isFinite(v.duration) && v.duration > 0) setLocalVideoDuration(v.duration);
       setMediaVersion((n) => n + 1);
     };
-    // Without a seek, phones show nothing until the film starts.
-    const showFirstFrame = () => {
-      if (v.paused && v.currentTime === 0) v.currentTime = 0.001;
-    };
-    v.addEventListener('loadedmetadata', showFirstFrame);
     v.addEventListener('loadedmetadata', bump);
     v.addEventListener('loadeddata', bump);
     v.addEventListener('seeked', bump);
     v.addEventListener('canplay', bump);
     return () => {
-      v.removeEventListener('loadedmetadata', showFirstFrame);
       v.removeEventListener('loadedmetadata', bump);
       v.removeEventListener('loadeddata', bump);
       v.removeEventListener('seeked', bump);
@@ -593,19 +587,21 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
       if (
         dur > 0 &&
         !v.seeking &&
-        shouldResyncVideoElement({
-          videoTimeSec: v.currentTime,
-          targetTimeSec: clampedTarget,
-          nowMs,
-          lastSeekMs: lastVideoSeekRef.current,
-          isPlaying: false,
-          isNativeMaster: true,
-          tier: resolvedQuality,
-        })
+        // Without any seek, phones show nothing until the film starts.
+        (v.currentTime === 0 ||
+          shouldResyncVideoElement({
+            videoTimeSec: v.currentTime,
+            targetTimeSec: clampedTarget,
+            nowMs,
+            lastSeekMs: lastVideoSeekRef.current,
+            isPlaying: false,
+            isNativeMaster: true,
+            tier: resolvedQuality,
+          }))
       ) {
         lastVideoSeekRef.current = nowMs;
         try {
-          v.currentTime = clampedTarget;
+          v.currentTime = Math.max(0.001, clampedTarget);
         } catch {
           /* ignore */
         }
