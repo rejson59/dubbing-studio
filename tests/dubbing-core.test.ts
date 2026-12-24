@@ -143,9 +143,23 @@ describe('placing takes', () => {
     activeTakeId: take === null ? undefined : 't', takes: take === null ? [] : [{ id: 't', durationSec: take }],
   });
 
-  it('moves apart only takes of one person that would overlap', () => {
-    const starts = placeTakes([cue('a', 1, 3), cue('b', 3, 1), cue('c', 10, 2), cue('d', 3, 1, 'howl'), cue('e', 11, null)]);
-    assert.deepEqual([starts.get('a'), starts.get('b'), starts.get('c'), starts.get('d'), starts.has('e')], [0.5, 3.5, 10, 3, false]);
+  it('moves apart only takes that would overlap', () => {
+    const starts = placeTakes([cue('a', 1, 3), cue('b', 3, 1), cue('c', 10, 2), cue('e', 11, null)]);
+    assert.deepEqual([starts.get('a'), starts.get('b'), starts.get('c'), starts.has('e')], [0.5, 3.5, 10, false]);
+  });
+
+  it('lets two characters talk at once only as much as in the script', () => {
+    const later = placeTakes([cue('a', 1, 3), cue('b', 3, 1, 'howl')]);
+    assert.deepEqual([later.get('a'), later.get('b')], [0.5, 3.5]);
+    const together = placeTakes([cue('a', 1, 1), cue('b', 1.5, 1, 'howl')]);
+    assert.deepEqual([together.get('a'), together.get('b')], [1, 1.5]);
+  });
+
+  it('keeps a long line away from every later one of the same person', () => {
+    const long = { ...cue('a', 0, 6), durationSec: 6 };
+    const starts = placeTakes([long, cue('b', 2, 1, 'howl'), cue('c', 4, 1)]);
+    assert.equal(starts.get('b'), 2);
+    assert.ok(starts.get('c')! >= starts.get('a')! + 6 - 1e-6);
   });
 
   it('never starts before the film', () => {

@@ -22,8 +22,9 @@ Wspólne, przeglądarkowe studio dubbingowe z pokojami na żywo (link + PIN), wi
   - Monitor wideo z filmstripem, napisami, bezpiecznymi kadrami (`9:16` / `16:9`), ADR Streamerem i pętlą kwestii.
   - Wielościeżkowa oś czasu (drag-and-drop, trim, fade, split, lock, markery, SFX, muzyka z krzywą duckingu).
   - Nagrywanie z mikrofonu z VU-metrem, auto-przycinaniem ciszy, Teleprompterem (1 ciągłe nagranie → auto-cięcie) i bankiem Scratchpad.
-  - Głosy aktorów brzmią tak, jak je nagrano: bez efektów i bez zmiany tempa. Podczas nagrywania film odtwarza się bez dźwięku, a dubel zachowuje moment wypowiedzi względem obrazu. Zbyt długie duble tej samej postaci rozsuwają się w miksie.
-  - Vocal-cut (M&E) oryginalnej ścieżki i normalizacja głośności całego miksu BS.1770 LUFS.
+  - Głosy aktorów brzmią tak, jak je nagrano: bez efektów i bez zmiany tempa. Podczas nagrywania film odtwarza się bez dźwięku, a dubel zachowuje moment wypowiedzi względem obrazu. Zbyt długie duble rozsuwają się w miksie, żeby głosy się nie nakładały.
+  - **Dubbing zamiast oryginalnego głosu**: pod nagraną kwestią znika głos z filmu, a efekty i muzyka zostają. Poza dubbingiem film gra jak w oryginale. Rozdziela to w przeglądarce sieć HTDemucs z [MVSEP-CDX23](https://github.com/ZFTurbo/MVSEP-CDX23-Cinematic-Sound-Demixing) (`src/lib/voiceRemover.ts`, wagi w `public/voice-remover.bin`, licencja MIT). Trwa to ok. 2 minut na minutę filmu, raz na film; wynik (`bg-<id dźwięku>`) dostaje cały pokój. Filmy do 4 minut robią się same na komputerze, dłuższe po kliknięciu w Mikserze.
+  - Normalizacja głośności całego miksu BS.1770 LUFS.
   - **Auto-Dub AI**: wykrywanie osadzonych napisów (`MP4/MOV`, `MKV/WebM`), lokalny Whisper (`wasm`+`q8`), diaryzacja po F0 oraz tłumaczenie PL (`NLLB-200` / `M2M-100`).
   - Eksport: **MP4 (H.264/AAC via WebCodecs)** / **WebM**, **Master WAV 48 kHz** + stemy, **SRT/VTT/TXT** i `.dubbing.json`.
 - **Tryb lokalny**: przycisk „Pracuj bez pokoju” na ekranie wejścia. Projekty zostają wtedy tylko w przeglądarce (IndexedDB `dubbing-studio-db-v1`).

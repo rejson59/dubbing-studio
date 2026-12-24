@@ -141,10 +141,11 @@ export function runProjectQa(project: DubbingProject): QaIssue[] {
       });
     }
 
-    // Check overlap with same speaker
+    // Overlap in the script. Takes that are too long are moved apart in the mix, so the lines stay with the lips.
+    const scriptedEnd = cue.startSec + Math.max(0.3, cue.durationSec);
     for (let j = i + 1; j < sorted.length; j += 1) {
       const next = sorted[j];
-      if (next.startSec >= end - 0.04) break;
+      if (next.startSec >= scriptedEnd - 0.04) break;
       if (next.characterId === cue.characterId) {
         issues.push({
           id: `ovl-${cue.id}-${next.id}`,
@@ -239,10 +240,10 @@ export function applySafeQaFixes(
         if (overlapIds.has(c.id) && c.startSec < prevEnd) {
           const nextStart = Number((prevEnd + 0.1).toFixed(2));
           startUpdates.set(c.id, nextStart);
-          prevEnd = nextStart + Math.max(0.3, getCueEffectiveDuration(c));
+          prevEnd = nextStart + Math.max(0.3, c.durationSec);
           fixedCount += 1;
         } else {
-          prevEnd = Math.max(prevEnd, c.startSec + Math.max(0.3, getCueEffectiveDuration(c)));
+          prevEnd = Math.max(prevEnd, c.startSec + Math.max(0.3, c.durationSec));
         }
       }
     }

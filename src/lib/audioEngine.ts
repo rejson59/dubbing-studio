@@ -6,6 +6,7 @@ import type {
   DubbingProject,
 } from '../types/dubbing';
 import { loadMediaBlob } from './audioStore.ts';
+import { backgroundIdOf, replacedInterval, voicelessCurve, type Interval } from './backgroundTrack.ts';
 import { mixMusicIntoChannels, type SpeechInterval } from './ducking.ts';
 import { measurePeakDb, normalizeLoudnessInPlace, type LoudnessResult } from './loudness.ts';
 import { calcProjectTotalDuration, placeTakes } from './timecode.ts';
@@ -96,8 +97,8 @@ export function sliceAudioBuffer(buffer: AudioBuffer, trimStart = 0, trimEnd = 0
 
 export function detectSpeechBounds(
   buffer: AudioBuffer,
-  padHeadSec = 0.1,
-  padTailSec = 0.18
+  padHeadSec = 0.12,
+  padTailSec = 0.35
 ): { trimStart: number; trimEnd: number; savedSec: number } {
   const sr = buffer.sampleRate;
   const ch = buffer.getChannelData(0);
@@ -125,15 +126,20 @@ export function detectSpeechBounds(
 
   const sorted = Array.from(rmsArr).sort((a, b) => a - b);
   const floorRms = sorted[Math.max(0, Math.floor(sorted.length * 0.15))];
-  const threshold = Math.max(0.011, Math.min(peakRms * 0.22, Math.max(floorRms * 2.8, peakRms * 0.075)));
+  const threshold = Math.max(0.004, Math.min(peakRms * 0.12, Math.max(floorRms * 2.5, peakRms * 0.04)));
 
+  const busy = (frame: number, step: number) => {
+    let loud = 0;
+    for (let i = 0; i < 5; i += 1) if ((rmsArr[frame + i * step] ?? 0) >= threshold) loud += 1;
+    return loud >= 3;
+  };
   let firstFrame = -1;
   let lastFrame = -1;
   for (let f = 0; f < frameCount; f += 1) {
-    if (rmsArr[f] >= threshold) {
-      if (firstFrame === -1) firstFrame = f;
-      lastFrame = f;
-    }
+    if (rmsArr[f] < threshold) continue;
+    // A click of the mouse is over in a moment; a voice fills most of the neighbouring 0.1 s.
+    if (firstFrame === -1 && busy(f, 1)) firstFrame = f;
+    if (busy(f, -1)) lastFrame = f;
   }
   if (firstFrame === -1 || lastFrame === -1) return { trimStart: 0, trimEnd: 0, savedSec: 0 };
 
@@ -770,6 +776,8 @@ export async function mixProjectAudio(
   const includeDub = stem.kind === 'dub' || stem.kind === 'character' || stem.kind === 'master';
 
   const speechIntervals: SpeechInterval[] = [];
+  /** Where a dub replaces the voice from the film. */
+  const replaced: Interval[] = [];
 
   if (includeDub) {
     const starts = placeTakes(project.cues);
@@ -785,6 +793,7 @@ export async function mixProjectAudio(
       const dur = buf.duration;
       const start = starts.get(cue.id) ?? cue.startSec;
       speechIntervals.push({ start, end: start + dur });
+      replaced.push(replacedInterval(cue, start, dur));
       mixIntoStereo(dstL, dstR, sampleRate, buf, start, ch?.volume ?? 1, ch?.pan ?? 0, false);
     }
   } else {
@@ -801,8 +810,22 @@ export async function mixProjectAudio(
         const origBuf = await decodeMediaCached(project.originalAudio.audioId, origBlob);
         const tmpL = new Float32Array(fullLen);
         const tmpR = new Float32Array(fullLen);
-        mixIntoStereo(tmpL, tmpR, sampleRate, origBuf, 0, 1, 0, project.originalAudio.vocalCut);
-        if (project.originalAudio.duckUnderDub && speechIntervals.length > 0 && stem.kind === 'master') {
+        const backgroundId = backgroundIdOf(project.originalAudio.audioId);
+        const background =
+          project.originalAudio.duckUnderDub && replaced.length > 0 && stem.kind === 'master' ? await loadMediaBlob(backgroundId) : null;
+        mixIntoStereo(tmpL, tmpR, sampleRate, origBuf, 0, 1, 0, project.originalAudio.vocalCut && !background);
+        if (background) {
+          // Effects and music go on; only the voice gives way to the dub.
+          const bgL = new Float32Array(fullLen);
+          const bgR = new Float32Array(fullLen);
+          mixIntoStereo(bgL, bgR, sampleRate, await decodeMediaCached(backgroundId, background), 0, 1);
+          const curve = voicelessCurve(fullLen, sampleRate, replaced);
+          const gain = project.originalAudio.volume;
+          for (let i = 0; i < fullLen; i += 1) {
+            dstL[i] += (tmpL[i] + (bgL[i] - tmpL[i]) * curve[i]) * gain;
+            dstR[i] += (tmpR[i] + (bgR[i] - tmpR[i]) * curve[i]) * gain;
+          }
+        } else if (project.originalAudio.duckUnderDub && speechIntervals.length > 0 && stem.kind === 'master') {
           mixMusicIntoChannels(
             [dstL, dstR],
             sampleRate,

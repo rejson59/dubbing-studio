@@ -463,3 +463,34 @@ test('the film runs in silence while recording and the take starts with the pict
     expect(takes()[count - 1].trimStart).toBeLessThan(3);
   }
 });
+
+/** Loudness of a part of a 16-bit stereo WAV. */
+function rms(wav: Buffer, from: number, to: number): number {
+  const rate = wav.readUInt32LE(24);
+  let sum = 0;
+  let count = 0;
+  for (let at = 44 + Math.floor(from * rate) * 4; at < 44 + Math.floor(to * rate) * 4; at += 4, count += 1) sum += wav.readInt16LE(at) ** 2;
+  return Math.sqrt(sum / count);
+}
+
+test('the voice disappears from a film and its effects stay', async ({ page, context }) => {
+  test.setTimeout(240_000);
+  const room = new FakeRoom(makeProject());
+  await room.connect(context, 'Ala');
+  await openRoom(page);
+  await nav(page, 'Projekty');
+  await page.getByLabel('Pliki wideo').setInputFiles({ name: 'Scena.mp4', mimeType: 'video/mp4', buffer: readFileSync(process.env.SCENE ?? 'e2e/scene.mp4') });
+  await expect(page.locator('video[data-picture]')).toBeVisible({ timeout: 25_000 });
+  await page.getByRole('button', { name: 'Mikser' }).first().click();
+  await page.getByRole('button', { name: /^Oddziel głosy od efektów/ }).click();
+  await expect(page.getByText(/^Oddzielam głosy od efektów/)).toBeVisible();
+  await expect(page.getByText('Zamieniaj oryginalny głos na dubbing, zostaw efekty i muzykę')).toBeVisible({ timeout: 200_000 });
+
+  // The whole crew gets it.
+  const background = () => [...room.media].find(([id]) => id.startsWith('bg-vid-'))?.[1];
+  await expect.poll(() => background()?.length ?? 0, { timeout: 20_000 }).toBeGreaterThan(1_000_000);
+  if (process.env.SCENE) return writeFileSync('/tmp/w/bg.wav', background()!);
+  // In the film a voice speaks for 4 s, then somebody knocks for 4 s, both equally loud.
+  const wav = background()!;
+  expect(20 * Math.log10(rms(wav, 4.2, 7.5) / rms(wav, 0.2, 3.8))).toBeGreaterThan(12);
+});

@@ -149,7 +149,11 @@ export async function isolate(context: BrowserContext): Promise<void> {
     (route) => route.abort()
   );
   await context.routeWebSocket(/.*/, () => {});
-  await context.addInitScript(() => localStorage.setItem('haraka_studio_guide_seen_v2', '1'));
+  await context.addInitScript(() => {
+    localStorage.setItem('haraka_studio_guide_seen_v2', '1');
+    // On a computer this slow the studio separates voices only when asked, so other tests run undisturbed.
+    Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 2 });
+  });
 }
 
 export function makeProject(): DubbingProject {

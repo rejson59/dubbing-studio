@@ -19,6 +19,7 @@ import { useRoomProjectSync } from './hooks/useRoomProjectSync';
 import { useProjectHistory } from './hooks/useProjectHistory';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { usePlayback } from './hooks/usePlayback';
+import { useBackgroundTrack } from './hooks/useBackgroundTrack';
 import { useRecording } from './hooks/useRecording';
 import { useToasts } from './hooks/useToasts';
 import { useAppUpdatePrompt } from './hooks/useAppUpdatePrompt';
@@ -118,6 +119,7 @@ import {
   shouldAutoUpgradePawsPilotTiming,
 } from './lib/pawsOfPurityPilotScript';
 import { withMeetScript } from './lib/meetScripts';
+import { backgroundIdOf } from './lib/backgroundTrack';
 import { applySafeQaFixes, runProjectQa } from './lib/qa';
 import { clamp, estimatePolishDuration, getCueEffectiveDuration, uid, withTake } from './lib/timecode';
 import type { TranscriptCue } from './lib/transcript';
@@ -692,6 +694,30 @@ export default function App() {
     notify,
   });
 
+  const isMediaInRoom = useCallback(async (id: string) => {
+    const sess = collabSessionRef.current;
+    const stored = sess && (await listRoomMedia(sess.roomId, sess.token));
+    return Boolean(stored?.some((m) => m.id === id));
+  }, []);
+  const handleBackgroundReady = useCallback(
+    (id: string, blob: Blob, label: string, durationSec: number) => {
+      evictDecodedMedia(id);
+      mixCacheRef.current = null;
+      setMediaRevision((n) => n + 1);
+      void uploadAndBroadcastAudio(id, blob, 'original', label, durationSec);
+    },
+    [mixCacheRef, uploadAndBroadcastAudio]
+  );
+  const { background, makeBackgroundNow } = useBackgroundTrack({
+    audioId: hydrated && (localMode || gateState === 'verified') ? project.originalAudio.audioId : undefined,
+    durationSec: project.originalAudio.durationSec ?? project.video.durationSec ?? 0,
+    label: project.video.fileName || project.title,
+    mediaRevision,
+    isInRoom: isMediaInRoom,
+    onReady: handleBackgroundReady,
+    notify,
+  });
+
   // Load local voice casting samples on boot
   useEffect(() => {
     loadAllVoiceSamples()
@@ -736,6 +762,7 @@ export default function App() {
           if (!alive) return;
           // Videos are big: fetch only the one that belongs to the open project.
           if (audioId.startsWith('vid-') && projectRef.current.video.videoId !== audioId) return;
+          if (audioId.startsWith('bg-') && backgroundIdOf(projectRef.current.originalAudio.audioId ?? '') !== audioId) return;
           const got = await downloadSingleRoomAudio(collabSession, audioId);
           if (got && alive) {
             setProject({ ...projectRef.current });
@@ -2867,6 +2894,8 @@ export default function App() {
                   clearVoiceCache();
                 }}
                 onUpdateOrig={(patch) => commitProject((p) => ({ ...p, originalAudio: { ...p.originalAudio, ...patch } }))}
+                background={background}
+                onMakeBackground={makeBackgroundNow}
                 onUploadMusic={handleUploadMusic}
                 onAddBuiltinSfx={handleAddBuiltinSfx}
                 onPreviewSfx={handlePreviewSfx}

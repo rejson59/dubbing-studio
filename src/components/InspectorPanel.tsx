@@ -33,6 +33,7 @@ import {
   normalizePolishDialogueTypography,
   splitLongCueText,
 } from '../lib/scriptStats';
+import type { BackgroundState } from '../hooks/useBackgroundTrack';
 import { CueCommentsSection } from './CueCommentsSection';
 
 interface InspectorPanelProps {
@@ -55,6 +56,8 @@ interface InspectorPanelProps {
   onUpdateProject: (patch: Partial<DubbingProject>) => void;
   onUpdateMusic: (patch: Partial<DubbingProject['music']>) => void;
   onUpdateOrig: (patch: Partial<DubbingProject['originalAudio']>) => void;
+  background: BackgroundState;
+  onMakeBackground: () => void;
   onUploadMusic: (file: File) => void;
   onAddBuiltinSfx: (id: BuiltinSfxId, label: string) => void;
   onPreviewSfx: (id: BuiltinSfxId) => void;
@@ -117,6 +120,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onUpdateProject,
   onUpdateMusic,
   onUpdateOrig,
+  background,
+  onMakeBackground,
   onUploadMusic,
   onAddBuiltinSfx,
   onPreviewSfx,
@@ -713,6 +718,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   className="studio-range studio-range-cyan w-full"
                 />
               </label>
+              {background.status !== 'ready' && (
               <label className="flex cursor-pointer items-center gap-2 text-[12px] text-[var(--text-secondary)]">
                 <input
                   type="checkbox"
@@ -722,6 +728,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 />
                 <span>Redukcja wokalu (L−R M&E karaoke)</span>
               </label>
+              )}
               <label className="flex cursor-pointer items-center gap-2 text-[12px] text-[var(--text-secondary)]">
                 <input
                   type="checkbox"
@@ -729,8 +736,26 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   onChange={(e) => onUpdateOrig({ duckUnderDub: e.target.checked })}
                   className="accent-[var(--accent)]"
                 />
-                <span>Ściszaj oryginał pod dubbingiem (−{project.originalAudio.duckAmountDb} dB)</span>
+                <span>
+                  {background.status === 'ready'
+                    ? 'Zamieniaj oryginalny głos na dubbing, zostaw efekty i muzykę'
+                    : `Ściszaj oryginał pod dubbingiem (−${project.originalAudio.duckAmountDb} dB)`}
+                </span>
               </label>
+              {background.status === 'working' && (
+                <p role="status" className="text-[12px] text-[var(--text-secondary)]">
+                  Oddzielam głosy od efektów: {Math.round(background.progress * 100)}%. Możesz dalej pracować, ale nie zamykaj karty.
+                </p>
+              )}
+              {(background.status === 'off' || background.status === 'failed') && (
+                <button
+                  type="button"
+                  onClick={onMakeBackground}
+                  className="min-h-9 w-full rounded-lg border border-cyan-500/40 bg-cyan-500/12 px-2 text-[12px] font-semibold text-cyan-200"
+                >
+                  {background.status === 'failed' ? 'Spróbuj ponownie oddzielić głosy' : 'Oddziel głosy od efektów (ok. 2 min na minutę filmu)'}
+                </button>
+              )}
             </div>
 
             {/* Music Bed + Ducking */}

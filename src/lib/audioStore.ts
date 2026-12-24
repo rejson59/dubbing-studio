@@ -1,3 +1,4 @@
+import { backgroundIdOf } from './backgroundTrack.ts';
 import type { DubbingProject, ProjectSnapshot, ScratchpadRecording, VoiceSampleRecord } from '../types/dubbing';
 
 const DB_NAME = 'dubbing-studio-db-v1';
@@ -242,7 +243,7 @@ export function formatBytes(bytes: number): string {
 
 export function collectProjectMediaIds(p: DubbingProject, out: Set<string> = new Set()): Set<string> {
   if (p.video?.videoId) out.add(p.video.videoId);
-  if (p.originalAudio?.audioId) out.add(p.originalAudio.audioId);
+  if (p.originalAudio?.audioId) out.add(p.originalAudio.audioId).add(backgroundIdOf(p.originalAudio.audioId));
   if (p.music?.customAudioId) out.add(p.music.customAudioId);
   for (const cue of p.cues ?? []) {
     for (const take of cue.takes ?? []) {

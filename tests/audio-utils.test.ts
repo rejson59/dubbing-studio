@@ -21,6 +21,20 @@ function makeFakeBuffer(data: Float32Array, sampleRate = 16000): AudioBuffer {
 }
 
 describe('audioEngine silence trimming & take splitting', () => {
+  it('keeps the quiet end of a sentence and drops the click that ends the recording', () => {
+    const sr = 16000;
+    const pcm = new Float32Array(sr * 4);
+    const tone = (from: number, to: number, level: number) => {
+      for (let i = Math.floor(from * sr); i < to * sr; i += 1) pcm[i] = Math.sin((2 * Math.PI * 200 * i) / sr) * level;
+    };
+    tone(0.5, 1.5, 0.5);
+    tone(1.5, 2, 0.04);
+    tone(3.6, 3.62, 0.5);
+    const { trimStart, trimEnd } = detectSpeechBounds(makeFakeBuffer(pcm, sr));
+    assert.ok(trimStart >= 0.3 && trimStart <= 0.5, `start ${trimStart}`);
+    assert.ok(trimEnd >= 2.2 && trimEnd <= 2.45, `end ${trimEnd}`);
+  });
+
   it('detects leading and trailing silence accurately with safety padding', () => {
     const sr = 16000;
     const len = sr * 3; // 3s
@@ -30,7 +44,7 @@ describe('audioEngine silence trimming & take splitting', () => {
     }
     const bounds = detectSpeechBounds(makeFakeBuffer(pcm, sr));
     assert.ok(bounds.trimStart >= 0.65 && bounds.trimStart <= 0.85, `unexpected trimStart ${bounds.trimStart}`);
-    assert.ok(bounds.trimEnd >= 2.05 && bounds.trimEnd <= 2.35, `unexpected trimEnd ${bounds.trimEnd}`);
+    assert.ok(bounds.trimEnd >= 2.05 && bounds.trimEnd <= 2.5, `unexpected trimEnd ${bounds.trimEnd}`);
     assert.ok(bounds.savedSec > 1.0, `expected savedSec > 1.0, got ${bounds.savedSec}`);
   });
 

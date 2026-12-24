@@ -109,63 +109,59 @@ export function withTake<C extends { activeTakeId?: string; trimStart: number; t
   return { ...cue, activeTakeId: takeId, trimStart: take?.trimStart ?? 0, trimEnd: take?.trimEnd ?? 0 };
 }
 
+type PlacedCue = Parameters<typeof getCueEffectiveDuration>[0] & { id: string; characterId: string; startSec: number };
+
 /**
- * Where each recorded take starts in the mix. One person cannot say two lines at once, so takes that are
- * too long for their place move apart, each as little as possible (isotonic regression). The rest stay put.
+ * Where each recorded take starts in the mix. Takes that are too long for their place would sound at once,
+ * so they move apart, each as little as possible (isotonic regression). The rest stay put. Two characters
+ * may talk over each other only as much as they do in the script; one person cannot do it at all.
  */
-export function placeTakes(
-  cues: ReadonlyArray<Parameters<typeof getCueEffectiveDuration>[0] & { id: string; characterId: string; startSec: number }>
-): Map<string, number> {
-  const byActor = new Map<string, Array<{ id: string; start: number; duration: number }>>();
-  for (const c of cues) {
-    if (!c.takes.some((t) => t.id === c.activeTakeId)) continue;
-    const list = byActor.get(c.characterId) ?? [];
-    list.push({ id: c.id, start: c.startSec, duration: getCueEffectiveDuration(c) });
-    byActor.set(c.characterId, list);
-  }
-  const out = new Map<string, number>();
-  for (const list of byActor.values()) {
-    list.sort((a, b) => a.start - b.start);
-    // Lines in one group follow each other without a break.
-    const groups: Array<{ sum: number; items: Array<{ id: string; offset: number }> }> = [];
-    let offset = 0;
-    for (const item of list) {
-      let group = { sum: item.start - offset, items: [{ id: item.id, offset }] };
-      offset += item.duration;
-      while (groups.length > 0) {
-        const last = groups[groups.length - 1];
-        if (last.sum / last.items.length <= group.sum / group.items.length + 1e-6) break;
-        groups.pop();
-        group = { sum: last.sum + group.sum, items: [...last.items, ...group.items] };
-      }
-      groups.push(group);
+export function placeTakes(cues: readonly PlacedCue[]): Map<string, number> {
+  const list = cues.filter((c) => c.takes.some((t) => t.id === c.activeTakeId)).sort((a, b) => a.startSec - b.startSec);
+  /** How much later the second take has to start than the first. */
+  const distance = (a: PlacedCue, b: PlacedCue) => {
+    const scripted = a.characterId === b.characterId ? 0 : Math.max(0, a.startSec + a.durationSec - b.startSec);
+    return Math.max(0, getCueEffectiveDuration(a) - scripted);
+  };
+  // Lines in one group follow each other without a break.
+  const groups: Array<{ sum: number; items: Array<{ cue: PlacedCue; offset: number }> }> = [];
+  let offset = 0;
+  list.forEach((cue, i) => {
+    if (i > 0) offset += distance(list[i - 1], cue);
+    let group = { sum: cue.startSec - offset, items: [{ cue, offset }] };
+    while (groups.length > 0) {
+      const last = groups[groups.length - 1];
+      if (last.sum / last.items.length <= group.sum / group.items.length + 1e-6) break;
+      groups.pop();
+      group = { sum: last.sum + group.sum, items: [...last.items, ...group.items] };
     }
-    for (const g of groups) {
-      for (const item of g.items) out.set(item.id, Math.max(0, g.sum / g.items.length) + item.offset);
+    groups.push(group);
+  });
+  const placed: Array<{ cue: PlacedCue; start: number }> = [];
+  for (const g of groups) {
+    for (const { cue, offset: at } of g.items) {
+      let start = Math.max(0, g.sum / g.items.length) + at;
+      // A long line may reach past the next one.
+      for (const p of placed) start = Math.max(start, p.start + distance(p.cue, cue));
+      placed.push({ cue, start });
     }
   }
-  return out;
+  return new Map(placed.map((p) => [p.cue.id, p.start]));
 }
 
 /** Single unified project duration formula shared between timeline UI, playback and offline export. */
 export function calcProjectTotalDuration(project: {
   durationSec?: number;
   video?: { durationSec?: number };
-  cues: Array<{
-    startSec: number;
-    durationSec: number;
-    activeTakeId?: string;
-    takes: Array<{ id: string; durationSec: number }>;
-    trimStart: number;
-    trimEnd: number;
-  }>;
+  cues: PlacedCue[];
   sfxClips: Array<{ startSec: number; durationSec: number }>;
 }): number {
+  const starts = placeTakes(project.cues);
   return Math.max(
     8,
     project.durationSec || 0,
     project.video?.durationSec || 0,
-    ...project.cues.map((c) => c.startSec + getCueEffectiveDuration(c) + 1.0),
+    ...project.cues.map((c) => (starts.get(c.id) ?? c.startSec) + getCueEffectiveDuration(c) + 1.0),
     ...project.sfxClips.map((s) => s.startSec + s.durationSec + 0.5)
   );
 }
