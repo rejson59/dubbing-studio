@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
+import { matchMeetClip } from '../src/lib/meetClips.ts';
+import { findOverlappingCueIds } from '../src/lib/timelineActions.ts';
+import { hasDraftTimes, timeTrailer } from '../src/lib/trailerScript.ts';
 import { describe, it } from 'node:test';
 import {
+  createPawsPilotProject,
   createPawsTrailerProject,
+  matchPawsFilm,
+  pawsProjectIdOfYouTube,
+  PAWS_PILOT_PROJECT_ID,
   PAWS_TRAILER_PROJECT_ID,
   PAWS_TRAILER_TITLE,
   PAWS_TRAILER_YOUTUBE_ID,
@@ -12,13 +19,59 @@ describe('pawsOfPurityTrailerProject', () => {
     const project = createPawsTrailerProject();
     assert.equal(project.id, PAWS_TRAILER_PROJECT_ID);
     assert.equal(project.title, PAWS_TRAILER_TITLE);
-    assert.ok(project.title.includes('Łapy Oczyszczenia'));
     assert.equal(project.seriesId, 'paws-of-purity');
     assert.equal(project.episodeCode, 'TRAILER');
     assert.equal(project.video.youtubeId, PAWS_TRAILER_YOUTUBE_ID);
     assert.equal(project.video.youtubeMuted, true);
     assert.equal(project.characters.length, 8);
-    assert.equal(project.cues.length, 0);
-    assert.ok(project.durationSec >= 90);
+    assert.equal(project.cues.length, 28);
+    assert.ok(project.durationSec === 130);
+  });
+
+  it('has the whole Pilot ready under its own id', () => {
+    const pilot = createPawsPilotProject();
+    assert.equal(pilot.id, PAWS_PILOT_PROJECT_ID);
+    assert.equal(pilot.title, 'Pilot');
+    assert.equal(pilot.episodeCode, 'S01E01');
+    assert.equal(pilot.cues.length, 404);
+    assert.equal(pilot.video.youtubeId, 'isk2kWKeQBA');
+    assert.equal(pilot.durationSec, 1538);
+  });
+
+  it('knows both films by file name and by link', () => {
+    assert.equal(matchPawsFilm('Paws of Purity | Trailer.mp4')?.projectId, PAWS_TRAILER_PROJECT_ID);
+    assert.equal(matchPawsFilm('Paws_of_Purity-Final_Trailer_1080p.webm')?.projectId, PAWS_TRAILER_PROJECT_ID);
+    assert.equal(matchPawsFilm('20261108-Paws of Purity - Pilot [isk2kWKeQBA].mp4')?.projectId, PAWS_PILOT_PROJECT_ID);
+    for (const other of ['Paws of Purity Kickstarter Trailer.mp4', 'Other Show Pilot.mp4', 'Paws of Purity - Intro.mp4', 'Meet Ivy.mp4']) assert.equal(matchPawsFilm(other), null, other);
+    assert.equal(matchMeetClip('Paws of Purity | Trailer.mp4'), null);
+    assert.equal(pawsProjectIdOfYouTube('isk2kWKeQBA'), PAWS_PILOT_PROJECT_ID);
+    assert.equal(pawsProjectIdOfYouTube('CoR7eEG5EUg'), 'paws-of-purity-meet-ivy-pl');
+  });
+
+  it('puts the trailer lines where the film says them, once', () => {
+    const draft = createPawsTrailerProject();
+    assert.equal(findOverlappingCueIds(draft.cues).size, 0);
+    assert.ok(hasDraftTimes(draft));
+    // Captions cut in other places, with a wrong word, a missing line and one nobody wrote down.
+    const words = draft.cues.filter((c) => c.textAlt !== 'Huh?').flatMap((c) => c.textAlt!.replace('Howl', 'House').split(' '));
+    const heard = [];
+    for (let i = 0; i < words.length; i += 4) heard.push({ start: 6 + i * 0.5, end: 8 + i * 0.5, text: words.slice(i, i + 4).join(' ') });
+    heard.push({ start: 126, end: 127, text: 'Goodbye' });
+    const timed = timeTrailer({ ...draft, cues: draft.cues.map((c, i) => (i === 0 ? { ...c, takes: [{ id: 't' } as never] } : c)) }, heard)!;
+    assert.equal(timed.cues.length, 28);
+    assert.equal(timed.cues[0].startSec, 6);
+    assert.equal(timed.cues[0].takes.length, 1);
+    let at = 0;
+    draft.cues.forEach((c, i) => {
+      assert.equal(timed.cues[i].text, c.text);
+      assert.ok(timed.cues[i].startSec >= at, c.text);
+      at = timed.cues[i].startSec;
+      if (c.textAlt === 'Huh?') return;
+      const expected = 6 + words.join(' ').slice(0, words.join(' ').indexOf(c.textAlt!.replace('Howl', 'House'))).split(' ').length * 0.5 - 0.5;
+      assert.ok(Math.abs(timed.cues[i].startSec - expected) < 1.6, `${c.text}: ${timed.cues[i].startSec}, ${expected}`);
+    });
+    assert.ok(!hasDraftTimes(timed));
+    assert.equal(timeTrailer(timed, heard), null);
+    assert.equal(timeTrailer(draft, [{ start: 1, end: 5, text: 'Something else is said here' }]), null);
   });
 });
