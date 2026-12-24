@@ -78,6 +78,13 @@ function mergeVideo(local: DubbingProject, remote: DubbingProject, remoteNewer: 
   return { ...base, videoId, fileName, durationSec, width, height, thumbnails, hasAudioTrack };
 }
 
+/** Mute and solo say what THIS person listens to, so somebody else's edit must not switch them. */
+function keepListening<T extends object>(merged: T, local: T | undefined, keys: Array<keyof T>): T {
+  const out = { ...merged };
+  for (const key of keys) if (local?.[key] !== undefined) out[key] = local[key];
+  return out;
+}
+
 /**
  * Entity-level merge of two states of the SAME project.
  * Newest edit wins per cue/character/SFX/marker, takes and comments are united, and explicit
@@ -99,6 +106,7 @@ export function mergeProjectsSmart(local: DubbingProject, remote: DubbingProject
   const merge = <T extends Timed>(l: T[] | undefined, r: T[] | undefined): T[] =>
     mergeById(l ?? [], Array.isArray(r) ? r : [], localTs, remoteTs, isDeleted);
 
+  const localCharacters = new Map((local.characters ?? []).map((c) => [c.id, c]));
   const localCues = new Map(local.cues.map((c) => [c.id, c]));
   const remoteCues = new Map((remote.cues ?? []).map((c) => [c.id, c]));
 
@@ -123,13 +131,19 @@ export function mergeProjectsSmart(local: DubbingProject, remote: DubbingProject
 
   return {
     ...base,
-    video: mergeVideo(local, remote, remoteNewer),
-    originalAudio: {
-      ...(base.originalAudio ?? local.originalAudio),
-      ...(local.originalAudio?.audioId ? { audioId: local.originalAudio.audioId } : {}),
-    },
-    music: base.music ?? local.music,
-    characters: merge<DubCharacter>(local.characters, remote.characters),
+    video: keepListening(mergeVideo(local, remote, remoteNewer), local.video, ['youtubeMuted']),
+    originalAudio: keepListening(
+      {
+        ...(base.originalAudio ?? local.originalAudio),
+        ...(local.originalAudio?.audioId ? { audioId: local.originalAudio.audioId } : {}),
+      },
+      local.originalAudio,
+      ['muted', 'solo']
+    ),
+    music: keepListening(base.music ?? local.music, local.music, ['muted', 'solo']),
+    characters: merge<DubCharacter>(local.characters, remote.characters).map((c) =>
+      keepListening(c, localCharacters.get(c.id), ['muted', 'solo'])
+    ),
     cues,
     sfxClips: merge<SfxClip>(local.sfxClips, remote.sfxClips),
     markers: merge<TimelineMarker>(local.markers, remote.markers).sort((a, b) => a.timeSec - b.timeSec),

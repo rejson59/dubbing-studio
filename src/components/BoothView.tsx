@@ -24,6 +24,7 @@ import type {
   DubCue,
   DubbingProject,
 } from '../types/dubbing';
+import { wakeFilm } from '../lib/film';
 import { formatClock, getCueEffectiveDuration } from '../lib/timecode';
 import { downloadRolePack, EMOTION_LABELS_PL } from '../lib/rolePack';
 import { calcRemainingBoothTime } from '../lib/studioGuide';
@@ -35,6 +36,7 @@ import { buildYouTubeEmbedUrl, sendYouTubeCommand } from '../lib/youtube';
 interface BoothViewProps {
   project: DubbingProject;
   videoUrl: string | null;
+  onVideoError: () => void;
   selectedCueId: string | null;
   isRecording: boolean;
   /** The picture runs without sound: the count-in and the recording. */
@@ -70,6 +72,7 @@ const STATUS_META: Record<CueReviewStatus, { label: string; cls: string }> = {
 export const BoothView: React.FC<BoothViewProps> = ({
   project,
   videoUrl,
+  onVideoError,
   selectedCueId,
   isRecording,
   isRolling,
@@ -313,6 +316,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
     const at = Math.max(0, activeCue.startSec);
     window.clearTimeout(origTimerRef.current);
     onStopPreview();
+    wakeFilm();
     if (v && activeCue.takes.length > 0) {
       v.pause();
       v.muted = true;
@@ -380,6 +384,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                     playsInline
                     preload="auto"
                     data-picture
+                    onError={onVideoError}
                     className="max-h-60 w-full bg-black object-contain sm:max-h-72"
                   />
                 ) : project.video.youtubeId ? (

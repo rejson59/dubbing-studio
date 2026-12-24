@@ -52,3 +52,17 @@ export function isWrongCopy(localSize: number, id: string, room: ReadonlyArray<{
   if (!own || own.size_bytes === localSize) return false;
   return own.kind !== 'original' || localSize < own.size_bytes || room.some((m) => m.id !== id && m.size_bytes === localSize);
 }
+
+/** The room keeps films without their type, and phones refuse to play such a file. */
+export function asFilm(blob: Blob): Blob {
+  return blob.type.startsWith('video/') ? blob : new Blob([blob], { type: 'video/mp4' });
+}
+
+/** Runs `work` for every item, at most `limit` at a time, starting in the given order. */
+export async function eachLimited<T>(items: readonly T[], limit: number, work: (item: T) => Promise<unknown>): Promise<void> {
+  const queue = [...items];
+  const worker = async () => {
+    while (queue.length > 0) await work(queue.shift()!);
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, queue.length) }, worker));
+}

@@ -46,6 +46,29 @@ describe('merging two copies of a project', () => {
     });
   }
 
+  it('keeps what this person muted when somebody else edits', () => {
+    const sound = (muted: boolean) => ({ muted, solo: false, volume: 1 });
+    const make = (muted: boolean, updatedAt: number) =>
+      project({
+        updatedAt,
+        video: { youtubeMuted: muted },
+        originalAudio: { ...sound(muted), volume: muted ? 1 : 0.5 },
+        music: sound(muted),
+        characters: [{ id: 'c1', updatedAt, ...sound(muted) }],
+      } as unknown as Partial<DubbingProject>);
+    const merged = mergeProjectsSmart(make(true, T0), make(false, T0 + 10));
+    assert.deepEqual([merged.originalAudio.muted, merged.music.muted, merged.characters[0].muted, merged.video.youtubeMuted], [true, true, true, true]);
+    assert.equal(merged.originalAudio.volume, 0.5);
+  });
+
+  it('a new recording removes the old take for everyone', () => {
+    const base = project({ cues: [cue('q1', { takes: [take('t1')], activeTakeId: 't1' })] });
+    const mine = edit(base, (p) => ({ ...p, cues: [{ ...p.cues[0], takes: [take('t2', T0 + 10)], activeTakeId: 't2' }] }), T0 + 10);
+    const seen = mergeProjectsSmart(base, buildProjectPatch(mine, T0));
+    assert.deepEqual(ids(seen.cues[0].takes), ['t2']);
+    assert.equal(seen.cues[0].activeTakeId, 't2');
+  });
+
   it('does not bring back a deleted take, but keeps one recorded meanwhile', () => {
     const base = project({ cues: [cue('q1', { takes: [take('t1')] })] });
     const mine = edit(base, (p) => ({ ...p, cues: [{ ...p.cues[0], takes: [] }] }), T0 + 10);

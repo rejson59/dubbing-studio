@@ -66,7 +66,6 @@ export const STUDIO_COMMANDS: CommandDef[] = [
   { id: 'audio.lufs16', label: 'Ustaw docelową głośność: -16 LUFS (Shorts / TikTok)', group: 'Audio', keywords: ['lufs', '16', 'shorts', 'tiktok', 'podcast'] },
   { id: 'stage.aspectToggle', label: 'Przełącz proporcje obrazu (16:9 ↔ 9:16)', group: 'Widok', keywords: ['proporcje', 'aspect', 'shorts', 'pionowy', '16:9', '9:16'] },
   { id: 'stage.safeZones', label: 'Pokaż / ukryj strefy bezpieczne (Safe Zones)', group: 'Widok', keywords: ['safe', 'zones', 'strefy', 'siatka', 'ramka'] },
-  { id: 'stage.adrStreamer', label: 'Włącz / wyłącz wskaźnik wejścia (ADR Streamer)', group: 'Widok', keywords: ['adr', 'streamer', 'pasek', 'odliczanie'] },
   { id: 'script.cleanTypography', label: 'Wyczyść spacje i interpunkcję PL w całym scenariuszu', group: 'Edycja', keywords: ['spacje', 'interpunkcja', 'typografia', 'wyczysc', 'popraw', 'tekst'] },
   { id: 'script.copyDiscord', label: 'Kopiuj podsumowanie projektu na Discorda', group: 'Współpraca', keywords: ['discord', 'status', 'kopiuj', 'raport', 'postep'] },
   { id: 'project.openTrailer', label: 'Otwórz projekt: Łapy Oczyszczenia — Zwiastun (PL)', group: 'Projekt', keywords: ['zwiastun', 'trailer', 'lapy', 'oczyszczenia', 'paws', 'purity'] },

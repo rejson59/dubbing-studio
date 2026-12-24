@@ -8,6 +8,7 @@ import {
   resolveCueAudio,
 } from '../lib/audioEngine';
 import { loadMediaBlob } from '../lib/audioStore';
+import { wakeFilm } from '../lib/film';
 import { PREVIEW_QUALITY_CONFIGS, type ResolvedPreviewQuality } from '../lib/previewQuality';
 import { calcProjectTotalDuration, clamp, getCueEffectiveDuration, withTake } from '../lib/timecode';
 import { computeAudioMixSignature, hasWebAudioContent } from '../lib/timelineActions';
@@ -45,6 +46,31 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
   const previewSourceRef = useRef<AudioBufferSourceNode | null>(null);
   const playTokenRef = useRef(0);
   const mixCacheRef = useRef<{ key: string; buffer: AudioBuffer; durationSec: number } | null>(null);
+  /** Changes when a file used by the mix arrives; the project itself says nothing about files. */
+  const mixRevisionRef = useRef(0);
+  const [mixRevision, setMixRevision] = useState(0);
+  const mixFilesChanged = useCallback(() => {
+    mixRevisionRef.current += 1;
+    setMixRevision(mixRevisionRef.current);
+  }, []);
+  const pendingMixRef = useRef<{ key: string; mix: ReturnType<typeof mixProjectAudio> } | null>(null);
+  const mixKey = useCallback((proj: DubbingProject, sampleRate: number) => `${computeAudioMixSignature(proj)}|${sampleRate}|${mixRevisionRef.current}`, []);
+  /** The mix of this state of the project, made only once also when two places ask for it. */
+  const loadMix = useCallback(async (proj: DubbingProject, sampleRate: number) => {
+    const key = mixKey(proj, sampleRate);
+    if (mixCacheRef.current?.key === key) return { ...mixCacheRef.current, warnings: [] as string[] };
+    if (pendingMixRef.current?.key !== key) pendingMixRef.current = { key, mix: mixProjectAudio(proj, { kind: 'master' }, sampleRate) };
+    const pending = pendingMixRef.current;
+    try {
+      const mix = await pending.mix;
+      if (pendingMixRef.current === pending) mixCacheRef.current = { key, buffer: mix.buffer, durationSec: mix.durationSec };
+      return mix;
+    } finally {
+      if (pendingMixRef.current === pending) pendingMixRef.current = null;
+    }
+  }, [mixKey]);
+  /** Puts a fresh mix under the sound that plays now. Empty when nothing plays from a mix. */
+  const swapMixRef = useRef<(() => Promise<void>) | null>(null);
   const scrubTimerRef = useRef<number | null>(null);
   const playStartCtxTimeRef = useRef(0);
   const playStartPosRef = useRef(0);
@@ -64,6 +90,7 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
   // Stop playback helper (always invalidates any in-flight async mix!)
   const stopPlayback = useCallback((keepPlayingFlag = false) => {
     playTokenRef.current += 1;
+    swapMixRef.current = null;
     if (scrubTimerRef.current) {
       window.clearTimeout(scrubTimerRef.current);
       scrubTimerRef.current = null;
@@ -267,28 +294,12 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
           if (token !== playTokenRef.current) return;
         }
 
-        const cacheKey = `${computeAudioMixSignature(proj)}|${ctx.sampleRate}`;
-        let buffer: AudioBuffer;
-        let durationSec: number;
-
-        if (mixCacheRef.current && mixCacheRef.current.key === cacheKey) {
-          buffer = mixCacheRef.current.buffer;
-          durationSec = mixCacheRef.current.durationSec;
-          setIsBuffering(false);
-        } else {
-          setIsBuffering(true);
-          const mix = await mixProjectAudio(proj, { kind: 'master' }, ctx.sampleRate);
-          if (token !== playTokenRef.current) return;
-          mixCacheRef.current = { key: cacheKey, buffer: mix.buffer, durationSec: mix.durationSec };
-          buffer = mix.buffer;
-          durationSec = mix.durationSec;
-          setIsBuffering(false);
-          if (mix.warnings && mix.warnings.length > 0) {
-            notify(mix.warnings[0], 'warn');
-          }
-        }
-
+        if (!mixCacheRef.current || mixCacheRef.current.key !== mixKey(proj, ctx.sampleRate)) setIsBuffering(true);
+        const mix = await loadMix(proj, ctx.sampleRate);
         if (token !== playTokenRef.current) return;
+        let { buffer, durationSec } = mix;
+        setIsBuffering(false);
+        if (mix.warnings?.length) notify(mix.warnings[0], 'warn');
 
         const safeOffset = clamp(startAt, 0, Math.max(0, buffer.duration - 0.02));
         let lastUiCommit = 0;
@@ -362,13 +373,22 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
 
         launchBuffer(safeOffset);
         rafRef.current = requestAnimationFrame(tick);
+        swapMixRef.current = async () => {
+          const now = projectRef.current;
+          if (now.id !== proj.id) return;
+          const next = await loadMix(now, ctx.sampleRate).catch(() => null);
+          if (!next || token !== playTokenRef.current || next.buffer === buffer) return;
+          ({ buffer, durationSec } = next);
+          const at = playStartPosRef.current + (ctx.currentTime - playStartCtxTimeRef.current) * playbackRateRef.current;
+          launchBuffer(clamp(at, 0, Math.max(0, buffer.duration - 0.02)));
+        };
       } catch (e) {
         if (token !== playTokenRef.current) return;
         stopPlayback();
         notify(e instanceof Error ? e.message : 'Nie udało się uruchomić odtwarzania.', 'warn');
       }
     },
-    [loopCue, loopRange, selectedCueId, stopPlayback, stopPreview, notify, projectRef]
+    [loopCue, loopRange, selectedCueId, stopPlayback, stopPreview, loadMix, mixKey, notify, projectRef]
   );
 
   // Zmiana prędkości odtwarzania w locie — bez skoku czasu!
@@ -389,46 +409,30 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
     }
   }, [playbackRate]);
 
-  // Zmiana wyciszenia/solo/głośności w trakcie odtwarzania natychmiast odświeża miks (z cache'u zdekodowanych plików!)
-  const mixerSig = useMemo(
-    () =>
-      [
-        project.originalAudio.muted ? 1 : 0,
-        project.originalAudio.solo ? 1 : 0,
-        project.originalAudio.volume,
-        project.originalAudio.vocalCut ? 1 : 0,
-        project.music.id,
-        project.music.muted ? 1 : 0,
-        project.music.solo ? 1 : 0,
-        project.music.volume,
-        project.masterGain,
-        project.characters.map((c) => `${c.id}:${c.muted ? 1 : 0}:${c.solo ? 1 : 0}:${c.volume}`).join(','),
-      ].join('|'),
-    [
-      project.originalAudio.muted,
-      project.originalAudio.solo,
-      project.originalAudio.volume,
-      project.originalAudio.vocalCut,
-      project.music.id,
-      project.music.muted,
-      project.music.solo,
-      project.music.volume,
-      project.masterGain,
-      project.characters,
-    ]
-  );
-  const prevMixerSigRef = useRef(mixerSig);
+  // A change of the mix (a new take, mute, volume) while listening: the old sound plays on until the new one is ready.
+  const mixSig = useMemo(() => computeAudioMixSignature(project), [project]);
+  const heardRef = useRef({ mixSig, mixRevision });
   useEffect(() => {
-    if (prevMixerSigRef.current === mixerSig) return;
-    prevMixerSigRef.current = mixerSig;
-    if (isPlaying) {
-      if (scrubTimerRef.current) window.clearTimeout(scrubTimerRef.current);
-      scrubTimerRef.current = window.setTimeout(() => {
-        scrubTimerRef.current = null;
-        startPlaybackFrom(playheadRef.current);
-      }, 90);
-    }
-  }, [mixerSig, isPlaying, startPlaybackFrom]);
+    const before = heardRef.current;
+    if (before.mixSig === mixSig && before.mixRevision === mixRevision) return;
+    const timer = window.setTimeout(() => {
+      // The sound is being prepared: this runs again as soon as it plays.
+      if (isPlaying && isBuffering) return;
+      heardRef.current = { mixSig, mixRevision };
+      if (isPlaying) {
+        if (swapMixRef.current) void swapMixRef.current();
+        else void startPlaybackFrom(playheadRef.current);
+        return;
+      }
+      // New files came while nothing plays: prepare the sound now, so Play starts at once.
+      const proj = projectRef.current;
+      const quiet = !rollRef.current && document.visibilityState === 'visible';
+      if (before.mixRevision !== mixRevision && quiet && hasWebAudioContent(proj) && calcProjectTotalDuration(proj) <= 300) {
+        void loadMix(proj, getAudioContext().sampleRate).catch(() => {});
+      }
+    }, isPlaying ? 90 : 500);
+    return () => window.clearTimeout(timer);
+  }, [mixSig, mixRevision, isPlaying, isBuffering, startPlaybackFrom, loadMix, projectRef]);
 
   // Czyszczenie timerów / źródeł audio przy odmontowaniu komponentu
   useEffect(() => {
@@ -443,6 +447,7 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
     if (isPlaying || isBuffering) {
       stopPlayback();
     } else {
+      wakeFilm();
       startPlaybackFrom(playheadRef.current);
     }
   }, [isPlaying, isBuffering, startPlaybackFrom, stopPlayback]);
@@ -525,6 +530,7 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
     totalDurationSec,
     playheadRef,
     mixCacheRef,
+    mixFilesChanged,
     handlePreviewQualityChange,
     handleNativeVideoTime,
     stopPlayback,

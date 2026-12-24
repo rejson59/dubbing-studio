@@ -49,6 +49,7 @@ import {
   deleteVoiceSample,
   loadAllProjects,
   loadAllVoiceSamples,
+  keepMediaInMemory,
   loadMediaBlob,
   saveMediaBlob,
   saveProject,
@@ -61,6 +62,7 @@ import {
   deleteRoomAudio,
   deleteRoomProject,
   deleteRoomVoiceSample,
+  downloadOrder,
   downloadRoomAudio,
   fetchCollabRoom,
   fetchRoomCatalogState,
@@ -108,7 +110,7 @@ import { PAWS_ROSTER } from './lib/castRoster';
 import { exportProjectArchive, importProjectArchive } from './lib/projectArchive';
 import type { ProjectRow } from './lib/projectList';
 import { importVideoFile, withVideo } from './lib/videoImport';
-import { isWrongCopy, MAX_ROOM_FILE_BYTES, PART_BYTES } from './lib/roomFiles';
+import { asFilm, eachLimited, isWrongCopy, MAX_ROOM_FILE_BYTES, PART_BYTES } from './lib/roomFiles';
 import { missingInRoom, rememberRoomProjects } from './lib/sharedProjects';
 import { useYouTubeImport } from './hooks/useYouTubeImport';
 import type { YouTubeDownload } from './lib/youtubeHelper';
@@ -214,6 +216,7 @@ export default function App() {
     totalDurationSec,
     playheadRef,
     mixCacheRef,
+    mixFilesChanged,
     handlePreviewQualityChange,
     handleNativeVideoTime,
     stopPlayback,
@@ -230,6 +233,8 @@ export default function App() {
   // Video object URL
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const videoUrlRef = useRef<string | null>(null);
+  /** Which file the player holds, so other files coming from the room do not reload it. */
+  const heldFilmRef = useRef({ id: '', size: 0 });
 
   // Loudness meter
   const [loudnessReading, setLoudnessReading] = useState<{ lufs: number; peakDb: number } | null>(null);
@@ -368,6 +373,7 @@ export default function App() {
   const directorTimerRef = useRef<number | null>(null);
   const uploadedMediaIdsRef = useRef<Set<string>>(new Set());
 
+  const fetchMissingTakesRef = useRef(() => {});
   const { syncStatus, syncError, receiveRemote, setRoomHead, syncNow, forgetProject } = useRoomProjectSync({
     session: collabSession,
     ready: hydrated && gateState === 'verified',
@@ -376,7 +382,7 @@ export default function App() {
     sessionRef: collabSessionRef,
     channelRef: collabChannelRef,
     setProject,
-    onRemoteMerged: clearVoiceCache,
+    onRemoteMerged: () => fetchMissingTakesRef.current(),
   });
 
   /**
@@ -499,14 +505,11 @@ export default function App() {
     loadMediaBlob(vidId)
       .then((blob) => {
         if (cancelled) return;
+        if (blob && videoUrlRef.current && heldFilmRef.current.id === vidId && heldFilmRef.current.size === blob.size) return;
         if (videoUrlRef.current) URL.revokeObjectURL(videoUrlRef.current);
-        if (blob) {
-          const url = URL.createObjectURL(blob);
-          videoUrlRef.current = url;
-          setVideoUrl(url);
-        } else {
-          setVideoUrl(null);
-        }
+        videoUrlRef.current = blob ? URL.createObjectURL(asFilm(blob)) : null;
+        heldFilmRef.current = { id: vidId, size: blob?.size ?? 0 };
+        setVideoUrl(videoUrlRef.current);
       })
       .catch(() => {
         if (!cancelled) setVideoUrl(null);
@@ -515,6 +518,25 @@ export default function App() {
       cancelled = true;
     };
   }, [project.video.videoId, mediaRevision]);
+
+  /** Phones sometimes cannot read a film kept in browser storage: give the player a copy from memory once. */
+  const filmRetriedRef = useRef('');
+  const handleVideoError = useCallback(async () => {
+    const id = projectRef.current.video.videoId;
+    const failedUrl = videoUrlRef.current;
+    if (!id || !failedUrl) return;
+    const blob = filmRetriedRef.current === id ? null : await loadMediaBlob(id).catch(() => null);
+    filmRetriedRef.current = id;
+    const bytes = await blob?.arrayBuffer().catch(() => null);
+    if (videoUrlRef.current !== failedUrl) return;
+    if (!bytes) {
+      notify('To urządzenie nie umie odtworzyć tego filmu. Odśwież stronę albo otwórz ją w innej przeglądarce.', 'warn');
+      return;
+    }
+    URL.revokeObjectURL(failedUrl);
+    videoUrlRef.current = URL.createObjectURL(new Blob([bytes], { type: 'video/mp4' }));
+    setVideoUrl(videoUrlRef.current);
+  }, [notify]);
 
   // Debounced autosave to IndexedDB
   useEffect(() => {
@@ -577,29 +599,60 @@ export default function App() {
     }
   }, []);
 
-  const downloadSingleRoomAudio = useCallback(
-    async (session: CollabSession, audioId: string, inRoom: readonly RoomMediaMeta[] = []) => {
+  const fetchRoomFile = useCallback(
+    async (session: CollabSession, audioId: string, inRoom: readonly RoomMediaMeta[]) => {
       try {
         const existing = await loadMediaBlob(audioId).catch(() => null);
         if (existing && !isWrongCopy(existing.size, audioId, inRoom)) return false;
         const blob = await downloadRoomAudio(session, audioId);
         // A wrong copy gives way only to the right file.
         if (!blob || (existing && blob.size !== inRoom.find((m) => m.id === audioId)?.size_bytes)) return false;
-        // The room stores videos without their type, and some browsers refuse to play such a file.
-        const isVideo = audioId.startsWith('vid-') && !blob.type.startsWith('video/');
-        await saveMediaBlob(audioId, isVideo ? new Blob([blob], { type: 'video/mp4' }) : blob);
+        const file = audioId.startsWith('vid-') ? asFilm(blob) : blob;
+        // A full or private phone still gets to watch, only without keeping the file.
+        await saveMediaBlob(audioId, file).catch(() => keepMediaInMemory(audioId, file));
         uploadedMediaIdsRef.current.add(audioId);
-        setMediaRevision((n) => n + 1);
         evictDecodedMedia(audioId);
-        clearVoiceCache();
-        mixCacheRef.current = null;
+        setMediaRevision((n) => n + 1);
+        if (collectProjectAudioIds(projectRef.current).some((item) => item.id === audioId)) mixFilesChanged();
         return true;
       } catch {
         return false;
       }
     },
-    [mixCacheRef]
+    [mixFilesChanged]
   );
+  /** Two places may ask for the same file at once; it is downloaded once. */
+  const downloadsRef = useRef(new Map<string, Promise<boolean>>());
+  const downloadSingleRoomAudio = useCallback(
+    (session: CollabSession, audioId: string, inRoom: readonly RoomMediaMeta[] = []): Promise<boolean> => {
+      const running = downloadsRef.current.get(audioId);
+      if (running) return running;
+      const started = fetchRoomFile(session, audioId, inRoom).finally(() => downloadsRef.current.delete(audioId));
+      downloadsRef.current.set(audioId, started);
+      return started;
+    },
+    [fetchRoomFile]
+  );
+
+  // A new take is in the project before its file is in the room, and the news about the file can get lost.
+  const missingTimerRef = useRef<number | undefined>(undefined);
+  fetchMissingTakesRef.current = () => {
+    window.clearTimeout(missingTimerRef.current);
+    const attempt = async (delays: number[]) => {
+      const session = collabSessionRef.current;
+      if (!session) return;
+      const missing: string[] = [];
+      for (const cue of projectRef.current.cues) {
+        const id = cue.takes.find((t) => t.id === cue.activeTakeId)?.audioId;
+        if (!id || uploadedMediaIdsRef.current.has(id)) continue;
+        if (!(await loadMediaBlob(id).catch(() => null))) missing.push(id);
+      }
+      await eachLimited(missing, 4, (id) => downloadSingleRoomAudio(session, id));
+      if (missing.length > 0 && delays.length > 0) missingTimerRef.current = window.setTimeout(() => void attempt(delays.slice(1)), delays[0]);
+    };
+    missingTimerRef.current = window.setTimeout(() => void attempt([4000, 15_000]), 1200);
+  };
+  useEffect(() => () => window.clearTimeout(missingTimerRef.current), []);
 
   const syncRoomMediaNow = useCallback(
     async (sessionOverride?: CollabSession, projectOverride?: DubbingProject) => {
@@ -618,11 +671,14 @@ export default function App() {
         let uploaded = 0;
 
         // Only files this project and the casting tab need, not every episode of the room
-        const needed = new Set(collectProjectAudioIds(proj).map((item) => item.id));
-        for (const meta of remoteMeta) {
-          if (!needed.has(meta.id) && meta.kind !== 'voice_sample' && meta.kind !== 'ref_sample') continue;
-          const got = await downloadSingleRoomAudio(sess, meta.id, remoteMeta);
-          if (got) downloaded += 1;
+        await eachLimited(downloadOrder(proj, remoteMeta), 4, async (id) => {
+          if (await downloadSingleRoomAudio(sess, id, remoteMeta)) downloaded += 1;
+        });
+        const filmId = proj.video.videoId;
+        if (filmId && remoteIds.has(filmId) && !(await loadMediaBlob(filmId).catch(() => null))) {
+          // Phones lose the connection easily, and without the film there is nothing to watch.
+          if (await downloadSingleRoomAudio(sess, filmId, remoteMeta)) downloaded += 1;
+          else notify('Nie udało się pobrać filmu z pokoju. Sprawdź połączenie i odśwież stronę.', 'warn');
         }
 
         // Push any local audio of this project and of the casting tab that isn't in the room yet
@@ -704,11 +760,11 @@ export default function App() {
   const handleBackgroundReady = useCallback(
     (id: string, blob: Blob, label: string, durationSec: number) => {
       evictDecodedMedia(id);
-      mixCacheRef.current = null;
+      mixFilesChanged();
       setMediaRevision((n) => n + 1);
       void uploadAndBroadcastAudio(id, blob, 'original', label, durationSec);
     },
-    [mixCacheRef, uploadAndBroadcastAudio]
+    [mixFilesChanged, uploadAndBroadcastAudio]
   );
   const { background, makeBackgroundNow } = useBackgroundTrack({
     audioId: hydrated && (localMode || gateState === 'verified') ? project.originalAudio.audioId : undefined,
@@ -2328,9 +2384,6 @@ export default function App() {
         case 'stage.safeZones':
           commitProject((p) => ({ ...p, showSafeZones: !p.showSafeZones }));
           break;
-        case 'stage.adrStreamer':
-          commitProject((p) => ({ ...p, showAdrStreamer: !p.showAdrStreamer }));
-          break;
         case 'script.cleanTypography': {
           let cleanedCount = 0;
           commitProject((p) => ({
@@ -2760,6 +2813,7 @@ export default function App() {
             <StageMonitor
               project={project}
               videoUrl={videoUrl}
+              onVideoError={handleVideoError}
               playheadSec={playheadSec}
               totalDurationSec={totalDurationSec}
               isPlaying={isPlaying || isRolling}
@@ -3234,6 +3288,7 @@ export default function App() {
             <BoothView
               project={project}
               videoUrl={videoUrl}
+              onVideoError={handleVideoError}
               selectedCueId={selectedCueId}
               isRecording={isRecording}
               isRolling={isRolling}
