@@ -956,6 +956,7 @@ export async function mixProjectAudio(
     loudness,
     peakDb: measurePeakDb([finalL, finalR]),
     durationSec: outBuf.duration,
+    warnings,
   };
 }
 

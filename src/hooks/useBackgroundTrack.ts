@@ -16,7 +16,8 @@ interface Options {
   label: string;
   /** Changes when a file arrives from the room. */
   mediaRevision: number;
-  isInRoom: (id: string) => Promise<boolean>;
+  /** Downloads the file if the room has it. */
+  getFromRoom: (id: string) => Promise<'absent' | 'got' | 'failed'>;
   onReady: (id: string, blob: Blob, label: string, durationSec: number) => void;
   notify: Notify;
 }
@@ -24,7 +25,7 @@ interface Options {
 /** A longer film is done only when asked: a minute of film takes about two minutes. */
 const MAX_AUTO_SEC = 4 * 60;
 /** Longer sound does not fit in the memory of a browser tab. */
-const MAX_SEC = 40 * 60;
+export const MAX_SEC = 40 * 60;
 const START_DELAY_MS = 4000;
 
 const isPhone = () => matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency ?? 4) < 4;
@@ -56,11 +57,11 @@ async function makeBackground(film: Blob, signal: AbortSignal, onProgress: (shar
 }
 
 /** Prepares the film sound without voices once for every film; the room shares it. */
-export function useBackgroundTrack({ audioId, durationSec, label, mediaRevision, isInRoom, onReady, notify }: Options) {
+export function useBackgroundTrack({ audioId, durationSec, label, mediaRevision, getFromRoom, onReady, notify }: Options) {
   const [state, setState] = useState<BackgroundState>({ status: 'none' });
   const [asked, setAsked] = useState<string | null>(null);
-  const callbacks = useRef({ isInRoom, onReady, notify, label });
-  callbacks.current = { isInRoom, onReady, notify, label };
+  const callbacks = useRef({ getFromRoom, onReady, notify, label });
+  callbacks.current = { getFromRoom, onReady, notify, label };
   const failedRef = useRef(new Set<string>());
   const runningRef = useRef<{ audioId: string; abort: AbortController } | null>(null);
 
@@ -83,9 +84,11 @@ export function useBackgroundTrack({ audioId, durationSec, label, mediaRevision,
       if (!film || durationSec > MAX_SEC) return setState({ status: 'none' });
       if (failedRef.current.has(audioId) && asked !== audioId) return setState({ status: 'failed' });
       if (asked !== audioId && (isPhone() || durationSec > MAX_AUTO_SEC)) return setState({ status: 'off' });
-      // Somebody has already done it; the file is on its way.
-      if (await callbacks.current.isInRoom(id)) return !cancelled && setState({ status: 'none' });
+      // Somebody may have already done it.
+      const shared = await callbacks.current.getFromRoom(id);
       if (cancelled) return;
+      if (shared === 'got') return setState({ status: 'ready' });
+      if (shared === 'failed' && asked !== audioId) return setState({ status: 'none' });
       timer = window.setTimeout(async () => {
         const abort = new AbortController();
         runningRef.current = { audioId, abort };

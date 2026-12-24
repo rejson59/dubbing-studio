@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { ALL_FORMATS, BufferSource, EncodedPacketSink, Input } from 'mediabunny';
 import { createMeetProject, matchMeetClip } from '../src/lib/meetClips';
 import { extractVoiceFeatures } from '../src/lib/voiceMatcher';
 import { FakeRoom, isolate, makeProject, storedProjects } from './fakeRoom';
@@ -581,4 +583,79 @@ test('the voice disappears from a film and its effects stay', async ({ page, con
   // In the film a voice speaks for 4 s, then somebody knocks for 4 s, both equally loud.
   const wav = background()!;
   expect(20 * Math.log10(rms(wav, 4.2, 7.5) / rms(wav, 0.2, 3.8))).toBeGreaterThan(12);
+});
+
+/** Every packet of the picture, exactly as it lies in the file. */
+async function pictureOf(file: Buffer): Promise<string[]> {
+  const input = new Input({ source: new BufferSource(new Uint8Array(file)), formats: ALL_FORMATS });
+  const track = (await input.getPrimaryVideoTrack())!;
+  const packets: string[] = [];
+  for await (const p of new EncodedPacketSink(track).packets()) {
+    packets.push(`${p.type} ${p.timestamp.toFixed(3)} ${createHash('sha1').update(p.data).digest('hex')}`);
+  }
+  return [`${await track.getCodec()} ${await track.getDisplayWidth()}x${await track.getDisplayHeight()}`, ...packets];
+}
+
+test('the finished film has the picture of the uploaded file and only the sound is new', async ({ page, context }) => {
+  test.slow();
+  const room = new FakeRoom(makeProject());
+  await room.connect(context, 'Ala');
+  await openRoom(page);
+  await nav(page, 'Projekty');
+  const film = readFileSync(new URL('./scene.mp4', import.meta.url));
+  await page.getByLabel('Pliki wideo').setInputFiles({ name: 'Meet Rico.mp4', mimeType: 'video/mp4', buffer: film });
+  await expect(page.getByRole('button', { name: /Meet Rico \(PL\) Zapisane na tym urządzeniu i w pokoju/ })).toBeVisible({ timeout: 25_000 });
+
+  // Someone dubs seconds 1-2 with silence, and the film without voices is silent too.
+  const silence = (sec: number) => {
+    const wav = Buffer.alloc(44 + sec * 8000 * 2);
+    wav.write('RIFF', 0);
+    wav.writeUInt32LE(wav.length - 8, 4);
+    wav.write('WAVEfmt ', 8);
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20);
+    wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(8000, 24);
+    wav.writeUInt32LE(16000, 28);
+    wav.writeUInt16LE(2, 32);
+    wav.writeUInt16LE(16, 34);
+    wav.write('data', 36);
+    wav.writeUInt32LE(wav.length - 44, 40);
+    return wav;
+  };
+  const [id, row] = [...room.projects].find(([, r]) => r.project.episodeCode === 'MEET-RICO')!;
+  const at = Date.now() + 5000;
+  const take = { id: 'take-bartek', label: 'Dubel', audioId: 'take-aud-bartek', durationSec: 1, waveform: [], createdAt: at, source: 'mic' as const };
+  const theirs = structuredClone(row.project);
+  theirs.updatedAt = at;
+  theirs.cues[0] = { ...theirs.cues[0], startSec: 1, durationSec: 1, takes: [take], activeTakeId: take.id, updatedAt: at };
+  room.media.set(take.audioId, silence(1));
+  room.media.set(`bg-${theirs.originalAudio.audioId}`, silence(8));
+  room.projects.set(id, { version: row.version + 1, project: theirs });
+
+  // Whatever Ala mutes for herself, the finished film has the whole sound.
+  await nav(page, 'Studio');
+  await page.getByTitle('Wycisz oryginalne audio wideo').click();
+  await expect.poll(() => [saved(room, id).cues[0].takes.length, saved(room, id).originalAudio.muted], { timeout: 20_000 }).toEqual([1, true]);
+  await page.getByRole('button', { name: /^Eksport/ }).first().click();
+  await expect(page.getByText(`Bez dubbingu: ${theirs.cues.length - 1} z ${theirs.cues.length} kwestii`)).toBeVisible({ timeout: 30_000 });
+  const download = page.waitForEvent('download', { timeout: 60_000 });
+  await page.getByRole('button', { name: 'Pobierz zdubbingowany film' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/\.mp4$/);
+  const result = readFileSync(await file.path());
+  expect(await pictureOf(result)).toEqual(await pictureOf(film));
+
+  const level = await page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const sound = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(bytes.buffer);
+    const loud = (from: number, to: number) => {
+      const part = sound.getChannelData(0).slice(from * 48000, to * 48000);
+      return Math.sqrt(part.reduce((sum, v) => sum + v * v, 0) / part.length);
+    };
+    return { length: sound.duration, dubbed: loud(1.1, 1.9), rest: loud(2.5, 3.8), knocking: loud(4.2, 7.5) };
+  }, result.toString('base64'));
+  expect(Math.abs(level.length - 8)).toBeLessThan(0.3);
+  expect(level.dubbed).toBeLessThan(level.rest / 30);
+  expect(level.knocking).toBeGreaterThan(level.rest / 10);
 });

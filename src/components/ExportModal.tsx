@@ -19,13 +19,15 @@ import type { DubbingProject } from '../types/dubbing';
 import { exportToAss, exportToRecordingScriptTxt, exportToSrt, exportToVtt } from '../lib/transcript';
 import { exportToCsv, formatQaReportText } from '../lib/scriptStats';
 import { buildProjectDiscordSummary } from '../lib/discordSummary';
-import { formatBytes } from '../lib/audioStore';
+import { formatBytes, loadMediaBlob } from '../lib/audioStore';
+import type { BackgroundState } from '../hooks/useBackgroundTrack';
 import {
   audioBufferToWavBlob,
   mixProjectAudio,
   triggerBlobDownload,
   type MixStemMode,
 } from '../lib/audioEngine';
+import { FilmExportCard } from './FilmExportCard';
 import { runProjectQa } from '../lib/qa';
 import { exportDubbedVideo, probeBrowserCapabilities } from '../lib/videoExporter';
 import { calcProjectTotalDuration, estimateWavSizeBytes, formatClock, slugifyPl } from '../lib/timecode';
@@ -37,9 +39,13 @@ interface ExportModalProps {
   onClose: () => void;
   onNotify: (text: string, tone?: 'ok' | 'warn' | 'info') => void;
   onJumpToCue?: (cueId: string) => void;
+  background: BackgroundState;
+  onMakeBackground: () => void;
+  /** Grows when a file arrives from the room. */
+  mediaRevision: number;
 }
 
-export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose, onNotify, onJumpToCue }) => {
+export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose, onNotify, onJumpToCue, background, onMakeBackground, mediaRevision }) => {
   const [webCodecsOk, setWebCodecsOk] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [pct, setPct] = useState(0);
@@ -60,7 +66,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
       : targetLufsChoice === '-14'
       ? -14
       : project.targetLufs;
-  const [burnSubtitles, setBurnSubtitles] = useState(true);
+  const [burnSubtitles, setBurnSubtitles] = useState(false);
   const [exportAltSubs, setExportAltSubs] = useState(false);
   const [includeSpeaker, setIncludeSpeaker] = useState(true);
 
@@ -303,18 +309,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
       <div className="animate-fade-up flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-overlay/[0.085] bg-[var(--bg-panel)] shadow-2xl">
         <div className="flex items-center justify-between border-b border-overlay/[0.06] px-5 py-3.5">
           <div>
-            <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">Eksport & Rendering (100% lokalnie)</h2>
+            <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">Pobierz gotowy dubbing</h2>
             <p className="text-xs text-[var(--text-secondary)]">
               {project.title} · {project.aspectRatio} · {formatClock(estDur)} · {project.cues.length} kwestii
             </p>
-            <p className="mt-0.5 text-[12px] text-emerald-300">
-              Eksport zawsze używa oryginalnego pliku wideo i pełnej jakości audio — niezależnie od trybu jakości podglądu. Szac. WAV (48 kHz stereo): ~{formatBytes(estWavBytes)} · Plik: <code className="text-[var(--text-secondary)]">{slug}</code>
-            </p>
-            {invalidRange && (
-              <p className="mt-1 text-[12px] font-semibold text-rose-300">
-                Uwaga: koniec zakresu In/Out jest równy lub wcześniejszy od początku — sprawdź przed eksportem.
-              </p>
-            )}
           </div>
           <button
             onClick={onClose}
@@ -326,6 +324,31 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto p-5">
+          <FilmExportCard
+            project={project}
+            slug={slug}
+            targetLufs={project.targetLufs}
+            disabled={busy !== null && busy !== 'film'}
+            onBusy={(on) => setBusy(on ? 'film' : null)}
+            background={background}
+            onMakeBackground={onMakeBackground}
+            mediaRevision={mediaRevision}
+            loadFile={loadMediaBlob}
+            onNotify={onNotify}
+            onJumpToCue={
+              onJumpToCue &&
+              ((cueId) => {
+                onJumpToCue(cueId);
+                onClose();
+              })
+            }
+          />
+
+          <details className="group">
+            <summary className="cursor-pointer rounded-xl border border-overlay/[0.08] px-4 py-3 text-sm font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]">
+              Inne pliki: sam dźwięk, napisy, wersja pionowa, fragment
+            </summary>
+            <div className="mt-4 space-y-4">
           {/* QA PRE-FLIGHT CHECKLIST & RANGE */}
           <div className="grid gap-3 md:grid-cols-2">
             <div
@@ -384,6 +407,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                 />
                 Eksportuj tylko wybrany zakres czasu (s)
               </label>
+              {invalidRange && <p className="mt-1 text-[12px] font-semibold text-rose-300">Koniec zakresu musi być później niż początek.</p>}
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <label className="flex items-center gap-1.5 text-[12px] text-[var(--text-secondary)]">
                   Od
@@ -418,7 +442,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
             <div className="space-y-3 rounded-2xl border border-overlay/[0.065] bg-[var(--bg-card)] p-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
-                  <Film className="h-4 w-4 text-[var(--text-primary)]" /> Wideo (MP4 / WebM)
+                  <Film className="h-4 w-4 text-[var(--text-primary)]" /> Film w innym formacie
                 </div>
                 <span
                   className={`rounded-full px-2 py-0.5 text-[12px] font-bold ${
@@ -534,7 +558,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                 <FileAudio className="h-4 w-4 text-[var(--accent-text)]" /> Audio Master & Stemy (WAV)
               </div>
               <p className="text-xs text-[var(--text-secondary)]">
-                Pełny miks stereo 48 kHz z duckingiem oraz normalizacją głośności BS.1770.
+                Pełny miks stereo 48 kHz, ok. {formatBytes(estWavBytes)}.
               </p>
               <label className="block text-[12px]">
                 <span className="mb-1 block text-[12px] uppercase text-[var(--text-secondary)]">Docelowa głośność (LUFS)</span>
@@ -729,6 +753,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
               </div>
             </div>
           </div>
+            </div>
+          </details>
         </div>
       </div>
     </div>

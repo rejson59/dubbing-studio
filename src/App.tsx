@@ -118,6 +118,7 @@ import { extractYouTubeVideoId } from './lib/youtube';
 import {
   applyPawsOfPurityPilotScript,
   shouldAutoLoadPawsPilot,
+  fixPilotSpeakers,
   shouldAutoUpgradePawsPilotTiming,
 } from './lib/pawsOfPurityPilotScript';
 import { withMeetScript } from './lib/meetScripts';
@@ -752,11 +753,15 @@ export default function App() {
     notify,
   });
 
-  const isMediaInRoom = useCallback(async (id: string) => {
-    const sess = collabSessionRef.current;
-    const stored = sess && (await listRoomMedia(sess.roomId, sess.token));
-    return Boolean(stored?.some((m) => m.id === id));
-  }, []);
+  const getFromRoom = useCallback(
+    async (id: string): Promise<'absent' | 'got' | 'failed'> => {
+      const sess = collabSessionRef.current;
+      const stored = sess && (await listRoomMedia(sess.roomId, sess.token));
+      if (!sess || !stored?.some((m) => m.id === id)) return 'absent';
+      return (await downloadSingleRoomAudio(sess, id, stored)) || (await loadMediaBlob(id)) ? 'got' : 'failed';
+    },
+    [downloadSingleRoomAudio]
+  );
   const handleBackgroundReady = useCallback(
     (id: string, blob: Blob, label: string, durationSec: number) => {
       evictDecodedMedia(id);
@@ -771,7 +776,7 @@ export default function App() {
     durationSec: project.originalAudio.durationSec ?? project.video.durationSec ?? 0,
     label: project.video.fileName || project.title,
     mediaRevision,
-    isInRoom: isMediaInRoom,
+    getFromRoom,
     onReady: handleBackgroundReady,
     notify,
   });
@@ -1611,6 +1616,14 @@ export default function App() {
       'ok'
     );
   }, [project, commitProject, notify]);
+
+  // Older copies of the Pilot gave some lines to the wrong characters.
+  useEffect(() => {
+    const next = fixPilotSpeakers(project);
+    if (next === project) return;
+    setProject(next);
+    notify('Poprawiono, kto mówi które kwestie w Pilocie.', 'ok');
+  }, [project, setProject, notify]);
 
   // The first drafts of the "Meet ..." clips had guessed times. Replace them with lines set by the film.
   useEffect(() => {
@@ -3565,6 +3578,9 @@ export default function App() {
             project={project}
             onClose={() => setExportOpen(false)}
             onNotify={notify}
+            background={background}
+            onMakeBackground={makeBackgroundNow}
+            mediaRevision={mediaRevision}
             onJumpToCue={(cueId) => {
               const target = projectRef.current.cues.find((c) => c.id === cueId);
               if (!target) return;
