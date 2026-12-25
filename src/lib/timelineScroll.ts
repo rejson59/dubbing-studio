@@ -36,6 +36,38 @@ export function computeResponsiveTimelineZoom(
   return Number(Math.max(bounds.minPxPerSec, Math.min(bounds.maxPxPerSec, fit)).toFixed(2));
 }
 
+export const TIMELINE_ZOOM_KEY = 'haraka_timeline_zoom_v1';
+
+type ZoomMap = Record<string, number>;
+
+function parseZoomMap(raw: string | null): ZoomMap {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: ZoomMap = {};
+    for (const [id, px] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof px === 'number' && Number.isFinite(px) && px > 0) out[id] = px;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** Last pixels-per-second the editor chose for this project, or null to auto-fit. */
+export function zoomFromMap(raw: string | null, projectId: string): number | null {
+  if (!projectId) return null;
+  const px = parseZoomMap(raw)[projectId];
+  return typeof px === 'number' ? px : null;
+}
+
+export function upsertZoomMap(raw: string | null, projectId: string, pxPerSec: number): string {
+  const map = parseZoomMap(raw);
+  if (projectId) map[projectId] = Number(pxPerSec.toFixed(2));
+  return JSON.stringify(map);
+}
+
 /** Follow the playhead only while the transport is rolling, never while the user is dragging the timeline. */
 export function shouldAutoFollowPlayhead(autoFollow: boolean, isPlaying: boolean, userScrubbing: boolean): boolean {
   return Boolean(autoFollow && isPlaying && !userScrubbing);

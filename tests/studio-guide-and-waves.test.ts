@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  boothLineClock,
   calcRemainingBoothTime,
   exportInboxToCsv,
   filterInboxMessages,
@@ -42,6 +43,19 @@ describe('Studio guide & waves helpers', () => {
     }
     assert.ok(searchCommands(STUDIO_COMMANDS, 'przewodnik').some((c) => c.id === 'help.guide'));
     assert.ok(searchCommands(STUDIO_COMMANDS, 'tutorial').some((c) => c.id === 'help.guide'));
+  });
+
+  it('counts down the picture window while the actor is recording', () => {
+    const idle = boothLineClock(0, 2.4);
+    assert.equal(idle.slotSec, 2.4);
+    assert.equal(idle.remainingSec, 2.4);
+    assert.equal(idle.over, false);
+    const mid = boothLineClock(1.1, 2.4);
+    assert.ok(Math.abs(mid.remainingSec - 1.3) < 1e-9);
+    assert.equal(mid.over, false);
+    const late = boothLineClock(2.6, 2.4);
+    assert.equal(late.over, true);
+    assert.ok(late.remainingSec < 0);
   });
 
   it('estimates remaining booth session time across todo and retake lines', () => {

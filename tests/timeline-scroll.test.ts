@@ -4,6 +4,8 @@ import {
   computeResponsiveTimelineZoom,
   computeWheelHorizontalDelta,
   shouldAutoFollowPlayhead,
+  upsertZoomMap,
+  zoomFromMap,
 } from '../src/lib/timelineScroll.ts';
 
 describe('timelineScroll', () => {
@@ -23,6 +25,16 @@ describe('timelineScroll', () => {
     const longZoom = computeResponsiveTimelineZoom(1000, 1500);
     assert.ok(shortZoom > longZoom, `expected shortZoom (${shortZoom}) > longZoom (${longZoom})`);
     assert.ok(longZoom > 0 && longZoom < 2, `expected fitted 25m zoom < 2 px/s, got ${longZoom}`);
+  });
+
+  it('remembers timeline zoom per project across reloads', () => {
+    const saved = upsertZoomMap(null, 'proj-a', 72.5);
+    assert.equal(zoomFromMap(saved, 'proj-a'), 72.5);
+    assert.equal(zoomFromMap(saved, 'proj-b'), null);
+    const next = upsertZoomMap(saved, 'proj-b', 12);
+    assert.equal(zoomFromMap(next, 'proj-a'), 72.5);
+    assert.equal(zoomFromMap(next, 'proj-b'), 12);
+    assert.equal(zoomFromMap('not-json', 'proj-a'), null);
   });
 
   it('does not chase the playhead when the user is dragging the timeline', () => {
