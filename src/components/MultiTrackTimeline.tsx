@@ -41,6 +41,7 @@ import {
   HIGH_CPS_THRESHOLD,
   snapTime,
 } from '../lib/timecode';
+import { copyScrollTop, laneBox, TIMELINE_LANE_PX } from '../lib/timelineLanes';
 import {
   computeResponsiveTimelineZoom,
   computeWheelHorizontalDelta,
@@ -283,6 +284,8 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
   charLaneOrderRef.current = project.characters.map((c) => c.id);
   const lanesContainerRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const headerScrollRef = useRef<HTMLDivElement | null>(null);
+  const syncingScrollRef = useRef(false);
   const scrubActiveRef = useRef(false);
 
   const zoomBounds = useMemo(() => computeZoomBounds(totalDurationSec), [totalDurationSec]);
@@ -654,6 +657,28 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
     return () => el.removeEventListener('wheel', onNativeWheel);
   }, []);
 
+  // Names on the left and clips on the right must share one vertical pixel.
+  useEffect(() => {
+    const lanes = scrollRef.current;
+    const names = headerScrollRef.current;
+    if (!lanes || !names) return;
+    const from = (src: HTMLDivElement, dst: HTMLDivElement) => {
+      if (syncingScrollRef.current) return;
+      syncingScrollRef.current = true;
+      copyScrollTop(src, dst);
+      syncingScrollRef.current = false;
+    };
+    const onLanes = () => from(lanes, names);
+    const onNames = () => from(names, lanes);
+    lanes.addEventListener('scroll', onLanes, { passive: true });
+    names.addEventListener('scroll', onNames, { passive: true });
+    copyScrollTop(lanes, names);
+    return () => {
+      lanes.removeEventListener('scroll', onLanes);
+      names.removeEventListener('scroll', onNames);
+    };
+  }, []);
+
   const handleWheel = (_e: React.WheelEvent) => {
     // Handled via non-passive native listener on scrollRef so horizontal panning always wins cleanly.
   };
@@ -670,6 +695,10 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
   const visibleCharacters = useMemo(
     () => (roleFilter === 'all' ? project.characters : project.characters.filter((c) => c.id === roleFilter)),
     [project.characters, roleFilter]
+  );
+  const colorByChar = useMemo(
+    () => new Map(project.characters.map((c) => [c.id, c.color])),
+    [project.characters]
   );
 
   const canSplitNow = Boolean(findCueToSplit(project.cues, selectedCueId, playheadSec));
@@ -1125,10 +1154,14 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* Left Track Headers */}
         <div
-          className="flex w-[150px] shrink-0 flex-col overflow-y-auto border-r border-[var(--border-strong)] bg-[var(--bg-panel)] sm:w-[228px]"
+          ref={headerScrollRef}
+          className="flex w-[150px] shrink-0 flex-col overflow-x-hidden overflow-y-auto border-r border-[var(--border-strong)] bg-[var(--bg-panel)] sm:w-[228px]"
         >
           {/* Ruler corner (matches 20px Chapters lane + 24px Time Ruler = 44px) */}
-          <div className="flex h-11 shrink-0 flex-col justify-end border-b border-[var(--border-strong)] px-2.5 pb-1 text-[12px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+          <div
+            className="flex shrink-0 flex-col justify-end border-b border-[var(--border-strong)] px-2.5 pb-1 text-[12px] font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+            style={laneBox(TIMELINE_LANE_PX.ruler)}
+          >
             <div className="flex items-center justify-between">
               <span className="text-[12px] text-[var(--text-muted)]">Rozdz.</span>
               <span className="font-mono-tabular text-[12px] text-[var(--text-primary)]">{formatClock(totalDurationSec)}</span>
@@ -1142,7 +1175,8 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
               e.preventDefault();
               setCtxMenu({ kind: 'video', x: e.clientX, y: e.clientY, timeSec: playheadSec });
             }}
-            className="flex h-12 shrink-0 items-center justify-between gap-1 border-b border-[var(--border-strong)] px-2.5 text-[12px] font-semibold text-[var(--text-secondary)]"
+            className="flex shrink-0 items-center justify-between gap-1 border-b border-[var(--border-strong)] px-2.5 text-[12px] font-semibold text-[var(--text-secondary)]"
+            style={laneBox(TIMELINE_LANE_PX.video)}
             title="Kliknij prawym, aby wgrać/zmienić MP4"
           >
             <div className="flex min-w-0 items-center gap-1.5">
@@ -1160,37 +1194,42 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
             )}
           </div>
 
-          {/* Original Audio header with prominent 1-click Mute */}
+          {/* Original Audio — a real track, not a mute chip mixed into the list */}
           <div
             onContextMenu={(e) => {
               e.preventDefault();
               setCtxMenu({ kind: 'orig', x: e.clientX, y: e.clientY, timeSec: playheadSec });
             }}
-            className="flex h-11 shrink-0 items-center justify-between gap-1 border-b border-[var(--border-strong)] px-2"
+            className="flex shrink-0 items-center justify-between gap-1 border-b border-[var(--border-strong)] bg-emerald-950/25 px-2.5"
+            style={laneBox(TIMELINE_LANE_PX.original)}
           >
-            <button
-              onClick={() => onUpdateOrig({ muted: !project.originalAudio.muted })}
-              className={`flex min-w-0 flex-1 items-center gap-1.5 rounded-md border px-2 py-1 text-[12px] font-bold transition ${
-                project.originalAudio.muted
-                  ? 'border-red-400/70 bg-red-500/25 text-red-100 hover:bg-red-500/35'
-                  : 'border-overlay/[0.1] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-[var(--accent)]/60'
-              }`}
-              title={project.originalAudio.muted ? 'Kliknij, aby włączyć oryginalny głos filmu' : 'Kliknij raz, aby wyciszyć oryginalny głos filmu'}
-            >
+            <div className="flex min-w-0 items-center gap-1.5 text-[12px] font-semibold text-emerald-100">
               {project.originalAudio.muted ? (
                 <VolumeX className="h-3.5 w-3.5 shrink-0 text-red-300" />
               ) : (
                 <Volume2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
               )}
-              <span className="truncate">
-                {project.originalAudio.muted ? 'Oryginał OFF' : 'Wycisz orig.'}
-              </span>
+              <span className="truncate">{project.originalAudio.muted ? 'Oryginał wyciszony' : 'Oryginał'}</span>
+            </div>
+            <button
+              onClick={() => onUpdateOrig({ muted: !project.originalAudio.muted })}
+              className={`rounded px-1.5 py-0.5 text-[12px] font-bold ${
+                project.originalAudio.muted
+                  ? 'bg-rose-500 text-white'
+                  : 'bg-overlay/[0.06] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+              title={project.originalAudio.muted ? 'Odcisz oryginalny głos filmu' : 'Wycisz oryginalny głos filmu'}
+            >
+              M
             </button>
           </div>
 
           {/* Subtitles lane header right under Original Audio */}
-          <div className="flex h-9 shrink-0 items-center gap-2 border-b border-[var(--border-strong)] px-2.5 text-[12px] font-semibold text-[var(--text-secondary)]">
-            <Subtitles className="h-3.5 w-3.5 shrink-0 text-[var(--text-primary)]" />
+          <div
+            className="flex shrink-0 items-center gap-2 border-b border-[var(--border-strong)] bg-[var(--bg-elevated)]/80 px-2.5 text-[12px] font-semibold text-[var(--text-secondary)]"
+            style={laneBox(TIMELINE_LANE_PX.subtitles)}
+          >
+            <Subtitles className="h-3 w-3 shrink-0 text-[var(--text-primary)]" />
             <span className="truncate">Napisy ({project.cues.length})</span>
           </div>
 
@@ -1206,8 +1245,8 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   e.preventDefault();
                   setCtxMenu({ kind: 'header', x: e.clientX, y: e.clientY, characterId: ch.id });
                 }}
-                className="flex h-14 shrink-0 flex-col justify-center gap-1 border-b border-overlay/[0.05] px-2.5 transition-colors hover:bg-overlay/[0.02]"
-                style={{ borderLeft: `3px solid ${ch.color}` }}
+                className="flex shrink-0 flex-col justify-center gap-0.5 overflow-hidden border-b border-[var(--border-strong)] px-2.5 transition-colors hover:bg-overlay/[0.02]"
+                style={{ ...laneBox(TIMELINE_LANE_PX.character), borderLeft: `3px solid ${ch.color}` }}
                 title={`${ch.name} — nagrano ${recForChar}/${totalForChar} kwestii (${pctForChar}%) · prawy klik: opcje`}
               >
                 <div className="flex items-center justify-between gap-1.5">
@@ -1295,7 +1334,10 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
           {showSfxAndMusic && (
             <>
               {/* SFX lane header */}
-              <div className="flex h-10 shrink-0 items-center gap-2 border-b border-[var(--border-strong)] px-2.5 text-[12px] font-semibold text-purple-200">
+              <div
+                className="flex shrink-0 items-center gap-2 border-b border-[var(--border-strong)] px-2.5 text-[12px] font-semibold text-purple-200"
+                style={laneBox(TIMELINE_LANE_PX.sfx)}
+              >
                 <Sparkles className="h-3.5 w-3.5 text-purple-400" />
                 <span>SFX ({project.sfxClips.length})</span>
               </div>
@@ -1306,7 +1348,8 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   e.preventDefault();
                   setCtxMenu({ kind: 'music', x: e.clientX, y: e.clientY, timeSec: playheadSec });
                 }}
-                className="flex h-12 shrink-0 items-center justify-between gap-1 px-2.5"
+                className="flex shrink-0 items-center justify-between gap-1 px-2.5"
+                style={laneBox(TIMELINE_LANE_PX.music)}
               >
                 <div className="flex min-w-0 items-center gap-1.5 text-[12px] font-semibold text-emerald-200">
                   <Music className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
@@ -1354,7 +1397,10 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
               />
             )}
             {/* Sticky Chapters Lane + Clean Time Ruler (separated so labels NEVER collide) */}
-            <div className="sticky top-0 z-20 select-none border-b border-overlay/[0.065] bg-[var(--bg-panel)]">
+            <div
+              className="sticky top-0 z-20 select-none overflow-hidden border-b border-overlay/[0.065] bg-[var(--bg-panel)]"
+              style={laneBox(TIMELINE_LANE_PX.ruler)}
+            >
               {/* Row 1: Chapter / Marker Pins (20px) */}
               <div className="relative h-5 border-b border-overlay/[0.04] bg-[var(--bg-panel)]">
                 {markerLayout.map(({ marker: mk, leftPx, showLabel }) => (
@@ -1438,7 +1484,8 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   timeSec: timeFromClientX(e.clientX),
                 });
               }}
-              className="relative flex h-12 items-center overflow-hidden border-b border-[var(--border-strong)] bg-[var(--bg-panel)]"
+              className="relative flex items-center overflow-hidden border-b border-[var(--border-strong)] bg-[var(--bg-panel)]"
+              style={laneBox(TIMELINE_LANE_PX.video)}
             >
               {project.video.thumbnails && project.video.thumbnails.length > 0 ? (() => {
                 const stripW = Math.max(86, (project.video.durationSec ?? totalDurationSec) * pxPerSec);
@@ -1499,7 +1546,8 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   timeSec: timeFromClientX(e.clientX),
                 });
               }}
-              className="relative flex h-11 items-center border-b border-[var(--border-strong)] bg-[var(--bg-panel)]"
+              className="relative flex items-center overflow-hidden border-b border-[var(--border-strong)] bg-emerald-950/20"
+              style={laneBox(TIMELINE_LANE_PX.original)}
             >
               {project.originalAudio.waveform && project.originalAudio.waveform.length > 0 ? (
                 <div
@@ -1530,16 +1578,17 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   {project.video.videoId
                     ? project.originalAudio.muted
                       ? 'Oryginalny głos filmu wyciszony — słychać tylko nasze nagrywki'
-                      : 'Oryginalny głos z pliku MP4 — kliknij „Wycisz orig.” po lewej, aby go wyłączyć'
+                      : 'Oryginalny głos z pliku MP4 — wycisz przyciskiem M po lewej'
                     : 'Głos oryginalny pojawi się po wgraniu pliku MP4/WebM'}
                 </div>
               )}
             </div>
 
-            {/* Subtitles Track (placed right below Original Audio) */}
+            {/* Subtitles: a thin index, not a second copy of the dub clips */}
             <div
               onPointerDown={handleEmptyLanePointerDown}
-              className="relative h-9 border-b border-[var(--border-strong)] bg-[var(--bg-panel)]"
+              className="relative overflow-hidden border-b border-[var(--border-strong)] bg-[var(--bg-elevated)]/70"
+              style={laneBox(TIMELINE_LANE_PX.subtitles)}
             >
               {project.cues
                 .filter(
@@ -1556,9 +1605,8 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                 )
                 .map((cue) => {
                 const dur = getCueEffectiveDuration(cue);
-                const rawW = dur * pxPerSec;
-                const w = Math.max(pxPerSec < 2 ? 3 : 6, rawW);
-                const showSubText = rawW >= 30;
+                const w = Math.max(2, dur * pxPerSec);
+                const color = colorByChar.get(cue.characterId) ?? '#a1a1aa';
                 return (
                   <button
                     key={cue.id}
@@ -1572,20 +1620,12 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                       onSelectCue(cue.id);
                       setCtxMenu({ kind: 'cue', x: e.clientX, y: e.clientY, cueId: cue.id });
                     }}
-                    className={`absolute top-1.5 flex h-6 items-center truncate rounded ${
-                      showSubText ? 'border px-1.5 text-[12px] font-medium' : 'border-0'
-                    } ${
-                      cue.id === selectedCueId
-                        ? 'z-10 ring-1 ring-[var(--accent)] bg-[var(--accent)]/60 text-[var(--text-primary)]'
-                        : showSubText
-                        ? 'border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
-                        : 'bg-[var(--accent)]/55 hover:bg-[var(--accent-hover)]/75'
+                    className={`absolute top-[5px] h-3 rounded-sm ${
+                      cue.id === selectedCueId ? 'z-10 ring-1 ring-[var(--accent)]' : 'opacity-80 hover:opacity-100'
                     }`}
-                    style={{ left: cue.startSec * pxPerSec, width: w }}
+                    style={{ left: cue.startSec * pxPerSec, width: w, backgroundColor: color }}
                     title={`${cue.text} (PPM = menu kontekstowe)`}
-                  >
-                    {showSubText ? cue.text : null}
-                  </button>
+                  />
                 );
               })}
             </div>
@@ -1609,12 +1649,13 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                       timeSec: Number(timeFromClientX(e.clientX).toFixed(2)),
                     });
                   }}
-                  className={`relative h-14 border-b border-[var(--border-strong)] transition-colors ${ch.muted ? 'opacity-40' : ''} ${
+                  className={`relative overflow-hidden border-b border-[var(--border-strong)] transition-colors ${ch.muted ? 'opacity-40' : ''} ${
                     hoverLaneCharId === ch.id && ch.id !== (project.cues.find((x) => x.id === selectedCueId)?.characterId)
                       ? 'ring-2 ring-inset ring-[var(--accent)]/70'
                       : ''
                   } ${razorMode ? 'cursor-crosshair' : ''}`}
                   style={{
+                    ...laneBox(TIMELINE_LANE_PX.character),
                     backgroundColor: hoverLaneCharId === ch.id ? 'var(--bg-elevated)' : 'var(--bg-panel)',
                   }}
                 >
@@ -1815,7 +1856,8 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                 {/* SFX Track */}
                 <div
                   onPointerDown={handleEmptyLanePointerDown}
-                  className="relative h-10 border-b border-[var(--border-strong)] bg-[var(--bg-panel)]"
+                  className="relative overflow-hidden border-b border-[var(--border-strong)] bg-[var(--bg-panel)]"
+                  style={laneBox(TIMELINE_LANE_PX.sfx)}
                 >
                   {project.sfxClips.map((sfx) => (
                     <div
@@ -1856,7 +1898,8 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                       timeSec: timeFromClientX(e.clientX),
                     });
                   }}
-                  className="relative h-12 bg-[var(--bg-panel)]"
+                  className="relative overflow-hidden bg-[var(--bg-panel)]"
+                  style={laneBox(TIMELINE_LANE_PX.music)}
                 >
                   {project.music.id !== 'none' ? (
                     <div
