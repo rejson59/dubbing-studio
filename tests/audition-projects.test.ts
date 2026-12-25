@@ -7,6 +7,7 @@ import {
   auditionSlug,
   canHostAuditions,
   createAuditionProject,
+  hydrateMainFromAttempts,
   parseAuditionId,
   rankAuditions,
   rootAuditionId,
@@ -87,6 +88,25 @@ describe('audition projects', () => {
     assert.equal(list[0].board.parent.id, parent.id);
     assert.equal(list[0].board.attempts.map((a) => a.actorName).join(','), 'Ania,Kuba');
     assert.equal(list[1]!.type, 'single');
+  });
+
+  it('puts the only (or best) attempt onto the main Meet Ivy project', () => {
+    const parent = ivy();
+    const nusty = createAuditionProject(parent, 'Nusty');
+    nusty.cues = nusty.cues.map((c, i) =>
+      i < 6
+        ? {
+            ...c,
+            takes: [{ id: `t${i}`, label: 'T', audioId: `a${i}`, durationSec: 1, waveform: [], createdAt: 1, source: 'mic' as const }],
+            activeTakeId: `t${i}`,
+          }
+        : c
+    );
+    const main = hydrateMainFromAttempts(parent, [nusty]);
+    assert.equal(main.cues.filter((c) => c.takes.length > 0).length, 6);
+    assert.equal(main.id, parent.id);
+    assert.equal(main.auditionOf, undefined);
+    assert.ok(main.cues.every((c) => c.takes.length === 0 || c.activeTakeId));
   });
 
   it('does not turn a blank project into an audition board', () => {

@@ -3,6 +3,7 @@ import { groupPeople, personId } from './castingTools.ts';
 import { meetClipOfProject, matchMeetClip, type MeetClip } from './meetClips.ts';
 import { PAWS_WARMUP_SHORTS } from './pawsOfPurityTrailerProject.ts';
 import type { ProjectRow } from './projectList.ts';
+import { copyTakesOntoCues, withMainTakesOnProject } from './takes.ts';
 import { compareVoiceFeatures } from './voiceMatcher.ts';
 import type { DubbingProject, VoiceSampleRecord } from '../types/dubbing.ts';
 
@@ -241,6 +242,26 @@ export function arrangeProjectList(
   }
 
   return entries.sort((a, b) => b.updatedAt - a.updatedAt).map((e) => e.entry);
+}
+
+function recordedCount(project: DubbingProject): number {
+  return project.cues.filter((c) => c.takes.length > 0).length;
+}
+
+/**
+ * The main Meet-clip project should carry the best (or only) dubbing attempt.
+ * Personal copies stay for ranking; empty parent lines get the winner's takes.
+ */
+export function hydrateMainFromAttempts(parent: DubbingProject, attempts: readonly DubbingProject[]): DubbingProject {
+  if (parent.auditionOf) return parent;
+  const kids = attempts.filter((p) => p.id !== parent.id && recordedCount(p) > 0);
+  if (kids.length === 0) return withMainTakesOnProject(parent);
+  const parentN = recordedCount(parent);
+  const winner = [...kids].sort((a, b) => recordedCount(b) - recordedCount(a) || a.updatedAt - b.updatedAt)[0]!;
+  if (parentN >= recordedCount(winner) && parentN > 0) return withMainTakesOnProject(parent);
+  const cues = copyTakesOntoCues(winner.cues, parent.cues);
+  if (cues === parent.cues) return withMainTakesOnProject(parent);
+  return withMainTakesOnProject({ ...parent, cues, updatedAt: Math.max(parent.updatedAt, winner.updatedAt) });
 }
 
 export function entryMatchesQuery(entry: ProjectListEntry, needle: string): boolean {

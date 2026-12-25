@@ -14,7 +14,11 @@ export interface CueClipboardPayload {
 }
 
 export function getEffectiveDurationLocal(cue: DubCue): number {
-  const take = cue.activeTakeId ? cue.takes.find((t) => t.id === cue.activeTakeId) : undefined;
+  const take = cue.activeTakeId
+    ? cue.takes.find((t) => t.id === cue.activeTakeId)
+    : cue.takes.length === 1
+      ? cue.takes[0]
+      : cue.takes.find((t) => t.starred);
   if (take && take.durationSec > 0) {
     const start = Math.max(0, cue.trimStart || 0);
     const end = cue.trimEnd && cue.trimEnd > start ? cue.trimEnd : take.durationSec;
@@ -501,7 +505,7 @@ export function hasWebAudioContent(project: DubbingProject): boolean {
   if (project.music.id !== 'none') return true;
   if (project.sfxClips.length > 0) return true;
   for (const cue of project.cues) {
-    if (cue.takes.length > 0 && cue.activeTakeId) return true;
+    if (cue.takes.length > 0 && (cue.activeTakeId || cue.takes.length === 1 || cue.takes.some((t) => t.starred))) return true;
   }
   return false;
 }

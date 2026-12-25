@@ -1,4 +1,5 @@
 import type { CueEmotion, DubbingProject, DubCharacter, DubCue } from '../types/dubbing';
+import { copyTakesOntoCues } from './takes.ts';
 
 /**
  * Lines of the "Meet ..." clips with the original words. The times come from speech recognition
@@ -137,16 +138,17 @@ export function withMeetScript(project: DubbingProject): DubbingProject {
   if (!SCRIPTS[code]) return project;
   const { cues } = project;
   const draft = OLD_DRAFT_STARTS[code] ?? [];
-  const untouched =
+  const oldDraftShape =
     cues.length === 0
       ? !project.deletedCueIds?.length
-      : cues.length === draft.length &&
-        cues.every((c, i) => /-cue-\d+$/.test(c.id) && c.startSec === draft[i] && c.takes.length === 0 && !c.comments?.length);
-  if (untouched) {
+      : cues.length === draft.length && cues.every((c, i) => /-cue-\d+$/.test(c.id) && c.startSec === draft[i]);
+  if (oldDraftShape) {
     // Each old line is deleted as of its own last edit, so a newer edit from somebody else keeps it.
     const tombstones = { ...project.tombstones };
     for (const c of cues) tombstones[c.id] = Math.max(tombstones[c.id] ?? 0, c.updatedAt ?? 0);
-    return { ...project, cues: buildMeetCues(code, project.characters), tombstones, updatedAt: (project.updatedAt || 0) + 1 };
+    const canon = buildMeetCues(code, project.characters);
+    const nextCues = cues.some((c) => c.takes.length > 0) ? copyTakesOntoCues(cues, canon) : canon;
+    return { ...project, cues: nextCues, tombstones, updatedAt: (project.updatedAt || 0) + 1 };
   }
   return fixMeetMalOpening(refreshUnrecordedMeetLines(project, code), code);
 }

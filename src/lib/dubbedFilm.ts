@@ -27,7 +27,7 @@ export function filmSoundOf(project: DubbingProject): DubbingProject {
 export async function linesWithoutDub(project: DubbingProject, hasFile: (audioId: string) => Promise<boolean>): Promise<DubbingProject['cues']> {
   const ready = await Promise.all(
     project.cues.map((cue) => {
-      const id = cue.takes.find((t) => t.id === cue.activeTakeId)?.audioId;
+      const id = (cue.takes.find((t) => t.id === cue.activeTakeId) ?? (cue.takes.length === 1 ? cue.takes[0] : cue.takes.find((t) => t.starred)))?.audioId;
       return id ? hasFile(id) : false;
     })
   );

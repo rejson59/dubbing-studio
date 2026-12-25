@@ -719,7 +719,7 @@ export async function resolveCueAudio(
   sampleRate = 48000,
   origRms?: number
 ): Promise<AudioBuffer | null> {
-  const take = cue.takes.find((t) => t.id === cue.activeTakeId);
+  const take = cue.takes.find((t) => t.id === cue.activeTakeId) ?? (cue.takes.length === 1 ? cue.takes[0] : cue.takes.find((t) => t.starred));
   if (take?.audioId) {
     const matchKey = `g${(origRms && origRms > 1e-5 ? origRms : 0).toFixed(5)}`;
     const key = [take.audioId, cue.trimStart, cue.trimEnd, cue.fadeInSec, cue.fadeOutSec, cue.clipGain, matchKey].join('|');

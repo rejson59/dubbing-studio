@@ -28,6 +28,7 @@ import { DUCK_PRESETS, buildDuckCurve } from '../lib/ducking';
 import { formatDb, formatLufs } from '../lib/loudness';
 import { nudgeCueEnd, setCueEndAt, setCueStartAt, slideCue } from '../lib/cueTiming';
 import { computeCps, getCueEffectiveDuration, HIGH_CPS_THRESHOLD } from '../lib/timecode';
+import { withStarredTake } from '../lib/takes';
 import {
   countWords,
   hasWhitespaceIssue,
@@ -327,11 +328,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                           </button>
                           <button
                             onClick={() =>
-                              onUpdateCue(selectedCue.id, {
-                                takes: selectedCue.takes.map((x) =>
-                                  x.id === t.id ? { ...x, starred: !x.starred } : x
-                                ),
-                              })
+                              onUpdateCue(selectedCue.id, withStarredTake(selectedCue, t.id))
                             }
                             className={`rounded p-1 transition ${
                               t.starred ? 'text-amber-300' : 'text-[var(--text-muted)] hover:text-amber-200'

@@ -104,7 +104,9 @@ describe('scripts of the "Meet ..." clips', () => {
     moved.cues[1].startSec = 3.4;
     assert.equal(withMeetScript(moved), moved);
     const recorded = oldIvy();
-    recorded.cues[0].takes = [{ id: 't' }] as never;
-    assert.equal(withMeetScript(recorded), recorded);
+    recorded.cues[0].takes = [{ id: 't', label: 'T', audioId: 'a', durationSec: 1, waveform: [], createdAt: 1, source: 'mic' }] as never;
+    const upgraded = withMeetScript(recorded);
+    assert.ok(upgraded.cues.length > 10);
+    assert.equal(upgraded.cues.filter((c) => c.takes.some((t) => t.id === 't')).length, 1);
   });
 });

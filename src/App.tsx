@@ -106,7 +106,7 @@ import {
 import type { ActiveMicSession } from './lib/micRecorder';
 import { buildRestoredProject } from './lib/projectDiff';
 import type { ProjectAction } from './components/ProjectsView';
-import { createAuditionProject, auditionProjectId, rootAuditionId, shortAuditionLabel } from './lib/auditionProjects';
+import { createAuditionProject, auditionProjectId, hydrateMainFromAttempts, parseAuditionId, rootAuditionId, shortAuditionLabel } from './lib/auditionProjects';
 import { matchCavFilm, CAV_SERIES_ID } from './lib/callingAllVillains';
 import { matchGameoverseFilm, GAMEOVERSE_SERIES_ID } from './lib/gameoverse';
 import { PROJECT_FOLDERS, type FolderSlot, type VideoDropDest } from './lib/projectFolders';
@@ -130,7 +130,7 @@ import {
   shouldAutoUpgradePawsPilotTiming,
 } from './lib/pawsOfPurityPilotScript';
 import { withMeetScript } from './lib/meetScripts';
-import { clearCharacterTakes } from './lib/takes';
+import { clearCharacterTakes, withMainTakesOnProject } from './lib/takes';
 import {
   ACCESS_DENIED,
   canClearCharacterTakes,
@@ -1682,14 +1682,25 @@ export default function App() {
   }, [project, setProject, notify]);
 
   // The first drafts of the "Meet ..." clips had guessed times. Replace them with lines set by the film.
+  // Recordings from that draft — and the best (or only) personal attempt — stay on the main project.
   useEffect(() => {
-    const next = withMeetScript(project);
+    const scripted = withMeetScript(project);
+    const kids = projects.filter(
+      (p) => p.id !== scripted.id && (p.auditionOf === scripted.id || parseAuditionId(p.id)?.parentId === scripted.id)
+    );
+    const hydrated = scripted.auditionOf ? scripted : hydrateMainFromAttempts(scripted, kids);
+    const next = withMainTakesOnProject(hydrated);
     if (next === project) return;
     setProject(next);
-    setSelectedCueId(next.cues[0].id);
-    setSelectedCueIds([next.cues[0].id]);
-    notify(`Kwestie są teraz ustawione według filmu (${next.cues.length}).`, 'ok');
-  }, [project, setProject, notify]);
+    setProjects((prev) => prev.map((p) => (p.id === next.id ? next : p)));
+    if (scripted !== project) {
+      setSelectedCueId(next.cues[0]?.id ?? null);
+      setSelectedCueIds(next.cues[0] ? [next.cues[0].id] : []);
+      notify(`Kwestie są teraz ustawione według filmu (${next.cues.length}).`, 'ok');
+    } else if (hydrated !== scripted) {
+      notify('Najlepsza (albo jedyna) próba jest teraz głównym dubbingiem.', 'ok');
+    }
+  }, [project, projects, setProject, notify]);
 
   const handleImportVideo = useCallback(
     async (file: File) => {

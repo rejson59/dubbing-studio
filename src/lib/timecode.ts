@@ -87,11 +87,11 @@ export function uid(prefix = 'id'): string {
 export function getCueEffectiveDuration(cue: {
   durationSec: number;
   activeTakeId?: string;
-  takes: Array<{ id: string; durationSec: number }>;
+  takes: Array<{ id: string; durationSec: number; starred?: boolean }>;
   trimStart: number;
   trimEnd: number;
 }): number {
-  const take = cue.takes.find((t) => t.id === cue.activeTakeId);
+  const take = cue.takes.find((t) => t.id === cue.activeTakeId) ?? (cue.takes.length === 1 ? cue.takes[0] : cue.takes.find((t) => t.starred));
   if (take && take.durationSec > 0.05) {
     const start = Math.max(0, cue.trimStart);
     const end = cue.trimEnd > start ? Math.min(take.durationSec, cue.trimEnd) : take.durationSec;
@@ -117,7 +117,7 @@ type PlacedCue = Parameters<typeof getCueEffectiveDuration>[0] & { id: string; c
  * may talk over each other only as much as they do in the script; one person cannot do it at all.
  */
 export function placeTakes(cues: readonly PlacedCue[]): Map<string, number> {
-  const list = cues.filter((c) => c.takes.some((t) => t.id === c.activeTakeId)).sort((a, b) => a.startSec - b.startSec);
+  const list = cues.filter((c) => c.takes.some((t) => t.id === (c.activeTakeId ?? (c.takes.length === 1 ? c.takes[0]?.id : c.takes.find((x) => x.starred)?.id)))).sort((a, b) => a.startSec - b.startSec);
   /** How much later the second take has to start than the first. */
   const distance = (a: PlacedCue, b: PlacedCue) => {
     const scripted = a.characterId === b.characterId ? 0 : Math.max(0, a.startSec + a.durationSec - b.startSec);
