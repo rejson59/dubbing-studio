@@ -4,7 +4,8 @@
  * optionally pre-seed the series' character cast.
  */
 
-import type { DubCharacter, DubbingProject } from '../types/dubbing.ts';
+import type { DubCharacter, DubbingProject, VideoMediaMeta } from '../types/dubbing.ts';
+import { projectPictures } from './projectPicture.ts';
 
 export interface SeriesCharacterSeed {
   key: string;
@@ -23,6 +24,8 @@ export interface SeriesEpisodeEntry {
   runtimeNote?: string;
   status?: 'released' | 'upcoming';
   youtubeId?: string;
+  /** Official episode art (YouTube custom thumb / wiki poster) — used on project cards. */
+  posterUrl?: string;
 }
 
 export interface SeriesSeasonEntry {
@@ -120,14 +123,29 @@ export const SERIES_CATALOG: SeriesCatalogEntry[] = [
         seasonNumber: 0,
         label: 'Zwiastun',
         note: 'Wgraj własny MP4 — studio trzyma tu obsadę i pusty projekt',
-        episodes: [{ code: 'TRAILER', number: 0, title: 'Zwiastun', status: 'released' }],
+        episodes: [{
+          code: 'TRAILER',
+          number: 0,
+          title: 'Zwiastun',
+          status: 'released',
+          posterUrl: 'https://static.wikia.nocookie.net/calling-all-villains/images/7/7f/OfficialTrailer.webp/revision/latest/scale-to-width-down/512?cb=20261024152907',
+        }],
       },
       {
         seasonNumber: 1,
         label: 'Sezon 1',
         note: 'Pilot (31 min). Wgraj MP4, gdy będziesz mieć plik.',
         episodes: [
-          { code: 'S01E01', number: 1, title: 'Pilot', airDate: '2026-10-31', runtimeNote: '~31 min', status: 'released', youtubeId: '3AFJtcP2cp0' },
+          {
+            code: 'S01E01',
+            number: 1,
+            title: 'Pilot',
+            airDate: '2026-10-31',
+            runtimeNote: '~31 min',
+            status: 'released',
+            youtubeId: '3AFJtcP2cp0',
+            posterUrl: 'https://static.wikia.nocookie.net/calling-all-villains/images/b/bd/Thumbnail2_final_mar.png/revision/latest/scale-to-width-down/512?cb=20261031211116',
+          },
         ],
       },
     ],
@@ -152,14 +170,29 @@ export const SERIES_CATALOG: SeriesCatalogEntry[] = [
         seasonNumber: 0,
         label: 'Zwiastun',
         note: 'Wgraj własny MP4 — studio trzyma tu obsadę i pusty projekt',
-        episodes: [{ code: 'TRAILER', number: 0, title: 'Zwiastun', status: 'released', youtubeId: 'V2Gx9icNQiA' }],
+        episodes: [{
+          code: 'TRAILER',
+          number: 0,
+          title: 'Zwiastun',
+          status: 'released',
+          youtubeId: 'V2Gx9icNQiA',
+          posterUrl: 'https://static.wikia.nocookie.net/gameoverse/images/e/e0/TeaserThumbnail.jpg/revision/latest/scale-to-width-down/512?cb=20260315084345',
+        }],
       },
       {
         seasonNumber: 1,
         label: 'Sezon 1',
         note: 'Pilot (~32 min). Wgraj MP4, gdy będziesz mieć plik.',
         episodes: [
-          { code: 'S01E01', number: 1, title: 'Pilot', airDate: '2026-05-15', runtimeNote: '~32 min', status: 'released' },
+          {
+            code: 'S01E01',
+            number: 1,
+            title: 'Pilot',
+            airDate: '2026-05-15',
+            runtimeNote: '~32 min',
+            status: 'released',
+            posterUrl: 'https://static.wikia.nocookie.net/gameoverse/images/e/ee/Gameoverse_Pilot_thumbnail_with_Logo.jpg/revision/latest/scale-to-width-down/512?cb=20260515191809',
+          },
         ],
       },
     ],
@@ -332,6 +365,31 @@ const CATALOG_STATE_STORAGE_KEY = 'haraka_catalog_team_state_v1';
 
 export function makeEpisodeMetaKey(seriesId: string, episodeCode: string): string {
   return `${seriesId.trim().toLowerCase()}:${episodeCode.trim().toUpperCase()}`;
+}
+
+/** Built-in episode row for a series + code (TRAILER, S01E01, …). */
+export function findCatalogEpisode(
+  seriesId?: string | null,
+  episodeCode?: string | null,
+): SeriesEpisodeEntry | undefined {
+  if (!seriesId || !episodeCode) return undefined;
+  const series = SERIES_CATALOG.find((s) => s.id === seriesId);
+  if (!series) return undefined;
+  const code = episodeCode.trim().toUpperCase();
+  for (const season of series.seasons) {
+    const ep = season.episodes.find((e) => e.code.toUpperCase() === code);
+    if (ep) return ep;
+  }
+  return undefined;
+}
+
+/** Card art for a project row or an empty folder slot — official cover first, never a random MP4 frame. */
+export function picturesForEpisode(
+  seriesId?: string | null,
+  episodeCode?: string | null,
+  video?: VideoMediaMeta,
+): string[] {
+  return projectPictures(video, findCatalogEpisode(seriesId, episodeCode));
 }
 
 export function applyCastBindingsToCharacters(

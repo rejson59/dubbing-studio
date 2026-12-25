@@ -6,8 +6,7 @@ import { cleanupOrphanedMedia, formatBytes, inspectOrphanedMedia } from '../lib/
 import type { RoomProjectSummary } from '../lib/collabClient';
 import { PLURAL, withCountPl } from '../lib/pluralizePl';
 import { buildProjectRows, type ProjectRow } from '../lib/projectList';
-import { projectPictures } from '../lib/projectPicture';
-import { youtubeThumbnailUrls } from '../lib/youtube';
+import { picturesForEpisode } from '../lib/seriesCatalog';
 import type { VideoUploadJob } from '../lib/videoImport';
 import type { DubbingProject, VoiceSampleRecord } from '../types/dubbing';
 import { YouTubeImportCard, type YouTubeImportCardProps } from './YouTubeImportCard';
@@ -52,7 +51,7 @@ function scoreColor(pct: number): string {
 const Thumbnail: React.FC<{ row: ProjectRow; loadPictures: ProjectsViewProps['loadPictures'] }> = ({ row, loadPictures }) => {
   const [fromRoom, setFromRoom] = useState<string[]>([]);
   const [broken, setBroken] = useState<string[]>([]);
-  const own = projectPictures(row.local?.video);
+  const own = picturesForEpisode(row.seriesId || row.local?.seriesId, row.episodeCode || row.local?.episodeCode, row.local?.video);
   const ask = row.shared && own.length === 0;
   useEffect(() => {
     if (!ask) return;
@@ -288,9 +287,9 @@ const AuditionBoardCard: React.FC<{
   );
 };
 
-const SlotThumb: React.FC<{ youtubeId?: string }> = ({ youtubeId }) => {
+const SlotThumb: React.FC<{ seriesId?: string; episodeCode: string; youtubeId?: string }> = ({ seriesId, episodeCode, youtubeId }) => {
   const [broken, setBroken] = useState<string[]>([]);
-  const src = (youtubeId ? youtubeThumbnailUrls(youtubeId) : []).find((s) => !broken.includes(s));
+  const src = picturesForEpisode(seriesId, episodeCode, youtubeId ? { youtubeId } : undefined).find((s) => !broken.includes(s));
   return (
     <span className="flex aspect-video w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-overlay/[0.07] sm:w-36">
       {src ? (
@@ -328,7 +327,7 @@ const SlotCard: React.FC<{
           over ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-overlay/20 bg-overlay/[0.03]'
         }`}
       >
-        <SlotThumb youtubeId={slot.youtubeId} />
+        <SlotThumb seriesId={dest.seriesId} episodeCode={slot.episodeCode} youtubeId={slot.youtubeId} />
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold text-[var(--text-primary)]">{slot.title}</span>
           <span className="block text-[12px] text-[var(--text-secondary)]">{slot.hint}</span>
