@@ -125,6 +125,7 @@ import {
   shouldAutoUpgradePawsPilotTiming,
 } from './lib/pawsOfPurityPilotScript';
 import { withMeetScript } from './lib/meetScripts';
+import { clearCharacterTakes } from './lib/takes';
 import { backgroundIdOf } from './lib/backgroundTrack';
 import { applySafeQaFixes, runProjectQa } from './lib/qa';
 import { clamp, estimatePolishDuration, getCueEffectiveDuration, uid, withTake } from './lib/timecode';
@@ -1229,7 +1230,7 @@ export default function App() {
 
       return {
         ...prev,
-        targetLufs: prev.targetLufs ?? -14,
+        targetLufs: -14,
         characters: nextChars,
         music: {
           ...prev.music,
@@ -3405,6 +3406,18 @@ export default function App() {
                 // The audio file stays: undo, snapshots and project copies may still use it.
                 // Unused files are removed in Projects -> "Wyczyść nieużywane".
                 clearVoiceCache();
+              }}
+              onClearCharacterTakes={(characterId) => {
+                const name = projectRef.current.characters.find((c) => c.id === characterId)?.name ?? 'tej roli';
+                let removed = 0;
+                commitProject((prev) => {
+                  const next = clearCharacterTakes(prev, characterId);
+                  removed = next.removed;
+                  return next.project;
+                });
+                clearVoiceCache();
+                if (!removed) notify(`Brak dubli do usunięcia (${name}).`, 'info');
+                else notify(`Usunięto ${removed} ${removed === 1 ? 'dubel' : 'dubli'} roli ${name}.`, 'ok');
               }}
               onImportVideo={handleImportVideo}
               onExit={() => setView('studio')}

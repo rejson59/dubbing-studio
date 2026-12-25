@@ -701,14 +701,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               <div className="flex items-center justify-between gap-1.5">
                 <span className="flex items-center gap-1.5 font-bold text-[var(--text-primary)]">
                   <Activity className="h-3.5 w-3.5 text-[var(--accent-text)]" />
-                  Master & Głośność (LUFS)
+                  Głośność ogólna
                 </span>
                 <div className="flex items-center gap-1">
                   {onAutoMasterScene && (
                     <button
                       onClick={onAutoMasterScene}
                       className="rounded-md bg-[var(--text-primary)] px-2 py-0.5 text-[12px] font-bold text-[var(--bg-canvas)] hover:bg-white"
-                      title="Wyrównaj głośność wszystkich aktorów i ustaw -14 LUFS"
+                      title="Wyrównaj głosy i ustaw głośność ogólną na −14 LUFS (YouTube)"
                     >
                       Auto-Master
                     </button>
@@ -742,19 +742,20 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 </div>
               </div>
 
+              <p className="text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                Cały zdubbingowany dźwięk (głosy + film) schodzi automatycznie do złotego środka YouTube: ani za cicho,
+                ani za głośno. Stereo zostaje na środku.
+              </p>
               <label className="block">
-                <span className="mb-1 block text-[12px] text-[var(--text-secondary)]">Cel normalizacji (ITU-R BS.1770)</span>
+                <span className="mb-1 block text-[12px] text-[var(--text-secondary)]">Cel głośności ogólnej (ITU-R BS.1770)</span>
                 <select
-                  value={project.targetLufs === null ? 'off' : String(project.targetLufs)}
-                  onChange={(e) =>
-                    onUpdateProject({ targetLufs: e.target.value === 'off' ? null : Number(e.target.value) })
-                  }
+                  value={project.targetLufs === null ? '-14' : String(project.targetLufs)}
+                  onChange={(e) => onUpdateProject({ targetLufs: Number(e.target.value) })}
                   className="w-full rounded-lg border border-overlay/[0.08] bg-[var(--bg-panel)] px-2 py-1.5 text-[var(--text-primary)]"
                 >
-                  <option value="-14">−14 LUFS (YouTube / TikTok / Spotify)</option>
-                  <option value="-16">−16 LUFS (Podcast / Web)</option>
-                  <option value="-23">−23 LUFS (EBU R128 Telewizja / Kino)</option>
-                  <option value="off">Wyłączona (surowy mix)</option>
+                  <option value="-14">−14 LUFS — YouTube (złoty środek)</option>
+                  <option value="-16">−16 LUFS — podcast / łagodniej</option>
+                  <option value="-23">−23 LUFS — telewizja / kino</option>
                 </select>
               </label>
 
