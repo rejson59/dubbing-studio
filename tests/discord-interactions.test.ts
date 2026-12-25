@@ -1,19 +1,13 @@
 import assert from 'node:assert/strict';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import nacl from 'tweetnacl';
 
 import handler, {
   DISCORD_PUBLIC_KEY_FALLBACK,
   hexToBytes,
   verifyDiscordSignature,
 } from '../api/discord-interactions.js';
-
-function toHex(bytes: Uint8Array): string {
-  return Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
 
 describe('Discord interactions endpoint', () => {
   it('answers GET with a health payload', async () => {
@@ -22,7 +16,7 @@ describe('Discord interactions endpoint', () => {
     const body = await res.json();
     assert.equal(body.ok, true);
     assert.equal(body.service, 'haraka-discord-interactions');
-    assert.equal(body.runtime, 'edge');
+    assert.equal(body.runtime, 'node');
   });
 
   it('rejects an unsigned POST so Discord cannot be spoofed', async () => {
@@ -37,14 +31,15 @@ describe('Discord interactions endpoint', () => {
   });
 
   it('answers a signed PING with { type: 1 }', async () => {
-    const pair = nacl.sign.keyPair();
-    const publicKey = toHex(pair.publicKey);
-    process.env.DISCORD_PUBLIC_KEY = publicKey;
+    const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+    const der = publicKey.export({ type: 'spki', format: 'der' });
+    const publicKeyHex = Buffer.from(der.subarray(der.length - 32)).toString('hex');
+    process.env.DISCORD_PUBLIC_KEY = publicKeyHex;
 
     const rawBody = JSON.stringify({ type: 1 });
     const timestamp = '1700000000';
-    const message = new TextEncoder().encode(timestamp + rawBody);
-    const signature = toHex(nacl.sign.detached(message, pair.secretKey));
+    const message = Buffer.from(timestamp + rawBody, 'utf8');
+    const signature = sign(null, message, privateKey).toString('hex');
 
     assert.equal(verifyDiscordSignature(rawBody, signature, timestamp), true);
 
