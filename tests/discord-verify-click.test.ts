@@ -4,9 +4,11 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import {
   BOT_USER_ID,
   VERIFIED_ROLE_ID,
+  VERIFY_CHANNEL_ID,
   WELCOME_CHANNEL_ID,
   announceVerified,
   assignVerifiedRole,
+  runGuildSetup,
 } from '../lib/discordGuild.js';
 
 /**
@@ -133,5 +135,85 @@ describe('verify button click', () => {
     assert.equal(second.posted, false);
     assert.equal(second.reason, 'duplicate');
     assert.equal(posted.length, 1);
+  });
+});
+
+/**
+ * Regression: GET /api/discord-bot-setup used to purge and repost the verify
+ * message on every hit. Any stray GET (a prefetch, a retry, an old tab) did that.
+ */
+describe('guild setup is safe to hit by accident', () => {
+  const GUILD_ID = '1583549357679181909';
+  const buttonMsg = {
+    id: 'btn-1',
+    author: { id: BOT_USER_ID },
+    timestamp: new Date().toISOString(),
+    content: '',
+    components: [{ type: 1, components: [{ type: 2, custom_id: 'haraka_verify' }] }],
+  };
+  const channelsFixture = [
+    { id: VERIFY_CHANNEL_ID, name: '✅┃・weryfikacja', type: 0, position: 1 },
+    { id: WELCOME_CHANNEL_ID, name: '👋┃・powitania', type: 0, position: 2 },
+  ];
+
+  beforeEach(() => {
+    process.env.DISCORD_BOT_TOKEN = 'test-token';
+  });
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    if (realToken === undefined) delete process.env.DISCORD_BOT_TOKEN;
+    else process.env.DISCORD_BOT_TOKEN = realToken;
+  });
+
+  function fixtureFetch(verifyMessages: unknown[]) {
+    return installFetch(async (call) => {
+      if (call.method === 'GET' && call.path === `/guilds/${GUILD_ID}`) {
+        return { status: 200, json: { id: GUILD_ID, name: 'HARAKA STUDIO' } };
+      }
+      if (call.method === 'GET' && call.path === `/guilds/${GUILD_ID}/channels`) {
+        return { status: 200, json: channelsFixture };
+      }
+      if (call.method === 'GET' && call.path === `/guilds/${GUILD_ID}/roles`) {
+        return { status: 200, json: [{ id: VERIFIED_ROLE_ID, name: '✅', managed: false }] };
+      }
+      if (call.method === 'GET' && call.path.startsWith(`/channels/${VERIFY_CHANNEL_ID}/messages`)) {
+        return { status: 200, json: verifyMessages };
+      }
+      if (call.method === 'GET') return { status: 200, json: [] };
+      if (call.method === 'PATCH') return { status: 200, json: {} };
+      return { status: 204 };
+    });
+  }
+
+  it('read-only by default: no writes at all', async () => {
+    const calls = fixtureFetch([buttonMsg]);
+    const result = await runGuildSetup();
+    assert.equal(result.action, 'setup-readonly');
+    assert.deepEqual(result.verifyButtonMessages, ['btn-1']);
+    const writes = calls.filter((c) => c.method !== 'GET');
+    assert.deepEqual(writes, []);
+  });
+
+  it('force with an existing button keeps it and does not repost', async () => {
+    const calls = fixtureFetch([buttonMsg]);
+    const result = await runGuildSetup({ force: true });
+    assert.equal(result.verifyButton.kept, 'btn-1');
+    assert.equal(result.verifyButton.posted, false);
+    const verifyPosts = calls.filter(
+      (c) => c.method === 'POST' && c.path === `/channels/${VERIFY_CHANNEL_ID}/messages`,
+    );
+    const deletesOfKept = calls.filter((c) => c.method === 'DELETE' && c.path.endsWith('/btn-1'));
+    assert.equal(verifyPosts.length, 0);
+    assert.equal(deletesOfKept.length, 0);
+  });
+
+  it('force with no button posts exactly one', async () => {
+    const calls = fixtureFetch([]);
+    const result = await runGuildSetup({ force: true });
+    assert.equal(result.verifyButton.posted, true);
+    const verifyPosts = calls.filter(
+      (c) => c.method === 'POST' && c.path === `/channels/${VERIFY_CHANNEL_ID}/messages`,
+    );
+    assert.equal(verifyPosts.length, 1);
   });
 });
