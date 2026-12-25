@@ -4,6 +4,35 @@ import { PAWS_WARMUP_SHORTS } from './pawsOfPurityTrailerProject.ts';
 
 export const HARAKA_STUDIO_PUBLIC_URL = 'https://harakastudio.vercel.app';
 export const HARAKA_DISCORD_INVITE_URL = 'https://discord.gg/qXUQcr44EN';
+export const DISCORD_DEVELOPER_APPS_URL = 'https://discord.com/developers/applications';
+const DISCORD_APP_ID_STORAGE_KEY = 'haraka_discord_app_id_v1';
+
+export function isDiscordApplicationId(raw: string): boolean {
+  return /^\d{17,20}$/.test(raw.trim());
+}
+
+export function discordBotInviteUrl(appId: string): string {
+  if (!isDiscordApplicationId(appId)) return '';
+  return `https://discord.com/oauth2/authorize?client_id=${appId.trim()}&permissions=0&integration_type=0&scope=bot%20applications.commands`;
+}
+
+export function loadDiscordApplicationId(): string {
+  try {
+    return localStorage.getItem(DISCORD_APP_ID_STORAGE_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveDiscordApplicationId(id: string): void {
+  try {
+    const clean = id.trim();
+    if (!clean) localStorage.removeItem(DISCORD_APP_ID_STORAGE_KEY);
+    else localStorage.setItem(DISCORD_APP_ID_STORAGE_KEY, clean);
+  } catch {
+    /* ignore */
+  }
+}
 const DISCORD_WEBHOOK_STORAGE_KEY = 'haraka_discord_webhook_url_v1';
 
 export interface DiscordSlashCommandDef {

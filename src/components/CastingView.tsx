@@ -165,6 +165,8 @@ export const CastingView: React.FC<CastingViewProps> = ({
   const micRef = useRef<ActiveMicSession | null>(null);
   const timerRef = useRef<number | null>(null);
   const playSrcRef = useRef<AudioBufferSourceNode | null>(null);
+  const playingIdRef = useRef<string | null>(null);
+  const [playingId, setPlayingId] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const pendingUploadRef = useRef<{
     kind: 'collaborator' | 'character_ref';
@@ -327,9 +329,15 @@ export const CastingView: React.FC<CastingViewProps> = ({
       /* ignore */
     }
     playSrcRef.current = null;
+    playingIdRef.current = null;
+    setPlayingId(null);
   };
 
   const playSample = async (sample: VoiceSampleRecord) => {
+    if (playingIdRef.current === sample.id) {
+      stopPlay();
+      return;
+    }
     stopPlay();
     if (!sample.audioId) {
       onNotify('Ta próbka nie ma jeszcze zapisanego pliku audio.', 'info');
@@ -347,12 +355,34 @@ export const CastingView: React.FC<CastingViewProps> = ({
       const src = ctx.createBufferSource();
       src.buffer = levelBuffer(buf);
       src.connect(ctx.destination);
+      src.onended = () => {
+        if (playSrcRef.current !== src) return;
+        playSrcRef.current = null;
+        playingIdRef.current = null;
+        setPlayingId(null);
+      };
       playSrcRef.current = src;
+      playingIdRef.current = sample.id;
+      setPlayingId(sample.id);
       src.start();
     } catch (e) {
       onNotify(e instanceof Error ? e.message : 'Błąd odtwarzania próbki.', 'warn');
     }
   };
+
+  useEffect(() => () => stopPlay(), []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !playingIdRef.current) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+      e.preventDefault();
+      stopPlay();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const analyzeAndSaveBlob = async (
     blob: Blob,
@@ -1201,17 +1231,23 @@ export const CastingView: React.FC<CastingViewProps> = ({
                   {/* Side-by-side playback */}
                   <div className="grid grid-cols-2 gap-2">
                     <button
-                      onClick={() => playSample(activeCollab)}
+                      type="button"
+                      onClick={() => void playSample(activeCollab)}
+                      aria-pressed={playingId === activeCollab.id}
                       className="flex items-center justify-center gap-1.5 rounded-xl border border-overlay/[0.07] bg-[var(--bg-elevated)] py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-overlay/55"
                     >
-                      <Play className="h-3.5 w-3.5 text-[var(--text-primary)]" /> Kandydat
+                      {playingId === activeCollab.id ? <Square className="h-3.5 w-3.5 fill-current" /> : <Play className="h-3.5 w-3.5 text-[var(--text-primary)]" />}
+                      {playingId === activeCollab.id ? 'Zatrzymaj' : 'Kandydat'}
                     </button>
                     {activeRef ? (
                       <button
-                        onClick={() => playSample(activeRef)}
+                        type="button"
+                        onClick={() => void playSample(activeRef)}
+                        aria-pressed={playingId === activeRef.id}
                         className="flex items-center justify-center gap-1.5 rounded-xl border border-overlay/[0.07] bg-[var(--bg-elevated)] py-2 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]"
                       >
-                        <Volume2 className="h-3.5 w-3.5 text-[var(--accent-text)]" /> Oryginał
+                        {playingId === activeRef.id ? <Square className="h-3.5 w-3.5 fill-current" /> : <Volume2 className="h-3.5 w-3.5 text-[var(--accent-text)]" />}
+                        {playingId === activeRef.id ? 'Zatrzymaj' : 'Oryginał'}
                       </button>
                     ) : (
                       <button
@@ -1391,11 +1427,13 @@ export const CastingView: React.FC<CastingViewProps> = ({
                         </div>
                         <div className="flex items-center gap-1">
                           <button
-                            onClick={() => playSample(ref)}
+                            type="button"
+                            onClick={() => void playSample(ref)}
                             className="rounded-lg bg-overlay/[0.06] p-1.5 text-emerald-200 hover:bg-overlay/[0.12]"
-                            title="Odtwórz próbkę oryginalnego głosu"
+                            title={playingId === ref.id ? 'Zatrzymaj odsłuch' : 'Odtwórz próbkę oryginalnego głosu'}
+                            aria-label={playingId === ref.id ? 'Zatrzymaj odsłuch' : 'Odtwórz próbkę oryginalnego głosu'}
                           >
-                            <Play className="h-3.5 w-3.5" />
+                            {playingId === ref.id ? <Square className="h-3.5 w-3.5 fill-current" /> : <Play className="h-3.5 w-3.5" />}
                           </button>
                           <button
                             onClick={() => onDeleteSample(ref.id)}
@@ -1521,11 +1559,13 @@ export const CastingView: React.FC<CastingViewProps> = ({
                       </div>
                       <div className="flex items-center gap-1">
                         <button
-                          onClick={() => playSample(col)}
+                          type="button"
+                          onClick={() => void playSample(col)}
                           className="rounded-lg bg-[var(--bg-elevated)] p-2 text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
-                          title="Odtwórz próbkę"
+                          title={playingId === col.id ? 'Zatrzymaj odsłuch' : 'Odtwórz próbkę'}
+                          aria-label={playingId === col.id ? 'Zatrzymaj odsłuch' : 'Odtwórz próbkę'}
                         >
-                          <Play className="h-3.5 w-3.5" />
+                          {playingId === col.id ? <Square className="h-3.5 w-3.5 fill-current" /> : <Play className="h-3.5 w-3.5" />}
                         </button>
                         <button
                           onClick={() => onDeleteSample(col.id)}
@@ -1894,10 +1934,11 @@ export const CastingView: React.FC<CastingViewProps> = ({
                   {ref && (
                     <button
                       type="button"
-                      onClick={() => playSample(ref)}
+                      onClick={() => void playSample(ref)}
                       className="flex items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"
                     >
-                      <Play className="h-3.5 w-3.5" /> Odsłuchaj oryginał
+                      {playingId === ref.id ? <Square className="h-3.5 w-3.5 fill-current" /> : <Play className="h-3.5 w-3.5" />}
+                      {playingId === ref.id ? 'Zatrzymaj' : 'Odsłuchaj oryginał'}
                     </button>
                   )}
                 </div>
@@ -1906,6 +1947,18 @@ export const CastingView: React.FC<CastingViewProps> = ({
           </div>
         );
       })()}
+      {playingId && (
+        <div className="pointer-events-none sticky bottom-3 z-30 flex justify-center pt-2">
+          <button
+            type="button"
+            onClick={stopPlay}
+            className="pointer-events-auto flex items-center gap-2 rounded-full border border-amber-400/50 bg-amber-500 px-4 py-2 text-sm font-bold text-[#080405] shadow-lg"
+          >
+            <Square className="h-3.5 w-3.5 fill-current" /> Zatrzymaj odsłuch
+            <span className="font-mono-tabular text-[12px] font-semibold opacity-70">Esc</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 };

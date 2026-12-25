@@ -12,6 +12,8 @@ import {
   buildProjectWebhookPayload,
   buildTestWebhookPayload,
   buildWarmupWebhookPayload,
+  discordBotInviteUrl,
+  isDiscordApplicationId,
   isValidDiscordWebhookUrl,
 } from '../src/lib/discordBot.ts';
 
@@ -109,5 +111,14 @@ describe('Haraka Studio Discord Bot helpers', () => {
     const projPayload = buildProjectWebhookPayload(ivy);
     assert.ok(projPayload.embeds?.[0]?.title?.includes('Meet Ivy'));
     assert.ok(projPayload.embeds?.[0]?.description?.includes('youtu.be/CoR7eEG5EUg'));
+  });
+
+  it('builds an invite link only from a real application id', () => {
+    assert.equal(isDiscordApplicationId('123456789012345678'), true);
+    assert.equal(isDiscordApplicationId('abc'), false);
+    const url = discordBotInviteUrl('123456789012345678');
+    assert.match(url, /client_id=123456789012345678/);
+    assert.match(url, /applications\.commands/);
+    assert.equal(discordBotInviteUrl('nope'), '');
   });
 });
