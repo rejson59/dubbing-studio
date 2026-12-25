@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import { APP_RELEASE } from './src/lib/appRelease.ts';
 
 const BUILD_ID = Date.now().toString(36);
 
@@ -20,7 +21,7 @@ function stampBuildArtifacts(): Plugin {
       writeFileSync(file, readFileSync(file, 'utf8').replaceAll('__BUILD_ID__', BUILD_ID));
       writeFileSync(
         resolve(outDir, 'version.json'),
-        `${JSON.stringify({ id: BUILD_ID, builtAt: new Date().toISOString() })}\n`
+        `${JSON.stringify({ id: BUILD_ID, release: APP_RELEASE, builtAt: new Date().toISOString() })}\n`
       );
     },
   };

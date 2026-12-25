@@ -19,7 +19,7 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
-import { APP_BUILD_ID, formatAppBuildLabel } from '../lib/appBuild';
+import { APP_BUILD_ID, APP_RELEASE, formatAppBuildLabel } from '../lib/appBuild';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../lib/supabaseConfig';
 import { MicTestWidget } from './MicTestWidget';
 
@@ -972,7 +972,7 @@ export const LandingPage: React.FC = () => {
             >
               <ArrowUp className="h-3 w-3" /> Góra
             </a>
-            <span className="font-mono-tabular text-[var(--text-muted)]" title={`Wersja ${APP_BUILD_ID}`}>
+            <span className="font-mono-tabular text-[var(--text-muted)]" title={`Wersja v${APP_RELEASE} · ${APP_BUILD_ID}`}>
               © 2026 · {formatAppBuildLabel(APP_BUILD_ID)}
             </span>
           </div>
