@@ -1,6 +1,17 @@
 import type { DubCharacter, DubCue, DubbingProject, SubtitleStyle } from '../types/dubbing';
 import { formatTimecode, getCueEffectiveDuration } from './timecode';
 
+function characterInitials(name: string): string {
+  const words = name
+    .replace(/\([^)]*\)/g, '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return '?';
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[1][0]).toUpperCase();
+}
+
 function wrapTextLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
   const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
@@ -105,12 +116,13 @@ export function drawProceduralStage(
   ctx.fill();
   ctx.stroke();
 
-  // Avatar emoji / monogram
-  ctx.font = `${Math.round(orbR * 0.85)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+  // Initials — never emoji (remote portraits would taint export canvas)
+  const monogram = characterInitials(activeChar?.name ?? '');
+  ctx.font = `700 ${Math.round(orbR * 0.52)}px "Space Grotesk", sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#14070a';
-  ctx.fillText(activeChar?.avatarEmoji ?? '🎙️', 0, orbR * 0.04);
+  ctx.fillStyle = activeCue ? '#14070a' : '#f6eeee';
+  ctx.fillText(monogram, 0, orbR * 0.04);
   ctx.restore();
 
   // Live animated voice bars around orb

@@ -32,8 +32,6 @@ interface CastViewProps {
   onSyncCharacterAvatar?: (seriesId: string, characterNameOrKey: string, avatarUrl: string | undefined) => void;
 }
 
-const EMOJI_CHOICES = ['🎙️', '😅', '😤', '😎', '📻', '🎭', '🧠', '👮', '🤖', '👻', '🐱', '🦊', '🔥', '👩‍💼', '👨‍🔧', '🧙'];
-
 export const CastView: React.FC<CastViewProps> = ({
   project,
   onAddCharacter,
@@ -311,21 +309,6 @@ export const CastView: React.FC<CastViewProps> = ({
                       style={{ width: `${pct}%`, backgroundColor: ch.color }}
                     />
                   </div>
-                </div>
-
-                {/* Emoji picker */}
-                <div className="flex flex-wrap gap-1">
-                  {EMOJI_CHOICES.map((em) => (
-                    <button
-                      key={em}
-                      onClick={() => onUpdateCharacter(ch.id, { avatarEmoji: em })}
-                      className={`flex h-7 w-7 items-center justify-center rounded-lg text-sm ${
-                        ch.avatarEmoji === em ? 'bg-[var(--accent)]/28 ring-1 ring-[var(--accent)]' : 'bg-[var(--bg-elevated)] hover:bg-[var(--bg-elevated)]'
-                      }`}
-                    >
-                      {em}
-                    </button>
-                  ))}
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 text-[12px]">

@@ -41,6 +41,24 @@ function getInitials(name: string): string {
   return (words[0][0] + words[1][0]).toUpperCase();
 }
 
+/** Round portrait for lists and filters — wiki photo when known, initials otherwise. */
+export const CharacterThumb: React.FC<{
+  name: string;
+  color: string;
+  avatarUrl?: string;
+  characterKey?: string;
+  size?: 'xs' | 'sm';
+}> = ({ name, color, avatarUrl, characterKey, size = 'xs' }) => (
+  <CharacterAvatar
+    name={name}
+    characterKey={characterKey ?? name}
+    color={color}
+    avatarUrl={avatarUrl}
+    size={size}
+    rounded="full"
+  />
+);
+
 export const CharacterAvatar: React.FC<CharacterAvatarProps> = ({
   name,
   characterKey,

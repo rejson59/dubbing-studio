@@ -17,6 +17,7 @@ import {
   Square,
   Star,
   Trash2,
+  Users,
   Volume2,
 } from 'lucide-react';
 import type {
@@ -34,6 +35,7 @@ import { calcRemainingBoothTime } from '../lib/studioGuide';
 import { countCharacterTakes } from '../lib/takes';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { BoothMobile } from './BoothMobile';
+import { CharacterAvatar, CharacterThumb } from './CharacterAvatar';
 import { CueCommentsSection } from './CueCommentsSection';
 import { StudioSelect } from './StudioSelect';
 import { buildYouTubeEmbedUrl, sendYouTubeCommand } from '../lib/youtube';
@@ -574,13 +576,17 @@ export const BoothView: React.FC<BoothViewProps> = ({
               value={roleFilter}
               onChange={setRoleFilter}
               options={[
-                { value: 'all', label: 'Wszystkie role', hint: String(project.cues.length) },
+                {
+                  value: 'all',
+                  label: 'Wszystkie role',
+                  hint: String(project.cues.length),
+                  icon: <Users className="h-4 w-4 text-[var(--accent-text)]" />,
+                },
                 ...project.characters.map((ch) => ({
                   value: ch.id,
                   label: ch.name,
-                  emoji: ch.avatarEmoji,
-                  swatch: ch.color,
                   hint: String(project.cues.filter((c) => c.characterId === ch.id).length),
+                  icon: <CharacterThumb name={ch.name} color={ch.color} avatarUrl={ch.avatarUrl} />,
                 })),
               ]}
             />
@@ -778,12 +784,19 @@ export const BoothView: React.FC<BoothViewProps> = ({
               >
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <span
-                      className="flex h-9 w-9 items-center justify-center rounded-xl text-xl"
-                      style={{ backgroundColor: `${activeChar?.color ?? '#e11d48'}26` }}
-                    >
-                      {activeChar?.avatarEmoji ?? '🎙️'}
-                    </span>
+                    {activeChar ? (
+                      <CharacterAvatar
+                        name={activeChar.name}
+                        color={activeChar.color}
+                        avatarUrl={activeChar.avatarUrl}
+                        size="sm"
+                        rounded="xl"
+                      />
+                    ) : (
+                      <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--bg-elevated)]">
+                        <Mic className="h-4 w-4 text-[var(--accent-text)]" />
+                      </span>
+                    )}
                     <div>
                       <div className="font-display text-sm font-bold text-[var(--text-primary)]">
                         {activeChar?.name ?? 'Postać'}

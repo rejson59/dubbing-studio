@@ -21,8 +21,8 @@ describe('app build version', () => {
   });
 
   it('shows a consecutive version number, not a random build code', () => {
-    assert.equal(APP_RELEASE, 5);
-    assert.equal(formatAppBuildLabel('k3m9xp'), 'v5·dev');
+    assert.equal(APP_RELEASE, 6);
+    assert.equal(formatAppBuildLabel('k3m9xp'), 'v6·dev');
     assert.match(formatAppBuildLabel('dev'), /^v\d+/);
   });
 });

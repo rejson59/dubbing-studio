@@ -27,6 +27,7 @@ import {
   Unlock,
   Upload,
   Volume2,
+  Users,
   VolumeX,
   ZoomIn,
   ZoomOut,
@@ -42,6 +43,8 @@ import {
   snapTime,
 } from '../lib/timecode';
 import { copyScrollTop, laneBox, TIMELINE_LANE_PX } from '../lib/timelineLanes';
+import { CharacterThumb } from './CharacterAvatar';
+import { StudioSelect } from './StudioSelect';
 import {
   computeResponsiveTimelineZoom,
   computeWheelHorizontalDelta,
@@ -791,7 +794,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
               aria-label="Tryb Żyletki"
               aria-pressed={razorMode}
             >
-              <span className="text-[12px] leading-none">✂</span>
+              <Scissors className="h-3.5 w-3.5" />
             </button>
           )}
 
@@ -816,24 +819,22 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
 
           <div className="mx-0.5 hidden h-4 w-px bg-[var(--bg-elevated)] sm:block" />
 
-          <select
+          <StudioSelect
             aria-label="Filtruj role na osi czasu"
-            value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value)}
-            className={`hidden max-w-[116px] rounded-md sm:block border px-2 py-1 text-[12px] font-medium focus:outline-none ${
-              roleFilter === 'all'
-                ? 'border-overlay/[0.08] bg-[var(--bg-card)] text-[var(--text-secondary)]'
-                : 'border-[var(--accent)]/55 bg-[var(--accent)]/22 text-[var(--text-primary)]'
-            }`}
             title="Pokaż tylko ścieżkę wybranej roli"
-          >
-            <option value="all">Role</option>
-            {project.characters.map((ch) => (
-              <option key={ch.id} value={ch.id}>
-                {ch.avatarEmoji} {ch.name}
-              </option>
-            ))}
-          </select>
+            size="sm"
+            className="hidden max-w-[168px] sm:inline-flex"
+            value={roleFilter}
+            onChange={setRoleFilter}
+            options={[
+              { value: 'all', label: 'Role', icon: <Users className="h-3.5 w-3.5 text-[var(--accent-text)]" /> },
+              ...project.characters.map((ch) => ({
+                value: ch.id,
+                label: ch.name,
+                icon: <CharacterThumb name={ch.name} color={ch.color} avatarUrl={ch.avatarUrl} />,
+              })),
+            ]}
+          />
 
           <select
             aria-label="Filtruj status kwestii na osi czasu"
@@ -1132,7 +1133,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                 <option value="">Przenieś na…</option>
                 {project.characters.map((ch) => (
                   <option key={ch.id} value={ch.id}>
-                    {ch.avatarEmoji} {ch.name}
+                    {ch.name}
                   </option>
                 ))}
               </select>
@@ -1274,7 +1275,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
               >
                 <div className="flex items-center justify-between gap-1.5">
                   <div className="flex min-w-0 items-center gap-1.5">
-                    <span className="text-xs leading-none">{ch.avatarEmoji}</span>
+                    <CharacterThumb name={ch.name} color={ch.color} avatarUrl={ch.avatarUrl} />
                     <span className="truncate text-[12px] font-semibold text-[var(--text-primary)]">{ch.name}</span>
                   </div>
                   <div className="flex shrink-0 items-center gap-0.5">
@@ -2074,7 +2075,10 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                             : 'bg-[var(--bg-elevated)] text-[var(--accent-ink)] hover:bg-[var(--bg-elevated)]'
                         }`}
                       >
-                        {ch.avatarEmoji} {ch.name.split(' ')[0]}
+                        <span className="inline-flex items-center gap-1">
+                          <CharacterThumb name={ch.name} color={ch.color} avatarUrl={ch.avatarUrl} />
+                          {ch.name.split(' ')[0]}
+                        </span>
                       </button>
                     ))}
                   </div>
@@ -2153,7 +2157,10 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
               onClick={(e) => e.stopPropagation()}
             >
               <div className="px-2.5 py-1 text-[12px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                {ch.avatarEmoji} {ch.name} · {formatClock(ctxMenu.timeSec)}
+                <span className="inline-flex items-center gap-1.5">
+                  <CharacterThumb name={ch.name} color={ch.color} avatarUrl={ch.avatarUrl} />
+                  {ch.name} · {formatClock(ctxMenu.timeSec)}
+                </span>
               </div>
               <button
                 onClick={() => {
@@ -2252,7 +2259,10 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
               onClick={(e) => e.stopPropagation()}
             >
               <div className="px-2.5 py-1 text-[12px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-                {ch.avatarEmoji} {ch.name}
+                <span className="inline-flex items-center gap-1.5">
+                  <CharacterThumb name={ch.name} color={ch.color} avatarUrl={ch.avatarUrl} />
+                  {ch.name}
+                </span>
               </div>
               <button
                 onClick={() => {
