@@ -132,6 +132,38 @@ export const SERIES_CATALOG: SeriesCatalogEntry[] = [
       },
     ],
   },
+  {
+    id: 'gameoverse',
+    title: 'Gameoverse',
+    tagline: 'GAMEOVERSE · Glitch / RubberRoss · zwiastun i pilot do wgrania MP4',
+    accentColor: '#22d3ee',
+    badge: 'Glitch',
+    defaultAltLang: 'en',
+    characters: [
+      { key: 'kit', name: 'Kit', role: 'Ratuje światy gier, zanim bohater wygra', color: '#fb7185', avatarEmoji: '🐱', demoPitchHz: 230 },
+      { key: 'kaboodle', name: 'Kaboodle', role: 'Robot · kombinezon i partner Kit', color: '#94a3b8', avatarEmoji: '🤖', demoPitchHz: 130 },
+      { key: 'gobbles', name: 'Gobbles', role: 'Learnosaurus · uratowany z własnej gry', color: '#4ade80', avatarEmoji: '🦖', demoPitchHz: 150 },
+      { key: 'flappers', name: 'Flappers', role: 'Bohater gry · super delfin', color: '#38bdf8', avatarEmoji: '🐬', demoPitchHz: 200 },
+      { key: 'snappers', name: 'Snappers', role: 'Czarny charakter świata Flappersa', color: '#f97316', avatarEmoji: '🦈', demoPitchHz: 110 },
+      { key: 'fold', name: 'Fold', role: 'Agent Syntax', color: '#a78bfa', avatarEmoji: '📁', demoPitchHz: 175 },
+    ],
+    seasons: [
+      {
+        seasonNumber: 0,
+        label: 'Zwiastun',
+        note: 'Wgraj własny MP4 — studio trzyma tu obsadę i pusty projekt',
+        episodes: [{ code: 'TRAILER', number: 0, title: 'Zwiastun', status: 'released', youtubeId: 'V2Gx9icNQiA' }],
+      },
+      {
+        seasonNumber: 1,
+        label: 'Sezon 1',
+        note: 'Pilot (~32 min). Wgraj MP4, gdy będziesz mieć plik.',
+        episodes: [
+          { code: 'S01E01', number: 1, title: 'Pilot', airDate: '2026-05-15', runtimeNote: '~32 min', status: 'released' },
+        ],
+      },
+    ],
+  },
 ];
 
 function buildCharacters(seeds: readonly SeriesCharacterSeed[]): DubCharacter[] {

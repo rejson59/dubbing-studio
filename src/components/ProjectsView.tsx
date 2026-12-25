@@ -561,7 +561,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
           <p role="status" className="max-w-md text-sm text-[var(--text-secondary)]">
             {upload
               ? `${upload.stage}${upload.percent != null ? ` (${upload.percent}%)` : ''} · ${upload.name}`
-              : 'Zaznacz kilka plików naraz albo upuść je na folder serialu. „Meet Ivy” idzie do Łap Oczyszczenia; zwiastun i pilot Calling All Villains — do Wzywam wszystkich złoczyńców.'}
+              : 'Zaznacz kilka plików naraz albo upuść je na folder serialu. „Meet Ivy” → Łapy Oczyszczenia; CAV i Gameoverse — zwiastun i pilot we własnych folderach.'}
           </p>
         </section>
 

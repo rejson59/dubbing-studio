@@ -9,9 +9,9 @@ import {
 } from '../src/lib/seriesCatalog.ts';
 
 describe('SERIES_CATALOG & empty episode templates', () => {
-  it('lists Paws of Purity first, then Calling All Villains, with unique IDs and episode codes', () => {
+  it('lists Paws of Purity first, then Calling All Villains and Gameoverse, with unique IDs and episode codes', () => {
     const ids = SERIES_CATALOG.map((s) => s.id);
-    assert.deepEqual(ids, ['paws-of-purity', 'calling-all-villains']);
+    assert.deepEqual(ids, ['paws-of-purity', 'calling-all-villains', 'gameoverse']);
 
     const paws = SERIES_CATALOG[0];
     assert.equal(paws.seasons.find((s) => s.seasonNumber === 0)?.episodes.length, 2);
@@ -94,7 +94,7 @@ describe('SERIES_CATALOG & empty episode templates', () => {
       },
     ]);
 
-    assert.equal(merged.length, 3);
+    assert.equal(merged.length, 4);
     const paws = merged.find((s) => s.id === 'paws-of-purity')!;
     assert.ok(paws.seasons.some((se) => se.seasonNumber === 9 && se.episodes[0].code === 'S09E01'));
     assert.ok(paws.characters.some((c) => c.key === 'custom-cameo'));

@@ -1,5 +1,12 @@
 import type { ProjectListEntry } from './auditionProjects.ts';
 import { createCavPilotProject, createCavTrailerProject, CAV_PILOT_PROJECT_ID, CAV_SERIES_ID, CAV_TRAILER_PROJECT_ID } from './callingAllVillains.ts';
+import {
+  createGameoversePilotProject,
+  createGameoverseTrailerProject,
+  GAMEOVERSE_PILOT_PROJECT_ID,
+  GAMEOVERSE_SERIES_ID,
+  GAMEOVERSE_TRAILER_PROJECT_ID,
+} from './gameoverse.ts';
 import { createPawsPilotProject, createPawsTrailerProject, PAWS_PILOT_PROJECT_ID, PAWS_TRAILER_PROJECT_ID } from './pawsOfPurityTrailerProject.ts';
 import type { ProjectRow } from './projectList.ts';
 import type { DubbingProject } from '../types/dubbing.ts';
@@ -41,6 +48,16 @@ export const PROJECT_FOLDERS: readonly ProjectFolderDef[] = [
     slots: [
       { projectId: CAV_TRAILER_PROJECT_ID, episodeCode: 'TRAILER', title: 'Zwiastun', hint: 'Wgraj tutaj swój MP4 zwiastuna', create: createCavTrailerProject },
       { projectId: CAV_PILOT_PROJECT_ID, episodeCode: 'S01E01', title: 'Pilot', hint: 'Wgraj tutaj swój MP4 pilota', create: createCavPilotProject },
+    ],
+  },
+  {
+    id: GAMEOVERSE_SERIES_ID,
+    title: 'Gameoverse',
+    englishTitle: 'GAMEOVERSE',
+    accentColor: '#22d3ee',
+    slots: [
+      { projectId: GAMEOVERSE_TRAILER_PROJECT_ID, episodeCode: 'TRAILER', title: 'Zwiastun', hint: 'Wgraj tutaj swój MP4 zwiastuna', create: createGameoverseTrailerProject },
+      { projectId: GAMEOVERSE_PILOT_PROJECT_ID, episodeCode: 'S01E01', title: 'Pilot', hint: 'Wgraj tutaj swój MP4 pilota', create: createGameoversePilotProject },
     ],
   },
 ];
