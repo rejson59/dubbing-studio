@@ -227,8 +227,10 @@ export default function App() {
     togglePlay,
     handleScrub,
     previewCue,
+    prepareCuePreview,
     stopPreview,
     handlePlayOriginalWindow,
+    prepareOriginalWindow,
     isRolling,
     rollPicture,
     stopRolling,
@@ -3385,9 +3387,9 @@ export default function App() {
                 if (cue) setPlayheadSec(cue.startSec);
               }}
               onToggleRecord={(cueId) => toggleRecordForCue(cueId)}
-              onPreviewCue={previewCue}
+              onPrepareCuePreview={prepareCuePreview}
               onStopPreview={stopPreview}
-              onPlayOriginalWindow={handlePlayOriginalWindow}
+              onPrepareOriginalWindow={prepareOriginalWindow}
               onUpdateCue={updateCue}
               onSelectTake={(cueId, takeId) => {
                 selectTake(cueId, takeId);
