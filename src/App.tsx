@@ -108,6 +108,7 @@ import { buildRestoredProject } from './lib/projectDiff';
 import type { ProjectAction } from './components/ProjectsView';
 import { createAuditionProject, auditionProjectId, rootAuditionId, shortAuditionLabel } from './lib/auditionProjects';
 import { matchCavFilm, CAV_SERIES_ID } from './lib/callingAllVillains';
+import { matchGameoverseFilm, GAMEOVERSE_SERIES_ID } from './lib/gameoverse';
 import { PROJECT_FOLDERS, type FolderSlot, type VideoDropDest } from './lib/projectFolders';
 import { createMeetProject, isVideoFile, matchMeetClip, meetClipOfProject, type MeetClip, titleFromFileName } from './lib/meetClips';
 import { PAWS_ROSTER } from './lib/castRoster';
@@ -1837,12 +1838,13 @@ export default function App() {
             const clip = matchMeetClip(file.name);
             const paws = matchPawsFilm(file.name);
             const cav = matchCavFilm(file.name, dest?.seriesId === CAV_SERIES_ID);
+            const gov = matchGameoverseFilm(file.name, dest?.seriesId === GAMEOVERSE_SERIES_ID);
             const slot =
               dest?.episodeCode && dest.seriesId
                 ? PROJECT_FOLDERS.find((f) => f.id === dest.seriesId)?.slots.find((s) => s.episodeCode === dest.episodeCode)
                 : undefined;
-            const known = clip ?? paws ?? cav ?? (slot ? { projectId: slot.projectId, episodeCode: slot.episodeCode, create: slot.create } : null);
-            const seriesId = clip || paws ? 'paws-of-purity' : cav ? CAV_SERIES_ID : dest?.seriesId;
+            const known = clip ?? paws ?? cav ?? gov ?? (slot ? { projectId: slot.projectId, episodeCode: slot.episodeCode, create: slot.create } : null);
+            const seriesId = clip || paws ? 'paws-of-purity' : cav ? CAV_SERIES_ID : gov ? GAMEOVERSE_SERIES_ID : dest?.seriesId;
             let base: DubbingProject | null = null;
             if (known) {
               const stored = await loadAllProjects();
@@ -1861,7 +1863,9 @@ export default function App() {
                     ? paws.create()
                     : cav
                       ? cav.create()
-                      : slot!.create();
+                      : gov
+                        ? gov.create()
+                        : slot!.create();
             }
             const video = await importVideoFile(file, null, (p) => {
               setVideoUpload({

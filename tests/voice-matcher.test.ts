@@ -8,6 +8,7 @@ import {
   extractVoiceFeatures,
 } from '../src/lib/voiceMatcher.ts';
 import {
+  GAMEOVERSE_ROSTER,
   PAWS_ROSTER,
   getCastingRosterForSeries,
 } from '../src/lib/castRoster.ts';
@@ -133,6 +134,7 @@ describe('voiceMatcher feature extraction & comparison', () => {
   it('provides the casting roster of the series and official Paws of Purity wiki portraits', () => {
     assert.equal(getCastingRosterForSeries('unknown-series').length, 0);
     assert.equal(getCastingRosterForSeries('paws-of-purity').length, PAWS_ROSTER.length);
+    assert.equal(getCastingRosterForSeries('gameoverse').length, GAMEOVERSE_ROSTER.length);
     assert.equal(inferCharacterKey('Mal'), 'malachi');
     for (const ch of PAWS_ROSTER) {
       const url = getBuiltinCharacterPortraitUrl(ch.key);

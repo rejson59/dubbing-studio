@@ -52,7 +52,7 @@ const FILMS: readonly CavFilm[] = [
  */
 export function matchCavFilm(fileName: string, inFolder = false): CavFilm | null {
   const name = fileName.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ');
-  if (/paws of purity|łapy oczyszczenia/.test(name)) return null;
+  if (/paws of purity|łapy oczyszczenia|gameoverse/.test(name)) return null;
   const named = /calling all villains|wzywam wszystkich|złoczyńc|\bcav\b/.test(name);
   if (!named && !inFolder) return null;
   if (/trailer|zwiastun/.test(name)) return FILMS[0]!;

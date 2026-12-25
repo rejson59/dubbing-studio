@@ -13,6 +13,7 @@ export interface CharacterTemplate {
 export const CASTING_SERIES_OPTIONS = [
   { id: 'paws-of-purity', label: 'Łapy Oczyszczenia (Paws of Purity)' },
   { id: 'calling-all-villains', label: 'Wzywam wszystkich złoczyńców (Calling All Villains)' },
+  { id: 'gameoverse', label: 'Gameoverse' },
 ] as const;
 
 export const PAWS_ROSTER: CharacterTemplate[] = [
@@ -161,8 +162,72 @@ export const CAV_ROSTER: CharacterTemplate[] = [
   },
 ];
 
+export const GAMEOVERSE_ROSTER: CharacterTemplate[] = [
+  {
+    key: 'kit',
+    name: 'Kit',
+    role: 'Ratuje światy gier, zanim bohater wygra',
+    color: '#fb7185',
+    avatarEmoji: '🐱',
+    voiceArchetype: 'Energiczna, nerwowa, jasny sopran',
+    auditionLinePl: 'Nie wolno mu wygrać! Jak skończy grę, ten świat wybuchnie!',
+    expectedF0Hz: [190, 280],
+  },
+  {
+    key: 'kaboodle',
+    name: 'Kaboodle',
+    role: 'Robot · kombinezon i partner Kit',
+    color: '#94a3b8',
+    avatarEmoji: '🤖',
+    voiceArchetype: 'Suchy, spokojny baryton',
+    auditionLinePl: 'Kit. Oddychaj. Najpierw wyciągamy Gobblesa, potem myślimy.',
+    expectedF0Hz: [100, 160],
+  },
+  {
+    key: 'gobbles',
+    name: 'Gobbles',
+    role: 'Learnosaurus · uratowany z własnej gry',
+    color: '#4ade80',
+    avatarEmoji: '🦖',
+    voiceArchetype: 'Ciepły, nieporadny tenor',
+    auditionLinePl: 'Ja… ja tylko chciałem ułożyć literki. Nikt nie mówił, że świat przez to zniknie.',
+    expectedF0Hz: [120, 190],
+  },
+  {
+    key: 'flappers',
+    name: 'Flappers',
+    role: 'Bohater gry · super delfin',
+    color: '#38bdf8',
+    avatarEmoji: '🐬',
+    voiceArchetype: 'Heroiczny, radosny tenor',
+    auditionLinePl: 'Zło nie ma szans, dopóki Flappers jest w grze!',
+    expectedF0Hz: [170, 240],
+  },
+  {
+    key: 'snappers',
+    name: 'Snappers',
+    role: 'Czarny charakter świata Flappersa',
+    color: '#f97316',
+    avatarEmoji: '🦈',
+    voiceArchetype: 'Chrypliwy złoczyńca, niski baryton',
+    auditionLinePl: 'Naucz mnie wygrać. Albo przynajmniej nie przegrać tak, żeby wszystko runęło.',
+    expectedF0Hz: [85, 140],
+  },
+  {
+    key: 'fold',
+    name: 'Fold',
+    role: 'Agent Syntax',
+    color: '#a78bfa',
+    avatarEmoji: '📁',
+    voiceArchetype: 'Gładki, biurowy tenor',
+    auditionLinePl: 'Świat skończony to świat uporządkowany. Dokończ grę.',
+    expectedF0Hz: [140, 200],
+  },
+];
+
 export function getCastingRosterForSeries(seriesId: string | null | undefined): CharacterTemplate[] {
   if (seriesId === 'calling-all-villains') return CAV_ROSTER;
+  if (seriesId === 'gameoverse') return GAMEOVERSE_ROSTER;
   return !seriesId || seriesId === 'paws-of-purity' ? PAWS_ROSTER : [];
 }
 
