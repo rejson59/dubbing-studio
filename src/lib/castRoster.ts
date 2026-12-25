@@ -143,11 +143,11 @@ export const CAV_ROSTER: CharacterTemplate[] = [
   {
     key: 'lady-killer',
     name: 'Lady Killer',
-    role: 'Batch Z',
+    role: 'Batch Z · milczy, mówi kliknięciami i naklejkami',
     color: '#fda4af',
     avatarEmoji: '🗡️',
-    voiceArchetype: 'Cichy, ostry alt',
-    auditionLinePl: 'Nie pytaj, skąd przychodzę. Pytaj, czy zdążysz uciec.',
+    voiceArchetype: 'Niemowa · kliknięcia, szelest, rzadki szept',
+    auditionLinePl: '… (klik, szelest naklejki. Jeśli musisz coś powiedzieć: cichy, ostry szept.)',
     expectedF0Hz: [175, 260],
   },
   {
@@ -165,8 +165,8 @@ export const CAV_ROSTER: CharacterTemplate[] = [
 export const GAMEOVERSE_ROSTER: CharacterTemplate[] = [
   {
     key: 'kit',
-    name: 'Kit',
-    role: 'Ratuje światy gier, zanim bohater wygra',
+    name: 'Kit Bodega',
+    role: 'Agentka Farcade · ratuje światy gier, zanim bohater wygra',
     color: '#fb7185',
     avatarEmoji: '🐱',
     voiceArchetype: 'Energiczna, nerwowa, jasny sopran',

@@ -103,7 +103,7 @@ describe('project pictures', () => {
     assert.deepEqual(cloud.video.thumbnails, []);
     assert.equal(cloud.video.poster, 'data:a-lot-of-detail');
     assert.deepEqual(projectPictures(cloud.video), ['data:a-lot-of-detail']);
-    assert.equal(projectPictures({ ...cloud.video, youtubeId: 'abc' }).length, 2);
+    assert.equal(projectPictures({ ...cloud.video, youtubeId: 'dQw4w9WgXcQ' }).length, 4);
     // Someone without frames does not wipe the picture out.
     assert.equal(serializeProjectForCloud(cloud).video.poster, 'data:a-lot-of-detail');
     assert.equal(mergeIncomingCloudProject({ ...p, video: { videoId: 'vid-1' } }, cloud).video.poster, 'data:a-lot-of-detail');

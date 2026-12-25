@@ -49,7 +49,7 @@ import {
 } from '../lib/stageRenderer';
 import { formatTimecode } from '../lib/timecode';
 import {
-  PAWS_OF_PURITY_YOUTUBE_PRESETS,
+  STUDIO_YOUTUBE_PRESETS,
   buildYouTubeEmbedUrl,
   createTappedCue,
   extractYouTubeVideoId,
@@ -1273,7 +1273,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
               </button>
             </div>
             <div className="mb-2.5 flex flex-wrap gap-1.5">
-              {PAWS_OF_PURITY_YOUTUBE_PRESETS.map((preset) => (
+              {STUDIO_YOUTUBE_PRESETS.map((preset) => (
                 <button
                   key={preset.id}
                   type="button"
@@ -1346,7 +1346,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                 <details className="text-sm">
                   <summary className="cursor-pointer py-1 font-medium text-[var(--text-secondary)]">Przykłady</summary>
                   <div className="flex flex-wrap justify-center gap-2 pt-2">
-                    {PAWS_OF_PURITY_YOUTUBE_PRESETS.map((preset) => (
+                    {STUDIO_YOUTUBE_PRESETS.map((preset) => (
                       <button
                         key={preset.id}
                         type="button"

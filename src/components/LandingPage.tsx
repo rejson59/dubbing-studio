@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { APP_BUILD_ID, APP_RELEASE, formatAppBuildLabel } from '../lib/appBuild';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../lib/supabaseConfig';
+import { youtubeThumbnailUrls } from '../lib/youtube';
 import { MicTestWidget } from './MicTestWidget';
 
 const DISCORD_INVITE_URL = 'https://discord.gg/qXUQcr44EN';
@@ -41,7 +42,41 @@ const PROJECTS = [
     stage: 2,
     note: 'Startujemy od polskiego dubbingu zwiastuna, a równolegle szlifujemy pełny skrypt pilota (Paws of Purity) i kompletujemy obsadę.',
   },
+  {
+    id: 'calling-all-villains',
+    title: 'Wzywam wszystkich złoczyńców — Pilot',
+    status: 'Nowy serial · Casting',
+    youtubeId: '3AFJtcP2cp0',
+    roles: ['Mr. Puzzles', 'Mr. WPNZ', 'The Pink Thing', 'Lord General', 'Lady Killer', 'The Big Bad'],
+    stage: 2,
+    note: 'ZAMination / Glitch. Zwiastun i pilot jako puste sloty pod własny MP4 — obsada Batch Z już jest.',
+  },
+  {
+    id: 'gameoverse',
+    title: 'Gameoverse — Zwiastun i Pilot',
+    status: 'Nowy serial · Casting',
+    youtubeId: 'V2Gx9icNQiA',
+    roles: ['Kit Bodega', 'Kaboodle', 'Gobbles', 'Flappers', 'Snappers', 'Fold'],
+    stage: 2,
+    note: 'Glitch / RubberRoss. Oficjalny zwiastun na YouTube, pilot pod własny MP4, obsada Farcade gotowa.',
+  },
 ] as const;
+
+const OfficialYtThumb: React.FC<{ videoId: string; className?: string }> = ({ videoId, className }) => {
+  const urls = youtubeThumbnailUrls(videoId);
+  const [index, setIndex] = useState(0);
+  const src = urls[index];
+  if (!src) return null;
+  return (
+    <img
+      src={src}
+      alt=""
+      loading="lazy"
+      onError={() => setIndex((i) => i + 1)}
+      className={className}
+    />
+  );
+};
 
 /** Stages shown on the project cards; `stage` above is the number of the current one. */
 const STAGES = ['Plany', 'Casting', 'Nagrania', 'Montaż', 'Premiera'] as const;
@@ -462,13 +497,8 @@ export const LandingPage: React.FC = () => {
                       rel="noreferrer"
                       className="group relative block aspect-video overflow-hidden bg-black md:aspect-auto md:min-h-80"
                     >
-                      <img
-                        src={`https://i.ytimg.com/vi/${proj.youtubeId}/hqdefault.jpg`}
-                        alt=""
-                        loading="lazy"
-                        onError={(e) => {
-                          e.currentTarget.style.display = 'none';
-                        }}
+                      <OfficialYtThumb
+                        videoId={proj.youtubeId}
                         className="absolute inset-0 h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
                       />
                       <span className="absolute bottom-3 left-3 inline-flex items-center gap-2 rounded-full bg-black/80 px-3 py-1.5 text-sm font-semibold text-white">

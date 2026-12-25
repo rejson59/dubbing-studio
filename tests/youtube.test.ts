@@ -2,9 +2,13 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  CAV_YOUTUBE_PRESETS,
+  GAMEOVERSE_YOUTUBE_PRESETS,
   PAWS_OF_PURITY_YOUTUBE_PRESETS,
+  STUDIO_YOUTUBE_PRESETS,
   buildYouTubeEmbedUrl,
   extractYouTubeVideoId,
+  youtubeThumbnailUrls,
 } from '../src/lib/youtube.ts';
 import { SERIES_CATALOG, createEpisodeTemplateProject } from '../src/lib/seriesCatalog.ts';
 import { CASTING_SERIES_OPTIONS } from '../src/lib/castRoster.ts';
@@ -43,5 +47,15 @@ describe('YouTube muted trailer & Paws of Purity priority', () => {
     const tpl = createEpisodeTemplateProject(paws, trailerSeason!, trailer!);
     assert.equal(tpl.video.youtubeId, 'utFLIzgzaZo');
     assert.equal(tpl.video.youtubeMuted, true);
+  });
+
+  it('lists official YouTube thumbs (maxres first) and presets for every series', () => {
+    const urls = youtubeThumbnailUrls('V2Gx9icNQiA');
+    assert.equal(urls[0], 'https://i.ytimg.com/vi/V2Gx9icNQiA/maxresdefault.jpg');
+    assert.ok(urls.some((u) => u.endsWith('/hqdefault.jpg')));
+    assert.deepEqual(youtubeThumbnailUrls('nope'), []);
+    assert.ok(CAV_YOUTUBE_PRESETS.some((p) => p.id === '3AFJtcP2cp0'));
+    assert.ok(GAMEOVERSE_YOUTUBE_PRESETS.some((p) => p.id === 'V2Gx9icNQiA'));
+    assert.ok(STUDIO_YOUTUBE_PRESETS.length > PAWS_OF_PURITY_YOUTUBE_PRESETS.length);
   });
 });

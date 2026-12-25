@@ -64,7 +64,46 @@ export const PAWS_OF_PURITY_YOUTUBE_PRESETS: YouTubePreset[] = [
   },
 ];
 
+export const CAV_YOUTUBE_PRESETS: YouTubePreset[] = [
+  {
+    id: '3AFJtcP2cp0',
+    label: 'Wzywam wszystkich złoczyńców — Pilot (~31 min)',
+    shortLabel: 'CAV Pilot',
+    episodeCode: 'S01E01',
+  },
+];
+
+export const GAMEOVERSE_YOUTUBE_PRESETS: YouTubePreset[] = [
+  {
+    id: 'V2Gx9icNQiA',
+    label: 'Gameoverse — Oficjalny zwiastun',
+    shortLabel: 'Gameoverse YT',
+    episodeCode: 'TRAILER',
+  },
+];
+
+/** Presets shown when attaching a muted YouTube preview in the studio. */
+export const STUDIO_YOUTUBE_PRESETS: YouTubePreset[] = [
+  ...PAWS_OF_PURITY_YOUTUBE_PRESETS,
+  ...CAV_YOUTUBE_PRESETS,
+  ...GAMEOVERSE_YOUTUBE_PRESETS,
+];
+
 const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+
+/**
+ * Official YouTube custom thumbnail first (maxres), then smaller fallbacks.
+ * `maxresdefault` 404s when the uploader never set a HD thumb — the UI tries the next URL.
+ */
+export function youtubeThumbnailUrls(videoId: string): string[] {
+  const id = videoId.trim();
+  if (!VIDEO_ID_RE.test(id)) return [];
+  return [
+    `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`,
+    `https://i.ytimg.com/vi/${id}/sddefault.jpg`,
+    `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+  ];
+}
 
 /**
  * Extracts an 11-character YouTube video ID from standard watch, youtu.be, shorts,

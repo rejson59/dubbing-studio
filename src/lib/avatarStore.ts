@@ -18,6 +18,18 @@ const NAME_TO_KEY_ALIASES: Record<string, string> = {
   'pan howl (mr. howl)': 'mr-howl',
   'pan howl': 'mr-howl',
   'howl': 'mr-howl',
+  'mr. puzzles': 'puzzles',
+  'mr puzzles': 'puzzles',
+  'puzzles': 'puzzles',
+  'mr. wpnz': 'wpnz',
+  'mr wpnz': 'wpnz',
+  'wpnz': 'wpnz',
+  'the pink thing': 'pink-thing',
+  'pink thing': 'pink-thing',
+  'the big bad': 'big-bad',
+  'big bad': 'big-bad',
+  'kit bodega': 'kit',
+  'kit': 'kit',
 };
 
 export function inferCharacterKey(nameOrKey: string | null | undefined): string {
@@ -34,11 +46,11 @@ export function inferCharacterKey(nameOrKey: string | null | undefined): string 
 }
 
 /**
- * Official character portrait thumbnails sourced from Paws of Purity Wiki &
- * The Dubbing Database (Fandom). Loaded remotely with `referrerPolicy="no-referrer"`
- * and graceful fallback to Haraka Noir monograms if offline/blocked.
+ * Official character portrait thumbnails sourced from series wikis (Fandom).
+ * Loaded remotely with `referrerPolicy="no-referrer"` and graceful fallback
+ * to Haraka Noir monograms if offline/blocked.
  */
-const PAWS_WIKI_PORTRAITS: Record<string, string> = {
+const WIKI_PORTRAITS: Record<string, string> = {
   mylo: 'https://static.wikia.nocookie.net/paws-of-purity/images/d/da/Mylo_cropped.png/revision/latest/scale-to-width-down/512?cb=20261018183249',
   sox: 'https://static.wikia.nocookie.net/international-entertainment-project/images/3/3a/Sox_%28Paws_of_Purity%29.jpg/revision/latest/scale-to-width-down/512?cb=20261109214640',
   ivy: 'https://static.wikia.nocookie.net/paws-of-purity/images/4/4d/Ivy_trailer-cropped.png/revision/latest/scale-to-width-down/512?cb=20260903002328',
@@ -47,12 +59,24 @@ const PAWS_WIKI_PORTRAITS: Record<string, string> = {
   sonya: 'https://static.wikia.nocookie.net/paws-of-purity/images/b/b3/Sonya_trailer.png/revision/latest/scale-to-width-down/512?cb=20261102202959',
   rico: 'https://static.wikia.nocookie.net/paws-of-purity/images/6/61/Meet-rico-cropped.png/revision/latest/scale-to-width-down/512?cb=20261117063112',
   'mr-howl': 'https://static.wikia.nocookie.net/paws-of-purity/images/2/20/Meet_mal_headphone_announcement.png/revision/latest/scale-to-width-down/512?cb=20261111114721',
+  puzzles: 'https://static.wikia.nocookie.net/calling-all-villains/images/7/76/Calling_All_Villains_Mr._Puzzles_Render.webp/revision/latest/scale-to-width-down/512?cb=20260328214000',
+  wpnz: 'https://static.wikia.nocookie.net/calling-all-villains/images/5/53/Mr-WPNZ.webp/revision/latest/scale-to-width-down/512?cb=20261025203631',
+  'pink-thing': 'https://static.wikia.nocookie.net/calling-all-villains/images/c/ce/The-Pink-Thing.webp/revision/latest/scale-to-width-down/512?cb=20261018185516',
+  'lord-general': 'https://static.wikia.nocookie.net/calling-all-villains/images/c/cc/Lord-General.webp/revision/latest/scale-to-width-down/512?cb=20261018182826',
+  'lady-killer': 'https://static.wikia.nocookie.net/calling-all-villains/images/1/1e/Lady-Killer.webp/revision/latest/scale-to-width-down/512?cb=20261020150313',
+  'big-bad': 'https://static.wikia.nocookie.net/calling-all-villains/images/8/8d/The_Big_Bad_Official_Render.webp/revision/latest/scale-to-width-down/512?cb=20261031184815',
+  kit: 'https://static.wikia.nocookie.net/glitchproductions/images/3/39/KitRender_transparent_background.webp/revision/latest/scale-to-width-down/512?cb=20260521094732',
+  kaboodle: 'https://static.wikia.nocookie.net/gameoverse/images/3/35/Kaboodle_Title.png/revision/latest/scale-to-width-down/512?cb=20261025181001',
+  gobbles: 'https://static.wikia.nocookie.net/gameoverse/images/4/45/Gobbles_Title.png/revision/latest/scale-to-width-down/512?cb=20261025181028',
+  flappers: 'https://static.wikia.nocookie.net/gameoverse/images/1/1a/Flappers_Title.png/revision/latest/scale-to-width-down/512?cb=20261025181432',
+  snappers: 'https://static.wikia.nocookie.net/gameoverse/images/1/17/New_Snappers.png/revision/latest/scale-to-width-down/512?cb=20260704010746',
+  fold: 'https://static.wikia.nocookie.net/gameoverse/images/9/96/FoldDesign.webp/revision/latest/scale-to-width-down/512?cb=20260822160351',
 };
 
 export function getBuiltinCharacterPortraitUrl(keyOrName: string | null | undefined): string | undefined {
   const key = inferCharacterKey(keyOrName);
   if (!key) return undefined;
-  return PAWS_WIKI_PORTRAITS[key];
+  return WIKI_PORTRAITS[key];
 }
 
 export function loadCustomAvatarMap(): Record<string, string> {
