@@ -170,6 +170,10 @@ export interface DubbingProject {
   seasonNumber?: number;
   episodeCode?: string;
   episodeTitle?: string;
+  /** Shared Meet/clip this personal take belongs to (`paws-of-purity-meet-ivy-pl`). */
+  auditionOf?: string;
+  /** Who recorded this take, shown in the ranking. */
+  auditionBy?: string;
   fps: 24 | 25 | 30 | 60;
   aspectRatio: AspectRatio;
   durationSec: number;      // Total project duration (auto-extends to fit video/cues)

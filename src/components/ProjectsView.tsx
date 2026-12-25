@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Copy, Download, Film, History, Loader2, MoreHorizontal, Pencil, Plus, Search, Share2, Trash2, Upload } from 'lucide-react';
+import { Copy, Download, Film, History, Loader2, Mic, MoreHorizontal, Pencil, Plus, Search, Share2, Trash2, Trophy, Upload } from 'lucide-react';
+import { arrangeProjectList, auditionProjectId, entryMatchesQuery, type RankedAudition } from '../lib/auditionProjects';
 import { cleanupOrphanedMedia, formatBytes, inspectOrphanedMedia } from '../lib/audioStore';
 import type { RoomProjectSummary } from '../lib/collabClient';
 import { PLURAL, withCountPl } from '../lib/pluralizePl';
 import { buildProjectRows, type ProjectRow } from '../lib/projectList';
 import { projectPictures } from '../lib/projectPicture';
 import type { VideoUploadJob } from '../lib/videoImport';
-import type { DubbingProject } from '../types/dubbing';
+import type { DubbingProject, VoiceSampleRecord } from '../types/dubbing';
 import { YouTubeImportCard, type YouTubeImportCardProps } from './YouTubeImportCard';
 
 export type ProjectAction = 'open' | 'duplicate' | 'backup' | 'history' | 'share' | 'delete';
@@ -28,12 +29,22 @@ interface ProjectsViewProps {
   onMediaCleaned: () => void;
   /** Pictures of a project that is only in the room. */
   loadPictures: (id: string) => Promise<string[]>;
+  actorName: string;
+  samples: VoiceSampleRecord[];
+  onStartAudition: (row: ProjectRow) => Promise<void>;
 }
 
 const primary =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--accent)] px-5 text-sm font-semibold text-white hover:bg-[var(--accent-hover)] disabled:opacity-50';
 const secondary =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-overlay/15 bg-[var(--bg-card)] px-4 text-sm font-semibold text-[var(--text-primary)] hover:border-overlay/30';
+
+function scoreColor(pct: number): string {
+  if (pct >= 70) return '#38d9a9';
+  if (pct >= 55) return '#f4f4f5';
+  if (pct >= 40) return '#ffa94d';
+  return '#ff5b7f';
+}
 
 const Thumbnail: React.FC<{ row: ProjectRow; loadPictures: ProjectsViewProps['loadPictures'] }> = ({ row, loadPictures }) => {
   const [fromRoom, setFromRoom] = useState<string[]>([]);
@@ -64,10 +75,11 @@ const ProjectItem: React.FC<{
   row: ProjectRow;
   current: boolean;
   inRoom: boolean;
+  nested?: boolean;
   onAction: ProjectsViewProps['onAction'];
   onRename: ProjectsViewProps['onRename'];
   loadPictures: ProjectsViewProps['loadPictures'];
-}> = ({ row, current, inRoom, onAction, onRename, loadPictures }) => {
+}> = ({ row, current, inRoom, nested = false, onAction, onRename, loadPictures }) => {
   const [mode, setMode] = useState<'idle' | 'menu' | 'rename' | 'delete'>('idle');
   const [busy, setBusy] = useState(false);
   const [title, setTitle] = useState(row.title);
@@ -101,8 +113,9 @@ const ProjectItem: React.FC<{
     ['Usuń', Trash2, () => setMode('delete')],
   ];
 
+  const Frame = nested ? 'div' : 'li';
   return (
-    <li className={`relative rounded-2xl border ${current ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-transparent bg-[var(--bg-panel)]'}`}>
+    <Frame className={`relative rounded-2xl border ${current ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : nested ? 'border-transparent' : 'border-transparent bg-[var(--bg-panel)]'}`}>
       {mode === 'rename' ? (
         <form
           className="flex flex-wrap items-center gap-2 p-4"
@@ -176,6 +189,98 @@ const ProjectItem: React.FC<{
           </div>
         </div>
       )}
+    </Frame>
+  );
+};
+
+const AttemptRow: React.FC<{
+  attempt: RankedAudition;
+  current: boolean;
+  mine: boolean;
+  onOpen: () => void;
+}> = ({ attempt, current, mine, onOpen }) => (
+  <li>
+    <button
+      type="button"
+      onClick={onOpen}
+      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-overlay/[0.06] ${
+        current ? 'bg-[var(--accent-soft)]' : ''
+      }`}
+    >
+      <span className="w-6 shrink-0 text-center text-sm font-bold text-[var(--text-secondary)]">
+        {attempt.place === 1 ? <Trophy className="mx-auto h-4 w-4 text-amber-300" /> : attempt.place}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline gap-2">
+          <span className="truncate text-sm font-semibold text-[var(--text-primary)]">{attempt.actorName}</span>
+          {mine && <span className="text-[11px] text-[var(--accent-text)]">Ty</span>}
+        </span>
+        <span className="mt-0.5 block text-[11px] text-[var(--text-secondary)]">
+          {attempt.voicePct == null
+            ? `Nagrane ${attempt.recorded} z ${attempt.total} · dodaj próbkę w Castingu, żeby porównać głos`
+            : `Głos ${attempt.voicePct}% · nagrane ${attempt.recorded} z ${attempt.total}`}
+        </span>
+        <span aria-hidden="true" className="relative mt-1.5 block h-1.5 max-w-xs overflow-hidden rounded-full bg-overlay/10">
+          <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${attempt.overall}%`, backgroundColor: scoreColor(attempt.overall) }} />
+        </span>
+      </span>
+      <span className="shrink-0 text-sm font-bold tabular-nums" style={{ color: scoreColor(attempt.overall) }}>
+        {attempt.overall}%
+      </span>
+    </button>
+  </li>
+);
+
+const AuditionBoardCard: React.FC<{
+  parent: ProjectRow;
+  attempts: RankedAudition[];
+  currentId: string;
+  actorName: string;
+  inRoom: boolean;
+  onAction: ProjectsViewProps['onAction'];
+  onRename: ProjectsViewProps['onRename'];
+  loadPictures: ProjectsViewProps['loadPictures'];
+  onStartAudition: ProjectsViewProps['onStartAudition'];
+}> = ({ parent, attempts, currentId, actorName, inRoom, onAction, onRename, loadPictures, onStartAudition }) => {
+  const [busy, setBusy] = useState(false);
+  const mineId = actorName.trim() ? auditionProjectId(parent.id, actorName) : '';
+  const best = attempts[0];
+  const start = () => {
+    setBusy(true);
+    void onStartAudition(parent).finally(() => setBusy(false));
+  };
+  return (
+    <li className="rounded-2xl border border-overlay/10 bg-[var(--bg-panel)]">
+      <ProjectItem nested row={parent} current={parent.id === currentId} inRoom={inRoom} onAction={onAction} onRename={onRename} loadPictures={loadPictures} />
+      <div className="border-t border-overlay/10 px-3 pt-3 pb-3 sm:px-4">
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <p className="mr-auto text-[12px] text-[var(--text-secondary)]">
+            {attempts.length > 0 ? withCountPl(attempts.length, PLURAL.proba) : 'Próby dubbingu'}
+            {best ? ` · najlepsza: ${best.actorName} ${best.overall}%` : ' · każda osoba nagrywa swoją wersję'}
+          </p>
+          <button type="button" className={secondary} disabled={busy} onClick={start}>
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mic className="h-4 w-4" />}
+            {mineId && attempts.some((a) => a.row.id === mineId) ? 'Twoja próba' : 'Zrób swoją próbę'}
+          </button>
+        </div>
+        {attempts.length > 0 ? (
+          <ol className="grid gap-0.5">
+            {attempts.map((attempt) => (
+              <AttemptRow
+                key={attempt.row.id}
+                attempt={attempt}
+                current={attempt.row.id === currentId}
+                mine={attempt.row.id === mineId}
+                onOpen={() => void onAction('open', attempt.row)}
+              />
+            ))}
+          </ol>
+        ) : (
+          <p className="px-1 pb-1 text-[12px] text-[var(--text-muted)]">
+            Wynik w procentach: jak blisko oryginału jest głos (Casting) i ile kwestii nagrano.
+          </p>
+        )}
+      </div>
     </li>
   );
 };
@@ -196,6 +301,9 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   onRename,
   onMediaCleaned,
   loadPictures,
+  actorName,
+  samples,
+  onStartAudition,
 }) => {
   const [query, setQuery] = useState('');
   const [dragOver, setDragOver] = useState(false);
@@ -203,8 +311,9 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   const videoInput = useRef<HTMLInputElement | null>(null);
   const backupInput = useRef<HTMLInputElement | null>(null);
   const rows = useMemo(() => buildProjectRows(projects, roomProjects, currentProject), [projects, roomProjects, currentProject]);
+  const entries = useMemo(() => arrangeProjectList(rows, samples), [rows, samples]);
   const needle = query.trim().toLocaleLowerCase('pl-PL');
-  const visible = rows.filter((r) => r.title.toLocaleLowerCase('pl-PL').includes(needle));
+  const visible = entries.filter((entry) => entryMatchesQuery(entry, needle));
 
   useEffect(() => {
     let alive = true;
@@ -288,7 +397,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
           <p role="status" className="max-w-md text-sm text-[var(--text-secondary)]">
             {upload
               ? `${upload.stage}${upload.percent != null ? ` (${upload.percent}%)` : ''} · ${upload.name}`
-              : 'Zaznacz kilka plików naraz, każdy będzie osobnym projektem. Pliki „Meet Ivy”, „Meet Mal” itd. dostaną od razu obsadę.'}
+              : 'Zaznacz kilka plików naraz, każdy będzie osobnym projektem. Pliki „Meet Ivy”, „Meet Mal” itd. dostaną obsadę. W pokoju każda osoba może nagrać własną próbę — ranking w procentach jest przy filmie.'}
           </p>
         </section>
 
@@ -307,9 +416,32 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
 
         {visible.length > 0 ? (
           <ul aria-label="Lista projektów" className="grid gap-2">
-            {visible.map((row) => (
-              <ProjectItem key={row.id} row={row} current={row.id === currentProject.id} inRoom={inRoom} onAction={onAction} onRename={onRename} loadPictures={loadPictures} />
-            ))}
+            {visible.map((entry) =>
+              entry.type === 'auditions' ? (
+                <AuditionBoardCard
+                  key={entry.board.parent.id}
+                  parent={entry.board.parent}
+                  attempts={entry.board.attempts}
+                  currentId={currentProject.id}
+                  actorName={actorName}
+                  inRoom={inRoom}
+                  onAction={onAction}
+                  onRename={onRename}
+                  loadPictures={loadPictures}
+                  onStartAudition={onStartAudition}
+                />
+              ) : (
+                <ProjectItem
+                  key={entry.row.id}
+                  row={entry.row}
+                  current={entry.row.id === currentProject.id}
+                  inRoom={inRoom}
+                  onAction={onAction}
+                  onRename={onRename}
+                  loadPictures={loadPictures}
+                />
+              )
+            )}
           </ul>
         ) : (
           <p className="py-6 text-center text-sm text-[var(--text-secondary)]">

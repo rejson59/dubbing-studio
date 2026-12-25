@@ -106,7 +106,8 @@ import {
 import type { ActiveMicSession } from './lib/micRecorder';
 import { buildRestoredProject } from './lib/projectDiff';
 import type { ProjectAction } from './components/ProjectsView';
-import { createMeetProject, isVideoFile, matchMeetClip, type MeetClip, titleFromFileName } from './lib/meetClips';
+import { createAuditionProject, auditionProjectId, rootAuditionId, shortAuditionLabel } from './lib/auditionProjects';
+import { createMeetProject, isVideoFile, matchMeetClip, meetClipOfProject, type MeetClip, titleFromFileName } from './lib/meetClips';
 import { PAWS_ROSTER } from './lib/castRoster';
 import { exportProjectArchive, importProjectArchive } from './lib/projectArchive';
 import type { ProjectRow } from './lib/projectList';
@@ -2050,6 +2051,43 @@ export default function App() {
     [projects, forgetProject, openProject, loadLatestProject, syncRoomMediaNow, syncNow, refreshRoomLists, downloadSingleRoomAudio, notify]
   );
 
+  const handleStartAudition = useCallback(
+    async (row: ProjectRow) => {
+      const name = (collabSessionRef.current?.nickname || loadSavedNickname() || 'Ja').trim();
+      try {
+        const latest = await loadLatestProject(row.id);
+        const rootId = latest.auditionOf ?? rootAuditionId(latest.id);
+        const source = rootId === latest.id ? latest : await loadLatestProject(rootId).catch(() => latest);
+        const id = auditionProjectId(source.id, name);
+        const existing = findLocalProject(id);
+        if (existing) {
+          if (openProject(existing, { view: 'booth' })) notify(`Twoja próba „${existing.title}”.`, 'ok');
+          return;
+        }
+        const session = collabSessionRef.current;
+        if (session) {
+          const fromRoom = await fetchRoomProject(session, id).catch(() => null);
+          if (fromRoom?.project) {
+            if (openProject(fromRoom.project, { view: 'booth' })) notify(`Twoja próba „${fromRoom.project.title}”.`, 'ok');
+            return;
+          }
+        }
+        const created = createAuditionProject(source, name);
+        await saveProject(created);
+        if (!openProject(created, { view: 'booth' })) return;
+        if (session) {
+          if (!(await syncNow(created))) notify('Próba jest u Ciebie. Wyślę ją ekipie, gdy będzie połączenie.', 'info');
+          else await refreshRoomLists();
+        }
+        const label = shortAuditionLabel(meetClipOfProject(source), source.title);
+        notify(`To Twoja próba „${label}”. Ranking z innymi osobami jest w Projektach.`, 'ok');
+      } catch (e) {
+        notify(e instanceof Error ? e.message : 'Nie udało się otworzyć próby.', 'warn');
+      }
+    },
+    [findLocalProject, loadLatestProject, openProject, syncNow, refreshRoomLists, notify]
+  );
+
   useEffect(() => {
     if (view === 'projects' && gateState === 'verified') void refreshRoomLists();
   }, [view, gateState, refreshRoomLists]);
@@ -3588,6 +3626,9 @@ export default function App() {
               onImportBackup={(file) => void handleImportBackup(file)}
               onAction={handleProjectAction}
               loadPictures={loadRoomPictures}
+              actorName={collabSession?.nickname || loadSavedNickname() || 'Ja'}
+              samples={voiceSamples}
+              onStartAudition={handleStartAudition}
               onRename={async (row, title) => {
                 try {
                   await changeProject(await loadLatestProject(row.id), (p) => ({ ...p, title }));

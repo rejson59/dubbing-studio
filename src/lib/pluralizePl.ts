@@ -25,6 +25,7 @@ export const PLURAL = {
   postac: { one: 'postać', few: 'postacie', many: 'postaci' },
   efekt: { one: 'efekt', few: 'efekty', many: 'efektów' },
   projekt: { one: 'projekt', few: 'projekty', many: 'projektów' },
+  proba: { one: 'próba', few: 'próby', many: 'prób' },
   uwaga: { one: 'uwaga', few: 'uwagi', many: 'uwag' },
   znacznik: { one: 'znacznik', few: 'znaczniki', many: 'znaczników' },
   migawka: { one: 'migawka', few: 'migawki', many: 'migawek' },
