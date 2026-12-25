@@ -952,6 +952,14 @@ export const BoothView: React.FC<BoothViewProps> = ({
                       <span className="font-mono-tabular text-[var(--text-primary)]">
                         Dubel: <strong>{effDur.toFixed(2)}s</strong> / okno: <strong>{activeCue.durationSec.toFixed(2)}s</strong>
                       </span>
+                      {Math.abs(activeCue.clipGain - 1) > 0.05 && (
+                        <span
+                          className="rounded-full bg-[var(--accent)]/15 px-2 py-0.5 text-[12px] font-bold text-[var(--accent-text)]"
+                          title="Głośność dubla jest ustawiana do kwestii w filmie"
+                        >
+                          głośność jak oryginał {Math.round(activeCue.clipGain * 100)}%
+                        </span>
+                      )}
                       <span
                         className={`rounded-full px-2 py-0.5 text-[12px] font-bold ${
                           Math.abs(diffSec) <= 0.28

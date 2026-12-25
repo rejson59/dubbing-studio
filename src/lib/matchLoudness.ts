@@ -1,9 +1,17 @@
 /** Match a take to the original line: turn it up when it is quiet, down when it is shouting. */
 
+import { kWeight } from './loudness.ts';
+
 export const MATCH_GAIN_MAX = 4;
-export const MATCH_GAIN_MIN = 0.2;
-/** −17 dBFS. A close mic that peaks at −11 dB is about twice as loud as a film line. */
+/** Close-mic ADR is often 10× the film. 0.2 left it shouting. */
+export const MATCH_GAIN_MIN = 0.05;
+/** −17 dBFS. Extra peak ceiling when the original cannot be read. */
 export const DIALOGUE_PEAK = 0.141;
+/**
+ * −26 dBFS. Typical mixed film dialogue (not a close mic).
+ * Laptop AGC keeps the peak modest while RMS stays hot — a peak-only cap then does nothing.
+ */
+export const DIALOGUE_SPEECH_RMS = 0.05;
 
 export function rmsOf(samples: ArrayLike<number>, from = 0, to = samples.length): number {
   const start = Math.max(0, Math.floor(from));
@@ -54,18 +62,62 @@ export function speechRms(samples: ArrayLike<number>, sampleRate = 48000, from =
   return n > 0 ? Math.sqrt(sum / n) : rmsOf(samples, start, end);
 }
 
+function copySlice(samples: ArrayLike<number>, start: number, end: number): Float32Array {
+  const n = Math.max(0, end - start);
+  const out = new Float32Array(n);
+  if (samples instanceof Float32Array) {
+    out.set(samples.subarray(start, end));
+    return out;
+  }
+  for (let i = 0; i < n; i += 1) out[i] = Number(samples[start + i] ?? 0);
+  return out;
+}
+
+/**
+ * How loud the voice *sounds*: K-weighted (ITU-R BS.1770) speech RMS.
+ * A close mic has more presence than a film line at the same raw RMS, so matching
+ * raw RMS still left the dub shouting over Mal.
+ */
+export function speechLevel(samples: ArrayLike<number>, sampleRate = 48000, from = 0, to = samples.length): number {
+  const start = Math.max(0, Math.floor(from));
+  const end = Math.min(samples.length, Math.floor(to));
+  if (end - start < 8) return 0;
+  return speechRms(kWeight(copySlice(samples, start, end), sampleRate), sampleRate);
+}
+
+export function mixDown(channels: ArrayLike<number>[], from = 0, to?: number): Float32Array {
+  if (channels.length === 0) return new Float32Array(0);
+  const len = channels[0]?.length ?? 0;
+  const start = Math.max(0, Math.floor(from));
+  const end = Math.min(len, Math.floor(to ?? len));
+  const n = Math.max(0, end - start);
+  const out = new Float32Array(n);
+  const chs = channels.length;
+  for (let c = 0; c < chs; c += 1) {
+    const ch = channels[c];
+    if (!ch) continue;
+    for (let i = 0; i < n; i += 1) out[i] += Number(ch[start + i] ?? 0) / chs;
+  }
+  return out;
+}
+
 /**
  * Gain that makes the take as loud as the original voice.
  * Quiet takes are turned up (without clipping the peak). Loud close-mic takes are turned down.
- * When the original cannot be read, a close mic is still limited to film-dialogue peak.
+ * When the original cannot be read, a close mic is limited to mixed-film dialogue, not just peak.
  */
 export function matchClipGain(takeRms: number, origRms: number, takePeak: number): number {
   if (!(takeRms > 1e-5)) return 1;
+  const hasOrig = origRms > 1e-5;
+  const target = hasOrig ? origRms : DIALOGUE_SPEECH_RMS;
   let gain = 1;
-  if (origRms > 1e-5) {
-    if (takeRms < origRms * 0.89 || takeRms > origRms * 1.12) gain = origRms / takeRms;
-  } else if (takePeak > DIALOGUE_PEAK) {
-    gain = DIALOGUE_PEAK / takePeak;
+  if (hasOrig) {
+    if (takeRms < target * 0.89 || takeRms > target * 1.12) gain = target / takeRms;
+  } else if (takeRms > target) {
+    gain = target / takeRms;
+  }
+  if (!hasOrig && takePeak > DIALOGUE_PEAK) {
+    gain = Math.min(gain, DIALOGUE_PEAK / takePeak);
   }
   if (gain > 1 && takePeak > 1e-5) gain = Math.min(gain, 0.95 / takePeak);
   gain = Math.min(MATCH_GAIN_MAX, Math.max(MATCH_GAIN_MIN, gain));

@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { capClipGain, matchClipGain, peakOf, rmsOf, speechRms } from '../src/lib/matchLoudness.ts';
+import {
+  capClipGain,
+  DIALOGUE_SPEECH_RMS,
+  matchClipGain,
+  mixDown,
+  peakOf,
+  rmsOf,
+  speechLevel,
+  speechRms,
+} from '../src/lib/matchLoudness.ts';
 
 describe('matching a take to the original', () => {
   it('measures rms and peak of a slice', () => {
@@ -33,11 +42,19 @@ describe('matching a take to the original', () => {
     assert.equal(capClipGain(2, 0.05, 0.1, 0.2), 2);
   });
 
-  it('turns a close-mic take down even when the original cannot be read', () => {
-    const gain = matchClipGain(0.2, 0, 0.282);
-    assert.ok(gain < 0.55);
-    assert.ok(gain > 0.45);
+  it('turns a compressed close-mic down even when the peak looks modest', () => {
+    // AGC: RMS of film dialogue, peak under −17 dBFS — a peak-only cap would leave gain=1.
+    const gain = matchClipGain(0.18, 0, 0.12);
+    assert.ok(gain < 0.35);
+    assert.ok(gain > 0.2);
+    assert.ok(Math.abs(gain - DIALOGUE_SPEECH_RMS / 0.18) < 0.02);
     assert.equal(matchClipGain(0.04, 0, 0.08), 1);
+  });
+
+  it('can turn a take much quieter than 20% when the film line is a whisper', () => {
+    const gain = matchClipGain(0.25, 0.02, 0.6);
+    assert.ok(gain <= 0.09);
+    assert.ok(gain >= 0.05);
   });
 
   it('measures speech and ignores a quiet room around it', () => {
@@ -48,5 +65,30 @@ describe('matching a take to the original', () => {
     const onlyVoice = rmsOf(samples, 400, 700);
     assert.ok(Math.abs(spoken - onlyVoice) < 0.05);
     assert.ok(spoken > rmsOf(samples) * 1.4);
+  });
+
+  it('mixes channels before measuring the original line', () => {
+    const left = Float32Array.from({ length: 8 }, () => 0.4);
+    const right = Float32Array.from({ length: 8 }, () => -0.2);
+    const mono = mixDown([left, right]);
+    assert.equal(mono.length, 8);
+    assert.ok(Math.abs(mono[0] - 0.1) < 1e-6);
+  });
+
+  it('treats a bright close mic as louder than a dull film line at the same raw rms', () => {
+    const rate = 48000;
+    const n = rate;
+    const dull = new Float32Array(n);
+    const bright = new Float32Array(n);
+    for (let i = 0; i < n; i += 1) {
+      const t = i / rate;
+      dull[i] = 0.2 * Math.sin(2 * Math.PI * 220 * t);
+      bright[i] = 0.2 * Math.sin(2 * Math.PI * 2500 * t);
+    }
+    const dullLevel = speechLevel(dull, rate);
+    const brightLevel = speechLevel(bright, rate);
+    assert.ok(brightLevel > dullLevel * 1.15);
+    const gain = matchClipGain(brightLevel, dullLevel, 0.2);
+    assert.ok(gain < 0.9);
   });
 });

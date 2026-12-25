@@ -9,7 +9,7 @@ import { loadMediaBlob } from './audioStore.ts';
 import { backgroundIdOf, replacedInterval, voicelessCurve, type Interval } from './backgroundTrack.ts';
 import { mixMusicIntoChannels, type SpeechInterval } from './ducking.ts';
 import { measurePeakDb, normalizeLoudnessInPlace, type LoudnessResult } from './loudness.ts';
-import { capClipGain, peakOf, speechRms } from './matchLoudness.ts';
+import { capClipGain, mixDown, peakOf, speechLevel } from './matchLoudness.ts';
 import { calcProjectTotalDuration, placeTakes } from './timecode.ts';
 
 let sharedCtx: AudioContext | null = null;
@@ -352,7 +352,7 @@ export function cutTake(
     for (let i = 0; i < sliced.length; i += 1) mono[i] += ch[i] / sliced.numberOfChannels;
   }
   const faded = removeDcAndFade(mono, sliced.sampleRate, cue.fadeInSec, cue.fadeOutSec);
-  const gain = capClipGain(cue.clipGain, speechRms(faded, sliced.sampleRate), origRms ?? 0, peakOf(faded));
+  const gain = capClipGain(cue.clipGain, speechLevel(faded, sliced.sampleRate), origRms ?? 0, peakOf(faded));
   const out = createPcmAudioBuffer(1, faded.length, sliced.sampleRate);
   out.copyToChannel(faded.map((v) => Math.max(-0.98, Math.min(0.98, v * gain))), 0);
   return out;
@@ -673,6 +673,16 @@ export function clearAllAudioCaches() {
   decodedMediaCache.clear();
 }
 
+/** How loud the original voice is on this line (K-weighted speech, all channels). */
+export function lineSpeechLevel(buffer: AudioBuffer, startSec: number, durationSec: number): number {
+  const pad = Math.round(0.05 * buffer.sampleRate);
+  const from = Math.max(0, startSec * buffer.sampleRate - pad);
+  const to = Math.min(buffer.length, (startSec + Math.max(0.05, durationSec)) * buffer.sampleRate + pad);
+  const channels: Float32Array[] = [];
+  for (let c = 0; c < buffer.numberOfChannels; c += 1) channels.push(buffer.getChannelData(c));
+  return speechLevel(mixDown(channels, from, to), buffer.sampleRate);
+}
+
 export async function origLineRms(
   audioId: string | undefined,
   startSec: number,
@@ -683,12 +693,8 @@ export async function origLineRms(
     const blob = await loadMediaBlob(audioId);
     if (!blob) return undefined;
     const orig = await decodeMediaCached(audioId, blob);
-    return speechRms(
-      orig.getChannelData(0),
-      orig.sampleRate,
-      startSec * orig.sampleRate,
-      (startSec + durationSec) * orig.sampleRate
-    );
+    const level = lineSpeechLevel(orig, startSec, durationSec);
+    return level > 1e-5 ? level : undefined;
   } catch {
     return undefined;
   }
@@ -836,14 +842,7 @@ export async function mixProjectAudio(
     // Browsers decode in parallel, so all takes together take about as long as the longest one.
     const voices = await Promise.all(
       heard.map((cue) => {
-        const origRms = origBuf
-          ? speechRms(
-              origBuf.getChannelData(0),
-              origBuf.sampleRate,
-              cue.startSec * origBuf.sampleRate,
-              (cue.startSec + cue.durationSec) * origBuf.sampleRate
-            )
-          : undefined;
+        const origRms = origBuf ? lineSpeechLevel(origBuf, cue.startSec, cue.durationSec) : undefined;
         return resolveCueAudio(cue, charMap.get(cue.characterId), project.demoAudioEnabled, sampleRate, origRms);
       })
     );
