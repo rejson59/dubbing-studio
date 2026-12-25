@@ -86,7 +86,10 @@ describe('audition projects', () => {
     assert.equal(list[0]!.type, 'auditions');
     if (list[0]!.type !== 'auditions') throw new Error('expected board');
     assert.equal(list[0].board.parent.id, parent.id);
-    assert.equal(list[0].board.attempts.map((a) => a.actorName).join(','), 'Ania,Kuba');
+    // The main project is ranked next to the attempts (Ania 18/21, Kuba 1/21, main 0/21 here).
+    assert.equal(list[0].board.attempts.map((a) => a.actorName).join(','), 'Ania,Kuba,Projekt główny');
+    assert.equal(list[0].board.attempts.filter((a) => a.isMain).length, 1);
+    assert.equal(list[0].board.attempts.find((a) => a.isMain)?.row.id, parent.id);
     assert.equal(list[1]!.type, 'single');
   });
 

@@ -209,6 +209,7 @@ const AttemptRow: React.FC<{
   onOpen: () => void;
   onDelete: () => void;
 }> = ({ attempt, current, mine, canDelete, onOpen, onDelete }) => {
+  const isMain = Boolean(attempt.isMain);
   const [confirm, setConfirm] = useState(false);
   return (
   <li>
@@ -229,6 +230,7 @@ const AttemptRow: React.FC<{
         <span className="flex items-baseline gap-2">
           <span className="truncate text-sm font-semibold text-[var(--text-primary)]">{attempt.actorName}</span>
           {mine && <span className="text-[11px] text-[var(--accent-text)]">Ty</span>}
+          {isMain && <span className="text-[11px] text-[var(--text-secondary)]">główny projekt</span>}
         </span>
         <span className="mt-0.5 block text-[11px] text-[var(--text-secondary)]">
           {attempt.voicePct == null
@@ -243,7 +245,7 @@ const AttemptRow: React.FC<{
         {attempt.overall}%
       </span>
     </button>
-    {canDelete && (
+    {canDelete && !isMain && (
       confirm ? (
         <span className="flex shrink-0 items-center gap-1">
           <button type="button" className="rounded-lg bg-[var(--accent)] px-2 py-1 text-[11px] font-bold text-white" onClick={() => void onDelete()}>
@@ -294,7 +296,7 @@ const AuditionBoardCard: React.FC<{
       <div className="border-t border-overlay/10 px-3 pt-3 pb-3 sm:px-4">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <p className="mr-auto text-[12px] text-[var(--text-secondary)]">
-            {attempts.length > 0 ? withCountPl(attempts.length, PLURAL.proba) : 'Próby dubbingu'}
+            {attempts.some((a) => !a.isMain) ? withCountPl(attempts.filter((a) => !a.isMain).length, PLURAL.proba) : 'Próby dubbingu'}
             {best ? ` · najlepsza: ${best.actorName} ${best.overall}%` : ' · każda osoba nagrywa swoją wersję'}
           </p>
           <button type="button" className={secondary} disabled={busy} onClick={start}>
