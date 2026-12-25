@@ -85,6 +85,8 @@ describe('seriesGlossary & cooldown formatting', () => {
     assert.equal(resolveGlossaryKey({ id: 'p1', seriesId: 'paws-of-purity' }), 'paws-of-purity');
     assert.equal(resolveGlossaryKey({ id: 'p1' }), 'project:p1');
     assert.ok(getDefaultGlossary('paws-of-purity').length >= 1);
+    assert.ok(getDefaultGlossary('calling-all-villains').some((e) => e.source === 'Calling All Villains'));
+    assert.ok(getDefaultGlossary('gameoverse').some((e) => e.source === 'Farcade'));
   });
 
   it('round-trips glossary entries text and builds bounded prompt block', () => {

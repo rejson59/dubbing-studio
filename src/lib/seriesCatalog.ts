@@ -140,7 +140,7 @@ export const SERIES_CATALOG: SeriesCatalogEntry[] = [
     badge: 'Glitch',
     defaultAltLang: 'en',
     characters: [
-      { key: 'kit', name: 'Kit', role: 'Ratuje światy gier, zanim bohater wygra', color: '#fb7185', avatarEmoji: '🐱', demoPitchHz: 230 },
+      { key: 'kit', name: 'Kit Bodega', role: 'Agentka Farcade · ratuje światy gier, zanim bohater wygra', color: '#fb7185', avatarEmoji: '🐱', demoPitchHz: 230 },
       { key: 'kaboodle', name: 'Kaboodle', role: 'Robot · kombinezon i partner Kit', color: '#94a3b8', avatarEmoji: '🤖', demoPitchHz: 130 },
       { key: 'gobbles', name: 'Gobbles', role: 'Learnosaurus · uratowany z własnej gry', color: '#4ade80', avatarEmoji: '🦖', demoPitchHz: 150 },
       { key: 'flappers', name: 'Flappers', role: 'Bohater gry · super delfin', color: '#38bdf8', avatarEmoji: '🐬', demoPitchHz: 200 },

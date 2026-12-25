@@ -8,6 +8,7 @@ import {
   extractVoiceFeatures,
 } from '../src/lib/voiceMatcher.ts';
 import {
+  CAV_ROSTER,
   GAMEOVERSE_ROSTER,
   PAWS_ROSTER,
   getCastingRosterForSeries,
@@ -131,12 +132,14 @@ describe('voiceMatcher feature extraction & comparison', () => {
     assert.ok(bars.every((b) => b >= 0 && b <= 1));
   });
 
-  it('provides the casting roster of the series and official Paws of Purity wiki portraits', () => {
+  it('provides the casting roster of the series and official wiki portraits', () => {
     assert.equal(getCastingRosterForSeries('unknown-series').length, 0);
     assert.equal(getCastingRosterForSeries('paws-of-purity').length, PAWS_ROSTER.length);
     assert.equal(getCastingRosterForSeries('gameoverse').length, GAMEOVERSE_ROSTER.length);
     assert.equal(inferCharacterKey('Mal'), 'malachi');
-    for (const ch of PAWS_ROSTER) {
+    assert.equal(inferCharacterKey('Mr. Puzzles'), 'puzzles');
+    assert.equal(inferCharacterKey('Kit Bodega'), 'kit');
+    for (const ch of [...PAWS_ROSTER, ...CAV_ROSTER, ...GAMEOVERSE_ROSTER]) {
       const url = getBuiltinCharacterPortraitUrl(ch.key);
       assert.ok(url?.startsWith('https://static.wikia.nocookie.net/'), `Expected wiki URL for ${ch.key}, got ${url}`);
     }

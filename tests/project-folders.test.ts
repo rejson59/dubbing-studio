@@ -50,7 +50,7 @@ describe('Calling All Villains folder', () => {
     assert.equal(trailer.id, GAMEOVERSE_TRAILER_PROJECT_ID);
     assert.equal(trailer.video.youtubeId, 'V2Gx9icNQiA');
     assert.equal(pilot.id, GAMEOVERSE_PILOT_PROJECT_ID);
-    assert.ok(pilot.characters.some((c) => c.name === 'Kit'));
+    assert.ok(pilot.characters.some((c) => c.name.startsWith('Kit')));
   });
 
   it('makes empty trailer and pilot projects ready for an MP4', () => {
@@ -78,6 +78,9 @@ describe('Calling All Villains folder', () => {
     assert.ok(folders[0]!.entries.length >= 1);
     assert.deepEqual(folders[1]!.missingSlots.map((s) => s.title), ['Zwiastun', 'Pilot']);
     assert.deepEqual(folders[2]!.missingSlots.map((s) => s.title), ['Zwiastun', 'Pilot']);
+    assert.equal(folders[0]!.folder.slots[0]!.youtubeId, 'utFLIzgzaZo');
+    assert.equal(folders[1]!.folder.slots[1]!.youtubeId, '3AFJtcP2cp0');
+    assert.equal(folders[2]!.folder.slots[0]!.youtubeId, 'V2Gx9icNQiA');
     assert.equal(loose.length, 0);
   });
 });

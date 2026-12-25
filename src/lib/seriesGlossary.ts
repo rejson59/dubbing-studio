@@ -21,6 +21,21 @@ export const DEFAULT_SERIES_GLOSSARIES: Record<string, GlossaryEntry[]> = {
     { source: 'Mr. Howl', target: 'Pan Howl', note: 'nadzorca programu Czysta Karta' },
     { source: 'Purity', target: 'Oczyszczenie / Czystość', note: 'w zależności od kontekstu' },
   ],
+  'calling-all-villains': [
+    { source: 'Calling All Villains', target: 'Wzywam wszystkich złoczyńców', note: 'polski tytuł roboczy serii' },
+    { source: 'Mr. Puzzles', target: 'Pan Puzzles', note: 'główny bohater · Batch Z' },
+    { source: 'Mr. WPNZ', target: 'Pan WPNZ', note: 'prawa ręka Puzzlesa' },
+    { source: 'The Pink Thing', target: 'Różowa Istota' },
+    { source: 'The Big Bad', target: 'Wielki Zły', note: 'gospodarz turnieju' },
+    { source: 'Batch Z', target: 'Partia Z' },
+  ],
+  gameoverse: [
+    { source: 'Kit Bodega', target: 'Kit Bodega', note: 'zostawiamy imię własne' },
+    { source: 'Farcade', target: 'Farcade', note: 'organizacja Kit — ratuje światy gier' },
+    { source: 'Syntax', target: 'Syntax', note: 'przeciwnicy — przyspieszają koniec gry' },
+    { source: 'Learnosaurus', target: 'Learnosaurus', note: 'gatunek Gobblesa' },
+    { source: 'The Nimble', target: 'The Nimble', note: 'statek Farcade' },
+  ],
 };
 
 export function resolveGlossaryKey(project: Pick<DubbingProject, 'id' | 'seriesId'>): string {

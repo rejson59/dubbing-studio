@@ -7,6 +7,7 @@ import type { RoomProjectSummary } from '../lib/collabClient';
 import { PLURAL, withCountPl } from '../lib/pluralizePl';
 import { buildProjectRows, type ProjectRow } from '../lib/projectList';
 import { projectPictures } from '../lib/projectPicture';
+import { youtubeThumbnailUrls } from '../lib/youtube';
 import type { VideoUploadJob } from '../lib/videoImport';
 import type { DubbingProject, VoiceSampleRecord } from '../types/dubbing';
 import { YouTubeImportCard, type YouTubeImportCardProps } from './YouTubeImportCard';
@@ -287,6 +288,20 @@ const AuditionBoardCard: React.FC<{
   );
 };
 
+const SlotThumb: React.FC<{ youtubeId?: string }> = ({ youtubeId }) => {
+  const [broken, setBroken] = useState<string[]>([]);
+  const src = (youtubeId ? youtubeThumbnailUrls(youtubeId) : []).find((s) => !broken.includes(s));
+  return (
+    <span className="flex aspect-video w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-overlay/[0.07] sm:w-36">
+      {src ? (
+        <img src={src} alt="" loading="lazy" onError={() => setBroken((b) => [...b, src])} className="h-full w-full object-cover" />
+      ) : (
+        <Film className="h-6 w-6 text-[var(--text-muted)]" />
+      )}
+    </span>
+  );
+};
+
 const SlotCard: React.FC<{
   slot: FolderSlot;
   dest: VideoDropDest;
@@ -313,7 +328,7 @@ const SlotCard: React.FC<{
           over ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-overlay/20 bg-overlay/[0.03]'
         }`}
       >
-        <Film className="h-5 w-5 shrink-0 text-[var(--text-muted)]" />
+        <SlotThumb youtubeId={slot.youtubeId} />
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold text-[var(--text-primary)]">{slot.title}</span>
           <span className="block text-[12px] text-[var(--text-secondary)]">{slot.hint}</span>
