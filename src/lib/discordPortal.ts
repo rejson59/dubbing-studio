@@ -58,7 +58,7 @@ export function getDiscordPortalFields(): DiscordPortalField[] {
       id: 'interactions',
       label: 'Końcowy adres URL interakcji',
       value: DISCORD_INTERACTIONS_URL,
-      hint: 'Wklej dokładnie ten adres i kliknij Zapisz zmiany. Discord wyśle PING — serwer musi odpowiedzieć od razu {type:1}. Warunki i politykę zostaw puste.',
+      hint: 'Wklej dokładnie ten adres (bez spacji) i kliknij Zapisz zmiany. Warunki i politykę zostaw puste.',
       copyable: true,
     },
     {
