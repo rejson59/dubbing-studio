@@ -875,7 +875,7 @@ export default function App() {
           if (snap.error === 'unauthorized') {
             saveCollabSession(null);
             setCollabSession(null);
-            setGateNotice('Kod pokoju został zmieniony lub sesja wygasła — wpisz aktualny kod Haraka Studio.');
+            setGateNotice('Sesja wygasła — wejdź ponownie nickiem.');
             setGateState('checking');
           } else {
             setGateState('error');
@@ -1067,7 +1067,7 @@ export default function App() {
     setCollabSession(null);
     setGateState('checking');
     setLocalMode(false);
-    setGateNotice('Wylogowano z pokoju Haraka Studio — wpisz kod, aby wejść ponownie.');
+    setGateNotice('Wylogowano — wejdź ponownie nickiem.');
     setCollabStatus('offline');
     setCollabPeers([]);
     setRoomCodeInUrl(null);
@@ -3003,7 +3003,7 @@ export default function App() {
             onClick={handleLeaveCollab}
             className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-panel)] px-4 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
-            Wpisz kod ponownie
+            Wejdź ponownie
           </button>
         </div>
       </div>

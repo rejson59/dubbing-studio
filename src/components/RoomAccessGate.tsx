@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, KeyRound, Loader2, Lock, ShieldCheck, UserRound } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, Loader2, ShieldCheck, UserRound } from 'lucide-react';
 import type { CollabSession, DubbingProject } from '../types/dubbing';
 import {
-  joinPrimaryStudioRoom,
+  enterHarakaStudio,
   loadSavedNickname,
   pickPeerColor,
   PRIMARY_ROOM_NAME,
   saveCollabSession,
   saveNickname,
 } from '../lib/collabClient';
+import { validateStudioLogin } from '../lib/studioAccess';
 import { getLandingHref } from '../lib/studioRoute';
 
 interface RoomAccessGateProps {
@@ -19,8 +20,8 @@ interface RoomAccessGateProps {
 
 export const RoomAccessGate: React.FC<RoomAccessGateProps> = ({ notice, onUnlock, onWorkLocally }) => {
   const [nickname, setNickname] = useState<string>(() => loadSavedNickname());
-  const [code, setCode] = useState('');
-  const [showCode, setShowCode] = useState(false);
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [rememberDevice, setRememberDevice] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -29,23 +30,19 @@ export const RoomAccessGate: React.FC<RoomAccessGateProps> = ({ notice, onUnlock
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanNick = nickname.trim();
-    const cleanCode = code.trim().toUpperCase();
-    if (!cleanNick) {
-      setError('Wpisz swój nick, żeby ekipa widziała Cię w pokoju.');
-      return;
-    }
-    if (cleanCode.length < 4) {
-      setError('Wpisz poprawny kod pokoju.');
+    const formError = validateStudioLogin(cleanNick, password);
+    if (formError) {
+      setError(formError);
       return;
     }
 
     setBusy(true);
     setError(null);
     try {
-      const res = await joinPrimaryStudioRoom(cleanCode);
+      const res = await enterHarakaStudio(cleanNick, password);
       if (!res.ok || !res.channel_secret || !res.room_id) {
         setUnreachable(res.error === 'rpc_error');
-        setError(res.message || 'Nieprawidłowy kod pokoju. Sprawdź kod i spróbuj ponownie.');
+        setError(res.message || 'Nie udało się wejść do studia. Spróbuj ponownie.');
         return;
       }
 
@@ -64,7 +61,7 @@ export const RoomAccessGate: React.FC<RoomAccessGateProps> = ({ notice, onUnlock
       onUnlock(nextSession, res.project_json ?? null);
     } catch (err) {
       setUnreachable(true);
-      setError(err instanceof Error ? err.message : 'Nie udało się połączyć z serwerem pokoju.');
+      setError(err instanceof Error ? err.message : 'Nie udało się połączyć z serwerem studia.');
     } finally {
       setBusy(false);
     }
@@ -82,13 +79,13 @@ export const RoomAccessGate: React.FC<RoomAccessGateProps> = ({ notice, onUnlock
             />
           </div>
           <div className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/35 bg-[var(--accent)]/15 px-2.5 py-0.5 text-[12px] font-bold uppercase tracking-wider text-[var(--accent-ink)]">
-            <Lock className="h-3 w-3" /> Dostęp chroniony kodem
+            <UserRound className="h-3 w-3" /> Wejdź nickiem
           </div>
           <h1 className="font-display mt-2.5 text-2xl font-bold tracking-tight text-[var(--text-primary)]">
             Haraka Studio
           </h1>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Panel zespołu — podaj kod pokoju, aby wejść do studia.
+            Wpisz nick i spróbuj swoich sił. Hasło jest opcjonalne — chroni Twoje konto.
           </p>
         </div>
 
@@ -107,44 +104,47 @@ export const RoomAccessGate: React.FC<RoomAccessGateProps> = ({ notice, onUnlock
 
           <label className="block space-y-1.5">
             <span className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
-              <UserRound className="h-3.5 w-3.5 text-[var(--accent-text)]" /> Twój nick w pokoju
+              <UserRound className="h-3.5 w-3.5 text-[var(--accent-text)]" /> Twój nick
             </span>
             <input
               type="text"
               value={nickname}
               disabled={busy}
               onChange={(e) => setNickname(e.target.value)}
-              placeholder="np. Ala, Marek, Reżyser…"
+              placeholder="np. Ala, Marek…"
               maxLength={40}
-              autoComplete="nickname"
+              autoComplete="username"
               className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-root)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
             />
           </label>
 
           <label className="block space-y-1.5">
             <span className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
-              <KeyRound className="h-3.5 w-3.5 text-[var(--accent-text)]" /> Kod pokoju
+              <KeyRound className="h-3.5 w-3.5 text-[var(--accent-text)]" /> Hasło (opcjonalne)
             </span>
             <div className="relative">
               <input
-                type={showCode ? 'text' : 'password'}
-                value={code}
+                type={showPassword ? 'text' : 'password'}
+                value={password}
                 disabled={busy}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder="HS-XXXX-XXXX-XXXX"
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Żeby nikt nie wszedł na Twój nick"
                 autoComplete="current-password"
-                spellCheck={false}
-                className="font-mono-tabular w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-root)] py-2.5 pr-10 pl-3.5 text-sm uppercase tracking-wider text-[var(--text-primary)] placeholder:normal-case placeholder:tracking-normal placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
+                maxLength={64}
+                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-root)] py-2.5 pr-10 pl-3.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
               />
               <button
                 type="button"
-                onClick={() => setShowCode((v) => !v)}
+                onClick={() => setShowPassword((v) => !v)}
                 className="absolute top-1/2 right-2.5 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                aria-label={showCode ? 'Ukryj kod' : 'Pokaż kod'}
+                aria-label={showPassword ? 'Ukryj hasło' : 'Pokaż hasło'}
               >
-                {showCode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
+            <span className="block text-[11px] leading-relaxed text-[var(--text-muted)]">
+              Pierwszy raz? Zostaw puste albo od razu ustaw hasło. Jak nick już ma hasło — wpisz je.
+            </span>
           </label>
 
           <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--text-secondary)]">
@@ -155,16 +155,16 @@ export const RoomAccessGate: React.FC<RoomAccessGateProps> = ({ notice, onUnlock
               onChange={(e) => setRememberDevice(e.target.checked)}
               className="accent-[var(--accent)]"
             />
-            Zapamiętaj dostęp na tym urządzeniu (dopóki kod nie zostanie zmieniony)
+            Zapamiętaj mnie na tym urządzeniu
           </label>
 
           <button
             type="submit"
-            disabled={busy || !code.trim() || !nickname.trim()}
+            disabled={busy || !nickname.trim()}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--text-primary)] px-4 py-2.5 text-sm font-bold text-[var(--bg-canvas)] transition hover:brightness-105 disabled:opacity-45"
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
-            {busy ? 'Sprawdzam kod…' : 'Wejdź do Haraka Studio'}
+            {busy ? 'Wchodzę…' : 'Wejdź do Haraka Studio'}
           </button>
 
           {unreachable && (
@@ -177,7 +177,7 @@ export const RoomAccessGate: React.FC<RoomAccessGateProps> = ({ notice, onUnlock
                 Pracuj bez pokoju
               </button>
               <p className="mt-2 text-center text-xs leading-relaxed text-[var(--text-secondary)]">
-                Pokój teraz nie odpowiada. To, co zrobisz, wyśle się do ekipy, gdy później wejdziesz do pokoju.
+                Studio teraz nie odpowiada. To, co zrobisz, wyśle się do ekipy, gdy później wejdziesz.
               </p>
             </div>
           )}

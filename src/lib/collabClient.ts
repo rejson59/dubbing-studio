@@ -269,6 +269,16 @@ export async function joinPrimaryStudioRoom(code: string): Promise<RoomRpcResult
   return await joinCollabRoom(PRIMARY_ROOM_ID, code.trim().toUpperCase());
 }
 
+/** Open studio: nick (+ optional password). No room PIN. */
+export async function enterHarakaStudio(nickname: string, password = ''): Promise<RoomRpcResult> {
+  const { data, error } = await getSupabase().rpc('haraka_enter_studio', {
+    p_nickname: nickname.trim(),
+    p_password: password,
+  });
+  if (error) return { ok: false, error: 'rpc_error', message: readableError(error.message) };
+  return data as RoomRpcResult;
+}
+
 export async function rotateRoomAccessCode(
   roomId: string,
   token: string,

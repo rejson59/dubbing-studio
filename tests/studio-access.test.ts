@@ -9,7 +9,9 @@ import {
   canManageProject,
   isStudioCatalogProject,
   isStudioOwner,
+  nickNeedsPassword,
   samePerson,
+  validateStudioLogin,
 } from '../src/lib/studioAccess.ts';
 
 describe('studio access — own things only', () => {
@@ -61,5 +63,16 @@ describe('studio access — own things only', () => {
     assert.equal(canDeleteSample('Ala', { uploadedBy: 'Marek' }), false);
     assert.equal(canDeleteSample('rejson59', { uploadedBy: 'Marek' }), true);
     assert.ok(ACCESS_DENIED.includes('swoje'));
+  });
+
+  it('lets anyone pick a nick, and requires a password only for the studio lead', () => {
+    assert.equal(nickNeedsPassword('Ala'), false);
+    assert.equal(nickNeedsPassword('rejson'), true);
+    assert.equal(validateStudioLogin('Ala', ''), null);
+    assert.equal(validateStudioLogin('Ala', 'tajne'), null);
+    assert.equal(validateStudioLogin('A', ''), 'Wpisz nick (min. 2 znaki).');
+    assert.equal(validateStudioLogin('rejson', ''), 'Konto prowadzącego wymaga hasła (min. 4 znaki), żeby nikt nie wszedł na Twój nick.');
+    assert.equal(validateStudioLogin('rejson59', 'ok12'), null);
+    assert.match(validateStudioLogin('Ala', 'ab') ?? '', /4 znaki/);
   });
 });

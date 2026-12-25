@@ -13,7 +13,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import type { DubCharacter, DubbingProject } from '../types/dubbing';
-import { renderDemoBabble, getAudioContext } from '../lib/audioEngine';
+import { loadMediaBlob } from '../lib/audioStore';
 import { formatClock, getCueEffectiveDuration } from '../lib/timecode';
 import { compressAvatarFileToDataUrl, loadCustomAvatarMap, saveCustomAvatar } from '../lib/avatarStore';
 import { downloadRolePack } from '../lib/rolePack';
@@ -97,16 +97,32 @@ export const CastView: React.FC<CastViewProps> = ({
     }
   };
 
-  const auditionVoice = (ch: DubCharacter) => {
+  const previewRef = useRef<HTMLAudioElement | null>(null);
+
+  const playCharacterTake = async (ch: DubCharacter) => {
+    const cue = project.cues.find((c) => c.characterId === ch.id && c.takes.length > 0);
+    const take = cue?.takes.find((t) => t.id === cue.activeTakeId) ?? cue?.takes[0];
+    if (!take) {
+      onJumpToNextUnrecorded(ch.id);
+      return;
+    }
     try {
-      const ctx = getAudioContext();
-      const buf = renderDemoBabble(`Siema, tu ${ch.name}! Próba mikrofonu.`, 2.1, ch.demoPitchHz, ctx.sampleRate);
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      src.connect(ctx.destination);
-      src.start();
+      previewRef.current?.pause();
+      const blob = await loadMediaBlob(take.audioId);
+      if (!blob) {
+        onJumpToNextUnrecorded(ch.id);
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      previewRef.current = audio;
+      audio.onended = () => {
+        URL.revokeObjectURL(url);
+        if (previewRef.current === audio) previewRef.current = null;
+      };
+      await audio.play();
     } catch {
-      /* ignore autoplay error */
+      /* autoplay / missing file */
     }
   };
 
@@ -349,11 +365,11 @@ export const CastView: React.FC<CastViewProps> = ({
                 {/* Actions */}
                 <div className="grid grid-cols-3 gap-1.5 pt-1 text-[12px]">
                   <button
-                    onClick={() => auditionVoice(ch)}
+                    onClick={() => void playCharacterTake(ch)}
                     className="flex items-center justify-center gap-1 rounded-lg border border-overlay/[0.08] bg-[var(--bg-elevated)] py-1.5 font-semibold text-[var(--text-primary)] hover:border-[var(--accent)]"
-                    title="Odsłuchaj próbkę syntezatora dla tej postaci"
+                    title="Odsłuchaj nagrany dubel. Jak nie ma — skocz do pierwszej pustej kwestii."
                   >
-                    <Volume2 className="h-3.5 w-3.5 text-[var(--accent-text)]" /> Test
+                    <Volume2 className="h-3.5 w-3.5 text-[var(--accent-text)]" /> Odsłuchaj
                   </button>
                   <button
                     onClick={() => downloadRolePack(project, ch)}
