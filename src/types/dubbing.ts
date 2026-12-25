@@ -79,7 +79,7 @@ export interface DubCue {
   trimEnd: number;       // seconds from take start (0 = full end)
   fadeInSec: number;     // 0 .. 1.5
   fadeOutSec: number;    // 0 .. 1.5
-  clipGain: number;      // 0.2 .. 2.0
+  clipGain: number;      // 0.2 .. 4.0
   updatedAt?: number;
 }
 

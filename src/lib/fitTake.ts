@@ -1,6 +1,6 @@
-/** Cuts silence around a recorded line and fits its length to the line in the film without changing the pitch. */
+/** Cuts silence around a recorded line. Tempo is left alone: stretching a voice makes it sound like someone else. */
 
-/** Outside this range a voice starts to sound unnatural, so the rest of the difference stays. */
+/** Kept for older tests and a possible later opt-in. Fitting no longer changes speed by itself. */
 export const SLOWEST = 0.75;
 export const FASTEST = 1.4;
 
@@ -129,13 +129,8 @@ export function fitTake(samples: Float32Array, sampleRate: number, lineSec: numb
   if (!edges) return null;
   const from = Math.round(edges.start * sampleRate);
   const to = Math.round(edges.end * sampleRate);
-  const rate = fitRate((to - from) / sampleRate, lineSec);
+  void lineSec;
   const trimStart = from / sampleRate;
-  if (rate === 1) return { samples, trimStart, trimEnd: to / sampleRate, rate };
-  const spoken = stretchVoice(samples.subarray(from, to), sampleRate, rate);
-  const out = new Float32Array(from + spoken.length + samples.length - to);
-  out.set(samples.subarray(0, from));
-  out.set(spoken, from);
-  out.set(samples.subarray(to), from + spoken.length);
-  return { samples: out, trimStart, trimEnd: (from + spoken.length) / sampleRate, rate };
+  // The recording stays at the actor's own pace. A 25–40% stretch was changing the voice.
+  return { samples, trimStart, trimEnd: to / sampleRate, rate: 1 };
 }

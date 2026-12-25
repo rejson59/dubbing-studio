@@ -3376,7 +3376,11 @@ export default function App() {
               adrCountInEnabled={adrCountInEnabled}
               onToggleAdrCountIn={() => setAdrCountInEnabled((v) => !v)}
               adrCountdown={adrCountdown}
-              onSelectCue={setSelectedCueId}
+              onSelectCue={(id) => {
+                setSelectedCueId(id);
+                const cue = projectRef.current.cues.find((c) => c.id === id);
+                if (cue) setPlayheadSec(cue.startSec);
+              }}
               onToggleRecord={(cueId) => toggleRecordForCue(cueId)}
               onPreviewCue={previewCue}
               onStopPreview={stopPreview}
@@ -3402,6 +3406,7 @@ export default function App() {
               }}
               onImportVideo={handleImportVideo}
               onExit={() => setView('studio')}
+              onPlayhead={setPlayheadSec}
             />
           </Suspense>
         </div>
@@ -3417,6 +3422,8 @@ export default function App() {
               onSelectCue={setSelectedCueId}
               onOpenInBooth={(cueId) => {
                 setSelectedCueId(cueId);
+                const cue = projectRef.current.cues.find((c) => c.id === cueId);
+                if (cue) setPlayheadSec(cue.startSec);
                 setView('booth');
               }}
               onPreviewTake={previewCue}
