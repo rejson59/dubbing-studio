@@ -1230,7 +1230,7 @@ export default function App() {
 
       return {
         ...prev,
-        targetLufs: prev.targetLufs ?? -14,
+        targetLufs: -14,
         characters: nextChars,
         music: {
           ...prev.music,

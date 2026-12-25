@@ -8,7 +8,7 @@ import type {
 import { loadMediaBlob } from './audioStore.ts';
 import { backgroundIdOf, replacedInterval, voicelessCurve, type Interval } from './backgroundTrack.ts';
 import { mixMusicIntoChannels, type SpeechInterval } from './ducking.ts';
-import { measurePeakDb, normalizeLoudnessInPlace, type LoudnessResult } from './loudness.ts';
+import { measurePeakDb, normalizeLoudnessInPlace, resolveMasterLufs, type LoudnessResult } from './loudness.ts';
 import { capClipGain, highpassRumble, mixDown, peakOf, refinePlaybackGain, speechLevel } from './matchLoudness.ts';
 import { calcProjectTotalDuration, placeTakes } from './timecode.ts';
 
@@ -1002,7 +1002,7 @@ export async function mixProjectAudio(
     gain: 1,
     changed: false,
   };
-  const effectiveTargetLufs = targetLufsOverride !== undefined ? targetLufsOverride : project.targetLufs;
+  const effectiveTargetLufs = resolveMasterLufs(project.targetLufs, targetLufsOverride);
   if (stem.kind === 'master' && effectiveTargetLufs !== null) {
     loudness = normalizeLoudnessInPlace([finalL, finalR], sampleRate, effectiveTargetLufs);
   }

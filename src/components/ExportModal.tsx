@@ -56,7 +56,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
   const [fps, setFps] = useState<24 | 30 | 60>(30);
   const [fitMode, setFitMode] = useState<'contain' | 'cover'>(() => project.video.fitMode ?? 'contain');
   const [targetLufsChoice, setTargetLufsChoice] = useState<'project' | '-14' | '-16' | 'none'>(() =>
-    project.targetLufs === -16 ? '-16' : project.targetLufs === null ? 'none' : '-14'
+    project.targetLufs === -16 ? '-16' : project.targetLufs === -23 ? 'project' : '-14'
   );
   const resolvedTargetLufs: number | null =
     targetLufsChoice === 'none'
@@ -88,7 +88,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
     if (open) {
       setFitMode(project.video.fitMode ?? 'contain');
       setTargetLufsChoice(
-        project.targetLufs === -16 ? '-16' : project.targetLufs === null ? 'none' : '-14'
+        project.targetLufs === -16 ? '-16' : project.targetLufs === -23 ? 'project' : '-14'
       );
       if (hasProjectRange) {
         setUseRange(true);
@@ -561,14 +561,14 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
                 Pełny miks stereo 48 kHz, ok. {formatBytes(estWavBytes)}.
               </p>
               <label className="block text-[12px]">
-                <span className="mb-1 block text-[12px] uppercase text-[var(--text-secondary)]">Docelowa głośność (LUFS)</span>
+                <span className="mb-1 block text-[12px] uppercase text-[var(--text-secondary)]">Głośność ogólna (cały dubbing)</span>
                 <select
                   value={targetLufsChoice}
                   onChange={(e) => setTargetLufsChoice(e.target.value as 'project' | '-14' | '-16' | 'none')}
                   className="w-full rounded-lg border border-overlay/[0.08] bg-[var(--bg-panel)] px-2 py-1.5 text-[var(--text-primary)]"
                 >
-                  <option value="-14">−14 LUFS (YouTube / standard)</option>
-                  <option value="-16">−16 LUFS (podcast / łagodniej)</option>
+                  <option value="-14">−14 LUFS — YouTube (złoty środek)</option>
+                  <option value="-16">−16 LUFS — podcast / łagodniej</option>
                   <option value="none">Bez normalizacji (surowy miks)</option>
                 </select>
               </label>

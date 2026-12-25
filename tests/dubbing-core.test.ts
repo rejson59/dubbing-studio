@@ -16,10 +16,12 @@ import {
 } from '../src/lib/timecode.ts';
 import {
   LUFS_TARGET,
+  YOUTUBE_LUFS,
   gainDbForTarget,
   measureIntegratedLufs,
   measurePeakDb,
   normalizeLoudnessInPlace,
+  resolveMasterLufs,
 } from '../src/lib/loudness.ts';
 import {
   buildDuckCurve,
@@ -89,6 +91,29 @@ describe('loudness (BS.1770 LUFS)', () => {
     assert.ok(res.changed);
     assert.ok(Math.abs(res.after - LUFS_TARGET) < 1.0, `expected near -14 LUFS, got ${res.after}`);
     assert.ok(res.peakDb <= 0);
+  });
+
+  it('uses YouTube −14 as overall loudness when the project has no target', () => {
+    assert.equal(YOUTUBE_LUFS, -14);
+    assert.equal(resolveMasterLufs(undefined), -14);
+    assert.equal(resolveMasterLufs(null), -14);
+    assert.equal(resolveMasterLufs(-16), -16);
+    assert.equal(resolveMasterLufs(-14, null), null);
+    assert.equal(resolveMasterLufs(null, -14), -14);
+  });
+
+  it('centers a DC offset and still lands near −14 LUFS', () => {
+    const sr = 48000;
+    const tone = new Float32Array(sr * 2);
+    for (let i = 0; i < tone.length; i++) {
+      tone[i] = 0.12 + 0.05 * Math.sin((2 * Math.PI * 880 * i) / sr);
+    }
+    const res = normalizeLoudnessInPlace([tone], sr, YOUTUBE_LUFS);
+    assert.ok(res.changed);
+    assert.ok(Math.abs(res.after - YOUTUBE_LUFS) < 1.0, `expected near -14 LUFS, got ${res.after}`);
+    let sum = 0;
+    for (let i = 0; i < tone.length; i++) sum += tone[i];
+    assert.ok(Math.abs(sum / tone.length) < 0.01);
   });
 });
 

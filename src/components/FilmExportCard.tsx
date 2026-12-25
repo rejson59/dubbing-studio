@@ -58,7 +58,7 @@ export const FilmExportCard: React.FC<Props> = (props) => {
     setProgress({ pct: 0, stage: 'Przygotowuję film…' });
     try {
       const { blob, ext, warnings } = await exportDubbedFilm(project, {
-        targetLufs,
+        targetLufs: targetLufs ?? -14,
         signal: abort.signal,
         onProgress: (pct, stage) => setProgress({ pct, stage }),
       });

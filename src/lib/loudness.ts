@@ -3,11 +3,28 @@
  * Inspirowane modułem loudness.ts z ODLOTek Studio.
  */
 
-export const LUFS_TARGET = -14;
+/** YouTube / streaming sweet spot: not too quiet, not shouting. */
+export const YOUTUBE_LUFS = -14;
+export const LUFS_TARGET = YOUTUBE_LUFS;
 export const LUFS_TOLERANCE = 0.3;
 export const LUFS_GAIN_MIN = 0.25;
 export const LUFS_GAIN_MAX = 6;
-export const LUFS_CEILING = 0.94;
+/** −1 dBTP. YouTube will not smash a mix that already sits under this. */
+export const LUFS_CEILING = 0.89125;
+
+/**
+ * Overall loudness of the finished dub.
+ * An explicit `null` override is “raw mix” (export). Missing project target → YouTube −14.
+ */
+export function resolveMasterLufs(
+  projectTarget: number | null | undefined,
+  override?: number | null
+): number | null {
+  if (override === null) return null;
+  if (typeof override === 'number' && Number.isFinite(override)) return override;
+  if (typeof projectTarget === 'number' && Number.isFinite(projectTarget)) return projectTarget;
+  return YOUTUBE_LUFS;
+}
 
 export type MonoSignal = Float32Array | Float64Array | number[];
 
@@ -130,6 +147,44 @@ export interface LoudnessResult {
   changed: boolean;
 }
 
+function centerDc(channels: Float32Array[]) {
+  for (const ch of channels) {
+    let sum = 0;
+    for (let i = 0; i < ch.length; i += 1) sum += ch[i];
+    const mean = sum / ch.length;
+    if (Math.abs(mean) < 1e-6) continue;
+    for (let i = 0; i < ch.length; i += 1) ch[i] -= mean;
+  }
+}
+
+function mixMono(channels: Float32Array[], length: number): Float32Array {
+  const mono = new Float32Array(length);
+  const n = channels.length;
+  for (let i = 0; i < length; i += 1) {
+    let sum = 0;
+    for (const ch of channels) sum += ch[i] ?? 0;
+    mono[i] = sum / n;
+  }
+  return mono;
+}
+
+/** Same gain on L and R so the image stays in the centre. */
+function applyLinkedGain(channels: Float32Array[], gain: number) {
+  const knee = 0.72;
+  const range = Math.max(0.04, LUFS_CEILING - knee);
+  for (const ch of channels) {
+    for (let i = 0; i < ch.length; i += 1) {
+      const x = ch[i] * gain;
+      const ax = Math.abs(x);
+      if (ax <= knee) ch[i] = x;
+      else {
+        const limited = knee + range * Math.tanh((ax - knee) / range);
+        ch[i] = x < 0 ? -limited : limited;
+      }
+    }
+  }
+}
+
 export function normalizeLoudnessInPlace(
   channels: Float32Array[],
   sampleRate: number,
@@ -141,13 +196,8 @@ export function normalizeLoudnessInPlace(
     return { before: Number.NEGATIVE_INFINITY, after: Number.NEGATIVE_INFINITY, peakDb: Number.NEGATIVE_INFINITY, gain: 1, changed: false };
   }
   const length = usable[0].length;
-  const mono = new Float32Array(length);
-  for (let i = 0; i < length; i += 1) {
-    let sum = 0;
-    for (const ch of usable) sum += ch[i] ?? 0;
-    mono[i] = sum / usable.length;
-  }
-  const before = measureIntegratedLufs(mono, sampleRate);
+  centerDc(usable);
+  const before = measureIntegratedLufs(mixMono(usable, length), sampleRate);
   if (!Number.isFinite(before)) {
     return { before, after: before, peakDb: measurePeakDb(usable), gain: 1, changed: false };
   }
@@ -155,32 +205,23 @@ export function normalizeLoudnessInPlace(
   if (Math.abs(dbDiff) <= tolerance) {
     return { before, after: before, peakDb: measurePeakDb(usable), gain: 1, changed: false };
   }
-  const gain = gainForTarget(before, targetLufs);
+  let gain = gainForTarget(before, targetLufs);
   if (gain === 1) {
     return { before, after: before, peakDb: measurePeakDb(usable), gain: 1, changed: false };
   }
-  const knee = 0.78;
-  const range = LUFS_CEILING - knee;
-  for (const ch of usable) {
-    for (let i = 0; i < ch.length; i += 1) {
-      const x = ch[i] * gain;
-      const ax = Math.abs(x);
-      if (ax <= knee) ch[i] = x;
-      else {
-        const limited = knee + range * Math.tanh((ax - knee) / range);
-        ch[i] = x < 0 ? -limited : limited;
-      }
+  applyLinkedGain(usable, gain);
+  let after = measureIntegratedLufs(mixMono(usable, length), sampleRate);
+  if (Number.isFinite(after) && Math.abs(after - targetLufs) > 0.4) {
+    const extra = gainForTarget(after, targetLufs);
+    if (Math.abs(extra - 1) > 0.02) {
+      applyLinkedGain(usable, extra);
+      gain *= extra;
+      after = measureIntegratedLufs(mixMono(usable, length), sampleRate);
     }
-  }
-  const afterMono = new Float32Array(length);
-  for (let i = 0; i < length; i += 1) {
-    let sum = 0;
-    for (const ch of usable) sum += ch[i] ?? 0;
-    afterMono[i] = sum / usable.length;
   }
   return {
     before,
-    after: measureIntegratedLufs(afterMono, sampleRate),
+    after,
     peakDb: measurePeakDb(usable),
     gain,
     changed: true,
