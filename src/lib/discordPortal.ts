@@ -1,0 +1,91 @@
+import { HARAKA_DISCORD_BOT_FUNCTION_URL } from './supabaseConfig.ts';
+
+/** Public application id from Discord Developer Portal (Haraka Bot). */
+export const DISCORD_APP_ID_KNOWN = '1288087261646349974';
+
+/**
+ * Bot permissions: view, send, embed, files, history, reactions, external emoji,
+ * manage roles, use app commands.
+ */
+export const DISCORD_BOT_PERMISSIONS = 2416299072;
+
+export const DISCORD_PORTAL_NAME = 'Haraka Bot';
+
+/** Discord Developer Portal → Informacje ogólne → Opis (max 400). */
+export const DISCORD_PORTAL_DESCRIPTION =
+  'Oficjalny bot Haraka Studio. Wita nową osobę, prowadzi na kanał weryfikacji i po kliknięciu „Zweryfikuj” daje rolę ✅ — od tego momentu widać czaty ekipy.';
+
+export const DISCORD_PORTAL_TAGS = ['dubbing', 'studio', 'polski', 'weryfikacja', 'fandub'] as const;
+
+export const DISCORD_TERMS_URL = 'https://harakastudio.vercel.app/regulamin';
+export const DISCORD_PRIVACY_URL = 'https://harakastudio.vercel.app/prywatnosc';
+
+export interface DiscordPortalField {
+  id: string;
+  label: string;
+  value: string;
+  hint: string;
+  copyable: boolean;
+}
+
+/** Exact labels from the Polish Discord Developer Portal form. */
+export function getDiscordPortalFields(): DiscordPortalField[] {
+  return [
+    {
+      id: 'name',
+      label: 'Nazwa',
+      value: DISCORD_PORTAL_NAME,
+      hint: 'Zamiast „Haraka Bort”.',
+      copyable: true,
+    },
+    {
+      id: 'description',
+      label: 'Opis',
+      value: DISCORD_PORTAL_DESCRIPTION,
+      hint: 'Maksymalnie 400 znaków. Wklej w całości.',
+      copyable: true,
+    },
+    {
+      id: 'tags',
+      label: 'Tagi',
+      value: DISCORD_PORTAL_TAGS.join(', '),
+      hint: 'Dodaj te 5 tagów, po jednym.',
+      copyable: true,
+    },
+    {
+      id: 'interactions',
+      label: 'Końcowy adres URL interakcji',
+      value: HARAKA_DISCORD_BOT_FUNCTION_URL,
+      hint: 'To jest najważniejsze pole. Po wklejeniu kliknij Zapisz zmiany — Discord sprawdzi, czy bot odpowiada.',
+      copyable: true,
+    },
+    {
+      id: 'linked-roles',
+      label: 'Adres URL weryfikacji połączonych ról',
+      value: '',
+      hint: 'Zostaw puste. To NIE jest przycisk Zweryfikuj — to coś innego (Xbox/Steam).',
+      copyable: false,
+    },
+    {
+      id: 'terms',
+      label: 'Adres URL Warunków korzystania z usługi',
+      value: DISCORD_TERMS_URL,
+      hint: 'Regulamin studia.',
+      copyable: true,
+    },
+    {
+      id: 'privacy',
+      label: 'Adres URL Polityki prywatności',
+      value: DISCORD_PRIVACY_URL,
+      hint: 'Co bot i strona robią z danymi.',
+      copyable: true,
+    },
+    {
+      id: 'age',
+      label: 'Status ograniczenia wiekowego',
+      value: 'Bez ograniczenia wiekowego',
+      hint: 'Nic nie zaznaczaj w oznaczeniach poniżej.',
+      copyable: false,
+    },
+  ];
+}

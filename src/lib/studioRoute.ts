@@ -9,7 +9,19 @@
  *   user navigates to `?view=home` / `#/home`.
  */
 
-export type TopLevelView = 'landing' | 'studio';
+export type TopLevelView = 'landing' | 'studio' | 'legal';
+export type LegalKind = 'terms' | 'privacy';
+
+const LEGAL_PATHS: Record<string, LegalKind> = {
+  '/regulamin': 'terms',
+  '/terms': 'terms',
+  '/prywatnosc': 'privacy',
+  '/privacy': 'privacy',
+};
+
+export function resolveLegalKind(pathname: string): LegalKind | null {
+  return LEGAL_PATHS[pathname.toLowerCase()] ?? null;
+}
 
 export function isGitHubPagesHost(hostname: string): boolean {
   return hostname.toLowerCase().endsWith('.github.io');
@@ -26,6 +38,7 @@ export function resolveStudioView(
   hostname = ''
 ): TopLevelView {
   const cleanPath = pathname.toLowerCase();
+  if (resolveLegalKind(cleanPath)) return 'legal';
   const params = new URLSearchParams(search);
   const viewParam = params.get('view')?.toLowerCase();
   const cleanHash = hash.toLowerCase();

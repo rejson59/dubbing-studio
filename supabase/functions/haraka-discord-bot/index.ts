@@ -2,8 +2,9 @@
 // Verifies Discord Ed25519 signatures via Web Crypto and reads live data for room HARUKA-STUDIO.
 //
 // Required secrets (Supabase -> Edge Functions -> Secrets):
-//   DISCORD_PUBLIC_KEY  (from Discord Developer Portal -> General Information -> Public Key)
-//   DISCORD_GUILD_ID    (the team's server; without it /zgloszenia is refused)
+//   DISCORD_PUBLIC_KEY  (Developer Portal -> General Information -> Public Key)
+//   DISCORD_BOT_TOKEN   (Developer Portal -> Bot -> Token) — needed to greet + give ✅
+//   DISCORD_GUILD_ID    (optional; without it /zgloszenia is refused)
 // Automatically injected by Supabase:
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
 
@@ -13,6 +14,9 @@ const PRIMARY_ROOM_ID = 'HARUKA-STUDIO';
 const STUDIO_URL = 'https://harakastudio.vercel.app/studio';
 const LANDING_URL = 'https://harakastudio.vercel.app/';
 const DISCORD_INVITE = 'https://discord.gg/qXUQcr44EN';
+const DISCORD_API = 'https://discord.com/api/v10';
+const VERIFY_CUSTOM_ID = 'haraka_verify';
+const VERIFIED_ROLE_NAME = '✅';
 
 const WARMUP_CLIPS = [
   { label: 'Meet Ivy... (~1 min)', cast: 'Ivy Evergreen + Pan Howl', yt: 'https://youtu.be/CoR7eEG5EUg', script: true },
@@ -77,6 +81,7 @@ function replyEmbed(
     fields?: Array<{ name: string; value: string; inline?: boolean }>;
     ephemeral?: boolean;
     url?: string;
+    components?: unknown[];
   } = {},
 ): Response {
   return jsonResponse({
@@ -90,23 +95,25 @@ function replyEmbed(
           color: opts.color ?? 0xe35b64,
           url: opts.url ?? STUDIO_URL,
           ...(opts.fields?.length ? { fields: opts.fields } : {}),
-          footer: { text: 'Haraka Studio Bot · na żywo z Supabase' },
+          footer: { text: 'Haraka Studio Bot' },
         },
       ],
+      ...(opts.components?.length ? { components: opts.components } : {}),
     },
+  });
+}
+
+function replyText(content: string, ephemeral = true): Response {
+  return jsonResponse({
+    type: 4,
+    data: { content: content.slice(0, 1900), flags: ephemeral ? 64 : 0 },
   });
 }
 
 const ADMINISTRATOR = 1n << 3n;
 const MANAGE_GUILD = 1n << 5n;
 
-/**
- * Applications contain personal data. Being an admin is not enough on its own: anyone can add
- * a public bot to a server they own, so the server must be the team's one.
- */
-function canReadApplications(interaction: Interaction): boolean {
-  const teamGuildId = Deno.env.get('DISCORD_GUILD_ID')?.trim();
-  if (!teamGuildId || interaction.guild_id !== teamGuildId) return false;
+function canManageServer(interaction: Interaction): boolean {
   try {
     const permissions = BigInt(interaction.member?.permissions ?? '0');
     return (permissions & (ADMINISTRATOR | MANAGE_GUILD)) !== 0n;
@@ -115,11 +122,27 @@ function canReadApplications(interaction: Interaction): boolean {
   }
 }
 
+/**
+ * Applications contain personal data. Being an admin is not enough on its own: anyone can add
+ * a public bot to a server they own, so the server must be the team's one.
+ */
+function canReadApplications(interaction: Interaction): boolean {
+  const teamGuildId = Deno.env.get('DISCORD_GUILD_ID')?.trim();
+  if (!teamGuildId || interaction.guild_id !== teamGuildId) return false;
+  return canManageServer(interaction);
+}
+
 interface Interaction {
   type?: number;
   guild_id?: string;
-  member?: { permissions?: string };
-  data?: { name?: string; options?: CommandOption[] };
+  channel_id?: string;
+  member?: {
+    permissions?: string;
+    roles?: string[];
+    user?: { id?: string; username?: string };
+  };
+  user?: { id?: string; username?: string };
+  data?: { name?: string; custom_id?: string; options?: CommandOption[] };
 }
 
 interface CommandOption {
@@ -127,9 +150,215 @@ interface CommandOption {
   value?: string | number | boolean;
 }
 
+interface DiscordChannel {
+  id: string;
+  name?: string;
+  type?: number;
+}
+
+interface DiscordRole {
+  id: string;
+  name?: string;
+  managed?: boolean;
+}
+
 function getStringOption(options: CommandOption[] | undefined, name: string): string {
   const found = options?.find((o) => o.name === name);
   return typeof found?.value === 'string' ? found.value.trim() : '';
+}
+
+function memberId(interaction: Interaction): string {
+  return interaction.member?.user?.id || interaction.user?.id || '';
+}
+
+function memberName(interaction: Interaction): string {
+  return interaction.member?.user?.username || interaction.user?.username || 'ktoś nowy';
+}
+
+function botToken(): string {
+  return Deno.env.get('DISCORD_BOT_TOKEN')?.trim() || '';
+}
+
+async function discordApi(method: string, path: string, body?: unknown): Promise<unknown> {
+  const token = botToken();
+  if (!token) throw new Error('no_token');
+  const res = await fetch(`${DISCORD_API}${path}`, {
+    method,
+    headers: {
+      Authorization: `Bot ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let json: unknown = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    json = text;
+  }
+  if (!res.ok) {
+    const msg =
+      json && typeof json === 'object' && json !== null && 'message' in json
+        ? String((json as { message?: string }).message)
+        : `Discord HTTP ${res.status}`;
+    throw new Error(msg);
+  }
+  return json;
+}
+
+function channelMatches(name: string, hint: string): boolean {
+  return name.toLowerCase().replace(/\|/g, ' ').includes(hint);
+}
+
+async function findGuildChannel(guildId: string, hint: string): Promise<DiscordChannel | null> {
+  const channels = (await discordApi('GET', `/guilds/${guildId}/channels`)) as DiscordChannel[];
+  const textChannels = (channels ?? []).filter((ch) => ch.type === 0 || ch.type === undefined);
+  return textChannels.find((ch) => channelMatches(ch.name ?? '', hint)) ?? null;
+}
+
+function isVerifiedRoleName(name: string): boolean {
+  const n = name.trim().toLowerCase();
+  return n === '✅' || n.startsWith('✅') || n.includes('weryfik') || n === 'verified';
+}
+
+async function resolveVerifiedRoleId(guildId: string): Promise<string> {
+  const fromEnv = Deno.env.get('DISCORD_VERIFIED_ROLE_ID')?.trim();
+  if (fromEnv) return fromEnv;
+  const roles = (await discordApi('GET', `/guilds/${guildId}/roles`)) as DiscordRole[];
+  const found = (roles ?? []).find((r) => !r.managed && isVerifiedRoleName(r.name ?? ''));
+  if (found?.id) return found.id;
+  const created = (await discordApi('POST', `/guilds/${guildId}/roles`, {
+    name: VERIFIED_ROLE_NAME,
+    mentionable: true,
+    hoist: true,
+    color: 0x57f287,
+    permissions: '0',
+  })) as DiscordRole;
+  if (!created?.id) throw new Error('Nie udało się utworzyć roli ✅.');
+  return created.id;
+}
+
+function verifyButtonRow() {
+  return [
+    {
+      type: 1,
+      components: [
+        {
+          type: 2,
+          style: 3,
+          label: 'Zweryfikuj',
+          custom_id: VERIFY_CUSTOM_ID,
+          emoji: { name: '✅' },
+        },
+      ],
+    },
+  ];
+}
+
+async function handleSetup(interaction: Interaction): Promise<Response> {
+  if (!canManageServer(interaction)) {
+    return replyText('Tę komendę może użyć tylko osoba z uprawnieniem **Zarządzanie serwerem**.');
+  }
+  if (!botToken()) {
+    return replyText(
+      'Bot nie ma jeszcze tokenu. Wejdź w Discord Developer Portal → **Bot** → **Resetuj token**, skopiuj go i daj prowadzącemu studia (sekret `DISCORD_BOT_TOKEN`).',
+    );
+  }
+  const guildId = interaction.guild_id;
+  if (!guildId) return replyText('Uruchom /setup na serwerze, nie w prywatnej wiadomości.');
+
+  try {
+    const roleId = await resolveVerifiedRoleId(guildId);
+    const welcome = await findGuildChannel(guildId, 'powitania');
+    if (welcome?.id) {
+      await discordApi('POST', `/channels/${welcome.id}/messages`, {
+        embeds: [
+          {
+            title: 'Witaj w Haraka Studio!',
+            description: [
+              `Cześć! Miło, że wpadłeś / wpadłaś.`,
+              ``,
+              `Żeby zobaczyć czaty ekipy, wejdź na kanał **weryfikacja** i kliknij zielony przycisk **Zweryfikuj**.`,
+              `Dostaniesz rolę <@&${roleId}> i od razu wejdziesz do reszty serwera.`,
+              ``,
+              `Studio: ${STUDIO_URL}`,
+            ].join('\n'),
+            color: 0xe35b64,
+            footer: { text: 'Haraka Studio · powitanie' },
+          },
+        ],
+      });
+    }
+
+    return jsonResponse({
+      type: 4,
+      data: {
+        embeds: [
+          {
+            title: 'Weryfikacja — jeden klik',
+            description: [
+              'Kliknij przycisk poniżej.',
+              'Dostaniesz rolę **✅** i odblokujesz czaty ekipy.',
+              '',
+              'Jak przycisk nic nie zrobi: rola bota musi być **powyżej** roli ✅ na liście ról.',
+            ].join('\n'),
+            color: 0x57f287,
+            footer: { text: 'Haraka Studio · weryfikacja' },
+          },
+        ],
+        components: verifyButtonRow(),
+      },
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Nieznany błąd';
+    if (msg === 'no_token') {
+      return replyText('Brakuje sekretu DISCORD_BOT_TOKEN w Supabase.');
+    }
+    return replyText(`Nie udało się przygotować weryfikacji: ${msg}`);
+  }
+}
+
+async function handleVerifyButton(interaction: Interaction): Promise<Response> {
+  if (!botToken()) {
+    return replyText('Bot nie jest jeszcze dociągnięty (brak tokenu). Napisz do prowadzącego studia.');
+  }
+  const guildId = interaction.guild_id;
+  const userId = memberId(interaction);
+  if (!guildId || !userId) return replyText('Nie widzę Cię na serwerze. Spróbuj jeszcze raz.');
+
+  try {
+    const roleId = await resolveVerifiedRoleId(guildId);
+    const already = interaction.member?.roles?.includes(roleId);
+    if (already) {
+      return replyText('Już jesteś zweryfikowany. Witamy ponownie — czaty są otwarte.');
+    }
+
+    await discordApi('PUT', `/guilds/${guildId}/members/${userId}/roles/${roleId}`);
+
+    const welcome = await findGuildChannel(guildId, 'powitania');
+    if (welcome?.id) {
+      try {
+        await discordApi('POST', `/channels/${welcome.id}/messages`, {
+          content: `👋 **Witamy <@${userId}> w Haraka Studio!** Miło Cię widzieć. Przejrzyj regulamin i wpadnij na czat.`,
+        });
+      } catch {
+        /* welcome is best-effort */
+      }
+    }
+
+    return replyText(
+      `Gotowe, ${memberName(interaction)} — masz rolę ✅. Witamy w Haraka Studio! Czaty ekipy są już otwarte.`,
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Nieznany błąd';
+    if (/Missing Permissions|50013/i.test(msg)) {
+      return replyText(
+        'Bot nie może dać roli ✅. Przeciągnij rolę **Haraka Bot** powyżej roli ✅ w ustawieniach serwera (Role).',
+      );
+    }
+    return replyText(`Nie udało się zweryfikować: ${msg}`);
+  }
 }
 
 Deno.serve(async (req: Request) => {
@@ -139,6 +368,7 @@ Deno.serve(async (req: Request) => {
       service: 'haraka-discord-bot',
       room: PRIMARY_ROOM_ID,
       configured: Boolean(Deno.env.get('DISCORD_PUBLIC_KEY')),
+      can_assign_roles: Boolean(botToken()),
     });
   }
 
@@ -174,12 +404,23 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ type: 1 });
   }
 
+  if (interaction.type === 3) {
+    if (interaction.data?.custom_id === VERIFY_CUSTOM_ID) {
+      return await handleVerifyButton(interaction);
+    }
+    return replyText('Nieznany przycisk.');
+  }
+
   if (interaction.type !== 2) {
     return jsonResponse({ type: 4, data: { content: 'Nieobsługiwany typ interakcji.', flags: 64 } });
   }
 
   const cmd = interaction.data?.name ?? '';
   const options = interaction.data?.options;
+
+  if (cmd === 'setup') {
+    return await handleSetup(interaction);
+  }
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
@@ -191,6 +432,7 @@ Deno.serve(async (req: Request) => {
     return replyEmbed(
       '🤖 Haraka Studio Bot — Komendy',
       [
+        '• `/setup` — wkleja powitanie i przycisk **Zweryfikuj** (prowadzący)',
         '• `/status [projekt]` — postęp nagrań projektów w pokoju studia',
         '• `/obsada [seria]` — stała obsada i przypisani aktorzy',
         '• `/rozgrzewka` — krótkie klipy ~1 min (*Meet Ivy, Mal, Sox, Rico*)',
@@ -348,7 +590,6 @@ Deno.serve(async (req: Request) => {
         { ephemeral: true },
       );
     }
-    // Always ephemeral so contact/recruiting info is not leaked to public channels.
     const { data, error } = await supabase
       .from('haraka_contact_messages')
       .select('nickname, role, status, created_at')

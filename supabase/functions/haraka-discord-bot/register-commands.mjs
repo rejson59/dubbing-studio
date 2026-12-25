@@ -8,6 +8,12 @@
 
 const COMMANDS = [
   {
+    name: 'setup',
+    description: 'Wkleja powitanie i przycisk Zweryfikuj (tylko prowadzący)',
+    default_member_permissions: '32',
+    contexts: [0],
+  },
+  {
     name: 'status',
     description: 'Postęp nagrań projektów w pokoju Haraka Studio (z Supabase)',
     options: [

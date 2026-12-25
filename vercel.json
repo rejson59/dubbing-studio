@@ -14,6 +14,22 @@
     {
       "source": "/studio",
       "destination": "/index.html"
+    },
+    {
+      "source": "/regulamin",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/prywatnosc",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/terms",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/index.html"
     }
   ],
   "headers": [

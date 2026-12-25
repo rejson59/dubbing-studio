@@ -16,6 +16,14 @@ import {
   isDiscordApplicationId,
   isValidDiscordWebhookUrl,
 } from '../src/lib/discordBot.ts';
+import {
+  DISCORD_APP_ID_KNOWN,
+  DISCORD_BOT_PERMISSIONS,
+  DISCORD_PORTAL_DESCRIPTION,
+  DISCORD_PORTAL_NAME,
+  DISCORD_PORTAL_TAGS,
+  getDiscordPortalFields,
+} from '../src/lib/discordPortal.ts';
 
 describe('SleepyKats short warmup clips (Paws of Purity)', () => {
   it('lists Meet Ivy, Meet Mal, Meet Sox, Meet Rico and teasers in SERIES_CATALOG and YouTube presets', () => {
@@ -119,6 +127,18 @@ describe('Haraka Studio Discord Bot helpers', () => {
     const url = discordBotInviteUrl('123456789012345678');
     assert.match(url, /client_id=123456789012345678/);
     assert.match(url, /applications\.commands/);
+    assert.match(url, new RegExp(`permissions=${DISCORD_BOT_PERMISSIONS}`));
     assert.equal(discordBotInviteUrl('nope'), '');
+  });
+
+  it('fills the Discord Developer Portal form within Discord limits', () => {
+    assert.ok(DISCORD_PORTAL_NAME.length > 0 && DISCORD_PORTAL_NAME.length <= 100);
+    assert.ok(DISCORD_PORTAL_DESCRIPTION.length > 0 && DISCORD_PORTAL_DESCRIPTION.length <= 400);
+    assert.equal(DISCORD_PORTAL_TAGS.length, 5);
+    assert.match(DISCORD_APP_ID_KNOWN, /^\d{17,20}$/);
+    const fields = getDiscordPortalFields();
+    assert.ok(fields.some((f) => f.id === 'interactions' && f.value.includes('haraka-discord-bot')));
+    assert.ok(fields.some((f) => f.id === 'linked-roles' && f.value === ''));
+    assert.ok(DISCORD_SLASH_COMMANDS.some((c) => c.name === 'setup'));
   });
 });
