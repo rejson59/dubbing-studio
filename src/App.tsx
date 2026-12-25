@@ -26,7 +26,7 @@ import { useToasts } from './hooks/useToasts';
 import { buildCloudAvatarMap, inferCharacterKey } from './lib/avatarStore';
 import { buildProjectDiscordSummary } from './lib/discordSummary';
 import { hasDraftTimes, timeTrailer } from './lib/trailerScript';
-import { createPawsTrailerProject, matchPawsFilm, pawsProjectIdOfYouTube, PAWS_TRAILER_PROJECT_ID } from './lib/pawsOfPurityTrailerProject';
+import { createPawsTrailerProject, matchPawsFilm, pawsProjectIdOfYouTube, withKnownBroadcast, PAWS_TRAILER_PROJECT_ID } from './lib/pawsOfPurityTrailerProject';
 import { normalizePolishDialogueTypography } from './lib/scriptStats';
 import type { GuideActionTarget } from './lib/studioGuide';
 import { useStudioGuide } from './hooks/useStudioGuide';
@@ -114,7 +114,7 @@ import { projectPictures } from './lib/projectPicture';
 import { useFilmFrames } from './hooks/useFilmFrames';
 import { importBatchPercent, importVideoFile, withVideo, type VideoUploadJob } from './lib/videoImport';
 import { MediaImportBanner } from './components/MediaImportBanner';
-import { asFilm, eachLimited, isWrongCopy, MAX_ROOM_FILE_BYTES, PART_BYTES } from './lib/roomFiles';
+import { asFilm, eachLimited, isWrongCopy, localOnlyFilmNotice, MAX_ROOM_FILE_BYTES, PART_BYTES } from './lib/roomFiles';
 import { missingInRoom, rememberRoomProjects } from './lib/sharedProjects';
 import { useYouTubeImport } from './hooks/useYouTubeImport';
 import type { YouTubeDownload } from './lib/youtubeHelper';
@@ -1699,7 +1699,7 @@ export default function App() {
         stopPlayback();
         mixCacheRef.current = null;
         if (projectRef.current.video.videoId) evictDecodedMedia(projectRef.current.video.videoId);
-        commitProject((prev) => withVideo(prev, video));
+        commitProject((prev) => withKnownBroadcast(withVideo(prev, video), file.name));
         clearVoiceCache();
         setAutoDubFile(file);
         if (hasDraftTimes(projectRef.current)) {
@@ -1707,14 +1707,14 @@ export default function App() {
           setAutoDubAuto(true);
           setAutoDubOpen(true);
         }
-        const onlyHere = collabSessionRef.current && file.size > MAX_ROOM_FILE_BYTES;
-        notify(
-          onlyHere
-            ? `Wgrano ${file.name}. Plik ma ponad 300 MB, więc zostaje tylko na tym komputerze.`
-            : `Wgrano ${file.name} (${video.durationSec.toFixed(1)} s).`,
-          onlyHere ? 'warn' : 'ok'
-        );
-        void uploadAndBroadcastAudio(video.videoId, file, 'original', file.name, video.durationSec);
+        const onlyHere = Boolean(collabSessionRef.current && file.size > MAX_ROOM_FILE_BYTES);
+        if (onlyHere) {
+          const note = localOnlyFilmNotice(file.name, matchPawsFilm(file.name)?.shareLabel);
+          notify(note.text, note.tone);
+        } else {
+          notify(`Wgrano ${file.name} (${video.durationSec.toFixed(1)} s).`, 'ok');
+          void uploadAndBroadcastAudio(video.videoId, file, 'original', file.name, video.durationSec);
+        }
 
         // W tle skanujemy osadzone napisy — bez zasłaniania filmu modalem! (Kliknij „Napisy (+N)” gdy chcesz tłumaczyć.)
         if (!isLargeVideo || file.size <= 350 * 1024 * 1024) {
@@ -1860,7 +1860,7 @@ export default function App() {
               mixCacheRef.current = null;
               clearVoiceCache();
             }
-            last = await changeProject(base, (p) => withVideo(p, video));
+            last = await changeProject(base, (p) => withKnownBroadcast(withVideo(p, video), file.name));
             added += 1;
             if (clip) meetClips.push({ clip, file });
             if (!session) continue;
@@ -1883,7 +1883,11 @@ export default function App() {
         setVideoUpload(null);
       }
       if (added > 0) notify(added === 1 ? 'Film jest w Projektach.' : `Filmy w Projektach: ${added}. Wybierz, od którego zaczynacie.`, 'ok');
-      if (onlyHere.length > 0) notify(`Za duże dla ekipy (ponad 300 MB), zostają tylko na tym komputerze: ${onlyHere.join(', ')}.`, 'warn');
+      if (onlyHere.length > 0) {
+        const yt = onlyHere.map((n) => matchPawsFilm(n)?.shareLabel).find(Boolean);
+        const note = localOnlyFilmNotice(onlyHere.join(', '), yt);
+        notify(note.text, note.tone);
+      }
       if (notSent.length > 0) notify(`Nie wysłano do ekipy: ${notSent.join(', ')}. Otwórz projekt, żeby spróbować ponownie.`, 'warn');
       if (failed.length > 0) notify(`Nie udało się wgrać: ${failed.join(', ')}.`, 'warn');
       if (meetClips.length > 0) {

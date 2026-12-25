@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBlankProject } from '../src/lib/demoProject.ts';
-import { isWrongCopy, joinParts, partsForUpload, partsInRoom } from '../src/lib/roomFiles.ts';
+import { isWrongCopy, joinParts, localOnlyFilmNotice, partsForUpload, partsInRoom } from '../src/lib/roomFiles.ts';
 import { selectUnshared } from '../src/lib/sharedProjects.ts';
 
 describe('files and projects of the whole crew', () => {
@@ -38,6 +38,16 @@ describe('files and projects of the whole crew', () => {
     assert.equal(isWrongCopy(100, 'ref_sox', room), true);
     assert.equal(isWrongCopy(120, 'only-here', room), false);
     assert.deepEqual([5000, 7000, 90, 90_000].map((size) => isWrongCopy(size, 'vid-1', room)), [false, true, true, false]);
+  });
+
+  it('tells the crew when a 4K film stays on this computer', () => {
+    const known = localOnlyFilmNotice('Paws of Purity - Pilot_2160p.mp4', 'Pilot');
+    assert.equal(known.tone, 'info');
+    assert.match(known.text, /Pilot/);
+    assert.match(known.text, /YouTube/);
+    const unknown = localOnlyFilmNotice('huge.mp4');
+    assert.equal(unknown.tone, 'warn');
+    assert.match(unknown.text, /lżejszą kopię/);
   });
 
   it('picks projects the crew has never had, but not deleted or empty ones', () => {

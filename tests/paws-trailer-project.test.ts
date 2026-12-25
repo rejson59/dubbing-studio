@@ -8,6 +8,7 @@ import {
   createPawsTrailerProject,
   matchPawsFilm,
   pawsProjectIdOfYouTube,
+  withKnownBroadcast,
   PAWS_PILOT_PROJECT_ID,
   PAWS_TRAILER_PROJECT_ID,
   PAWS_TRAILER_TITLE,
@@ -42,10 +43,23 @@ describe('pawsOfPurityTrailerProject', () => {
     assert.equal(matchPawsFilm('Paws of Purity | Trailer.mp4')?.projectId, PAWS_TRAILER_PROJECT_ID);
     assert.equal(matchPawsFilm('Paws_of_Purity-Final_Trailer_1080p.webm')?.projectId, PAWS_TRAILER_PROJECT_ID);
     assert.equal(matchPawsFilm('20261108-Paws of Purity - Pilot [isk2kWKeQBA].mp4')?.projectId, PAWS_PILOT_PROJECT_ID);
+    assert.equal(matchPawsFilm('Paws of Purity - Pilot_2160p.mp4')?.projectId, PAWS_PILOT_PROJECT_ID);
+    assert.equal(matchPawsFilm('Paws of Purity - Pilot_2160p.mp4')?.shareLabel, 'Pilot');
     for (const other of ['Paws of Purity Kickstarter Trailer.mp4', 'Other Show Pilot.mp4', 'Paws of Purity - Intro.mp4', 'Meet Ivy.mp4']) assert.equal(matchPawsFilm(other), null, other);
     assert.equal(matchMeetClip('Paws of Purity | Trailer.mp4'), null);
     assert.equal(pawsProjectIdOfYouTube('isk2kWKeQBA'), PAWS_PILOT_PROJECT_ID);
     assert.equal(pawsProjectIdOfYouTube('CoR7eEG5EUg'), 'paws-of-purity-meet-ivy-pl');
+  });
+
+  it('keeps YouTube on a 4K drop so the crew can watch without the file', () => {
+    const local = { videoId: 'vid-local', fileName: 'Paws of Purity - Pilot_2160p.mp4' };
+    const base = { ...createPawsPilotProject(), video: local };
+    const next = withKnownBroadcast(base, 'Paws of Purity - Pilot_2160p.mp4');
+    assert.equal(next.video.videoId, 'vid-local');
+    assert.equal(next.video.youtubeId, 'isk2kWKeQBA');
+    assert.equal(next.video.youtubeTitle, 'Pilot');
+    assert.equal(next.video.youtubeMuted, true);
+    assert.equal(withKnownBroadcast(base, 'other.mp4').video.youtubeId, undefined);
   });
 
   it('puts the trailer lines where the film says them, once', () => {
