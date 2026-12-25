@@ -27,6 +27,12 @@ function dismissedId(): string | null {
   }
 }
 
+/** Activate a waiting worker so the next refresh (including Ctrl+Shift+R) uses it. */
+function activateWaiting(worker: ServiceWorker | null) {
+  if (!worker) return;
+  worker.postMessage({ type: 'SKIP_WAITING' });
+}
+
 export function useAppUpdatePrompt() {
   const [updateReady, setUpdateReady] = useState(false);
   const [dismissed, setDismissed] = useState(false);
@@ -75,6 +81,7 @@ export function useAppUpdatePrompt() {
         if (signal.aborted) return;
         if (reg.waiting && sw.controller) {
           waitingWorkerRef.current = reg.waiting;
+          activateWaiting(reg.waiting);
           announce();
         }
         reg.addEventListener(
@@ -86,6 +93,7 @@ export function useAppUpdatePrompt() {
               () => {
                 if (installing.state === 'installed' && sw.controller) {
                   waitingWorkerRef.current = installing;
+                  activateWaiting(installing);
                   announce();
                 }
               },
@@ -108,9 +116,9 @@ export function useAppUpdatePrompt() {
 
   const applyUpdate = useCallback(() => {
     const waiting = waitingWorkerRef.current;
+    reloadRequestedRef.current = true;
     if (waiting && waiting.state === 'installed') {
-      reloadRequestedRef.current = true;
-      waiting.postMessage({ type: 'SKIP_WAITING' });
+      activateWaiting(waiting);
       window.setTimeout(() => window.location.reload(), 400);
     } else {
       window.location.reload();

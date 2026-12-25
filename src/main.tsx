@@ -26,9 +26,17 @@ const LazyLegalPage = React.lazy(() => import('./components/LegalPage'));
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     const swUrl = `${import.meta.env.BASE_URL}sw.js`;
-    navigator.serviceWorker.register(swUrl, { updateViaCache: 'none' }).catch(() => {
-      /* Service worker registration is optional */
-    });
+    void navigator.serviceWorker
+      .register(swUrl, { updateViaCache: 'none' })
+      .then((reg) => {
+        // Old workers wait until SKIP_WAITING. Activate now so a hard refresh
+        // is not stuck on the previous shell.
+        if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+        void reg.update().catch(() => {});
+      })
+      .catch(() => {
+        /* Service worker registration is optional */
+      });
   });
 }
 
