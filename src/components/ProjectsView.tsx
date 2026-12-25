@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Copy, Download, Film, Folder, History, Loader2, Mic, MoreHorizontal, Pencil, Plus, Search, Share2, Trash2, Trophy, Upload } from 'lucide-react';
 import { arrangeProjectList, auditionProjectId, entryMatchesQuery, type ProjectListEntry, type RankedAudition } from '../lib/auditionProjects';
-import { arrangeFolders, type FolderSlot, type VideoDropDest } from '../lib/projectFolders';
+import { arrangeFolders, FOLDER_OPEN_KEY, folderIsOpen, upsertFolderOpen, type FolderSlot, type VideoDropDest } from '../lib/projectFolders';
 import { cleanupOrphanedMedia, formatBytes, inspectOrphanedMedia } from '../lib/audioStore';
 import type { RoomProjectSummary } from '../lib/collabClient';
 import { PLURAL, withCountPl } from '../lib/pluralizePl';
@@ -376,8 +376,25 @@ const FolderBlock: React.FC<{
   onUploadVideos,
   onOpenFolderSlot,
 }) => {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(() => {
+    try {
+      return folderIsOpen(localStorage.getItem(FOLDER_OPEN_KEY), seriesId);
+    } catch {
+      return true;
+    }
+  });
   const [over, setOver] = useState(false);
+  const toggleOpen = () => {
+    setOpen((v) => {
+      const next = !v;
+      try {
+        localStorage.setItem(FOLDER_OPEN_KEY, upsertFolderOpen(localStorage.getItem(FOLDER_OPEN_KEY), seriesId, next));
+      } catch {
+        /* ignore quota */
+      }
+      return next;
+    });
+  };
   return (
     <li
       onDragOver={(e) => {
@@ -398,7 +415,8 @@ const FolderBlock: React.FC<{
     >
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={toggleOpen}
+        aria-expanded={open}
         className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left sm:px-4"
       >
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${accentColor}22`, color: accentColor }}>

@@ -9,7 +9,7 @@ import {
   GAMEOVERSE_PILOT_PROJECT_ID,
   GAMEOVERSE_TRAILER_PROJECT_ID,
 } from '../src/lib/gameoverse.ts';
-import { arrangeFolders, PROJECT_FOLDERS } from '../src/lib/projectFolders.ts';
+import { arrangeFolders, folderIsOpen, PROJECT_FOLDERS, upsertFolderOpen } from '../src/lib/projectFolders.ts';
 import { createPawsTrailerProject } from '../src/lib/pawsOfPurityTrailerProject.ts';
 import type { ProjectRow } from '../src/lib/projectList.ts';
 
@@ -82,5 +82,15 @@ describe('Calling All Villains folder', () => {
     assert.equal(folders[1]!.folder.slots[1]!.youtubeId, '3AFJtcP2cp0');
     assert.equal(folders[2]!.folder.slots[0]!.youtubeId, 'V2Gx9icNQiA');
     assert.equal(loose.length, 0);
+  });
+
+  it('remembers which project folders the user left open or closed', () => {
+    assert.equal(folderIsOpen(null, 'gameoverse'), true);
+    const closed = upsertFolderOpen(null, 'gameoverse', false);
+    assert.equal(folderIsOpen(closed, 'gameoverse'), false);
+    assert.equal(folderIsOpen(closed, 'paws-of-purity'), true);
+    const reopened = upsertFolderOpen(closed, 'gameoverse', true);
+    assert.equal(folderIsOpen(reopened, 'gameoverse'), true);
+    assert.equal(folderIsOpen('not-json', 'gameoverse'), true);
   });
 });

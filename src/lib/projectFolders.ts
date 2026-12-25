@@ -101,3 +101,34 @@ export function arrangeFolders(entries: readonly ProjectListEntry[]): {
   });
   return { folders, loose: entries.filter((e) => !used.has(e)) };
 }
+
+export const FOLDER_OPEN_KEY = 'haraka_project_folders_open_v1';
+
+type FolderOpenMap = Record<string, boolean>;
+
+export function parseFolderOpenMap(raw: string | null): FolderOpenMap {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out: FolderOpenMap = {};
+    for (const [id, open] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof open === 'boolean') out[id] = open;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** Folders start open unless the user closed them last time. */
+export function folderIsOpen(raw: string | null, folderId: string): boolean {
+  if (!folderId) return true;
+  return parseFolderOpenMap(raw)[folderId] !== false;
+}
+
+export function upsertFolderOpen(raw: string | null, folderId: string, open: boolean): string {
+  const map = parseFolderOpenMap(raw);
+  if (folderId) map[folderId] = open;
+  return JSON.stringify(map);
+}
