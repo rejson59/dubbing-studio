@@ -27,16 +27,16 @@ export function waitForSeek(picture: SeekablePicture, timeSec: number, timeoutMs
   const closeEnough = () => Math.abs(picture.currentTime - target) <= 0.08;
   return new Promise((resolve) => {
     let done = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const finish = (ok: boolean) => {
       if (done) return;
       done = true;
       picture.removeEventListener('seeked', onSeeked);
-      if (timer !== undefined) clearTimeout(timer);
+      clearTimeout(timer);
       resolve(ok);
     };
     const onSeeked = () => finish(true);
     picture.addEventListener('seeked', onSeeked, { once: true });
+    const timer = setTimeout(() => finish(closeEnough()), timeoutMs);
     try {
       picture.currentTime = target;
     } catch {
@@ -45,8 +45,6 @@ export function waitForSeek(picture: SeekablePicture, timeSec: number, timeoutMs
     }
     if (closeEnough() && picture.readyState >= 2) {
       finish(true);
-      return;
     }
-    timer = setTimeout(() => finish(closeEnough()), timeoutMs);
   });
 }

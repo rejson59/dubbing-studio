@@ -1,7 +1,8 @@
-import { HARAKA_DISCORD_BOT_FUNCTION_URL } from './supabaseConfig.ts';
+/** Discord hits this Vercel route; it answers PING and forwards the rest to Supabase. */
+export const DISCORD_INTERACTIONS_URL = 'https://harakastudio.vercel.app/api/discord-interactions';
 
 /** Public application id from Discord Developer Portal (Haraka Bot). */
-export const DISCORD_APP_ID_KNOWN = '1288087261646349974';
+export const DISCORD_APP_ID_KNOWN = '1586057651446349976';
 
 /**
  * Bot permissions: view, send, embed, files, history, reactions, external emoji,
@@ -56,7 +57,7 @@ export function getDiscordPortalFields(): DiscordPortalField[] {
     {
       id: 'interactions',
       label: 'Końcowy adres URL interakcji',
-      value: HARAKA_DISCORD_BOT_FUNCTION_URL,
+      value: DISCORD_INTERACTIONS_URL,
       hint: 'To jest najważniejsze pole. Po wklejeniu kliknij Zapisz zmiany — Discord sprawdzi, czy bot odpowiada.',
       copyable: true,
     },

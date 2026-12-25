@@ -137,7 +137,7 @@ describe('Haraka Studio Discord Bot helpers', () => {
     assert.equal(DISCORD_PORTAL_TAGS.length, 5);
     assert.match(DISCORD_APP_ID_KNOWN, /^\d{17,20}$/);
     const fields = getDiscordPortalFields();
-    assert.ok(fields.some((f) => f.id === 'interactions' && f.value.includes('haraka-discord-bot')));
+    assert.ok(fields.some((f) => f.id === 'interactions' && f.value.includes('/api/discord-interactions')));
     assert.ok(fields.some((f) => f.id === 'linked-roles' && f.value === ''));
     assert.ok(fields.some((f) => f.id === 'terms' && f.value === ''));
     assert.ok(fields.some((f) => f.id === 'privacy' && f.value === ''));
