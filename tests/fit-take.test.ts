@@ -38,14 +38,13 @@ describe('fitting a take to its line', () => {
     assert.equal(speechEdges(recording(2, []), RATE), null);
   });
 
-  it('makes a take exactly as long as the line and keeps the pitch', () => {
-    for (const line of [1.6, 2, 2.4]) {
-      const fitted = fitTake(recording(4, [[1, 3, 0.3]]), RATE, line)!;
-      assert.ok(Math.abs(fitted.trimEnd - fitted.trimStart - line) < 0.02, `${line}: ${fitted.trimEnd - fitted.trimStart}`);
-      assert.ok(Math.abs(pitch(fitted.samples, Math.round((fitted.trimStart + 0.5) * RATE)) - 140) < 2);
-      // What was recorded around the line is still there.
-      assert.ok(fitted.samples.length / RATE > fitted.trimEnd + 0.9);
-    }
+  it('cuts silence and leaves the voice at the recorded pace', () => {
+    const fitted = fitTake(recording(4, [[1, 3, 0.3]]), RATE, 1.6)!;
+    assert.equal(fitted.rate, 1);
+    assert.ok(Math.abs(fitted.trimStart - 1) < 0.02, `start ${fitted.trimStart}`);
+    assert.ok(Math.abs(fitted.trimEnd - 3) < 0.02, `end ${fitted.trimEnd}`);
+    assert.equal(fitted.samples.length / RATE, 4);
+    assert.ok(Math.abs(pitch(fitted.samples, Math.round((fitted.trimStart + 0.5) * RATE)) - 140) < 2);
   });
 
   it('stays within a natural tempo', () => {

@@ -493,8 +493,13 @@ test('the film runs in silence while recording and the take starts with the pict
   for (const [view, record] of [['Kabina', /^Nagraj/], ['Studio', 'Nagraj dubel']] as const) {
     await nav(page, view);
     await expect(film).toHaveCount(1);
-    if (view === 'Kabina') await page.getByText(line.text).first().click();
-    await expect.poll(async () => Math.abs((await state()).at - line.startSec), { timeout: 15_000 }).toBeLessThan(0.3);
+    if (view === 'Kabina') {
+      await page.getByText(line.text).first().click();
+      await expect.poll(async () => Math.abs((await state()).at - line.startSec), { timeout: 15_000 }).toBeLessThan(0.3);
+    } else {
+      // The booth leaves the film where the actor stopped, so Studio does not jump back to 0.
+      await expect.poll(async () => (await state()).at, { timeout: 15_000 }).toBeGreaterThan(line.startSec - 0.4);
+    }
     const before = await starts();
     await page.getByRole('button', { name: record }).first().click();
     const stop = page.getByRole('button', { name: /^(Zatrzymaj|Stop)/ }).first();
@@ -512,12 +517,12 @@ test('the film runs in silence while recording and the take starts with the pict
     // The new take replaces the one from the booth.
     await expect.poll(() => takes().length === 1 && takes()[0].id !== oldTake, { timeout: 20_000 }).toBe(true);
     oldTake = takes()[0].id;
-    // The silence before and after the voice is cut, and the tempo brings the take to the length of the line.
+    // The silence before and after the voice is cut. The voice itself is not sped up or slowed down.
     const { trimStart = 0, trimEnd = 0 } = takes()[0];
     expect(trimStart).toBeGreaterThan(1.9);
     expect(trimStart).toBeLessThan(2.5);
-    const fitted = Math.min(0.8 / 0.75, Math.max(0.8 / 1.4, line.durationSec));
-    expect(Math.abs(trimEnd - trimStart - fitted)).toBeLessThan(0.08);
+    expect(trimEnd - trimStart).toBeGreaterThan(0.65);
+    expect(trimEnd - trimStart).toBeLessThan(1.05);
     if (view === 'Kabina') {
       // The actor hears the take together with a silent picture.
       await page.getByText(line.text).first().click();
@@ -527,6 +532,49 @@ test('the film runs in silence while recording and the take starts with the pict
       await expect.poll(async () => (await state()).paused).toBe(true);
     }
   }
+});
+
+test('the film stays on the same line when you leave the booth', async ({ page, context }) => {
+  const room = new FakeRoom(makeProject());
+  await room.connect(context, 'Ala');
+  await openRoom(page);
+  await nav(page, 'Projekty');
+  await page.getByLabel('Pliki wideo').setInputFiles({
+    name: 'Meet Rico.mp4',
+    mimeType: 'video/mp4',
+    buffer: readFileSync(new URL('./speech.mp4', import.meta.url)),
+  });
+  const film = page.locator('video[data-picture]');
+  await expect(film).toHaveJSProperty('videoWidth', 160, { timeout: 25_000 });
+  const rico = () => [...room.projects.values()].find((r) => r.project.episodeCode === 'MEET-RICO')!.project;
+  await expect.poll(() => rico()?.cues.length ?? 0).toBeGreaterThan(5);
+  const line = rico().cues.find((c) => c.text.includes('DOBRA'))!;
+  await nav(page, 'Kabina');
+  await page.getByText(line.text).first().click();
+  await nav(page, 'Studio');
+  await expect.poll(async () => film.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 15_000 }).toBeCloseTo(line.startSec, 0);
+});
+
+test('studio can listen to the dub or to the original film', async ({ page, context }) => {
+  const room = new FakeRoom(makeProject());
+  await room.connect(context, 'Ala');
+  await openRoom(page);
+  await nav(page, 'Projekty');
+  await page.getByLabel('Pliki wideo').setInputFiles({ name: 'Scena.mp4', mimeType: 'video/mp4', buffer: readFileSync(new URL('./speech.mp4', import.meta.url)) });
+  await nav(page, 'Studio');
+  const film = page.locator('video[data-picture]');
+  await expect(film).toHaveJSProperty('videoWidth', 160, { timeout: 15_000 });
+  const scene = () => [...room.projects.values()].find((r) => r.project.video.fileName === 'Scena.mp4')?.project;
+  await expect.poll(() => Boolean(scene()?.originalAudio.audioId), { timeout: 20_000 }).toBe(true);
+  await expect(film).toHaveJSProperty('muted', true);
+  await page.getByRole('button', { name: 'Odsłuch: oryginał' }).click();
+  await expect(film).toHaveJSProperty('muted', false);
+  await expect(page.getByText('Odsłuch oryginału').first()).toBeVisible();
+  expect(scene()?.originalAudio.muted).toBe(false);
+  await page.getByRole('button', { name: 'Odsłuch: dubbing' }).click();
+  await expect(film).toHaveJSProperty('muted', true);
+  await page.keyboard.press('o');
+  await expect(film).toHaveJSProperty('muted', false);
 });
 
 test('watching goes on when somebody adds a take: the original stays muted and the film is not reloaded', async ({ page, context }) => {

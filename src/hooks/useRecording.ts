@@ -7,10 +7,12 @@ import {
   computeWaveformBars,
   createPcmAudioBuffer,
   decodeBlobToAudioBuffer,
+  decodeMediaCached,
 } from '../lib/audioEngine';
-import { loadAllProjects, saveMediaBlob, saveProject } from '../lib/audioStore';
+import { loadAllProjects, loadMediaBlob, saveMediaBlob, saveProject } from '../lib/audioStore';
 import { wakeFilm } from '../lib/film';
-import { fitTake } from '../lib/fitTake';
+import { fitTake, speechEdges } from '../lib/fitTake';
+import { matchClipGain, peakOf, rmsOf } from '../lib/matchLoudness';
 import { startMicSession, type ActiveMicSession } from '../lib/micRecorder';
 import { stampProjectChanges } from '../lib/projectChanges';
 import { uid } from '../lib/timecode';
@@ -103,20 +105,40 @@ export function useRecording({
       const heard = !autoTrim || trimEnd > 0;
       const hadTake = (projectRef.current.cues.find((c) => c.id === cueId)?.takes.length ?? 0) > 0;
       // A dead microphone must not cost the actor the good take.
-      if (!heard && hadTake) return { rate, spokenSec: 0, lineSec, saved: false };
+      if (!heard && hadTake) return { rate, spokenSec: 0, lineSec, saved: false, clipGain: 1 };
       const audioId = uid('take-aud');
       await saveMediaBlob(audioId, blob);
       trimStart = Number(trimStart.toFixed(3));
       trimEnd = Number(trimEnd.toFixed(3));
 
       const waveform = computeWaveformBars(decoded, 64);
-      let peak = 0;
       const ch = decoded.getChannelData(0);
-      for (let i = 0; i < ch.length; i += 4) {
-        const a = Math.abs(ch[i]);
-        if (a > peak) peak = a;
-      }
+      const spokenFrom = Math.floor(trimStart * decoded.sampleRate);
+      const spokenTo = Math.floor((trimEnd > trimStart ? trimEnd : decoded.duration) * decoded.sampleRate);
+      const peak = peakOf(ch, spokenFrom, spokenTo);
       const peakDb = peak > 1e-5 ? 20 * Math.log10(peak) : -60;
+      let clipGain = 1;
+      const origId = projectRef.current.originalAudio.audioId;
+      const line = projectRef.current.cues.find((c) => c.id === cueId);
+      if (origId && line) {
+        try {
+          const origBlob = await loadMediaBlob(origId);
+          if (origBlob) {
+            const orig = await decodeMediaCached(origId, origBlob);
+            const origCh = orig.getChannelData(0);
+            const from = Math.floor(line.startSec * orig.sampleRate);
+            const to = Math.min(orig.length, Math.floor((line.startSec + line.durationSec) * orig.sampleRate));
+            const window = origCh.subarray(from, to);
+            const edges = speechEdges(window, orig.sampleRate);
+            const origRms = edges
+              ? rmsOf(window, edges.start * orig.sampleRate, edges.end * orig.sampleRate)
+              : rmsOf(window);
+            clipGain = matchClipGain(rmsOf(ch, spokenFrom, spokenTo), origRms, peak);
+          }
+        } catch {
+          /* The take is kept even when the original cannot be read. */
+        }
+      }
       const resolvedLabel = customLabel || undefined;
 
       const addTake = (prev: DubbingProject): DubbingProject => ({
@@ -143,6 +165,7 @@ export function useRecording({
             activeTakeId: takeId,
             trimStart,
             trimEnd,
+            clipGain,
             // A new recording always goes back to the director.
             reviewStatus: 'review' as const,
           };
@@ -160,7 +183,7 @@ export function useRecording({
         }
       }
       void onTakeSaved(audioId, blob, 'take', resolvedLabel || 'Nowy dubel', decoded.duration);
-      return { rate, spokenSec: trimEnd > 0 ? trimEnd - trimStart : 0, lineSec, saved: true };
+      return { rate, spokenSec: trimEnd > 0 ? trimEnd - trimStart : 0, lineSec, saved: true, clipGain };
     },
     [commitProject, onTakeSaved]
   );
@@ -202,14 +225,15 @@ export function useRecording({
               return true;
             }
           })();
-          const { rate, spokenSec, lineSec, saved } = await attachTakeToCue(targetId, blob, 'mic', undefined, autoTrim, cueAtSec);
+          const { rate, spokenSec, lineSec, saved, clipGain } = await attachTakeToCue(targetId, blob, 'mic', undefined, autoTrim, cueAtSec);
           const over = spokenSec - lineSec;
           const pace = rate === 1 ? '' : `, ${rate > 1 ? 'przyspieszony' : 'zwolniony'} o ${Math.round(Math.abs(rate - 1) * 100)}%`;
+          const loud = clipGain > 1.05 ? ', głośność jak w oryginale' : '';
           if (!saved) notify('Nie słychać głosu, więc został poprzedni dubel. Sprawdź mikrofon.', 'warn');
           else if (autoTrim && spokenSec === 0) notify('Zapisano dubel, ale nie słychać w nim głosu. Sprawdź mikrofon.', 'warn');
-          else if (spokenSec > 0 && over > 0.05) notify(`Zapisano dubel${pace}, ale nadal jest o ${over.toFixed(1)} s za długi. Powiedz tę kwestię szybciej.`, 'warn');
-          else if (spokenSec > 0 && over < -0.05) notify(`Zapisano dubel${pace}. Jest o ${(-over).toFixed(1)} s krótszy od kwestii.`, 'info');
-          else notify(`Zapisano dubel bez ciszy na brzegach${pace}, równo z kwestią.`, 'ok');
+          else if (spokenSec > 0 && over > 0.05) notify(`Zapisano dubel${pace}${loud}, ale nadal jest o ${over.toFixed(1)} s za długi. Powiedz tę kwestię szybciej.`, 'warn');
+          else if (spokenSec > 0 && over < -0.05) notify(`Zapisano dubel${pace}${loud}. Jest o ${(-over).toFixed(1)} s krótszy od kwestii.`, 'info');
+          else notify(`Zapisano dubel bez ciszy na brzegach${pace}${loud}, równo z kwestią.`, 'ok');
         } catch (e) {
           notify(e instanceof Error ? e.message : 'Błąd zapisu nagrania.', 'warn');
         }

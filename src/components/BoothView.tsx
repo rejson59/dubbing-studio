@@ -60,6 +60,7 @@ interface BoothViewProps {
   onDeleteTake: (cueId: string, takeId: string) => void;
   onImportVideo: (file: File) => void;
   onExit: () => void;
+  onPlayhead?: (sec: number) => void;
 }
 
 const STATUS_META: Record<CueReviewStatus, { label: string; cls: string }> = {
@@ -94,6 +95,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
   onDeleteTake,
   onImportVideo,
   onExit,
+  onPlayhead,
 }) => {
   const [roleFilter, setRoleFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'todo' | 'retake' | 'review' | 'approved' | 'comments'>('all');
@@ -220,6 +222,11 @@ export const BoothView: React.FC<BoothViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRecording, activeCue?.id, activeCue?.takes.length, autoAdvance]);
 
+  const playheadRef = useRef(playheadSec);
+  playheadRef.current = playheadSec;
+  const cueStartRef = useRef(0);
+  cueStartRef.current = Math.max(0, activeCue?.startSec ?? 0);
+
   // Sync embedded YouTube iframe in Booth when switching cues or starting recording
   useEffect(() => {
     if (videoUrl || !project.video.youtubeId || !activeCue) return;
@@ -234,19 +241,28 @@ export const BoothView: React.FC<BoothViewProps> = ({
     pictureUseRef.current += 1;
     window.clearTimeout(origTimerRef.current);
     if (!v || !activeCue || !videoUrl) return;
+    const start = activeCue.startSec;
+    const end = start + activeCue.durationSec;
+    const head = playheadRef.current;
+    const at = head >= start - 0.2 && head <= end + 0.6 ? head : start;
     try {
       v.pause();
-      v.currentTime = Math.max(0, activeCue.startSec);
+      v.currentTime = Math.max(0, at);
     } catch {
       /* ignore */
     }
   }, [activeCue?.id, activeCue?.startSec, videoUrl]);
 
-  // The actor watches the scene while speaking. No sound, or the microphone would record the original too.
-  const playheadRef = useRef(playheadSec);
-  playheadRef.current = playheadSec;
-  const cueStartRef = useRef(0);
-  cueStartRef.current = Math.max(0, activeCue?.startSec ?? 0);
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v || !onPlayhead) return;
+    const report = () => {
+      if (isRecording || isRolling || v.paused) return;
+      onPlayhead(v.currentTime);
+    };
+    v.addEventListener('timeupdate', report);
+    return () => v.removeEventListener('timeupdate', report);
+  }, [videoUrl, isRecording, isRolling, onPlayhead]);
   useEffect(() => {
     if (!isRolling) return;
     pictureUseRef.current += 1;

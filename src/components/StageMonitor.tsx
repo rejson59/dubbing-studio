@@ -325,7 +325,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
     return () => window.removeEventListener('message', onMsg);
   }, [activeYtId, project.durationSec, onUpdateProject]);
 
-  // Live cue tapper gesture (start → end) + keyboard shortcuts O (A/B YT) and T (tap cue)
+  // Live cue tapper gesture (start → end) + keyboard shortcuts O (dubbing / original) and T (tap cue)
   const triggerTapCue = () => {
     if (!onAddTappedCue || project.characters.length === 0) return;
     const charId = tapCharId || project.characters[0].id;
@@ -352,7 +352,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key.toLowerCase();
-      if (k === 'o' && activeYtId && onToggleAbOriginal) {
+      if (k === 'o' && onToggleAbOriginal) {
         e.preventDefault();
         onToggleAbOriginal();
       } else if (k === 't' && tapperOpen && onAddTappedCue) {
@@ -538,7 +538,11 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
     const v = videoRef.current;
     if (!v || !videoUrl) return;
 
-    if (useNativeVideoAudio && !silent) {
+    if (abOriginalMode && !silent) {
+      // Personal A/B: the film's own sound, without our mix (which stays silent).
+      v.muted = false;
+      v.volume = 1;
+    } else if (useNativeVideoAudio && !silent) {
       const shouldMute = project.originalAudio.muted || (anySolo && !project.originalAudio.solo);
       v.muted = shouldMute;
       v.volume = Math.max(0, Math.min(1, project.originalAudio.volume * project.masterGain));
@@ -619,6 +623,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
     isNativePlayback,
     resolvedQuality,
     anySolo,
+    abOriginalMode,
     project.originalAudio.muted,
     project.originalAudio.solo,
     project.originalAudio.volume,
@@ -1031,7 +1036,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                         </span>
                       </button>
                     )}
-                    {activeYtId && onToggleAbOriginal && (
+                    {onToggleAbOriginal && (videoUrl || activeYtId) && (
                       <button
                         type="button"
                         onClick={onToggleAbOriginal}
@@ -1041,8 +1046,8 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                             : 'bg-overlay/[0.03] text-[var(--text-secondary)] ring-overlay/[0.07] hover:text-[var(--text-primary)]'
                         }`}
                       >
-                        <span>Porównanie A/B (O)</span>
-                        <span className="text-[12px] font-bold">{abOriginalMode ? 'YT' : 'Dub'}</span>
+                        <span>Odsłuch (O)</span>
+                        <span className="text-[12px] font-bold">{abOriginalMode ? 'Oryginał' : 'Dubbing'}</span>
                       </button>
                     )}
                     {(videoUrl || activeYtId) && (
@@ -1190,6 +1195,11 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
               />
             )}
             {renderCrispSubtitleOverlay()}
+            {abOriginalMode && !isRecording && (
+              <div className="pointer-events-none absolute top-3 right-3 rounded-full bg-amber-500/90 px-2.5 py-1 text-[12px] font-bold text-[#080405] ring-1 ring-amber-200/70">
+                Odsłuch oryginału
+              </div>
+            )}
             {activeYtMuted && !isPlaying && !isRecording && (
               <div className="pointer-events-none absolute top-3 right-3 rounded-full bg-black/82 px-2.5 py-1 text-[12px] font-bold text-emerald-300 ring-1 ring-emerald-400/40">
                 Wyciszony pod dubbing · kliknij Play lub Nagraj
@@ -1218,6 +1228,11 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
               />
             )}
             {renderCrispSubtitleOverlay()}
+            {abOriginalMode && !isRecording && (
+              <div className="pointer-events-none absolute top-3 right-3 rounded-full bg-amber-500/90 px-2.5 py-1 text-[12px] font-bold text-[#080405] ring-1 ring-amber-200/70">
+                Odsłuch oryginału
+              </div>
+            )}
           </div>
         ) : (
           <canvas
@@ -1552,6 +1567,21 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                 <span>Kadr: {fitMode === 'contain' ? 'Dopasuj (cały)' : 'Wypełnij'}</span>
                 <span className="text-[12px] text-[var(--accent-text)]">Zmień</span>
               </button>
+              {onToggleAbOriginal && (
+                <button
+                  onClick={() => {
+                    onToggleAbOriginal();
+                    setStageCtxMenu(null);
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                >
+                  <span className="flex items-center gap-2">
+                    {abOriginalMode ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+                    {abOriginalMode ? 'Słuchaj dubbingu' : 'Słuchaj oryginału'}
+                  </span>
+                  <span className="text-[12px] text-[var(--text-muted)]">O</span>
+                </button>
+              )}
               <button
                 onClick={() => {
                   onToggleOrigMute();
@@ -1560,7 +1590,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
               >
                 {project.originalAudio.muted ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
-                {project.originalAudio.muted ? 'Odcisz oryginał' : 'Wycisz oryginał'}
+                {project.originalAudio.muted ? 'Odcisz oryginał w miksie' : 'Wycisz oryginał w miksie'}
               </button>
               <button
                 onClick={() => {
@@ -1688,6 +1718,42 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
             ))}
           </select>
 
+          {onToggleAbOriginal && (
+            <div className="mx-0.5 flex rounded-full bg-overlay/[0.06] p-0.5" role="group" aria-label="Odsłuch">
+              <button
+                type="button"
+                onClick={() => {
+                  if (abOriginalMode) onToggleAbOriginal();
+                }}
+                aria-pressed={!abOriginalMode}
+                aria-label="Odsłuch: dubbing"
+                title="Słuchaj dubbingu (O)"
+                className={`rounded-full px-2 py-1 text-[12px] font-bold transition ${
+                  abOriginalMode
+                    ? 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                    : 'bg-[var(--accent)] text-white shadow-[0_6px_16px_-8px_rgba(182,67,76,0.9)]'
+                }`}
+              >
+                Dubbing
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!abOriginalMode) onToggleAbOriginal();
+                }}
+                aria-pressed={abOriginalMode}
+                aria-label="Odsłuch: oryginał"
+                title="Słuchaj oryginału filmu (O)"
+                className={`rounded-full px-2 py-1 text-[12px] font-bold transition ${
+                  abOriginalMode
+                    ? 'bg-amber-500 text-[#080405] shadow-[0_6px_16px_-8px_rgba(245,158,11,0.85)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                Oryginał
+              </button>
+            </div>
+          )}
           <button
             onClick={onToggleOrigMute}
             className={`rounded-full p-1.5 transition ${

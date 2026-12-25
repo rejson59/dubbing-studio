@@ -32,15 +32,15 @@ const SCRIPTS: Record<string, readonly Line[]> = {
   ],
   'MEET-MAL': [
     ['malachi', 6.95, 8, 'Shiloh? Gdzie my jesteśmy?', 'Shiloh? Where are we?', 'panic'],
-    ['sox', 11.8, 14.8, 'Mam tylko nadzieję, że dadzą nam parę dni przerwy od tych testów.', "I'm just hoping we get a break from these tests for a few days.", 'sad'],
-    ['sox', 15.85, 16.3, 'Mam dość.', "I'm tired.", 'sad'],
-    ['ivy', 17.35, 21.2, 'No raczej. Nie pisałam się na walkę o życie.', 'No kidding. These life-or-death stakes are not what I signed up for.', 'sarcastic'],
-    ['sox', 21.8, 23, 'Święte słowa.', 'You can say that again.', 'sarcastic'],
+    ['sox', 11.8, 14.8, 'Oby dali nam parę dni przerwy od tych testów.', "I'm just hoping we get a break from these tests for a few days.", 'sad'],
+    ['sox', 15.85, 16.7, 'Jestem zmęczony.', "I'm tired.", 'sad'],
+    ['ivy', 17.35, 21.2, 'No raczej. Nie pisałam się na stawkę życie albo śmierć.', 'No kidding. These life-or-death stakes are not what I signed up for.', 'sarcastic'],
+    ['sox', 21.8, 23, 'Dokładnie.', 'You can say that again.', 'sarcastic'],
     ['malachi', 25.6, 26.6, 'Nadal gdzieś tam jesteś,', "You're still out there,", 'whisper'],
     ['malachi', 27.7, 28.4, 'prawda, Shiloh?', "aren't you, Shiloh?", 'whisper'],
     ['malachi', 30.5, 31.4, 'Przysięgam,', 'I swear', 'serious'],
     ['malachi', 32.4, 33.5, 'że cię znajdę.', "I'm going to find you.", 'serious'],
-    ['mr-howl', 34.65, 35.4, 'Dzień dobry, kotki.', 'Morning, cats.', 'happy'],
+    ['mr-howl', 34.65, 35.4, 'Dzień dobry, koty.', 'Morning, cats.', 'happy'],
     ['mr-howl', 36.85, 41.9, 'Mam małe ogłoszenie: dzisiaj dołączy do nas nowy obiekt.', 'I just want to make a little announcement that a new subject will be joining us today.', 'happy'],
     ['mr-howl', 42.95, 49.4, 'Zróbcie więc miejsce dla kogoś nowego i dobrze wprowadźcie go w nasz świat.', 'So, make room for someone new, and give him a good introduction to our world.', 'happy'],
     ['ivy', 51, 51.7, 'Nowy kot?', 'A new cat?', 'shock'],
@@ -97,7 +97,7 @@ const SCRIPTS: Record<string, readonly Line[]> = {
 };
 
 /** Fixed and older than any edit of these lines, so a stale copy that gets the script never beats the crew's work. */
-const SCRIPT_UPDATED_AT = Date.UTC(2026, 11, 23);
+const SCRIPT_UPDATED_AT = Date.UTC(2026, 11, 25);
 
 export function buildMeetCues(code: string, characters: readonly DubCharacter[]): DubCue[] {
   return (SCRIPTS[code] ?? []).map(([who, start, end, text, textAlt, emotion], i): DubCue => ({
@@ -142,9 +142,45 @@ export function withMeetScript(project: DubbingProject): DubbingProject {
       ? !project.deletedCueIds?.length
       : cues.length === draft.length &&
         cues.every((c, i) => /-cue-\d+$/.test(c.id) && c.startSec === draft[i] && c.takes.length === 0 && !c.comments?.length);
-  if (!untouched) return project;
-  // Each old line is deleted as of its own last edit, so a newer edit from somebody else keeps it.
-  const tombstones = { ...project.tombstones };
-  for (const c of cues) tombstones[c.id] = Math.max(tombstones[c.id] ?? 0, c.updatedAt ?? 0);
-  return { ...project, cues: buildMeetCues(code, project.characters), tombstones, updatedAt: (project.updatedAt || 0) + 1 };
+  if (untouched) {
+    // Each old line is deleted as of its own last edit, so a newer edit from somebody else keeps it.
+    const tombstones = { ...project.tombstones };
+    for (const c of cues) tombstones[c.id] = Math.max(tombstones[c.id] ?? 0, c.updatedAt ?? 0);
+    return { ...project, cues: buildMeetCues(code, project.characters), tombstones, updatedAt: (project.updatedAt || 0) + 1 };
+  }
+  return refreshUnrecordedMeetLines(project, code);
+}
+
+/** Later wording/speaker fixes, only on lines the crew has not recorded, commented or rewritten. */
+function refreshUnrecordedMeetLines(project: DubbingProject, code: string): DubbingProject {
+  const canon = buildMeetCues(code, project.characters);
+  const byId = new Map(canon.map((c) => [c.id, c]));
+  let changed = false;
+  const cues = project.cues.map((c) => {
+    const next = byId.get(c.id);
+    if (!next || c.takes.length > 0 || (c.comments?.length ?? 0) > 0) return c;
+    if ((c.updatedAt ?? 0) > SCRIPT_UPDATED_AT) return c;
+    if (
+      c.text === next.text &&
+      c.textAlt === next.textAlt &&
+      c.characterId === next.characterId &&
+      c.startSec === next.startSec &&
+      c.durationSec === next.durationSec &&
+      c.emotion === next.emotion
+    ) {
+      return c;
+    }
+    changed = true;
+    return {
+      ...c,
+      text: next.text,
+      textAlt: next.textAlt,
+      characterId: next.characterId,
+      startSec: next.startSec,
+      durationSec: next.durationSec,
+      emotion: next.emotion,
+      updatedAt: SCRIPT_UPDATED_AT,
+    };
+  });
+  return changed ? { ...project, cues, updatedAt: (project.updatedAt || 0) + 1 } : project;
 }

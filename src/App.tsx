@@ -2364,6 +2364,13 @@ export default function App() {
         case 'playback.loop':
           setLoopCue((v) => !v);
           break;
+        case 'playback.listenOriginal':
+          setAbOriginalMode((prev) => {
+            const next = !prev;
+            notify(next ? 'Odsłuch: oryginał filmu' : 'Odsłuch: dubbing', 'info');
+            return next;
+          });
+          break;
         case 'record.toggle':
           toggleRecordForCue();
           break;
@@ -2927,7 +2934,7 @@ export default function App() {
               onToggleAbOriginal={() => {
                 setAbOriginalMode((prev) => {
                   const next = !prev;
-                  notify(next ? 'A/B: Oryginał YT (dubbing wyciszony)' : 'A/B: Nasz dubbing (YT wyciszony)', 'info');
+                  notify(next ? 'Odsłuch: oryginał filmu' : 'Odsłuch: dubbing', 'info');
                   return next;
                 });
               }}
@@ -3369,7 +3376,11 @@ export default function App() {
               adrCountInEnabled={adrCountInEnabled}
               onToggleAdrCountIn={() => setAdrCountInEnabled((v) => !v)}
               adrCountdown={adrCountdown}
-              onSelectCue={setSelectedCueId}
+              onSelectCue={(id) => {
+                setSelectedCueId(id);
+                const cue = projectRef.current.cues.find((c) => c.id === id);
+                if (cue) setPlayheadSec(cue.startSec);
+              }}
               onToggleRecord={(cueId) => toggleRecordForCue(cueId)}
               onPreviewCue={previewCue}
               onStopPreview={stopPreview}
@@ -3395,6 +3406,7 @@ export default function App() {
               }}
               onImportVideo={handleImportVideo}
               onExit={() => setView('studio')}
+              onPlayhead={setPlayheadSec}
             />
           </Suspense>
         </div>
@@ -3410,6 +3422,8 @@ export default function App() {
               onSelectCue={setSelectedCueId}
               onOpenInBooth={(cueId) => {
                 setSelectedCueId(cueId);
+                const cue = projectRef.current.cues.find((c) => c.id === cueId);
+                if (cue) setPlayheadSec(cue.startSec);
                 setView('booth');
               }}
               onPreviewTake={previewCue}

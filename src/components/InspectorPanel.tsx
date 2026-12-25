@@ -493,7 +493,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   <input
                     type="range"
                     min={0.2}
-                    max={2}
+                    max={4}
                     step={0.05}
                     value={selectedCue.clipGain}
                     onChange={(e) => onUpdateCue(selectedCue.id, { clipGain: Number(e.target.value) })}

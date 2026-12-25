@@ -52,6 +52,23 @@ describe('scripts of the "Meet ..." clips', () => {
     }
   });
 
+  it('refreshes wording on unrecorded lines, and leaves a recorded one', () => {
+    const mal = createPawsShortProject('MEET-MAL');
+    const stale = {
+      ...mal,
+      cues: mal.cues.map((c, i) =>
+        i === 0
+          ? { ...c, takes: [{ id: 't' }] as never, text: 'Stary dubel' }
+          : { ...c, text: 'Stary tekst', updatedAt: 1 },
+      ),
+    };
+    const next = withMeetScript(stale);
+    assert.equal(next.cues[0].text, 'Stary dubel');
+    assert.equal(next.cues[0].takes.length, 1);
+    assert.notEqual(next.cues[2].text, 'Stary tekst');
+    assert.equal(next.cues[2].text, 'Jestem zmęczony.');
+  });
+
   it('fills an empty project, but not one that the crew emptied, recorded or moved', () => {
     const sox = { ...createPawsShortProject('MEET-SOX'), cues: [] };
     assert.ok(withMeetScript(sox).cues.length > 10);
