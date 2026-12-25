@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { ArrowLeft, ChevronLeft, ChevronRight, Mic, Play, SlidersHorizontal, Square, Volume2 } from 'lucide-react';
 import type { DubCharacter, DubCue, DubbingProject } from '../types/dubbing';
 import { CUE_STATUS_META, getCueStatus } from '../lib/cueStatus';
+import { StudioSelect } from './StudioSelect';
 
 interface BoothMobileProps {
   project: DubbingProject;
@@ -72,14 +73,21 @@ export const BoothMobile: React.FC<BoothMobileProps> = (props) => {
         <div className="grid shrink-0 gap-1 border-y border-overlay/10 bg-[var(--bg-panel)] px-4 py-3 text-sm">
           <label className="grid gap-1">
             <span className="text-[12px] text-[var(--text-secondary)]">Rola</span>
-            <select value={props.roleFilter} onChange={(e) => props.onRoleFilter(e.target.value)} className="h-11 rounded-xl border border-overlay/15 bg-[var(--bg-elevated)] px-3 text-base">
-              <option value="all">Wszystkie role</option>
-              {props.project.characters.map((ch) => (
-                <option key={ch.id} value={ch.id}>
-                  {ch.name}
-                </option>
-              ))}
-            </select>
+            <StudioSelect
+              aria-label="Rola"
+              value={props.roleFilter}
+              onChange={props.onRoleFilter}
+              className="min-h-11 w-full min-w-0"
+              options={[
+                { value: 'all', label: 'Wszystkie role' },
+                ...props.project.characters.map((ch) => ({
+                  value: ch.id,
+                  label: ch.name,
+                  emoji: ch.avatarEmoji,
+                  swatch: ch.color,
+                })),
+              ]}
+            />
           </label>
           {options.map(([label, on, toggle]) =>
             toggle ? (

@@ -17,6 +17,7 @@ import { renderDemoBabble, getAudioContext } from '../lib/audioEngine';
 import { formatClock, getCueEffectiveDuration } from '../lib/timecode';
 import { compressAvatarFileToDataUrl, loadCustomAvatarMap, saveCustomAvatar } from '../lib/avatarStore';
 import { downloadRolePack } from '../lib/rolePack';
+import { StudioSelect } from './StudioSelect';
 import { buildCastDiscordSummary } from '../lib/scriptStats';
 import { CharacterAvatar } from './CharacterAvatar';
 
@@ -193,16 +194,18 @@ export const CastView: React.FC<CastViewProps> = ({
                 className="w-60 rounded-xl border border-overlay/[0.08] bg-[var(--bg-panel)] py-1.5 pr-3 pl-8 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
               />
             </div>
-            <select
+            <StudioSelect
+              aria-label="Sortowanie obsady"
+              size="sm"
               value={castSort}
-              onChange={(e) => setCastSort(e.target.value as typeof castSort)}
-              className="rounded-xl border border-overlay/[0.08] bg-[var(--bg-panel)] px-3 py-1.5 text-xs text-[var(--text-primary)]"
-            >
-              <option value="default">Kolejność domyślna</option>
-              <option value="cues-desc">Najwięcej kwestii</option>
-              <option value="pct-asc">Najmniej nagrane (%)</option>
-              <option value="name">Alfabetycznie (A–Z)</option>
-            </select>
+              onChange={(v) => setCastSort(v as typeof castSort)}
+              options={[
+                { value: 'default', label: 'Kolejność domyślna' },
+                { value: 'cues-desc', label: 'Najwięcej kwestii' },
+                { value: 'pct-asc', label: 'Najmniej nagrane (%)' },
+                { value: 'name', label: 'Alfabetycznie (A–Z)' },
+              ]}
+            />
             <span className="text-xs text-[var(--text-secondary)]">
               Wyświetlono: <strong className="text-[var(--text-primary)]">{displayedCharacters.length}</strong>/{project.characters.length}
             </span>

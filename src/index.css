@@ -206,6 +206,61 @@ textarea {
   touch-action: manipulation;
 }
 
+/* Closed native selects: studio chip, not the OS control. The open list is still OS-drawn
+   — filter bars use StudioSelect so the menu itself is ours. */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  color: var(--text-primary);
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.75rem;
+  padding: 0.4rem 1.85rem 0.4rem 0.75rem;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%9d878b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 0.55rem center;
+  box-shadow: 0 1px 0 rgba(247, 232, 233, 0.04) inset;
+}
+select:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+option,
+optgroup {
+  background-color: var(--bg-panel);
+  color: var(--text-primary);
+}
+
+input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin: 0;
+  flex: none;
+  border-radius: 0.3rem;
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg-elevated);
+  vertical-align: middle;
+  cursor: pointer;
+}
+input[type='checkbox']:checked {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='m3.5 8.2 3 3 6-6'/></svg>");
+  background-size: 12px 12px;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

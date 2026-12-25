@@ -37,6 +37,7 @@ import {
 } from '../lib/scriptStats';
 import type { BackgroundState } from '../hooks/useBackgroundTrack';
 import { CueCommentsSection } from './CueCommentsSection';
+import { StudioSelect } from './StudioSelect';
 
 interface InspectorPanelProps {
   project: DubbingProject;
@@ -356,33 +357,36 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               <div className="grid grid-cols-2 gap-2">
                 <label className="block">
                   <span className="mb-1 block text-[12px] font-semibold uppercase text-[var(--text-secondary)]">Postać</span>
-                  <select
-                    value={selectedCue.characterId}
+                  <StudioSelect
+                    aria-label="Postać"
+                    size="sm"
+                    className="w-full min-w-0"
                     disabled={selectedCue.locked}
-                    onChange={(e) => onUpdateCue(selectedCue.id, { characterId: e.target.value })}
-                    className="w-full rounded-lg border border-overlay/[0.08] bg-[var(--bg-card)] px-2 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-40"
-                  >
-                    {project.characters.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.avatarEmoji} {c.name}
-                      </option>
-                    ))}
-                  </select>
+                    value={selectedCue.characterId}
+                    onChange={(v) => onUpdateCue(selectedCue.id, { characterId: v })}
+                    options={project.characters.map((c) => ({
+                      value: c.id,
+                      label: c.name,
+                      emoji: c.avatarEmoji,
+                      swatch: c.color,
+                    }))}
+                  />
                 </label>
                 <label className="block">
                   <span className="mb-1 block text-[12px] font-semibold uppercase text-[var(--text-secondary)]">Emocja</span>
-                  <select
-                    value={selectedCue.emotion}
+                  <StudioSelect
+                    aria-label="Emocja"
+                    size="sm"
+                    className="w-full min-w-0"
                     disabled={selectedCue.locked}
-                    onChange={(e) => onUpdateCue(selectedCue.id, { emotion: e.target.value as CueEmotion })}
-                    className="w-full rounded-lg border border-overlay/[0.08] bg-[var(--bg-card)] px-2 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none disabled:opacity-40"
-                  >
-                    {EMOTIONS.map((em) => (
-                      <option key={em.id} value={em.id}>
-                        {em.emoji} {em.label}
-                      </option>
-                    ))}
-                  </select>
+                    value={selectedCue.emotion}
+                    onChange={(v) => onUpdateCue(selectedCue.id, { emotion: v as CueEmotion })}
+                    options={EMOTIONS.map((em) => ({
+                      value: em.id,
+                      label: em.label,
+                      emoji: em.emoji,
+                    }))}
+                  />
                 </label>
               </div>
 
@@ -748,15 +752,17 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </p>
               <label className="block">
                 <span className="mb-1 block text-[12px] text-[var(--text-secondary)]">Cel głośności ogólnej (ITU-R BS.1770)</span>
-                <select
+                <StudioSelect
+                  aria-label="Cel głośności ogólnej"
+                  className="w-full min-w-0"
                   value={project.targetLufs === null ? '-14' : String(project.targetLufs)}
-                  onChange={(e) => onUpdateProject({ targetLufs: Number(e.target.value) })}
-                  className="w-full rounded-lg border border-overlay/[0.08] bg-[var(--bg-panel)] px-2 py-1.5 text-[var(--text-primary)]"
-                >
-                  <option value="-14">−14 LUFS — YouTube (złoty środek)</option>
-                  <option value="-16">−16 LUFS — podcast / łagodniej</option>
-                  <option value="-23">−23 LUFS — telewizja / kino</option>
-                </select>
+                  onChange={(v) => onUpdateProject({ targetLufs: Number(v) })}
+                  options={[
+                    { value: '-14', label: '−14 LUFS — YouTube' },
+                    { value: '-16', label: '−16 LUFS — podcast' },
+                    { value: '-23', label: '−23 LUFS — telewizja' },
+                  ]}
+                />
               </label>
 
               <label className="block">

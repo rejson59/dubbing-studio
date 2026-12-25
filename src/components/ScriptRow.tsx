@@ -3,6 +3,7 @@ import { ChevronDown, Lock, MessageSquare, Mic, Play, Star, Trash2, Unlock } fro
 import type { CueReviewStatus, DubCharacter, DubCue } from '../types/dubbing';
 import { CUE_STATUS_META, getCueStatus } from '../lib/cueStatus';
 import { computeCps, formatClock, getCueEffectiveDuration, HIGH_CPS_THRESHOLD } from '../lib/timecode';
+import { StudioSelect } from './StudioSelect';
 
 interface ScriptRowProps {
   cue: DubCue;
@@ -133,20 +134,29 @@ export const ScriptRow: React.FC<ScriptRowProps> = ({
             className={`${field} w-full text-sm`}
           />
           <div className="flex flex-wrap items-center gap-2 text-[12px]">
-            <select aria-label="Postać" value={cue.characterId} disabled={cue.locked} onChange={(e) => onUpdateCue(cue.id, { characterId: e.target.value })} className={field}>
-              {characters.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <select aria-label="Status kwestii" value={status} onChange={(e) => onUpdateCue(cue.id, { reviewStatus: e.target.value as CueReviewStatus })} className={field}>
-              {(Object.keys(CUE_STATUS_META) as CueReviewStatus[]).map((st) => (
-                <option key={st} value={st}>
-                  {CUE_STATUS_META[st].label}
-                </option>
-              ))}
-            </select>
+            <StudioSelect
+              aria-label="Postać"
+              size="sm"
+              disabled={cue.locked}
+              value={cue.characterId}
+              onChange={(v) => onUpdateCue(cue.id, { characterId: v })}
+              options={characters.map((c) => ({
+                value: c.id,
+                label: c.name,
+                emoji: c.avatarEmoji,
+                swatch: c.color,
+              }))}
+            />
+            <StudioSelect
+              aria-label="Status kwestii"
+              size="sm"
+              value={status}
+              onChange={(v) => onUpdateCue(cue.id, { reviewStatus: v as CueReviewStatus })}
+              options={(Object.keys(CUE_STATUS_META) as CueReviewStatus[]).map((st) => ({
+                value: st,
+                label: CUE_STATUS_META[st].label,
+              }))}
+            />
             <span className="font-mono-tabular text-[var(--text-secondary)]">
               {formatClock(cue.startSec)}–{formatClock(cue.startSec + duration)} ·{' '}
               <span className={cps > HIGH_CPS_THRESHOLD ? 'font-bold text-amber-300' : ''}>{cps} zn./s</span>
