@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { AppUpdateBanner } from './components/AppUpdateBanner';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import {
+  resolveLegalKind,
   resolveStudioView,
   shouldNormalizeStudioTrailingSlash,
   type TopLevelView,
@@ -20,6 +21,7 @@ if (shouldNormalizeStudioTrailingSlash(window.location.pathname)) {
 
 const LazyLandingPage = React.lazy(() => import('./components/LandingPage'));
 const LazyStudioApp = React.lazy(() => import('./App'));
+const LazyLegalPage = React.lazy(() => import('./components/LegalPage'));
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
@@ -62,6 +64,15 @@ const RootRouter: React.FC = () => {
     return (
       <Suspense fallback={<RouteFallback label="Ładowanie Haraka Studio…" />}>
         <LazyStudioApp />
+      </Suspense>
+    );
+  }
+
+  if (view === 'legal') {
+    const kind = resolveLegalKind(window.location.pathname) ?? 'terms';
+    return (
+      <Suspense fallback={<RouteFallback label="Ładowanie…" />}>
+        <LazyLegalPage kind={kind} />
       </Suspense>
     );
   }

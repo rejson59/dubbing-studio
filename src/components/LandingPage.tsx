@@ -996,6 +996,12 @@ export const LandingPage: React.FC = () => {
             <a href="#kontakt" className="transition hover:text-[var(--text-primary)]">
               Kontakt
             </a>
+            <a href="/regulamin" className="transition hover:text-[var(--text-primary)]">
+              Regulamin
+            </a>
+            <a href="/prywatnosc" className="transition hover:text-[var(--text-primary)]">
+              Prywatność
+            </a>
             <a
               href="#top"
               className="inline-flex items-center gap-1 rounded-full border border-overlay/[0.1] bg-overlay/[0.04] px-3 py-1 text-[12px] font-medium text-[var(--text-secondary)] transition hover:border-[var(--accent)]/50 hover:text-[var(--text-primary)]"

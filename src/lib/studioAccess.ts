@@ -89,3 +89,24 @@ export function canDeleteSample(nickname: string | null | undefined, sample: Acc
 }
 
 export const ACCESS_DENIED = 'Możesz zmieniać tylko swoje rzeczy. Prowadzący studio ma dostęp do wszystkiego.';
+
+export const MIN_ACCOUNT_PASSWORD = 4;
+
+/** Owner nicks must always have a password so nobody walks in as the lead. */
+export function nickNeedsPassword(nickname?: string | null): boolean {
+  return isStudioOwner(nickname);
+}
+
+/** Client-side check before talking to the room. `null` means the form is fine. */
+export function validateStudioLogin(nickname: string, password: string): string | null {
+  const nick = nickname.trim();
+  const pass = password.trim();
+  if (nick.length < 2) return 'Wpisz nick (min. 2 znaki).';
+  if (nick.length > 40) return 'Nick jest za długi (max 40 znaków).';
+  if (nickNeedsPassword(nick) && pass.length < MIN_ACCOUNT_PASSWORD) {
+    return 'Konto prowadzącego wymaga hasła (min. 4 znaki), żeby nikt nie wszedł na Twój nick.';
+  }
+  if (pass.length > 0 && pass.length < MIN_ACCOUNT_PASSWORD) return 'Hasło musi mieć co najmniej 4 znaki.';
+  if (pass.length > 64) return 'Hasło jest za długie.';
+  return null;
+}

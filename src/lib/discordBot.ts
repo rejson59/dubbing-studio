@@ -1,4 +1,5 @@
 import type { DubbingProject } from '../types/dubbing.ts';
+import { DISCORD_APP_ID_KNOWN, DISCORD_BOT_PERMISSIONS } from './discordPortal.ts';
 import { buildProjectDiscordSummary } from './discordSummary.ts';
 import { PAWS_WARMUP_SHORTS } from './pawsOfPurityTrailerProject.ts';
 
@@ -13,12 +14,12 @@ export function isDiscordApplicationId(raw: string): boolean {
 
 export function discordBotInviteUrl(appId: string): string {
   if (!isDiscordApplicationId(appId)) return '';
-  return `https://discord.com/oauth2/authorize?client_id=${appId.trim()}&permissions=0&integration_type=0&scope=bot%20applications.commands`;
+  return `https://discord.com/oauth2/authorize?client_id=${appId.trim()}&permissions=${DISCORD_BOT_PERMISSIONS}&integration_type=0&scope=bot%20applications.commands`;
 }
 
 export function loadDiscordApplicationId(): string {
   try {
-    return localStorage.getItem(DISCORD_APP_ID_STORAGE_KEY) ?? '';
+    return localStorage.getItem(DISCORD_APP_ID_STORAGE_KEY) ?? DISCORD_APP_ID_KNOWN;
   } catch {
     return '';
   }
@@ -50,6 +51,11 @@ export interface DiscordSlashCommandDef {
 
 /** Single source of truth for Haraka Studio Discord bot slash commands (used by UI + register script). */
 export const DISCORD_SLASH_COMMANDS: readonly DiscordSlashCommandDef[] = [
+  {
+    name: 'setup',
+    description: 'Wkleja powitanie i przycisk Zweryfikuj (tylko prowadzący)',
+    usage: '/setup',
+  },
   {
     name: 'status',
     description: 'Postęp nagrań projektów w pokoju Haraka Studio (z Supabase)',

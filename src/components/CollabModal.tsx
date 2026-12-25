@@ -22,6 +22,7 @@ import {
   joinCollabRoom,
   loadSavedNickname,
   pickPeerColor,
+  PRIMARY_ROOM_ID,
   rotateRoomAccessCode,
   saveNickname,
 } from '../lib/collabClient';
@@ -389,7 +390,8 @@ export const CollabModal: React.FC<CollabModalProps> = ({
                 </div>
               </div>
 
-              {/* Rotate Room Code (leak protection) */}
+              {/* Extra rooms can still rotate a PIN. The main studio is open (nick + password). */}
+              {session.roomId.toUpperCase() !== PRIMARY_ROOM_ID && (
               <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] p-3">
                 <button
                   type="button"
@@ -453,6 +455,7 @@ export const CollabModal: React.FC<CollabModalProps> = ({
                   </div>
                 )}
               </div>
+              )}
 
               {/* Actions */}
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">

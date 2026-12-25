@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   getLandingHref,
   getStudioHref,
+  resolveLegalKind,
   resolveStudioView,
   shouldNormalizeStudioTrailingSlash,
 } from '../src/lib/studioRoute.ts';
@@ -36,5 +37,13 @@ describe('studioRoute (landing / vs app /studio)', () => {
     assert.equal(shouldNormalizeStudioTrailingSlash('/studio'), false);
     assert.equal(shouldNormalizeStudioTrailingSlash('/'), false);
     assert.equal(shouldNormalizeStudioTrailingSlash('/studio/assets/app.js'), false);
+  });
+
+  it('opens regulamin and privacy as legal pages, not the studio', () => {
+    assert.equal(resolveStudioView('/regulamin', '', '', 'harakastudio.vercel.app'), 'legal');
+    assert.equal(resolveStudioView('/prywatnosc', '', '', 'harakastudio.vercel.app'), 'legal');
+    assert.equal(resolveLegalKind('/regulamin'), 'terms');
+    assert.equal(resolveLegalKind('/privacy'), 'privacy');
+    assert.equal(resolveLegalKind('/studio'), null);
   });
 });

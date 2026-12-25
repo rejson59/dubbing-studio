@@ -189,6 +189,7 @@ export default function App() {
   const [hydrated, setHydrated] = useState(false);
 
   const [view, setView] = useState<StudioView>('studio');
+  const [projectsOpen, setProjectsOpen] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('cue');
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'error'>('saved');
 
@@ -875,7 +876,7 @@ export default function App() {
           if (snap.error === 'unauthorized') {
             saveCollabSession(null);
             setCollabSession(null);
-            setGateNotice('Kod pokoju został zmieniony lub sesja wygasła — wpisz aktualny kod Haraka Studio.');
+            setGateNotice('Sesja wygasła — wejdź ponownie nickiem.');
             setGateState('checking');
           } else {
             setGateState('error');
@@ -1067,7 +1068,7 @@ export default function App() {
     setCollabSession(null);
     setGateState('checking');
     setLocalMode(false);
-    setGateNotice('Wylogowano z pokoju Haraka Studio — wpisz kod, aby wejść ponownie.');
+    setGateNotice('Wylogowano — wejdź ponownie nickiem.');
     setCollabStatus('offline');
     setCollabPeers([]);
     setRoomCodeInUrl(null);
@@ -2130,14 +2131,15 @@ export default function App() {
           return;
         }
         if ((action === 'open' || action === 'history') && row.id === projectRef.current.id) {
-          if (action === 'open') setView('studio');
+          if (action === 'open') setProjectsOpen(false);
           else setHistoryOpen(true);
           return;
         }
         const latest = await loadLatestProject(row.id);
         if (action === 'open' || action === 'history') {
           await saveProject(latest);
-          if (!openProject(latest, action === 'open' ? { view: 'studio' } : {})) return;
+          if (!openProject(latest)) return;
+          if (action === 'open') setProjectsOpen(false);
           if (action === 'history') setHistoryOpen(true);
           if (session) void syncRoomMediaNow(session, latest);
         } else if (action === 'duplicate') {
@@ -2185,6 +2187,7 @@ export default function App() {
         const existing = findLocalProject(id);
         if (existing) {
           if (openProject(existing, { view: 'booth' })) notify(`Twoja próba „${existing.title}”.`, 'ok');
+          setProjectsOpen(false);
           return;
         }
         const session = collabSessionRef.current;
@@ -2192,6 +2195,7 @@ export default function App() {
           const fromRoom = await fetchRoomProject(session, id).catch(() => null);
           if (fromRoom?.project) {
             if (openProject(fromRoom.project, { view: 'booth' })) notify(`Twoja próba „${fromRoom.project.title}”.`, 'ok');
+            setProjectsOpen(false);
             return;
           }
         }
@@ -2203,7 +2207,8 @@ export default function App() {
           else await refreshRoomLists();
         }
         const label = shortAuditionLabel(meetClipOfProject(source), source.title);
-        notify(`To Twoja próba „${label}”. Ranking z innymi osobami jest w Projektach.`, 'ok');
+        notify(`To Twoja próba „${label}”. Ranking jest pod nazwą filmu u góry.`, 'ok');
+        setProjectsOpen(false);
       } catch (e) {
         notify(e instanceof Error ? e.message : 'Nie udało się otworzyć próby.', 'warn');
       }
@@ -2212,8 +2217,24 @@ export default function App() {
   );
 
   useEffect(() => {
-    if (view === 'projects' && gateState === 'verified') void refreshRoomLists();
-  }, [view, gateState, refreshRoomLists]);
+    if (view === 'projects') {
+      setView('studio');
+      setProjectsOpen(true);
+    }
+  }, [view]);
+
+  useEffect(() => {
+    if (projectsOpen && gateState === 'verified') void refreshRoomLists();
+  }, [projectsOpen, gateState, refreshRoomLists]);
+
+  useEffect(() => {
+    if (!projectsOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setProjectsOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [projectsOpen]);
 
 
   const handleRemoveVideo = useCallback(async () => {
@@ -2735,7 +2756,7 @@ export default function App() {
           setView('discord');
           break;
         case 'project.projects':
-          setView('projects');
+          setProjectsOpen(true);
           break;
         case 'project.export':
           setExportOpen(true);
@@ -3003,7 +3024,7 @@ export default function App() {
             onClick={handleLeaveCollab}
             className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-panel)] px-4 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
-            Wpisz kod ponownie
+            Wejdź ponownie
           </button>
         </div>
       </div>
@@ -3013,7 +3034,13 @@ export default function App() {
   const shellProps = {
     project,
     view,
-    onViewChange: setView,
+    onViewChange: (next: StudioView) => {
+      if (next === 'projects') {
+        setProjectsOpen(true);
+        return;
+      }
+      setView(next);
+    },
     theme,
     onToggleTheme: toggleTheme,
     saveStatus,
@@ -3034,7 +3061,8 @@ export default function App() {
     onUndo: handleUndo,
     onRedo: handleRedo,
     onOpenCollab: () => setCollabOpen(true),
-    onOpenProjects: () => setView('projects'),
+    onOpenProjects: () => setProjectsOpen((v) => !v),
+    projectsOpen,
     onOpenDiscordBot: () => setView('discord'),
     onCopyProjectDiscord: async () => {
       const text = buildProjectDiscordSummary(project);
@@ -3071,6 +3099,79 @@ export default function App() {
       {/* Right Main Column: Floating Top Context Bar + Bento Workspace Islands */}
       <div className="flex min-w-0 flex-1 flex-col gap-2.5 overflow-hidden">
         <StudioTopBar {...shellProps} />
+        {projectsOpen && (
+          <>
+            <button
+              type="button"
+              aria-label="Zamknij listę filmów"
+              className="fixed inset-0 z-[55] bg-black/50"
+              onClick={() => setProjectsOpen(false)}
+            />
+            <div
+              role="dialog"
+              aria-label="Filmy"
+              className="fixed top-[4.25rem] right-3 left-3 z-[60] mx-auto max-h-[min(78vh,820px)] w-full max-w-3xl overflow-y-auto rounded-2xl border border-overlay/15 bg-[var(--bg-card)] shadow-[0_24px_80px_rgba(0,0,0,0.55)] md:left-28"
+            >
+              <div>
+                <Suspense fallback={<p className="p-6 text-sm text-[var(--text-secondary)]">Ładowanie filmów…</p>}>
+                  <ProjectsView
+                    variant="panel"
+                    onClose={() => setProjectsOpen(false)}
+                    projects={projects}
+                    roomProjects={roomProjects}
+                    currentProject={project}
+                    inRoom={Boolean(collabSession)}
+                    loading={roomListLoading}
+                    upload={videoUpload}
+                    youtube={{
+                      progress: youtube.progress,
+                      error: youtube.error,
+                      helper: youtube.helper,
+                      onStart: youtube.start,
+                      onCancel: youtube.cancel,
+                      onFile: (file, link) => {
+                        addYouTubeFilm(extractYouTubeVideoId(link), { title: titleFromFileName(file.name), video: file, roomCopy: null, audio: null, captions: null }).catch((e) =>
+                          notify(e instanceof Error ? e.message : 'Nie udało się dodać filmu.', 'warn')
+                        );
+                      },
+                    }}
+                    onUploadVideos={(files, dest) => void handleUploadVideos(files, dest)}
+                    onOpenFolderSlot={(slot) => {
+                      setProjectsOpen(false);
+                      void handleOpenFolderSlot(slot);
+                    }}
+                    onCreate={() => {
+                      const day = new Date().toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' });
+                      const nick = collabSessionRef.current?.nickname || loadSavedNickname();
+                      setProjectsOpen(false);
+                      openProject(createBlankProject(`Projekt z ${day}`, nick), { view: 'studio' });
+                    }}
+                    onImportBackup={(file) => void handleImportBackup(file)}
+                    onAction={handleProjectAction}
+                    loadPictures={loadRoomPictures}
+                    actorName={collabSession?.nickname || loadSavedNickname() || 'Ja'}
+                    samples={voiceSamples}
+                    onStartAudition={handleStartAudition}
+                    onRename={async (row, title) => {
+                      try {
+                        const nick = collabSessionRef.current?.nickname || loadSavedNickname();
+                        const latest = await loadLatestProject(row.id);
+                        if (!canManageProject(nick, latest, row.shared && Boolean(collabSessionRef.current))) {
+                          throw new Error(ACCESS_DENIED);
+                        }
+                        await changeProject(latest, (p) => ({ ...p, title }));
+                        await refreshRoomLists();
+                      } catch (e) {
+                        notify(e instanceof Error ? e.message : 'Nie udało się zmienić nazwy.', 'warn');
+                      }
+                    }}
+                    onMediaCleaned={clearHistory}
+                  />
+                </Suspense>
+              </div>
+            </div>
+          </>
+        )}
         {videoUpload && <MediaImportBanner job={videoUpload} />}
 
       {/* MAIN WORKBENCH */}
@@ -3696,60 +3797,6 @@ export default function App() {
         </div>
       )}
 
-      {view === 'projects' && (
-        <div className="studio-island min-h-0 flex-1 overflow-hidden">
-          <Suspense fallback={<p className="p-6 text-sm text-[var(--text-secondary)]">Ładowanie projektów…</p>}>
-            <ProjectsView
-              projects={projects}
-              roomProjects={roomProjects}
-              currentProject={project}
-              inRoom={Boolean(collabSession)}
-              loading={roomListLoading}
-              upload={videoUpload}
-              youtube={{
-                progress: youtube.progress,
-                error: youtube.error,
-                helper: youtube.helper,
-                onStart: youtube.start,
-                onCancel: youtube.cancel,
-                onFile: (file, link) => {
-                  addYouTubeFilm(extractYouTubeVideoId(link), { title: titleFromFileName(file.name), video: file, roomCopy: null, audio: null, captions: null }).catch((e) =>
-                    notify(e instanceof Error ? e.message : 'Nie udało się dodać filmu.', 'warn')
-                  );
-                },
-              }}
-              onUploadVideos={(files, dest) => void handleUploadVideos(files, dest)}
-              onOpenFolderSlot={(slot) => void handleOpenFolderSlot(slot)}
-              onCreate={() => {
-                const day = new Date().toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' });
-                const nick = collabSessionRef.current?.nickname || loadSavedNickname();
-                openProject(createBlankProject(`Projekt z ${day}`, nick), { view: 'studio' });
-              }}
-              onImportBackup={(file) => void handleImportBackup(file)}
-              onAction={handleProjectAction}
-              loadPictures={loadRoomPictures}
-              actorName={collabSession?.nickname || loadSavedNickname() || 'Ja'}
-              samples={voiceSamples}
-              onStartAudition={handleStartAudition}
-              onRename={async (row, title) => {
-                try {
-                  const nick = collabSessionRef.current?.nickname || loadSavedNickname();
-                  const latest = await loadLatestProject(row.id);
-                  if (!canManageProject(nick, latest, row.shared && Boolean(collabSessionRef.current))) {
-                    throw new Error(ACCESS_DENIED);
-                  }
-                  await changeProject(latest, (p) => ({ ...p, title }));
-                  await refreshRoomLists();
-                } catch (e) {
-                  notify(e instanceof Error ? e.message : 'Nie udało się zmienić nazwy.', 'warn');
-                }
-              }}
-              onMediaCleaned={clearHistory}
-            />
-          </Suspense>
-        </div>
-      )}
-
       {view === 'discord' && (
         <div className="studio-island min-h-0 flex-1 overflow-hidden">
           <Suspense fallback={<p className="p-6 text-sm text-[var(--text-secondary)]">Ładowanie…</p>}>
@@ -3759,7 +3806,7 @@ export default function App() {
       )}
 
       {/* Mobile Bottom Dock (< md) */}
-      <StudioMobileNav view={view} onViewChange={setView} />
+      <StudioMobileNav view={view} onViewChange={shellProps.onViewChange} />
       </div>
 
       {historyOpen && (

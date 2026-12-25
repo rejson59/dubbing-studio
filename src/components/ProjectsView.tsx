@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, Copy, Download, Film, Folder, History, Loader2, Mic, MoreHorizontal, Pencil, Plus, Search, Share2, Trash2, Trophy, Upload } from 'lucide-react';
+import { ChevronDown, ChevronRight, Copy, Download, Film, Folder, History, Loader2, Mic, MoreHorizontal, Pencil, Plus, Search, Share2, Trash2, Trophy, Upload, X } from 'lucide-react';
 import { arrangeProjectList, auditionProjectId, entryMatchesQuery, type ProjectListEntry, type RankedAudition } from '../lib/auditionProjects';
 import { arrangeFolders, FOLDER_OPEN_KEY, folderIsOpen, upsertFolderOpen, type FolderSlot, type VideoDropDest } from '../lib/projectFolders';
 import { cleanupOrphanedMedia, formatBytes, inspectOrphanedMedia } from '../lib/audioStore';
@@ -35,6 +35,9 @@ interface ProjectsViewProps {
   actorName: string;
   samples: VoiceSampleRecord[];
   onStartAudition: (row: ProjectRow) => Promise<void>;
+  /** Dropdown under the film title — stay on Obsada/Kabina and just switch. */
+  variant?: 'page' | 'panel';
+  onClose?: () => void;
 }
 
 const primary =
@@ -202,15 +205,22 @@ const AttemptRow: React.FC<{
   attempt: RankedAudition;
   current: boolean;
   mine: boolean;
+  canDelete: boolean;
   onOpen: () => void;
-}> = ({ attempt, current, mine, onOpen }) => (
+  onDelete: () => void;
+}> = ({ attempt, current, mine, canDelete, onOpen, onDelete }) => {
+  const [confirm, setConfirm] = useState(false);
+  return (
   <li>
+    <div
+      className={`flex w-full items-center gap-2 rounded-xl px-2 py-1.5 ${
+        current ? 'bg-[var(--accent-soft)]' : ''
+      }`}
+    >
     <button
       type="button"
       onClick={onOpen}
-      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-overlay/[0.06] ${
-        current ? 'bg-[var(--accent-soft)]' : ''
-      }`}
+      className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-1 py-1.5 text-left hover:bg-overlay/[0.06]"
     >
       <span className="w-6 shrink-0 text-center text-sm font-bold text-[var(--text-secondary)]">
         {attempt.place === 1 ? <Trophy className="mx-auto h-4 w-4 text-amber-300" /> : attempt.place}
@@ -233,8 +243,32 @@ const AttemptRow: React.FC<{
         {attempt.overall}%
       </span>
     </button>
+    {canDelete && (
+      confirm ? (
+        <span className="flex shrink-0 items-center gap-1">
+          <button type="button" className="rounded-lg bg-[var(--accent)] px-2 py-1 text-[11px] font-bold text-white" onClick={() => void onDelete()}>
+            Usuń
+          </button>
+          <button type="button" className="rounded-lg px-2 py-1 text-[11px] text-[var(--text-secondary)]" onClick={() => setConfirm(false)}>
+            Nie
+          </button>
+        </span>
+      ) : (
+        <button
+          type="button"
+          aria-label={`Usuń próbę ${attempt.actorName}`}
+          title="Usuń swoją próbę"
+          onClick={() => setConfirm(true)}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] hover:bg-overlay/10 hover:text-rose-300"
+        >
+          <Trash2 className="h-4 w-4" />
+        </button>
+      )
+    )}
+    </div>
   </li>
-);
+  );
+};
 
 const AuditionBoardCard: React.FC<{
   parent: ProjectRow;
@@ -270,15 +304,24 @@ const AuditionBoardCard: React.FC<{
         </div>
         {attempts.length > 0 ? (
           <ol className="grid gap-0.5">
-            {attempts.map((attempt) => (
+            {attempts.map((attempt) => {
+              const canDelete = attempt.row.id === mineId || canManageProject(
+                actorName,
+                attempt.row.local ?? { id: attempt.row.id, auditionBy: attempt.actorName },
+                inRoom && attempt.row.shared,
+              );
+              return (
               <AttemptRow
                 key={attempt.row.id}
                 attempt={attempt}
                 current={attempt.row.id === currentId}
                 mine={attempt.row.id === mineId}
+                canDelete={canDelete}
                 onOpen={() => void onAction('open', attempt.row)}
+                onDelete={() => void onAction('delete', attempt.row)}
               />
-            ))}
+              );
+            })}
           </ol>
         ) : (
           <p className="px-1 pb-1 text-[12px] text-[var(--text-muted)]">
@@ -495,7 +538,10 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   samples,
   onStartAudition,
   onOpenFolderSlot,
+  variant = 'page',
+  onClose,
 }) => {
+  const panel = variant === 'panel';
   const [query, setQuery] = useState('');
   const [dragOver, setDragOver] = useState(false);
   const [unusedBytes, setUnusedBytes] = useState(0);
@@ -538,15 +584,22 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
         setDragOver(false);
         if (!upload && e.dataTransfer.files.length > 0) onUploadVideos([...e.dataTransfer.files]);
       }}
-      className="h-full overflow-y-auto bg-[var(--bg-root)] p-4 sm:p-6"
+      className={panel ? 'overflow-y-auto p-3 sm:p-4' : 'h-full overflow-y-auto bg-[var(--bg-root)] p-4 sm:p-6'}
     >
-      <div className="mx-auto grid max-w-4xl gap-6">
+      <div className={`mx-auto grid ${panel ? 'max-w-none gap-3' : 'max-w-4xl gap-6'}`}>
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="font-display mr-auto w-full text-2xl sm:w-auto font-bold text-[var(--text-primary)]">Projekty</h1>
+          <h1 className={`font-display mr-auto font-bold text-[var(--text-primary)] ${panel ? 'text-base' : 'w-full text-2xl sm:w-auto'}`}>
+            {panel ? 'Filmy' : 'Projekty'}
+          </h1>
           <button type="button" className={secondary} onClick={() => backupInput.current?.click()}>Wczytaj kopię</button>
           <button type="button" className={secondary} onClick={onCreate}>
-            <Plus className="h-4 w-4" /> Pusty projekt
+            <Plus className="h-4 w-4" /> Pusty
           </button>
+          {panel && onClose && (
+            <button type="button" className={secondary} aria-label="Zamknij listę filmów" onClick={onClose}>
+              <X className="h-4 w-4" />
+            </button>
+          )}
         </div>
         <input
           ref={backupInput}
@@ -561,11 +614,25 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
           }}
         />
 
-        <YouTubeImportCard {...youtube} busy={Boolean(upload)} />
+        {panel && (
+          <label className="relative block">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Szukaj i przeskakuj między filmami"
+              aria-label="Szukaj projektu"
+              autoFocus
+              className="min-h-11 w-full rounded-xl border border-overlay/15 bg-[var(--bg-elevated)] pr-3 pl-10 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+            />
+          </label>
+        )}
+
+        {!panel && <YouTubeImportCard {...youtube} busy={Boolean(upload)} />}
 
         <section
           aria-label="Wgrywanie filmów"
-          className={`grid justify-items-center gap-3 rounded-2xl border-2 border-dashed px-5 py-8 text-center ${
+          className={`${panel ? 'flex flex-wrap items-center justify-center gap-2 rounded-xl border border-dashed px-3 py-2.5' : 'grid justify-items-center gap-3 rounded-2xl border-2 border-dashed px-5 py-8 text-center'} ${
             dragOver ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-overlay/20'
           }`}
         >
@@ -594,14 +661,16 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
               />
             </div>
           )}
+          {(!panel || upload) && (
           <p role="status" className="max-w-md text-sm text-[var(--text-secondary)]">
             {upload
               ? `${upload.stage}${upload.percent != null ? ` (${upload.percent}%)` : ''} · ${upload.name}`
               : 'Zaznacz kilka plików naraz albo upuść je na folder serialu. „Meet Ivy” → Łapy Oczyszczenia; CAV i Gameoverse — zwiastun i pilot we własnych folderach.'}
           </p>
+          )}
         </section>
 
-        {rows.length > 5 && (
+        {!panel && rows.length > 5 && (
           <label className="relative block">
             <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
             <input
