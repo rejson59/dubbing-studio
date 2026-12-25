@@ -33,6 +33,13 @@ describe('matching a take to the original', () => {
     assert.equal(capClipGain(2, 0.05, 0.1, 0.2), 2);
   });
 
+  it('turns a close-mic take down even when the original cannot be read', () => {
+    const gain = matchClipGain(0.2, 0, 0.282);
+    assert.ok(gain < 0.55);
+    assert.ok(gain > 0.45);
+    assert.equal(matchClipGain(0.04, 0, 0.08), 1);
+  });
+
   it('measures speech and ignores a quiet room around it', () => {
     const rate = 1000;
     const samples = new Float32Array(rate);

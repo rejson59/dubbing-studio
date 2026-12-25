@@ -352,10 +352,7 @@ export function cutTake(
     for (let i = 0; i < sliced.length; i += 1) mono[i] += ch[i] / sliced.numberOfChannels;
   }
   const faded = removeDcAndFade(mono, sliced.sampleRate, cue.fadeInSec, cue.fadeOutSec);
-  let gain = cue.clipGain;
-  if (origRms && origRms > 1e-5) {
-    gain = capClipGain(cue.clipGain, speechRms(faded, sliced.sampleRate), origRms, peakOf(faded));
-  }
+  const gain = capClipGain(cue.clipGain, speechRms(faded, sliced.sampleRate), origRms ?? 0, peakOf(faded));
   const out = createPcmAudioBuffer(1, faded.length, sliced.sampleRate);
   out.copyToChannel(faded.map((v) => Math.max(-0.98, Math.min(0.98, v * gain))), 0);
   return out;
@@ -706,7 +703,7 @@ export async function resolveCueAudio(
 ): Promise<AudioBuffer | null> {
   const take = cue.takes.find((t) => t.id === cue.activeTakeId);
   if (take?.audioId) {
-    const matchKey = origRms && origRms > 1e-5 ? origRms.toFixed(5) : '';
+    const matchKey = `g${(origRms && origRms > 1e-5 ? origRms : 0).toFixed(5)}`;
     const key = [take.audioId, cue.trimStart, cue.trimEnd, cue.fadeInSec, cue.fadeOutSec, cue.clipGain, matchKey].join('|');
     const hit = cutCache.get(key);
     if (hit) return hit;
@@ -819,10 +816,11 @@ export async function mixProjectAudio(
   const replaced: Interval[] = [];
 
   let origBuf: AudioBuffer | null = null;
-  if (project.originalAudio.audioId && (includeOrig || includeDub)) {
+  const origMediaId = project.originalAudio.audioId ?? project.video.videoId;
+  if (origMediaId && (includeOrig || includeDub)) {
     try {
-      const origBlob = await loadMediaBlob(project.originalAudio.audioId);
-      if (origBlob) origBuf = await decodeMediaCached(project.originalAudio.audioId, origBlob);
+      const origBlob = await loadMediaBlob(origMediaId);
+      if (origBlob) origBuf = await decodeMediaCached(origMediaId, origBlob);
     } catch {
       if (includeOrig) warnings.push('Nie udało się zdekodować oryginalnego audio wideo.');
     }

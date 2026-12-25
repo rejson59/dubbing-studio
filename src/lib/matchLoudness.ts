@@ -2,6 +2,8 @@
 
 export const MATCH_GAIN_MAX = 4;
 export const MATCH_GAIN_MIN = 0.2;
+/** −17 dBFS. A close mic that peaks at −11 dB is about twice as loud as a film line. */
+export const DIALOGUE_PEAK = 0.141;
 
 export function rmsOf(samples: ArrayLike<number>, from = 0, to = samples.length): number {
   const start = Math.max(0, Math.floor(from));
@@ -55,11 +57,16 @@ export function speechRms(samples: ArrayLike<number>, sampleRate = 48000, from =
 /**
  * Gain that makes the take as loud as the original voice.
  * Quiet takes are turned up (without clipping the peak). Loud close-mic takes are turned down.
+ * When the original cannot be read, a close mic is still limited to film-dialogue peak.
  */
 export function matchClipGain(takeRms: number, origRms: number, takePeak: number): number {
-  if (!(takeRms > 1e-5) || !(origRms > 1e-5)) return 1;
-  if (takeRms >= origRms * 0.89 && takeRms <= origRms * 1.12) return 1;
-  let gain = origRms / takeRms;
+  if (!(takeRms > 1e-5)) return 1;
+  let gain = 1;
+  if (origRms > 1e-5) {
+    if (takeRms < origRms * 0.89 || takeRms > origRms * 1.12) gain = origRms / takeRms;
+  } else if (takePeak > DIALOGUE_PEAK) {
+    gain = DIALOGUE_PEAK / takePeak;
+  }
   if (gain > 1 && takePeak > 1e-5) gain = Math.min(gain, 0.95 / takePeak);
   gain = Math.min(MATCH_GAIN_MAX, Math.max(MATCH_GAIN_MIN, gain));
   return Math.abs(gain - 1) < 0.02 ? 1 : Number(gain.toFixed(3));
@@ -71,6 +78,6 @@ export function matchClipGain(takeRms: number, origRms: number, takePeak: number
  */
 export function capClipGain(clipGain: number, takeRms: number, origRms: number, takePeak: number): number {
   const matched = matchClipGain(takeRms, origRms, takePeak);
-  if (!(matched > 0) || !Number.isFinite(clipGain)) return 1;
-  return Number(Math.min(clipGain, matched).toFixed(3));
+  const stored = Number.isFinite(clipGain) && clipGain > 0 ? clipGain : 1;
+  return Number(Math.min(stored, matched).toFixed(3));
 }

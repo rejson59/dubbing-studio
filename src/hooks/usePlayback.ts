@@ -178,7 +178,7 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
 
   const handlePlayOriginalWindow = useCallback(
     async (startSec: number, endSec: number) => {
-      const origId = projectRef.current.originalAudio.audioId;
+      const origId = projectRef.current.originalAudio.audioId ?? projectRef.current.video.videoId;
       if (!origId) {
         notify('Brak wgranej ścieżki oryginału — wskaż plik wideo lub audio, aby go odsłuchać.', 'info');
         return;
@@ -496,7 +496,7 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
       try {
         const ctx = getAudioContext();
         if (ctx.state === 'suspended') await ctx.resume();
-        const origRms = await origLineRms(proj.originalAudio.audioId, cue.startSec, cue.durationSec);
+        const origRms = await origLineRms(proj.originalAudio.audioId ?? proj.video.videoId, cue.startSec, cue.durationSec);
         const buf = await resolveCueAudio(cue, ch, proj.demoAudioEnabled, ctx.sampleRate, origRms);
         if (token !== previewTokenRef.current) return 0;
         if (!buf) {
