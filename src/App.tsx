@@ -112,7 +112,8 @@ import { exportProjectArchive, importProjectArchive } from './lib/projectArchive
 import type { ProjectRow } from './lib/projectList';
 import { projectPictures } from './lib/projectPicture';
 import { useFilmFrames } from './hooks/useFilmFrames';
-import { importVideoFile, withVideo } from './lib/videoImport';
+import { importBatchPercent, importVideoFile, withVideo, type VideoUploadJob } from './lib/videoImport';
+import { MediaImportBanner } from './components/MediaImportBanner';
 import { asFilm, eachLimited, isWrongCopy, MAX_ROOM_FILE_BYTES, PART_BYTES } from './lib/roomFiles';
 import { missingInRoom, rememberRoomProjects } from './lib/sharedProjects';
 import { useYouTubeImport } from './hooks/useYouTubeImport';
@@ -247,7 +248,7 @@ export default function App() {
   const [measuringLoudness, setMeasuringLoudness] = useState(false);
 
   // Modals
-  const [videoUpload, setVideoUpload] = useState<{ done: number; total: number; name: string } | null>(null);
+  const [videoUpload, setVideoUpload] = useState<VideoUploadJob | null>(null);
   /** Grows when files arrive from the room, so the player looks for the video again. */
   const [mediaRevision, setMediaRevision] = useState(0);
   const [catalogState, setCatalogState] = useState<CatalogTeamState>(() => loadLocalCatalogState());
@@ -1638,15 +1639,29 @@ export default function App() {
 
   const handleImportVideo = useCallback(
     async (file: File) => {
+      if (videoUploadBusyRef.current) {
+        notify('Poczekaj, aż skończy się wgrywanie. Możesz dalej pracować w studiu.', 'info');
+        return;
+      }
+      videoUploadBusyRef.current = true;
+      const job = (stage: string, percent: number): VideoUploadJob => ({
+        name: file.name,
+        stage,
+        percent,
+        done: 0,
+        total: 1,
+      });
+      setVideoUpload(job('Zaczynam…', 2));
       try {
         const isAudioOnly =
           file.type.startsWith('audio/') ||
           (/\.(mp3|wav|m4a|ogg|flac|aac|opus)$/i.test(file.name) && !file.type.startsWith('video/'));
 
         if (isAudioOnly) {
-          notify(`Wczytuję plik audio: ${file.name}…`, 'info');
+          setVideoUpload(job('Zapisuję audio…', 20));
           const id = uid('aud-src');
           await saveMediaBlob(id, file);
+          setVideoUpload(job('Odczytuję dźwięk…', 55));
           const decoded = await decodeBlobToAudioBuffer(file);
           const origWaveform = computeWaveformBars(decoded, 160);
           commitProject((prev) => ({
@@ -1679,8 +1694,7 @@ export default function App() {
           return;
         }
 
-        notify('Wczytuję plik wideo, generuję miniatury i sprawdzam napisy…', 'info');
-        const video = await importVideoFile(file);
+        const video = await importVideoFile(file, null, (p) => setVideoUpload(job(p.stage, p.percent)));
         const isLargeVideo = file.size > 120 * 1024 * 1024;
         stopPlayback();
         mixCacheRef.current = null;
@@ -1715,6 +1729,9 @@ export default function App() {
         }
       } catch (e) {
         notify(e instanceof Error ? e.message : 'Nie udało się wczytać pliku wideo.', 'warn');
+      } finally {
+        videoUploadBusyRef.current = false;
+        setVideoUpload(null);
       }
     },
     [commitProject, notify, stopPlayback, mixCacheRef, uploadAndBroadcastAudio]
@@ -1778,7 +1795,10 @@ export default function App() {
   /** Each video becomes a project. "Meet ..." clips join the project of that character when it already exists. */
   const handleUploadVideos = useCallback(
     async (picked: File[]) => {
-      if (videoUploadBusyRef.current) return;
+      if (videoUploadBusyRef.current) {
+        notify('Poczekaj, aż skończy się wgrywanie. Możesz dalej pracować w studiu.', 'info');
+        return;
+      }
       if (activeMicRef.current) {
         notify('Najpierw zakończ nagrywanie, potem wgraj filmy.', 'warn');
         return;
@@ -1788,7 +1808,6 @@ export default function App() {
       if (files.length === 0) return;
 
       videoUploadBusyRef.current = true;
-      setView('projects');
       const session = collabSessionRef.current;
       const failed: string[] = [];
       const onlyHere: string[] = [];
@@ -1800,7 +1819,13 @@ export default function App() {
         const listed = session ? await listRoomProjects(session).catch(() => null) : null;
         const inRoom = listed?.ok ? listed.projects : session ? roomProjects : [];
         for (const [index, file] of files.entries()) {
-          setVideoUpload({ done: index, total: files.length, name: file.name });
+          setVideoUpload({
+            done: index,
+            total: files.length,
+            name: file.name,
+            stage: 'Zaczynam…',
+            percent: importBatchPercent(index, files.length, 2),
+          });
           try {
             const clip = matchMeetClip(file.name);
             const known = clip ?? matchPawsFilm(file.name);
@@ -1820,7 +1845,15 @@ export default function App() {
                   ? createMeetProject(clip, catalogState.castBindings['paws-of-purity'])
                   : matchPawsFilm(file.name)!.create();
             }
-            const video = await importVideoFile(file);
+            const video = await importVideoFile(file, null, (p) => {
+              setVideoUpload({
+                done: index,
+                total: files.length,
+                name: file.name,
+                stage: p.stage,
+                percent: importBatchPercent(index, files.length, p.percent),
+              });
+            });
             base ??= createBlankProject(titleFromFileName(file.name));
             if (projectRef.current.id === base.id) {
               stopPlayback();
@@ -1882,7 +1915,16 @@ export default function App() {
         ? (projects.find((p) => p.video.youtubeId === youtubeId)?.id ?? roomProjects.find((r) => r.project_id === pawsId)?.project_id)
         : undefined;
       const base = known ? await loadLatestProject(known) : createBlankProject(film.title);
-      const video = await importVideoFile(film.video, film.audio);
+      const ytName = film.video.name || film.title;
+      setVideoUpload({ name: ytName, stage: 'Przygotowuję film…', percent: 6, done: 0, total: 1 });
+      let video;
+      try {
+        video = await importVideoFile(film.video, film.audio, (p) => {
+          setVideoUpload({ name: ytName, stage: p.stage, percent: p.percent, done: 0, total: 1 });
+        });
+      } finally {
+        setVideoUpload(null);
+      }
       if (projectRef.current.id === base.id) {
         stopPlayback();
         mixCacheRef.current = null;
@@ -2866,6 +2908,7 @@ export default function App() {
       {/* Right Main Column: Floating Top Context Bar + Bento Workspace Islands */}
       <div className="flex min-w-0 flex-1 flex-col gap-2.5 overflow-hidden">
         <StudioTopBar {...shellProps} />
+        {videoUpload && <MediaImportBanner job={videoUpload} />}
 
       {/* MAIN WORKBENCH */}
       {view === 'studio' && (

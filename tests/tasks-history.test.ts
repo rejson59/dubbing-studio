@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { daysUntil, getCueStatus, groupCuesByChapter, isSamePerson } from '../src/lib/cueStatus.ts';
+import { cueQueueDot, daysUntil, getCueStatus, groupCuesByChapter, isSamePerson } from '../src/lib/cueStatus.ts';
 import { buildRestoredProject, diffProjects } from '../src/lib/projectDiff.ts';
 import { stampProjectChanges } from '../src/lib/projectChanges.ts';
 import { mergeProjectsSmart } from '../src/lib/projectMerge.ts';
@@ -15,6 +15,12 @@ describe('tasks', () => {
   it('a recorded cue without a decision waits for review', () => {
     assert.equal(getCueStatus(cue('a', 0)), 'todo');
     assert.equal(getCueStatus(cue('a', 0, { takes: [{ id: 't' }] as unknown as DubCue['takes'] })), 'review');
+  });
+  it('queue lights: red not recorded, yellow unsure, green locked in', () => {
+    assert.equal(cueQueueDot('todo'), '#ff4757');
+    assert.equal(cueQueueDot('review'), '#f59e0b');
+    assert.equal(cueQueueDot('retake'), '#f59e0b');
+    assert.equal(cueQueueDot('approved'), '#34d399');
   });
   it('splits the script by chapters', () => {
     const markers = [{ id: 'm', timeSec: 10, label: 'Rozdz. 1' }] as unknown as TimelineMarker[];

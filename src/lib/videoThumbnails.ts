@@ -4,7 +4,8 @@
  */
 export async function extractVideoMetadataAndThumbnails(
   blob: Blob,
-  thumbCount?: number
+  thumbCount?: number,
+  onProgress?: (done: number, total: number) => void
 ): Promise<{ durationSec: number; width: number; height: number; thumbnails: string[] }> {
   const url = URL.createObjectURL(blob);
   const video = document.createElement('video');
@@ -35,6 +36,7 @@ export async function extractVideoMetadataAndThumbnails(
       if (ctx) {
         const autoCount = Math.min(48, Math.max(12, Math.ceil(durationSec / 30)));
         const count = thumbCount ? Math.min(thumbCount, Math.max(3, Math.ceil(durationSec / 2))) : autoCount;
+        onProgress?.(0, count);
         for (let i = 0; i < count; i += 1) {
           const target = Math.min(durationSec - 0.05, (durationSec * (i + 0.35)) / count);
           try {
@@ -48,6 +50,8 @@ export async function extractVideoMetadataAndThumbnails(
             });
             ctx.drawImage(video, 0, 0, tw, th);
             thumbnails.push(canvas.toDataURL('image/jpeg', 0.78));
+            onProgress?.(i + 1, count);
+            await new Promise<void>((r) => window.setTimeout(r, 0));
           } catch {
             break;
           }

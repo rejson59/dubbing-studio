@@ -31,6 +31,7 @@ import { wakeFilm } from '../lib/film';
 import { canStartLocked, waitForSeek, type ArmedPreview } from '../lib/syncPreview';
 import { formatClock, getCueEffectiveDuration } from '../lib/timecode';
 import { downloadRolePack, EMOTION_LABELS_PL } from '../lib/rolePack';
+import { getCueStatus, QUEUE_DOT_LABEL, cueQueueDot } from '../lib/cueStatus';
 import { boothLineClock, calcRemainingBoothTime } from '../lib/studioGuide';
 import { BoothSlotClock } from './BoothSlotClock';
 import { countCharacterTakes } from '../lib/takes';
@@ -1244,7 +1245,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                   {filteredCues.map((c, idx) => {
                     const ch = charMap.get(c.characterId);
                     const sel = c.id === activeCue.id;
-                    const st: CueReviewStatus = c.reviewStatus ?? (c.takes.length > 0 ? 'review' : 'todo');
+                    const st: CueReviewStatus = getCueStatus(c);
                     const recBy = peers.find((p) => p.recordingCueId === c.id);
                     return (
                       <button
@@ -1258,16 +1259,9 @@ export const BoothView: React.FC<BoothViewProps> = ({
                       >
                         <span
                           className="mt-1 h-2 w-2 shrink-0 rounded-full"
-                          style={{
-                            backgroundColor:
-                              st === 'approved'
-                                ? '#34d399'
-                                : st === 'retake'
-                                ? '#ff4757'
-                                : st === 'review'
-                                ? '#f59e0b'
-                                : ch?.color ?? '#7f5760',
-                          }}
+                          title={QUEUE_DOT_LABEL[st]}
+                          aria-label={QUEUE_DOT_LABEL[st]}
+                          style={{ backgroundColor: cueQueueDot(st) }}
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-1">
