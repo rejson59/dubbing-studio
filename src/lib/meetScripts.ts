@@ -148,7 +148,35 @@ export function withMeetScript(project: DubbingProject): DubbingProject {
     for (const c of cues) tombstones[c.id] = Math.max(tombstones[c.id] ?? 0, c.updatedAt ?? 0);
     return { ...project, cues: buildMeetCues(code, project.characters), tombstones, updatedAt: (project.updatedAt || 0) + 1 };
   }
-  return refreshUnrecordedMeetLines(project, code);
+  return fixMeetMalOpening(refreshUnrecordedMeetLines(project, code), code);
+}
+
+/** The film starts at “Where are we?”, not “Shiloh?”. Fix even if a take was already made on the old line. */
+function stillHasWrongMalOpening(cue: DubCue): boolean {
+  return /^Shiloh\s*\?/i.test(cue.text.trim()) || /^Shiloh\s*\?/i.test((cue.textAlt ?? '').trim());
+}
+
+function fixMeetMalOpening(project: DubbingProject, code: string): DubbingProject {
+  if (code !== 'MEET-MAL') return project;
+  const opening = buildMeetCues(code, project.characters)[0];
+  if (!opening) return project;
+  let changed = false;
+  const cues = project.cues.map((c) => {
+    const isOpening = c.id === opening.id || (c.startSec < 15 && /malachi/i.test(c.characterId) && stillHasWrongMalOpening(c));
+    if (!isOpening || !stillHasWrongMalOpening(c)) return c;
+    changed = true;
+    return {
+      ...c,
+      text: opening.text,
+      textAlt: opening.textAlt,
+      startSec: opening.startSec,
+      durationSec: opening.durationSec,
+      emotion: opening.emotion,
+      reviewStatus: c.takes.length > 0 ? ('retake' as const) : c.reviewStatus,
+      updatedAt: SCRIPT_UPDATED_AT,
+    };
+  });
+  return changed ? { ...project, cues, updatedAt: (project.updatedAt || 0) + 1 } : project;
 }
 
 /** Later wording/speaker fixes, only on lines the crew has not recorded, commented or rewritten. */
