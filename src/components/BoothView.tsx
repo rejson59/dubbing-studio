@@ -430,10 +430,10 @@ export const BoothView: React.FC<BoothViewProps> = ({
                       if (v.paused) void v.play().catch(() => {});
                       else v.pause();
                     }}
-                    className="max-h-60 w-full cursor-pointer bg-black object-contain sm:max-h-72"
+                    className="h-full w-full max-h-full cursor-pointer bg-black object-contain"
                   />
                 ) : project.video.youtubeId ? (
-                  <div className="relative aspect-video max-h-72 w-full bg-black">
+                  <div className="relative h-full min-h-0 w-full bg-black">
                     <iframe
                       key={project.video.youtubeId}
                       ref={ytRef}
@@ -448,7 +448,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                         sendYouTubeCommand(ytRef.current, ytMuted ? 'mute' : 'unMute');
                         if (activeCue) sendYouTubeCommand(ytRef.current, 'seekTo', [activeCue.startSec, true]);
                       }}
-                      className="h-full w-full border-0"
+                      className="absolute inset-0 h-full w-full border-0"
                     />
                     <button
                       type="button"
@@ -502,7 +502,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
   }
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto bg-[var(--bg-root)] p-4 sm:p-6">
+    <div className="flex h-full min-h-0 flex-col overflow-y-auto bg-[var(--bg-root)] p-3 lg:overflow-hidden lg:p-4">
       <input
         ref={fileRef}
         type="file"
@@ -515,9 +515,9 @@ export const BoothView: React.FC<BoothViewProps> = ({
         }}
       />
 
-      <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4">
+      <div className="flex min-h-0 w-full flex-1 flex-col gap-3 overflow-hidden">
         {/* Top role selector bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-overlay/[0.065] bg-[var(--bg-panel)]/95 px-4 py-3 shadow-lg">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-overlay/[0.065] bg-[var(--bg-panel)]/95 px-3 py-2 shadow-lg">
           <div className="flex flex-wrap items-center gap-2.5">
             <img
               src="./haraka-logo.jpg"
@@ -526,8 +526,8 @@ export const BoothView: React.FC<BoothViewProps> = ({
             />
             <div>
               <h2 className="font-display text-base font-bold text-[var(--text-primary)]">Kabina Aktora</h2>
-              <p className="text-[12px] text-[var(--text-secondary)]">
-                Prosty tryb nagrywania — tylko Twoja kwestia, odsłuch i jeden duży przycisk Nagraj
+              <p className="hidden text-[12px] text-[var(--text-secondary)] xl:block">
+                Twoja kwestia, odsłuch i Nagraj — bez przewijania
               </p>
             </div>
           </div>
@@ -617,13 +617,13 @@ export const BoothView: React.FC<BoothViewProps> = ({
             </p>
           </div>
         ) : (
-          <div className={`grid gap-4 ${focusMode ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px]'}`}>
+          <div className={`grid min-h-0 flex-1 gap-3 overflow-hidden ${focusMode ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(240px,20rem)]'}`}>
             {/* Main booth stage */}
-            <div className="flex min-w-0 flex-col gap-4">
+            <div className="flex min-h-0 min-w-0 flex-col gap-2 overflow-hidden">
               {/* Video preview or atmospheric Haraka rose card */}
-              <div className="relative overflow-hidden rounded-2xl border border-overlay/[0.065] bg-[var(--bg-root)] shadow-2xl">
+              <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-2xl border border-overlay/[0.065] bg-[var(--bg-root)] shadow-2xl">
                 {picture ?? (
-                  <div className="flex h-44 flex-col items-center justify-center gap-2 bg-gradient-to-b from-[var(--bg-elevated)] to-[var(--bg-root)] px-4 text-center">
+                  <div className="flex h-full min-h-32 flex-col items-center justify-center gap-2 bg-gradient-to-b from-[var(--bg-elevated)] to-[var(--bg-root)] px-4 text-center">
                     <img
                       src="./haraka-logo.jpg"
                       alt=""
@@ -675,70 +675,65 @@ export const BoothView: React.FC<BoothViewProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-overlay/[0.075] bg-[var(--bg-panel)] px-4 py-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="shrink-0 rounded-2xl border border-overlay/[0.075] bg-[var(--bg-panel)] px-3 py-2">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                   <p className="text-[12px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
-                    Czas kwestii w filmie
+                    Czas w filmie
                   </p>
                   <p className="font-mono-tabular text-[12px] text-[var(--text-muted)]">
                     {activeCue.startSec.toFixed(2)}s → {(activeCue.startSec + activeCue.durationSec).toFixed(2)}s
                   </p>
-                </div>
-                <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-muted)]">
-                  Zatrzymaj klatkę, na której zaczynają się usta, i wciśnij start. Na początku Mala usta mówią „Where
-                  are we?”, nie „Shiloh”.
-                </p>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {([-0.2, -0.05, 0.05, 0.2] as const).map((delta) => (
+                  {project.episodeCode === 'MEET-MAL' && activeIdx === 0 && (
+                    <p className="text-[12px] text-[var(--text-muted)]">Usta: „Where are we?”, nie „Shiloh”.</p>
+                  )}
+                  <div className="flex flex-wrap gap-1">
+                    {([-0.2, -0.05, 0.05, 0.2] as const).map((delta) => (
+                      <button
+                        key={`slide${delta}`}
+                        type="button"
+                        disabled={Boolean(activeCue.locked) || isRecording}
+                        onClick={() => applyLineTiming(slideCue(activeCue.startSec, activeCue.durationSec, delta))}
+                        className="rounded-lg border border-overlay/[0.1] bg-[var(--bg-card)] px-1.5 py-0.5 font-mono-tabular text-[12px] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] disabled:opacity-40"
+                      >
+                        {delta > 0 ? `start +${delta}` : `start ${delta}`}
+                      </button>
+                    ))}
                     <button
-                      key={`slide${delta}`}
                       type="button"
                       disabled={Boolean(activeCue.locked) || isRecording}
-                      onClick={() => applyLineTiming(slideCue(activeCue.startSec, activeCue.durationSec, delta))}
-                      className="rounded-lg border border-overlay/[0.1] bg-[var(--bg-card)] px-2 py-1 font-mono-tabular text-[12px] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] disabled:opacity-40"
+                      onClick={() => applyLineTiming(setCueStartAt(activeCue.startSec, activeCue.durationSec, frameSec()))}
+                      className="inline-flex items-center gap-1 rounded-lg border border-overlay/[0.1] bg-[var(--bg-card)] px-2 py-0.5 text-[12px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-40"
                     >
-                      {delta > 0 ? `start +${delta}` : `start ${delta}`}
+                      <Crosshair className="h-3 w-3 text-[var(--accent-text)]" />
+                      Start
                     </button>
-                  ))}
-                </div>
-                <div className="mt-2 grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    disabled={Boolean(activeCue.locked) || isRecording}
-                    onClick={() => applyLineTiming(setCueStartAt(activeCue.startSec, activeCue.durationSec, frameSec()))}
-                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-overlay/[0.1] bg-[var(--bg-card)] px-2 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-40"
-                  >
-                    <Crosshair className="h-3 w-3 text-[var(--accent-text)]" />
-                    Start od klatki
-                  </button>
-                  <button
-                    type="button"
-                    disabled={Boolean(activeCue.locked) || isRecording}
-                    onClick={() => applyLineTiming(setCueEndAt(activeCue.startSec, activeCue.durationSec, frameSec()))}
-                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-overlay/[0.1] bg-[var(--bg-card)] px-2 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-40"
-                  >
-                    <Crosshair className="h-3 w-3 text-[var(--accent-text)]" />
-                    Koniec od klatki
-                  </button>
-                </div>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {([-0.2, -0.05, 0.05, 0.2] as const).map((delta) => (
                     <button
-                      key={`end${delta}`}
                       type="button"
                       disabled={Boolean(activeCue.locked) || isRecording}
-                      onClick={() => applyLineTiming(nudgeCueEnd(activeCue.startSec, activeCue.durationSec, delta))}
-                      className="rounded-lg border border-overlay/[0.1] bg-[var(--bg-card)] px-2 py-1 font-mono-tabular text-[12px] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] disabled:opacity-40"
+                      onClick={() => applyLineTiming(setCueEndAt(activeCue.startSec, activeCue.durationSec, frameSec()))}
+                      className="inline-flex items-center gap-1 rounded-lg border border-overlay/[0.1] bg-[var(--bg-card)] px-2 py-0.5 text-[12px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-40"
                     >
-                      {delta > 0 ? `koniec +${delta}` : `koniec ${delta}`}
+                      <Crosshair className="h-3 w-3 text-[var(--accent-text)]" />
+                      Koniec
                     </button>
-                  ))}
+                    {([-0.2, -0.05, 0.05, 0.2] as const).map((delta) => (
+                      <button
+                        key={`end${delta}`}
+                        type="button"
+                        disabled={Boolean(activeCue.locked) || isRecording}
+                        onClick={() => applyLineTiming(nudgeCueEnd(activeCue.startSec, activeCue.durationSec, delta))}
+                        className="rounded-lg border border-overlay/[0.1] bg-[var(--bg-card)] px-1.5 py-0.5 font-mono-tabular text-[12px] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] disabled:opacity-40"
+                      >
+                        {delta > 0 ? `koniec +${delta}` : `koniec ${delta}`}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
               {/* Big Script Prompt Card */}
               <div
-                className="rounded-2xl border border-overlay/[0.075] bg-[var(--bg-panel)] p-5 shadow-xl"
+                className="shrink-0 rounded-2xl border border-overlay/[0.075] bg-[var(--bg-panel)] p-3 shadow-xl"
                 style={{ borderTop: `4px solid ${activeChar?.color ?? '#e11d48'}` }}
               >
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -903,7 +898,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                 )}
 
                 {/* Big Tactile Icon-First Actions */}
-                <div className="mt-5 flex items-center justify-center gap-4">
+                <div className="mt-3 flex items-center justify-center gap-4">
                   <button
                     onClick={handlePlayOrig}
                     title="Odsłuchaj oryginał (O)"
@@ -946,7 +941,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
 
                 {/* Length of the take next to the length of the line */}
                 {activeCue.takes.length > 0 && (
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-panel)] px-3.5 py-2.5 text-xs">
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-panel)] px-3.5 py-2 text-xs">
                     <div className="flex items-center gap-2">
                       <Clock className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
                       <span className="font-mono-tabular text-[var(--text-primary)]">
@@ -980,7 +975,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                 )}
 
                 {/* Navigation bar */}
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-strong)] pt-3">
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-strong)] pt-2">
                   <button
                     onClick={() => jumpStep(-1)}
                     disabled={activeIdx <= 0}
@@ -1011,9 +1006,9 @@ export const BoothView: React.FC<BoothViewProps> = ({
             </div>
 
             {/* Right sidebar: Takes & Line Queue */}
-            {!focusMode && <aside className="flex flex-col gap-3">
+            {!focusMode && <aside className="flex min-h-0 flex-col gap-2 overflow-hidden">
               {/* Takes for active cue */}
-              <div className="rounded-2xl border border-overlay/[0.065] bg-[var(--bg-panel)] p-3.5">
+              <div className="shrink-0 rounded-2xl border border-overlay/[0.065] bg-[var(--bg-panel)] p-3">
                 <div className="mb-2 flex items-center justify-between text-xs font-bold text-[var(--text-primary)]">
                   <span>Duble tej kwestii ({activeCue.takes.length})</span>
                 </div>
@@ -1022,7 +1017,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                     Jeszcze brak nagrania. Kliknij „Nagraj (R)”.
                   </p>
                 ) : (
-                  <div className="space-y-2">
+                  <div className="max-h-36 space-y-2 overflow-y-auto">
                     {activeCue.takes.length > 1 && (
                       <div className="flex flex-wrap items-center gap-1 rounded-xl bg-overlay/[0.03] p-1 text-[12px]">
                         <button
@@ -1108,21 +1103,23 @@ export const BoothView: React.FC<BoothViewProps> = ({
                 )}
               </div>
 
-              <CueCommentsSection
-                cue={activeCue}
-                authorName={commentAuthor}
-                onUpdateCue={onUpdateCue}
-                compact
-              />
+              <div className="shrink-0">
+                <CueCommentsSection
+                  cue={activeCue}
+                  authorName={commentAuthor}
+                  onUpdateCue={onUpdateCue}
+                  compact
+                />
+              </div>
 
               {/* Compact Cue Queue */}
-              <div className="max-h-80 overflow-y-auto rounded-2xl border border-overlay/[0.06] bg-[var(--bg-panel)] p-2.5 lg:max-h-[380px]">
-                <div className="mb-2 flex items-center justify-between gap-2 px-1">
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-overlay/[0.06] bg-[var(--bg-panel)] p-2.5">
+                <div className="mb-2 flex shrink-0 items-center justify-between gap-2 px-1">
                   <span className="text-[12px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
                     Kolejka kwestii ({filteredCues.length})
                   </span>
                 </div>
-                <div className="relative mb-2">
+                <div className="relative mb-2 shrink-0">
                   <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3 w-3 -translate-y-1/2 text-[var(--text-muted)]" />
                   <input
                     value={queueQuery}
@@ -1131,7 +1128,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                     className="w-full rounded-lg border border-overlay/[0.08] bg-[var(--bg-panel)] py-1 pr-2.5 pl-7 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
                   />
                 </div>
-                <div className="space-y-1">
+                <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
                   {filteredCues.map((c, idx) => {
                     const ch = charMap.get(c.characterId);
                     const sel = c.id === activeCue.id;
