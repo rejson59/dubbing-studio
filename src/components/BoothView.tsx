@@ -30,6 +30,7 @@ import { wakeFilm } from '../lib/film';
 import { formatClock, getCueEffectiveDuration } from '../lib/timecode';
 import { downloadRolePack, EMOTION_LABELS_PL } from '../lib/rolePack';
 import { calcRemainingBoothTime } from '../lib/studioGuide';
+import { countCharacterTakes } from '../lib/takes';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { BoothMobile } from './BoothMobile';
 import { CueCommentsSection } from './CueCommentsSection';
@@ -60,6 +61,7 @@ interface BoothViewProps {
   onUpdateCue: (cueId: string, patch: Partial<DubCue>) => void;
   onSelectTake: (cueId: string, takeId: string) => void;
   onDeleteTake: (cueId: string, takeId: string) => void;
+  onClearCharacterTakes: (characterId: string) => void;
   onImportVideo: (file: File) => void;
   onExit: () => void;
   onPlayhead?: (sec: number) => void;
@@ -95,6 +97,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
   onUpdateCue,
   onSelectTake,
   onDeleteTake,
+  onClearCharacterTakes,
   onImportVideo,
   onExit,
   onPlayhead,
@@ -165,6 +168,11 @@ export const BoothView: React.FC<BoothViewProps> = ({
     project.cues.find((c) => c.id === selectedCueId) ??
     project.cues[0] ??
     null;
+
+  const roleTakeStats = useMemo(
+    () => (activeCue ? countCharacterTakes(project.cues, activeCue.characterId) : { cues: 0, takes: 0 }),
+    [project.cues, activeCue]
+  );
 
   const activeIdx = activeCue ? filteredCues.findIndex((c) => c.id === activeCue.id) : -1;
   const activeChar = activeCue ? charMap.get(activeCue.characterId) : undefined;
@@ -496,6 +504,17 @@ export const BoothView: React.FC<BoothViewProps> = ({
         onToggleRecord={() => activeCue && onToggleRecord(activeCue.id)}
         onPlayOriginal={handlePlayOrig}
         onPlayTake={() => void handlePlayTake()}
+        onClearCharacterTakes={
+          activeChar && roleTakeStats.takes > 0
+            ? () => {
+                const ok = window.confirm(
+                  `Usunąć ${roleTakeStats.takes} ${roleTakeStats.takes === 1 ? 'dubel' : 'dubli'} roli ${activeChar.name}? Tekst zostaje, nagrania znikają.`
+                );
+                if (ok) onClearCharacterTakes(activeChar.id);
+              }
+            : undefined
+        }
+        roleTakeCount={roleTakeStats.takes}
         onExit={onExit}
       />
     );
@@ -1009,8 +1028,24 @@ export const BoothView: React.FC<BoothViewProps> = ({
             {!focusMode && <aside className="flex min-h-0 flex-col gap-2 overflow-hidden">
               {/* Takes for active cue */}
               <div className="shrink-0 rounded-2xl border border-overlay/[0.065] bg-[var(--bg-panel)] p-3">
-                <div className="mb-2 flex items-center justify-between text-xs font-bold text-[var(--text-primary)]">
+                <div className="mb-2 flex items-center justify-between gap-2 text-xs font-bold text-[var(--text-primary)]">
                   <span>Duble tej kwestii ({activeCue.takes.length})</span>
+                  {roleTakeStats.takes > 0 && activeChar && (
+                    <button
+                      type="button"
+                      disabled={isRecording}
+                      onClick={() => {
+                        const ok = window.confirm(
+                          `Usunąć ${roleTakeStats.takes} ${roleTakeStats.takes === 1 ? 'dubel' : 'dubli'} roli ${activeChar.name} (${roleTakeStats.cues} ${roleTakeStats.cues === 1 ? 'kwestia' : 'kwestii'})? Tekst zostaje, nagrania znikają.`
+                        );
+                        if (ok) onClearCharacterTakes(activeChar.id);
+                      }}
+                      className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/20 disabled:opacity-40"
+                      title={`Usuń wszystkie duble ${activeChar.name} w tym odcinku`}
+                    >
+                      Usuń duble {activeChar.name}
+                    </button>
+                  )}
                 </div>
                 {activeCue.takes.length === 0 ? (
                   <p className="py-3 text-center text-[12px] text-[var(--text-muted)]">

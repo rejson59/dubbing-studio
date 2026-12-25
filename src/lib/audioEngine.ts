@@ -9,7 +9,7 @@ import { loadMediaBlob } from './audioStore.ts';
 import { backgroundIdOf, replacedInterval, voicelessCurve, type Interval } from './backgroundTrack.ts';
 import { mixMusicIntoChannels, type SpeechInterval } from './ducking.ts';
 import { measurePeakDb, normalizeLoudnessInPlace, type LoudnessResult } from './loudness.ts';
-import { capClipGain, mixDown, peakOf, speechLevel } from './matchLoudness.ts';
+import { capClipGain, highpassRumble, mixDown, peakOf, refinePlaybackGain, speechLevel } from './matchLoudness.ts';
 import { calcProjectTotalDuration, placeTakes } from './timecode.ts';
 
 let sharedCtx: AudioContext | null = null;
@@ -351,10 +351,22 @@ export function cutTake(
     const ch = sliced.getChannelData(c);
     for (let i = 0; i < sliced.length; i += 1) mono[i] += ch[i] / sliced.numberOfChannels;
   }
-  const faded = removeDcAndFade(mono, sliced.sampleRate, cue.fadeInSec, cue.fadeOutSec);
-  const gain = capClipGain(cue.clipGain, speechLevel(faded, sliced.sampleRate), origRms ?? 0, peakOf(faded));
+  const faded = highpassRumble(removeDcAndFade(mono, sliced.sampleRate, cue.fadeInSec, cue.fadeOutSec), sliced.sampleRate);
+  const peak = peakOf(faded);
+  const takeLevel = speechLevel(faded, sliced.sampleRate);
+  let gain = capClipGain(cue.clipGain, takeLevel, origRms ?? 0, peak);
+  const apply = (g: number) => {
+    const shaped = new Float32Array(faded.length);
+    for (let i = 0; i < faded.length; i += 1) shaped[i] = Math.max(-0.98, Math.min(0.98, faded[i] * g));
+    return shaped;
+  };
+  let shaped = apply(gain);
+  if (origRms && origRms > 1e-5) {
+    gain = refinePlaybackGain(gain, speechLevel(shaped, sliced.sampleRate), origRms, peak);
+    shaped = apply(gain);
+  }
   const out = createPcmAudioBuffer(1, faded.length, sliced.sampleRate);
-  out.copyToChannel(faded.map((v) => Math.max(-0.98, Math.min(0.98, v * gain))), 0);
+  out.copyToChannel(shaped, 0);
   return out;
 }
 

@@ -30,6 +30,8 @@ interface BoothMobileProps {
   onToggleRecord: () => void;
   onPlayOriginal: () => void;
   onPlayTake: () => void;
+  onClearCharacterTakes?: () => void;
+  roleTakeCount?: number;
   onExit: () => void;
 }
 
@@ -86,6 +88,15 @@ export const BoothMobile: React.FC<BoothMobileProps> = (props) => {
                 <input type="checkbox" checked={on} onChange={toggle} className="h-5 w-5 accent-[var(--accent)]" />
               </label>
             ) : null
+          )}
+          {props.onClearCharacterTakes && (props.roleTakeCount ?? 0) > 0 && (
+            <button
+              type="button"
+              onClick={props.onClearCharacterTakes}
+              className="mt-1 min-h-11 rounded-xl border border-rose-500/40 bg-rose-500/12 px-3 text-left text-rose-100"
+            >
+              Usuń duble {character?.name ?? 'tej roli'} ({props.roleTakeCount})
+            </button>
           )}
         </div>
       )}

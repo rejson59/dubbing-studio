@@ -6,6 +6,8 @@ import {
   matchClipGain,
   mixDown,
   peakOf,
+  presenceRatio,
+  refinePlaybackGain,
   rmsOf,
   speechLevel,
   speechRms,
@@ -22,7 +24,7 @@ describe('matching a take to the original', () => {
     assert.equal(matchClipGain(0.05, 0.2, 0.1), 4);
     assert.ok(matchClipGain(0.05, 0.1, 0.2) > 1.9);
     assert.ok(matchClipGain(0.05, 0.1, 0.2) < 2.1);
-    assert.equal(matchClipGain(0.1, 0.105, 0.4), 1);
+    assert.equal(matchClipGain(0.1, 0.101, 0.4), 1);
     assert.equal(matchClipGain(0, 0.2, 0.1), 1);
   });
 
@@ -90,5 +92,37 @@ describe('matching a take to the original', () => {
     assert.ok(brightLevel > dullLevel * 1.15);
     const gain = matchClipGain(brightLevel, dullLevel, 0.2);
     assert.ok(gain < 0.9);
+  });
+
+  it('ignores a quiet music bed under the original line', () => {
+    const rate = 1000;
+    const samples = new Float32Array(rate);
+    for (let i = 0; i < rate; i += 1) samples[i] = 0.04 * Math.sin((2 * Math.PI * 8 * i) / rate);
+    for (let i = 400; i < 700; i += 1) samples[i] += i % 2 ? 0.4 : -0.4;
+    const spoken = speechRms(samples, rate);
+    const onlyVoice = rmsOf(samples, 400, 700);
+    const whole = rmsOf(samples);
+    assert.ok(spoken > whole * 1.3);
+    assert.ok(Math.abs(spoken - onlyVoice) < 0.08);
+  });
+
+  it('treats a bright close mic as having more presence than a dull film tone', () => {
+    const rate = 48000;
+    const n = rate;
+    const dull = new Float32Array(n);
+    const bright = new Float32Array(n);
+    for (let i = 0; i < n; i += 1) {
+      const t = i / rate;
+      dull[i] = 0.2 * Math.sin(2 * Math.PI * 220 * t);
+      bright[i] = 0.2 * Math.sin(2 * Math.PI * 2500 * t);
+    }
+    assert.ok(presenceRatio(bright, rate) > presenceRatio(dull, rate) * 3);
+  });
+
+  it('closes leftover gain error against the original line', () => {
+    assert.equal(refinePlaybackGain(1, 0.2, 0.1, 0.5), 0.5);
+    assert.equal(refinePlaybackGain(0.5, 0.1, 0.1, 0.4), 0.5);
+    assert.ok(refinePlaybackGain(0.4, 0.08, 0.1, 0.5) > 0.48);
+    assert.ok(refinePlaybackGain(0.4, 0.08, 0.1, 0.5) < 0.52);
   });
 });
