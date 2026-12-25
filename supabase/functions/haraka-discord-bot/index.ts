@@ -361,8 +361,100 @@ async function handleVerifyButton(interaction: Interaction): Promise<Response> {
   }
 }
 
+async function runGuildSetup(): Promise<Response> {
+  const guildId = Deno.env.get('DISCORD_GUILD_ID')?.trim() || '1583549357679181909';
+  if (!botToken()) {
+    return jsonResponse({ error: 'DISCORD_BOT_TOKEN is missing' }, 503);
+  }
+
+  const guild = (await discordApi('GET', `/guilds/${guildId}`)) as { id?: string; name?: string };
+  const channels = (await discordApi('GET', `/guilds/${guildId}/channels`)) as DiscordChannel[];
+  const roles = (await discordApi('GET', `/guilds/${guildId}/roles`)) as DiscordRole[];
+  const roleId = await resolveVerifiedRoleId(guildId);
+
+  const textChannels = (channels ?? []).filter((ch) => ch.type === 0 || ch.type === undefined);
+  let verifyCh =
+    textChannels.find((ch) => channelMatches(ch.name ?? '', 'weryfik')) ??
+    textChannels.find((ch) => channelMatches(ch.name ?? '', 'verify'));
+  if (!verifyCh?.id) {
+    verifyCh = (await discordApi('POST', `/guilds/${guildId}/channels`, {
+      name: 'weryfikacja',
+      type: 0,
+      topic: 'Kliknij Zweryfikuj, żeby wejść do reszty serwera Haraka Studio.',
+    })) as DiscordChannel;
+  }
+
+  const welcomeCh =
+    textChannels.find((ch) => channelMatches(ch.name ?? '', 'powitania')) ??
+    textChannels.find((ch) => channelMatches(ch.name ?? '', 'welcome'));
+
+  await discordApi('POST', `/channels/${verifyCh.id}/messages`, {
+    embeds: [
+      {
+        title: 'Weryfikacja — jeden klik',
+        description: [
+          'Cześć! Witamy w **Haraka Studio**.',
+          '',
+          'Kliknij zielony przycisk **Zweryfikuj**.',
+          'Dostaniesz rolę **✅** i odblokujesz czaty ekipy.',
+          '',
+          `Studio: ${STUDIO_URL}`,
+        ].join('\n'),
+        color: 0x57f287,
+        footer: { text: 'Haraka Studio · weryfikacja' },
+      },
+    ],
+    components: verifyButtonRow(),
+  });
+
+  if (welcomeCh?.id) {
+    try {
+      await discordApi('POST', `/channels/${welcomeCh.id}/messages`, {
+        embeds: [
+          {
+            title: 'Witaj w Haraka Studio!',
+            description: [
+              'Miło, że wpadłeś / wpadłaś.',
+              '',
+              'Żeby zobaczyć czaty ekipy, wejdź na **#weryfikacja** i kliknij **Zweryfikuj**.',
+              `Dostaniesz rolę <@&${roleId}>.`,
+            ].join('\n'),
+            color: 0xe35b64,
+            footer: { text: 'Haraka Studio · powitanie' },
+          },
+        ],
+      });
+    } catch {
+      /* welcome channel is best-effort */
+    }
+  }
+
+  return jsonResponse({
+    ok: true,
+    action: 'setup',
+    guild: { id: guild.id, name: guild.name },
+    verifiedRoleId: roleId,
+    verifyChannel: { id: verifyCh.id, name: verifyCh.name },
+    welcomeChannel: welcomeCh ? { id: welcomeCh.id, name: welcomeCh.name } : null,
+    channels: textChannels.map((ch) => ({ id: ch.id, name: ch.name })),
+    roles: (roles ?? [])
+      .filter((r) => r.name && r.name !== '@everyone')
+      .map((r) => ({ id: r.id, name: r.name, managed: r.managed })),
+  });
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'GET') {
+    const setupKey = Deno.env.get('DISCORD_SETUP_KEY')?.trim();
+    const asked = new URL(req.url).searchParams.get('setup');
+    if (setupKey && asked === setupKey) {
+      try {
+        return await runGuildSetup();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        return jsonResponse({ ok: false, error: msg }, 500);
+      }
+    }
     return jsonResponse({
       ok: true,
       service: 'haraka-discord-bot',
