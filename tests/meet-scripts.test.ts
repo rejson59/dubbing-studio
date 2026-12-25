@@ -69,6 +69,32 @@ describe('scripts of the "Meet ..." clips', () => {
     assert.equal(next.cues[2].text, 'Jestem zmęczony.');
   });
 
+  it('takes “Shiloh?” off Mal’s first line even when a take is already there', () => {
+    const mal = createPawsShortProject('MEET-MAL');
+    const stale = {
+      ...mal,
+      cues: mal.cues.map((c, i) =>
+        i === 0
+          ? {
+              ...c,
+              text: 'Shiloh? Gdzie my jesteśmy?',
+              textAlt: 'Shiloh? Where are we?',
+              startSec: 6.95,
+              durationSec: 0.93,
+              takes: [{ id: 't' }] as never,
+            }
+          : c,
+      ),
+    };
+    const next = withMeetScript(stale);
+    assert.equal(next.cues[0].text, 'Gdzie my jesteśmy?');
+    assert.equal(next.cues[0].textAlt, 'Where are we?');
+    assert.equal(next.cues[0].startSec, 7.4);
+    assert.equal(next.cues[0].durationSec, 0.8);
+    assert.equal(next.cues[0].takes.length, 1);
+    assert.equal(next.cues[0].reviewStatus, 'retake');
+  });
+
   it('fills an empty project, but not one that the crew emptied, recorded or moved', () => {
     const sox = { ...createPawsShortProject('MEET-SOX'), cues: [] };
     assert.ok(withMeetScript(sox).cues.length > 10);
