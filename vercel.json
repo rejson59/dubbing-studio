@@ -6,7 +6,7 @@
   "crons": [
     {
       "path": "/api/discord-welcome-poll",
-      "schedule": "0 * * * *"
+      "schedule": "0 12 * * *"
     }
   ],
   "redirects": [
