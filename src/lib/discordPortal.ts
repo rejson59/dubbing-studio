@@ -17,8 +17,9 @@ export const DISCORD_PORTAL_DESCRIPTION =
 
 export const DISCORD_PORTAL_TAGS = ['dubbing', 'studio', 'polski', 'weryfikacja', 'fandub'] as const;
 
-export const DISCORD_TERMS_URL = 'https://harakastudio.vercel.app/regulamin';
-export const DISCORD_PRIVACY_URL = 'https://harakastudio.vercel.app/prywatnosc';
+/** Discord rejects ToS/privacy URLs that 404 or look like placeholders — leave empty. */
+export const DISCORD_TERMS_URL = '';
+export const DISCORD_PRIVACY_URL = '';
 
 export interface DiscordPortalField {
   id: string;
@@ -70,15 +71,15 @@ export function getDiscordPortalFields(): DiscordPortalField[] {
       id: 'terms',
       label: 'Adres URL Warunków korzystania z usługi',
       value: DISCORD_TERMS_URL,
-      hint: 'Regulamin studia.',
-      copyable: true,
+      hint: 'Zostaw puste. Discord odrzuca ten adres, dopóki strona nie jest na żywo.',
+      copyable: false,
     },
     {
       id: 'privacy',
       label: 'Adres URL Polityki prywatności',
       value: DISCORD_PRIVACY_URL,
-      hint: 'Co bot i strona robią z danymi.',
-      copyable: true,
+      hint: 'Zostaw puste — tak samo jak regulamin.',
+      copyable: false,
     },
     {
       id: 'age',

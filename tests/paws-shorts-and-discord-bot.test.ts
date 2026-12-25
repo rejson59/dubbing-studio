@@ -139,6 +139,8 @@ describe('Haraka Studio Discord Bot helpers', () => {
     const fields = getDiscordPortalFields();
     assert.ok(fields.some((f) => f.id === 'interactions' && f.value.includes('haraka-discord-bot')));
     assert.ok(fields.some((f) => f.id === 'linked-roles' && f.value === ''));
+    assert.ok(fields.some((f) => f.id === 'terms' && f.value === ''));
+    assert.ok(fields.some((f) => f.id === 'privacy' && f.value === ''));
     assert.ok(DISCORD_SLASH_COMMANDS.some((c) => c.name === 'setup'));
   });
 });
