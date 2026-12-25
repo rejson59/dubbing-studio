@@ -130,12 +130,13 @@ export interface PawsFilm {
   projectId: string;
   episodeCode: string;
   youtubeId: string;
+  shareLabel: string;
   create: () => DubbingProject;
 }
 
 const PAWS_FILMS: readonly PawsFilm[] = [
-  { projectId: PAWS_TRAILER_PROJECT_ID, episodeCode: 'TRAILER', youtubeId: PAWS_TRAILER_YOUTUBE_ID, create: createPawsTrailerProject },
-  { projectId: PAWS_PILOT_PROJECT_ID, episodeCode: 'S01E01', youtubeId: PAWS_PILOT_YOUTUBE_ID, create: createPawsPilotProject },
+  { projectId: PAWS_TRAILER_PROJECT_ID, episodeCode: 'TRAILER', youtubeId: PAWS_TRAILER_YOUTUBE_ID, shareLabel: PAWS_TRAILER_TITLE, create: createPawsTrailerProject },
+  { projectId: PAWS_PILOT_PROJECT_ID, episodeCode: 'S01E01', youtubeId: PAWS_PILOT_YOUTUBE_ID, shareLabel: PAWS_PILOT_TITLE, create: createPawsPilotProject },
 ];
 
 /** Recognises "Paws of Purity | Trailer.mp4" and "Paws of Purity - Pilot_2160p.mp4", so they join their projects. */
@@ -148,4 +149,21 @@ export function matchPawsFilm(fileName: string): PawsFilm | null {
 
 export function pawsProjectIdOfYouTube(youtubeId: string): string | undefined {
   return [...PAWS_WARMUP_SHORTS, ...PAWS_FILMS].find((f) => f.youtubeId === youtubeId)?.projectId;
+}
+
+/** Crew without the 4K file still see the episode: keep / add the YouTube preview. */
+export function withKnownBroadcast(project: DubbingProject, fileName: string): DubbingProject {
+  const known = matchPawsFilm(fileName);
+  if (!known) return project;
+  return {
+    ...project,
+    seriesId: project.seriesId ?? 'paws-of-purity',
+    episodeCode: project.episodeCode ?? known.episodeCode,
+    video: {
+      ...project.video,
+      youtubeId: project.video.youtubeId ?? known.youtubeId,
+      youtubeTitle: project.video.youtubeTitle ?? known.shareLabel,
+      youtubeMuted: project.video.youtubeMuted ?? true,
+    },
+  };
 }

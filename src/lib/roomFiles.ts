@@ -2,6 +2,24 @@
 export const PART_BYTES = 20 * 1024 * 1024;
 /** Bigger files stay on the computer that added them: the storage is shared by everything the crew keeps. */
 export const MAX_ROOM_FILE_BYTES = 300 * 1024 * 1024;
+export const MAX_ROOM_FILE_MB = MAX_ROOM_FILE_BYTES / 1024 / 1024;
+
+/** What to tell the actor when a film is too big to send to the room. */
+export function localOnlyFilmNotice(
+  fileName: string,
+  youtubeLabel?: string | null
+): { text: string; tone: 'info' | 'warn' } {
+  if (youtubeLabel) {
+    return {
+      tone: 'info',
+      text: `Wgrano ${fileName}. Pełna jakość zostaje u Ciebie (plik ma ponad ${MAX_ROOM_FILE_MB} MB). Ekipa zobaczy „${youtubeLabel}” z YouTube — możesz normalnie dubbingować.`,
+    };
+  }
+  return {
+    tone: 'warn',
+    text: `Wgrano ${fileName}. Plik ma ponad ${MAX_ROOM_FILE_MB} MB, więc zostaje na tym komputerze — możesz na nim pracować. Żeby ekipa widziała obraz, wgraj lżejszą kopię (720p/1080p) albo ten sam odcinek z YouTube.`,
+  };
+}
 
 const PART = /^(.+)\.part-(\d+)-of-(\d+)$/;
 
