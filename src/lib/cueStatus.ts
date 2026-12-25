@@ -6,11 +6,30 @@ export function getCueStatus(cue: DubCue): CueReviewStatus {
 }
 
 export const CUE_STATUS_META: Record<CueReviewStatus, { label: string; chip: string; dot: string }> = {
-  todo: { label: 'Do nagrania', chip: 'border-[var(--border-strong)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]', dot: 'bg-[var(--text-muted)]' },
-  review: { label: 'Do sprawdzenia', chip: 'border-amber-500/45 bg-amber-500/15 text-amber-200', dot: 'bg-amber-500' },
-  retake: { label: 'Do poprawki', chip: 'border-rose-500/50 bg-rose-500/15 text-rose-200', dot: 'bg-rose-500' },
-  approved: { label: 'Zatwierdzona', chip: 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200', dot: 'bg-emerald-500' },
+  todo: { label: 'Do nagrania', chip: 'border-rose-500/50 bg-rose-500/15 text-rose-200', dot: 'bg-rose-500' },
+  review: { label: 'Do sprawdzenia', chip: 'border-amber-500/45 bg-amber-500/15 text-amber-200', dot: 'bg-amber-400' },
+  retake: { label: 'Do poprawki', chip: 'border-amber-500/45 bg-amber-500/15 text-amber-200', dot: 'bg-amber-400' },
+  approved: { label: 'Zatwierdzona', chip: 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200', dot: 'bg-emerald-400' },
 };
+
+/** Queue lights: red = not recorded, yellow = recorded but unsure, green = locked in. */
+export const QUEUE_DOT: Record<CueReviewStatus, string> = {
+  todo: '#ff4757',
+  review: '#f59e0b',
+  retake: '#f59e0b',
+  approved: '#34d399',
+};
+
+export const QUEUE_DOT_LABEL: Record<CueReviewStatus, string> = {
+  todo: 'Nie nagrane',
+  review: 'Nagrane, niepewne',
+  retake: 'Nagrane, niepewne',
+  approved: 'Nagrane na pewno',
+};
+
+export function cueQueueDot(status: CueReviewStatus): string {
+  return QUEUE_DOT[status];
+}
 
 export function countByStatus(cues: DubCue[]): Record<CueReviewStatus, number> {
   const out: Record<CueReviewStatus, number> = { todo: 0, review: 0, retake: 0, approved: 0 };

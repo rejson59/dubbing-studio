@@ -140,9 +140,9 @@ type ContextMenuState =
 
 
 const REVIEW_OPTIONS: Array<{ id: CueReviewStatus; label: string; dot: string }> = [
-  { id: 'todo', label: 'Do nagrania', dot: '#9ca3af' },
-  { id: 'review', label: 'Do sprawdzenia', dot: '#fbbf24' },
-  { id: 'retake', label: 'Do poprawki', dot: '#dc717a' },
+  { id: 'todo', label: 'Do nagrania', dot: '#ff4757' },
+  { id: 'review', label: 'Do sprawdzenia', dot: '#f59e0b' },
+  { id: 'retake', label: 'Do poprawki', dot: '#f59e0b' },
   { id: 'approved', label: 'Zatwierdzona', dot: '#34d399' },
 ];
 

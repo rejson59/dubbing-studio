@@ -5,6 +5,7 @@ import type { RoomProjectSummary } from '../lib/collabClient';
 import { PLURAL, withCountPl } from '../lib/pluralizePl';
 import { buildProjectRows, type ProjectRow } from '../lib/projectList';
 import { projectPictures } from '../lib/projectPicture';
+import type { VideoUploadJob } from '../lib/videoImport';
 import type { DubbingProject } from '../types/dubbing';
 import { YouTubeImportCard, type YouTubeImportCardProps } from './YouTubeImportCard';
 
@@ -17,7 +18,7 @@ interface ProjectsViewProps {
   inRoom: boolean;
   loading: boolean;
   /** Videos being added right now. */
-  upload: { done: number; total: number; name: string } | null;
+  upload: VideoUploadJob | null;
   youtube: Omit<YouTubeImportCardProps, 'busy'>;
   onUploadVideos: (files: File[]) => void;
   onCreate: () => void;
@@ -276,9 +277,17 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
             {upload ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}
             {upload ? `Dodaję ${upload.done + 1} z ${upload.total}` : 'Wgraj filmy'}
           </button>
+          {upload && (
+            <div className="h-1.5 w-full max-w-md overflow-hidden rounded-full bg-overlay/15" aria-hidden="true">
+              <div
+                className="h-full rounded-full bg-[var(--accent)] transition-[width]"
+                style={{ width: `${upload.percent ?? 12}%` }}
+              />
+            </div>
+          )}
           <p role="status" className="max-w-md text-sm text-[var(--text-secondary)]">
             {upload
-              ? upload.name
+              ? `${upload.stage}${upload.percent != null ? ` (${upload.percent}%)` : ''} · ${upload.name}`
               : 'Zaznacz kilka plików naraz, każdy będzie osobnym projektem. Pliki „Meet Ivy”, „Meet Mal” itd. dostaną od razu obsadę.'}
           </p>
         </section>
