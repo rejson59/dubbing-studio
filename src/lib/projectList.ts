@@ -10,6 +10,7 @@ export interface ProjectRow {
   total: number;
   updatedAt: number;
   episodeCode?: string | null;
+  seriesId?: string | null;
   /** Copy stored in this browser. */
   local?: DubbingProject;
   /** The crew has it too. */
@@ -34,6 +35,7 @@ export function buildProjectRows(local: DubbingProject[], room: RoomProjectSumma
       total: p.cues.length,
       updatedAt: p.updatedAt || p.createdAt || 0,
       episodeCode: p.episodeCode,
+      seriesId: p.seriesId,
       local: p,
       shared: false,
     });
@@ -54,6 +56,7 @@ export function buildProjectRows(local: DubbingProject[], room: RoomProjectSumma
       total: r.progress_total,
       updatedAt: at,
       episodeCode: r.episode_code ?? mine?.episodeCode,
+      seriesId: r.series_id ?? mine?.seriesId,
       local: mine?.local,
       shared: true,
     });

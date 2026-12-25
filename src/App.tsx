@@ -107,6 +107,8 @@ import type { ActiveMicSession } from './lib/micRecorder';
 import { buildRestoredProject } from './lib/projectDiff';
 import type { ProjectAction } from './components/ProjectsView';
 import { createAuditionProject, auditionProjectId, rootAuditionId, shortAuditionLabel } from './lib/auditionProjects';
+import { matchCavFilm, CAV_SERIES_ID } from './lib/callingAllVillains';
+import { PROJECT_FOLDERS, type FolderSlot, type VideoDropDest } from './lib/projectFolders';
 import { createMeetProject, isVideoFile, matchMeetClip, meetClipOfProject, type MeetClip, titleFromFileName } from './lib/meetClips';
 import { PAWS_ROSTER } from './lib/castRoster';
 import { exportProjectArchive, importProjectArchive } from './lib/projectArchive';
@@ -1799,7 +1801,7 @@ export default function App() {
 
   /** Each video becomes a project. "Meet ..." clips join the project of that character when it already exists. */
   const handleUploadVideos = useCallback(
-    async (picked: File[]) => {
+    async (picked: File[], dest?: VideoDropDest) => {
       if (videoUploadBusyRef.current) {
         notify('Poczekaj, aż skończy się wgrywanie. Możesz dalej pracować w studiu.', 'info');
         return;
@@ -1833,13 +1835,20 @@ export default function App() {
           });
           try {
             const clip = matchMeetClip(file.name);
-            const known = clip ?? matchPawsFilm(file.name);
+            const paws = matchPawsFilm(file.name);
+            const cav = matchCavFilm(file.name, dest?.seriesId === CAV_SERIES_ID);
+            const slot =
+              dest?.episodeCode && dest.seriesId
+                ? PROJECT_FOLDERS.find((f) => f.id === dest.seriesId)?.slots.find((s) => s.episodeCode === dest.episodeCode)
+                : undefined;
+            const known = clip ?? paws ?? cav ?? (slot ? { projectId: slot.projectId, episodeCode: slot.episodeCode, create: slot.create } : null);
+            const seriesId = clip || paws ? 'paws-of-purity' : cav ? CAV_SERIES_ID : dest?.seriesId;
             let base: DubbingProject | null = null;
             if (known) {
               const stored = await loadAllProjects();
               const existing =
-                inRoom.find((p) => p.project_id === known.projectId || (p.series_id === 'paws-of-purity' && p.episode_code === known.episodeCode))?.project_id ??
-                stored.find((p) => p.id === known.projectId || (p.seriesId === 'paws-of-purity' && p.episodeCode === known.episodeCode))?.id;
+                inRoom.find((p) => p.project_id === known.projectId || (seriesId && p.series_id === seriesId && p.episode_code === known.episodeCode))?.project_id ??
+                stored.find((p) => p.id === known.projectId || (seriesId && p.seriesId === seriesId && p.episodeCode === known.episodeCode))?.id;
               const storedCopy = stored.find((p) => p.id === existing);
               base = existing
                 ? await loadLatestProject(existing).catch((e) => {
@@ -1848,7 +1857,11 @@ export default function App() {
                   })
                 : clip
                   ? createMeetProject(clip, catalogState.castBindings['paws-of-purity'])
-                  : matchPawsFilm(file.name)!.create();
+                  : paws
+                    ? paws.create()
+                    : cav
+                      ? cav.create()
+                      : slot!.create();
             }
             const video = await importVideoFile(file, null, (p) => {
               setVideoUpload({
@@ -1865,7 +1878,14 @@ export default function App() {
               mixCacheRef.current = null;
               clearVoiceCache();
             }
-            last = await changeProject(base, (p) => withKnownBroadcast(withVideo(p, video), file.name));
+            last = await changeProject(base, (p) => {
+              const next = withKnownBroadcast(withVideo(p, video), file.name);
+              if (seriesId && !next.seriesId) {
+                const folder = PROJECT_FOLDERS.find((f) => f.id === seriesId);
+                return { ...next, seriesId, seriesTitle: folder?.title ?? next.seriesTitle };
+              }
+              return next;
+            });
             if (isTrailerScript(last)) {
               const scan = await detectEmbeddedSubtitles(file, file.name).catch(() => null);
               const timed = scan?.cues.length ? timeTrailer(last, heardFromCaptions(scan.cues)) : null;
@@ -1915,6 +1935,33 @@ export default function App() {
       }
     },
     [roomProjects, catalogState.castBindings, loadLatestProject, changeProject, refreshRoomLists, notify, openProject, stopPlayback, mixCacheRef, captureOriginalVoices]
+  );
+
+  const handleOpenFolderSlot = useCallback(
+    async (slot: FolderSlot) => {
+      try {
+        const local = findLocalProject(slot.projectId);
+        if (local) {
+          openProject(local, { view: 'studio' });
+          return;
+        }
+        try {
+          const fromRoom = await loadLatestProject(slot.projectId);
+          if (openProject(fromRoom, { view: 'studio' })) notify(`Otwarto „${fromRoom.title}”.`, 'ok');
+          return;
+        } catch {
+          /* not in the room yet */
+        }
+        const created = slot.create();
+        await saveProject(created);
+        if (openProject(created, { view: 'studio' })) {
+          notify(`Otwarto „${created.title}”. Wgraj MP4, gdy będziesz mieć plik.`, 'ok');
+        }
+      } catch (e) {
+        notify(e instanceof Error ? e.message : 'Nie udało się otworzyć projektu.', 'warn');
+      }
+    },
+    [findLocalProject, loadLatestProject, openProject, notify]
   );
 
   /** A film from a link becomes a project of its own, and its lines are translated and laid out by themselves. */
@@ -3624,7 +3671,8 @@ export default function App() {
                   );
                 },
               }}
-              onUploadVideos={(files) => void handleUploadVideos(files)}
+              onUploadVideos={(files, dest) => void handleUploadVideos(files, dest)}
+              onOpenFolderSlot={(slot) => void handleOpenFolderSlot(slot)}
               onCreate={() => {
                 const day = new Date().toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' });
                 openProject(createBlankProject(`Projekt z ${day}`), { view: 'studio' });

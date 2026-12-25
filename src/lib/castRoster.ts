@@ -12,6 +12,7 @@ export interface CharacterTemplate {
 
 export const CASTING_SERIES_OPTIONS = [
   { id: 'paws-of-purity', label: 'Łapy Oczyszczenia (Paws of Purity)' },
+  { id: 'calling-all-villains', label: 'Wzywam wszystkich złoczyńców (Calling All Villains)' },
 ] as const;
 
 export const PAWS_ROSTER: CharacterTemplate[] = [
@@ -97,7 +98,71 @@ export const PAWS_ROSTER: CharacterTemplate[] = [
   },
 ];
 
+export const CAV_ROSTER: CharacterTemplate[] = [
+  {
+    key: 'puzzles',
+    name: 'Mr. Puzzles',
+    role: 'Batch Z · szuka, kim ma być',
+    color: '#fb7185',
+    avatarEmoji: '📺',
+    voiceArchetype: 'Teatralny, nerwowy showman, średni tenor',
+    auditionLinePl: 'To showtime! Kim ja właściwie jestem — złoczyńcą, czy kimś więcej?',
+    expectedF0Hz: [160, 240],
+  },
+  {
+    key: 'wpnz',
+    name: 'Mr. WPNZ',
+    role: 'Batch Z · prawa ręka Puzzlesa',
+    color: '#94a3b8',
+    avatarEmoji: '🔫',
+    voiceArchetype: 'Chrypliwy, twardy baryton',
+    auditionLinePl: 'Spokojnie. Ja Cię wyciągnę, nawet jeśli cały wszechświat się sypie.',
+    expectedF0Hz: [95, 155],
+  },
+  {
+    key: 'pink-thing',
+    name: 'The Pink Thing',
+    role: 'Batch Z',
+    color: '#f9a8d4',
+    avatarEmoji: '🩷',
+    voiceArchetype: 'Jasny, żywiołowy, trochę obłąkany sopran',
+    auditionLinePl: 'O, nowa zabawka! Powiedz, co jest Twoim dealem?',
+    expectedF0Hz: [210, 320],
+  },
+  {
+    key: 'lord-general',
+    name: 'Lord General',
+    role: 'Batch Z',
+    color: '#86efac',
+    avatarEmoji: '🪖',
+    voiceArchetype: 'Sztywny, honorowy baryton z pęknięciem',
+    auditionLinePl: 'Rozkaz jest rozkazem. Nie znaczy to, że muszę go lubić.',
+    expectedF0Hz: [110, 170],
+  },
+  {
+    key: 'lady-killer',
+    name: 'Lady Killer',
+    role: 'Batch Z',
+    color: '#fda4af',
+    avatarEmoji: '🗡️',
+    voiceArchetype: 'Cichy, ostry alt',
+    auditionLinePl: 'Nie pytaj, skąd przychodzę. Pytaj, czy zdążysz uciec.',
+    expectedF0Hz: [175, 260],
+  },
+  {
+    key: 'big-bad',
+    name: 'The Big Bad',
+    role: 'Gospodarz turnieju · szuka następcy',
+    color: '#e7e5e4',
+    avatarEmoji: '💀',
+    voiceArchetype: 'Stary, teatralny bas',
+    auditionLinePl: 'Złoczyńcy wszechświata! Możecie zająć moje miejsce. Jeśli przeżyjecie.',
+    expectedF0Hz: [70, 120],
+  },
+];
+
 export function getCastingRosterForSeries(seriesId: string | null | undefined): CharacterTemplate[] {
+  if (seriesId === 'calling-all-villains') return CAV_ROSTER;
   return !seriesId || seriesId === 'paws-of-purity' ? PAWS_ROSTER : [];
 }
 
