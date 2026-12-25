@@ -43,6 +43,7 @@ describe('studio access — own things only', () => {
     assert.equal(canManageProject('Ala', mine, true), true);
     assert.equal(canManageProject('Marek', mine, true), false);
     assert.equal(canManageProject('Ala', audition, true), true);
+    assert.equal(canManageProject('Ala', { id: 'paws-of-purity-meet-ivy-pl--ala' }, true), true);
     assert.equal(canManageProject('Marek', audition, true), false);
     assert.equal(canManageProject('Marek', { id: 'proj-local' }, false), true);
     assert.equal(canDeleteCue('Ala', catalog), false);

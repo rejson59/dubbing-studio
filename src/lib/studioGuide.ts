@@ -35,7 +35,7 @@ export const GUIDE_TOUR_STEPS: GuideTourStep[] = [
     summary:
       'Zaczynamy od „Zwiastuna”. Projekt ma już podpięty wyciszony podgląd YouTube oraz pełną obsadę 8 postaci — chodzi płynnie nawet na słabszym sprzęcie.',
     tips: [
-      'W oknie „Projekty” znajdziesz zielony przycisk otwierający zwiastun jednym kliknięciem.',
+      'Kliknij nazwę filmu u góry — lista wysuwa się bez wychodzenia z Obsady czy Kabiny.',
       'Jeśli pracujesz na ciężkim pliku MP4 4K, użyj przełącznika jakości podglądu pod wideo (Auto / Płynny / Pełny) — eksport i tak zawsze idzie w pełnej jakości.',
     ],
     actionLabel: 'Otwórz projekt zwiastuna',

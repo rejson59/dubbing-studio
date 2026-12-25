@@ -7,7 +7,6 @@ import {
   Cloud,
   Download,
   FileText,
-  FolderOpen,
   HelpCircle,
   Inbox,
   Library,
@@ -81,6 +80,7 @@ export interface StudioShellProps {
   onRedo: () => void;
   onOpenCollab: () => void;
   onOpenProjects: () => void;
+  projectsOpen?: boolean;
   onCopyProjectDiscord?: () => void;
   onOpenTeleprompter: () => void;
   onOpenScratchpad: () => void;
@@ -96,7 +96,6 @@ export interface StudioShellProps {
 }
 
 const NAV_ITEMS: Array<{ id: StudioView; label: string; shortLabel: string; icon: React.ComponentType<{ className?: string }> }> = [
-  { id: 'projects', label: 'Projekty', shortLabel: 'Projekty', icon: FolderOpen },
   { id: 'studio', label: 'Studio', shortLabel: 'Studio', icon: MonitorPlay },
   { id: 'booth', label: 'Kabina', shortLabel: 'Kabina', icon: Mic },
   { id: 'tasks', label: 'Zadania', shortLabel: 'Zadania', icon: ListChecks },
@@ -454,6 +453,7 @@ export const StudioTopBar: React.FC<StudioShellProps> = ({
   followDirector,
   onOpenCollab,
   onOpenProjects,
+  projectsOpen = false,
   onOpenExport,
   onRenameProject,
 }) => {
@@ -495,8 +495,10 @@ export const StudioTopBar: React.FC<StudioShellProps> = ({
               e.preventDefault();
               setEditingTitle(true);
             }}
+            aria-expanded={projectsOpen}
+            aria-haspopup="dialog"
             className="group flex min-w-0 max-w-[210px] items-center gap-2 rounded-xl px-1.5 py-1 text-left transition hover:bg-[var(--bg-subtle)] sm:max-w-[340px]"
-            title="Kliknij: Projekty · Dwuklik: zmień nazwę"
+            title="Kliknij: lista filmów · Dwuklik: zmień nazwę"
           >
             <span className="font-display truncate text-[14px] font-bold text-[var(--text-primary)]">
               {project.title}
@@ -506,7 +508,9 @@ export const StudioTopBar: React.FC<StudioShellProps> = ({
               <span className="hidden text-[12px] font-medium text-[var(--text-secondary)] lg:inline">{save.label}</span>
               <span className="sr-only lg:hidden">{save.label}</span>
             </span>
-            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition group-hover:text-[var(--text-primary)]" />
+            <ChevronDown
+              className={`h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] transition group-hover:text-[var(--text-primary)] ${projectsOpen ? 'rotate-180' : ''}`}
+            />
           </button>
         )}
 

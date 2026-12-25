@@ -77,7 +77,7 @@ export const STUDIO_COMMANDS: CommandDef[] = [
   { id: 'inspector.cue', label: 'Inspektor: Kwestia i duble', group: 'Widok', keywords: ['kwestia', 'trim', 'fade', 'take'] },
   { id: 'inspector.mixer', label: 'Inspektor: Mikser, Muzyka, Ducking i LUFS', group: 'Widok', keywords: ['mixer', 'glosnosc', 'lufs', 'muzyka', 'ducking'] },
   { id: 'inspector.sfx', label: 'Inspektor: Pad efektów SFX', group: 'Widok', keywords: ['sfx', 'dzwieki', 'boom', 'whoosh'] },
-  { id: 'project.projects', label: 'Projekty (wgraj filmy, otwórz, duplikuj, usuń)', group: 'Projekt', keywords: ['projekty', 'wgraj', 'film', 'wideo', 'mp4', 'meet', 'odcinki', 'kopia', 'backup'] },
+  { id: 'project.projects', label: 'Lista filmów (przełącz, wgraj, usuń)', group: 'Projekt', keywords: ['projekty', 'filmy', 'wgraj', 'film', 'wideo', 'mp4', 'meet', 'odcinki', 'kopia', 'backup'] },
   { id: 'project.discordBot', label: 'Widok: Discord', group: 'Widok', keywords: ['discord', 'bot', 'webhook'] },
   { id: 'project.export', label: 'Eksportuj (WAV / Stems / MP4 / WebM / SRT)', group: 'Projekt', keywords: ['export', 'render', 'mp4', 'wav', 'srt'], shortcut: 'Ctrl+E' },
   { id: 'help.guide', label: 'Przewodnik i „Co nowego?” (Tutorial krok po kroku)', group: 'Pomoc', keywords: ['tutorial', 'przewodnik', 'pomoc', 'nowosci', 'jak', 'start', 'guide', 'help', 'co nowego'] },
