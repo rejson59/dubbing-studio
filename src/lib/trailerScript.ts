@@ -62,14 +62,31 @@ export function buildTrailerCues(characters: readonly DubCharacter[]): DubCue[] 
   }));
 }
 
+/** The Polish trailer script, whether or not the times are still a draft. */
+export function isTrailerScript(project: Pick<DubbingProject, 'cues'>): boolean {
+  return project.cues.length > 0 && project.cues.every((c) => ID.test(c.id));
+}
+
 /** Nobody has set the lines by the film yet: all of them are where the draft put them. */
 export function hasDraftTimes(project: Pick<DubbingProject, 'cues'>): boolean {
-  return project.cues.length > 0 && project.cues.every((c) => c.startSec === LINES[Number(ID.exec(c.id)?.[1]) - 1]?.[1]);
+  return isTrailerScript(project) && project.cues.every((c) => c.startSec === LINES[Number(ID.exec(c.id)?.[1]) - 1]?.[1]);
+}
+
+export function heardFromCaptions(
+  captions: ReadonlyArray<{ start?: number; end?: number; startSec?: number; durationSec?: number; text: string; textAlt?: string }>
+): HeardLine[] {
+  return captions.map((c) => {
+    const start = c.start ?? c.startSec ?? 0;
+    const end = c.end ?? start + (c.durationSec ?? 0);
+    return { start, end, text: (c.textAlt || c.text).trim() };
+  }).filter((h) => h.text && h.end > h.start);
 }
 
 /** The project with lines set by what is heard in the film, or null when that is not possible. */
 export function timeTrailer(project: DubbingProject, heard: readonly HeardLine[]): DubbingProject | null {
-  if (!hasDraftTimes(project)) return null;
+  if (!isTrailerScript(project)) return null;
+  // A new MP4 can replace YouTube timing, but not once someone has recorded.
+  if (!hasDraftTimes(project) && project.cues.some((c) => c.takes.length > 0)) return null;
   const cues = timeLinesByFilm(project.cues, heard);
   return cues && { ...project, cues };
 }

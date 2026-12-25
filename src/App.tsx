@@ -25,7 +25,7 @@ import { useToasts } from './hooks/useToasts';
 
 import { buildCloudAvatarMap, inferCharacterKey } from './lib/avatarStore';
 import { buildProjectDiscordSummary } from './lib/discordSummary';
-import { hasDraftTimes, timeTrailer } from './lib/trailerScript';
+import { hasDraftTimes, heardFromCaptions, isTrailerScript, timeTrailer } from './lib/trailerScript';
 import { createPawsTrailerProject, matchPawsFilm, pawsProjectIdOfYouTube, withKnownBroadcast, PAWS_TRAILER_PROJECT_ID } from './lib/pawsOfPurityTrailerProject';
 import { normalizePolishDialogueTypography } from './lib/scriptStats';
 import type { GuideActionTarget } from './lib/studioGuide';
@@ -1703,11 +1703,6 @@ export default function App() {
         commitProject((prev) => withKnownBroadcast(withVideo(prev, video), file.name));
         clearVoiceCache();
         setAutoDubFile(file);
-        if (hasDraftTimes(projectRef.current)) {
-          setAutoDubScan(null);
-          setAutoDubAuto(true);
-          setAutoDubOpen(true);
-        }
         const onlyHere = Boolean(collabSessionRef.current && file.size > MAX_ROOM_FILE_BYTES);
         if (onlyHere) {
           const note = localOnlyFilmNotice(file.name, matchPawsFilm(file.name)?.shareLabel);
@@ -1717,16 +1712,25 @@ export default function App() {
           void uploadAndBroadcastAudio(video.videoId, file, 'original', file.name, video.durationSec);
         }
 
-        // W tle skanujemy osadzone napisy — bez zasłaniania filmu modalem! (Kliknij „Napisy (+N)” gdy chcesz tłumaczyć.)
-        if (!isLargeVideo || file.size <= 350 * 1024 * 1024) {
-          detectEmbeddedSubtitles(file, file.name)
-            .then((scanResult) => {
-              setAutoDubScan(scanResult);
-              if (scanResult && scanResult.cues.length > 0) {
-                notify(`Wykryto ${scanResult.cues.length} napisów w MP4 — kliknij „Napisy (+${scanResult.cues.length})” na pasku wideo.`, 'info');
-              }
-            })
-            .catch(() => {});
+        let alignedTrailer = false;
+        const canScanSubs = !isLargeVideo || file.size <= 350 * 1024 * 1024;
+        if (canScanSubs) {
+          const scanResult = await detectEmbeddedSubtitles(file, file.name).catch(() => null);
+          if (scanResult) setAutoDubScan(scanResult);
+          if (scanResult && scanResult.cues.length > 0) {
+            const timed = timeTrailer(projectRef.current, heardFromCaptions(scanResult.cues));
+            if (timed) {
+              commitProject(() => timed);
+              alignedTrailer = true;
+              notify('Kwestie są tam, gdzie się je słyszy w Twoim filmie.', 'ok');
+            } else if (!isTrailerScript(projectRef.current)) {
+              notify(`Wykryto ${scanResult.cues.length} napisów w MP4 — kliknij „Napisy (+${scanResult.cues.length})” na pasku wideo.`, 'info');
+            }
+          }
+        }
+        if (hasDraftTimes(projectRef.current) && !alignedTrailer) {
+          setAutoDubAuto(true);
+          setAutoDubOpen(true);
         }
       } catch (e) {
         notify(e instanceof Error ? e.message : 'Nie udało się wczytać pliku wideo.', 'warn');
@@ -1862,6 +1866,11 @@ export default function App() {
               clearVoiceCache();
             }
             last = await changeProject(base, (p) => withKnownBroadcast(withVideo(p, video), file.name));
+            if (isTrailerScript(last)) {
+              const scan = await detectEmbeddedSubtitles(file, file.name).catch(() => null);
+              const timed = scan?.cues.length ? timeTrailer(last, heardFromCaptions(scan.cues)) : null;
+              if (timed) last = await changeProject(timed, () => timed);
+            }
             added += 1;
             if (clip) meetClips.push({ clip, file });
             if (!session) continue;
@@ -1900,7 +1909,6 @@ export default function App() {
         // The film is here, so its lines can be put where they are said.
         if (opened && hasDraftTimes(last)) {
           setAutoDubFile(files[0]);
-          setAutoDubScan(null);
           setAutoDubAuto(true);
           setAutoDubOpen(true);
         }
@@ -2291,18 +2299,16 @@ export default function App() {
   // Apply AI / Auto-Subtitle Dubbing cues
   const handleApplyAutoDub = useCallback(
     (payload: AutoDubApplyPayload) => {
-      if (payload.mode === 'replace' && hasDraftTimes(projectRef.current)) {
-        const timed = timeTrailer(projectRef.current, payload.cues.map((c) => ({ start: c.start, end: c.end, text: c.textAlt ?? c.text })));
+      if (payload.mode === 'replace' && isTrailerScript(projectRef.current)) {
+        const timed = timeTrailer(projectRef.current, heardFromCaptions(payload.cues));
         if (timed) {
           commitProject(() => timed);
           setView('studio');
           notify('Kwestie są ustawione według filmu.', 'ok');
           return;
         }
-        if (autoDubAuto) {
-          notify('Nie udało się ustawić kwestii według filmu. Zostały bez zmian.', 'warn');
-          return;
-        }
+        notify('Nie udało się ustawić kwestii według Twojego filmu. Zostawiłem gotowy skrypt zwiastuna.', 'warn');
+        return;
       }
       const existingChars = [...projectRef.current.characters];
       const baseTime =
@@ -2393,7 +2399,7 @@ export default function App() {
       setView('studio');
       notify(`Dodano ${newCues.length} kwestii (${nextChars.length} ${nextChars.length === 1 ? 'rola' : 'role'}) gotowych pod dubbing!`, 'ok');
     },
-    [commitProject, notify, setPlayheadSec, autoDubAuto]
+    [commitProject, notify, setPlayheadSec]
   );
 
   // Command Palette Dispatcher

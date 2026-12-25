@@ -88,4 +88,15 @@ describe('pawsOfPurityTrailerProject', () => {
     assert.equal(timeTrailer(timed, heard), null);
     assert.equal(timeTrailer(draft, [{ start: 1, end: 5, text: 'Something else is said here' }]), null);
   });
+
+  it('lines up the Polish script with Polish captions in a local MP4, even after YouTube times', () => {
+    const draft = createPawsTrailerProject();
+    const shifted = draft.cues.map((c) => ({ start: c.startSec + 2.4, end: c.startSec + 2.4 + c.durationSec, text: c.text }));
+    const timed = timeTrailer(draft, shifted)!;
+    assert.ok(Math.abs(timed.cues[0]!.startSec - (draft.cues[0]!.startSec + 2.4)) < 0.35);
+    assert.equal(timed.cues[0]!.text, draft.cues[0]!.text);
+    const youtubeTimes = timeTrailer(draft, draft.cues.map((c) => ({ start: c.startSec, end: c.startSec + c.durationSec, text: c.textAlt! })))!;
+    const fromFile = timeTrailer(youtubeTimes, shifted)!;
+    assert.ok(Math.abs(fromFile.cues[0]!.startSec - (draft.cues[0]!.startSec + 2.4)) < 0.35);
+  });
 });
