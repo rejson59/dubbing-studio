@@ -100,6 +100,38 @@ export const SERIES_CATALOG: SeriesCatalogEntry[] = [
       },
     ],
   },
+  {
+    id: 'calling-all-villains',
+    title: 'Wzywam wszystkich złoczyńców',
+    tagline: 'Calling All Villains · ZAMination / Glitch · zwiastun i pilot do wgrania MP4',
+    accentColor: '#c084fc',
+    badge: 'Nowy serial',
+    defaultAltLang: 'en',
+    characters: [
+      { key: 'puzzles', name: 'Mr. Puzzles', role: 'Batch Z · szuka, kim ma być', color: '#fb7185', avatarEmoji: '📺', demoPitchHz: 190 },
+      { key: 'wpnz', name: 'Mr. WPNZ', role: 'Batch Z · prawa ręka Puzzlesa', color: '#94a3b8', avatarEmoji: '🔫', demoPitchHz: 125 },
+      { key: 'pink-thing', name: 'The Pink Thing', role: 'Batch Z', color: '#f9a8d4', avatarEmoji: '🩷', demoPitchHz: 250 },
+      { key: 'lord-general', name: 'Lord General', role: 'Batch Z', color: '#86efac', avatarEmoji: '🪖', demoPitchHz: 140 },
+      { key: 'lady-killer', name: 'Lady Killer', role: 'Batch Z', color: '#fda4af', avatarEmoji: '🗡️', demoPitchHz: 220 },
+      { key: 'big-bad', name: 'The Big Bad', role: 'Gospodarz turnieju · szuka następcy', color: '#e7e5e4', avatarEmoji: '💀', demoPitchHz: 95 },
+    ],
+    seasons: [
+      {
+        seasonNumber: 0,
+        label: 'Zwiastun',
+        note: 'Wgraj własny MP4 — studio trzyma tu obsadę i pusty projekt',
+        episodes: [{ code: 'TRAILER', number: 0, title: 'Zwiastun', status: 'released' }],
+      },
+      {
+        seasonNumber: 1,
+        label: 'Sezon 1',
+        note: 'Pilot (31 min). Wgraj MP4, gdy będziesz mieć plik.',
+        episodes: [
+          { code: 'S01E01', number: 1, title: 'Pilot', airDate: '2026-10-31', runtimeNote: '~31 min', status: 'released', youtubeId: '3AFJtcP2cp0' },
+        ],
+      },
+    ],
+  },
 ];
 
 function buildCharacters(seeds: readonly SeriesCharacterSeed[]): DubCharacter[] {

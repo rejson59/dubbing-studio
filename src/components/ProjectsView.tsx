@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Copy, Download, Film, History, Loader2, Mic, MoreHorizontal, Pencil, Plus, Search, Share2, Trash2, Trophy, Upload } from 'lucide-react';
-import { arrangeProjectList, auditionProjectId, entryMatchesQuery, type RankedAudition } from '../lib/auditionProjects';
+import { ChevronDown, ChevronRight, Copy, Download, Film, Folder, History, Loader2, Mic, MoreHorizontal, Pencil, Plus, Search, Share2, Trash2, Trophy, Upload } from 'lucide-react';
+import { arrangeProjectList, auditionProjectId, entryMatchesQuery, type ProjectListEntry, type RankedAudition } from '../lib/auditionProjects';
+import { arrangeFolders, type FolderSlot, type VideoDropDest } from '../lib/projectFolders';
 import { cleanupOrphanedMedia, formatBytes, inspectOrphanedMedia } from '../lib/audioStore';
 import type { RoomProjectSummary } from '../lib/collabClient';
 import { PLURAL, withCountPl } from '../lib/pluralizePl';
@@ -21,7 +22,8 @@ interface ProjectsViewProps {
   /** Videos being added right now. */
   upload: VideoUploadJob | null;
   youtube: Omit<YouTubeImportCardProps, 'busy'>;
-  onUploadVideos: (files: File[]) => void;
+  onUploadVideos: (files: File[], dest?: VideoDropDest) => void;
+  onOpenFolderSlot: (slot: FolderSlot) => void;
   onCreate: () => void;
   onImportBackup: (file: File) => void;
   onAction: (action: ProjectAction, row: ProjectRow) => Promise<void>;
@@ -285,6 +287,158 @@ const AuditionBoardCard: React.FC<{
   );
 };
 
+const SlotCard: React.FC<{
+  slot: FolderSlot;
+  dest: VideoDropDest;
+  onOpen: () => void;
+  onUpload: (files: File[], dest?: VideoDropDest) => void;
+}> = ({ slot, dest, onOpen, onUpload }) => {
+  const [over, setOver] = useState(false);
+  return (
+    <li>
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setOver(false);
+          if (e.dataTransfer.files.length > 0) onUpload([...e.dataTransfer.files], dest);
+        }}
+        className={`flex items-center gap-3 rounded-xl border border-dashed px-3 py-2.5 ${
+          over ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-overlay/20 bg-overlay/[0.03]'
+        }`}
+      >
+        <Film className="h-5 w-5 shrink-0 text-[var(--text-muted)]" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-[var(--text-primary)]">{slot.title}</span>
+          <span className="block text-[12px] text-[var(--text-secondary)]">{slot.hint}</span>
+        </span>
+        <button type="button" className={secondary} onClick={onOpen}>
+          Otwórz
+        </button>
+      </div>
+    </li>
+  );
+};
+
+const FolderBlock: React.FC<{
+  title: string;
+  englishTitle?: string;
+  accentColor: string;
+  countLabel: string;
+  currentId: string;
+  actorName: string;
+  inRoom: boolean;
+  entries: ProjectListEntry[];
+  slots: FolderSlot[];
+  seriesId: string;
+  onAction: ProjectsViewProps['onAction'];
+  onRename: ProjectsViewProps['onRename'];
+  loadPictures: ProjectsViewProps['loadPictures'];
+  onStartAudition: ProjectsViewProps['onStartAudition'];
+  onUploadVideos: ProjectsViewProps['onUploadVideos'];
+  onOpenFolderSlot: ProjectsViewProps['onOpenFolderSlot'];
+}> = ({
+  title,
+  englishTitle,
+  accentColor,
+  countLabel,
+  currentId,
+  actorName,
+  inRoom,
+  entries,
+  slots,
+  seriesId,
+  onAction,
+  onRename,
+  loadPictures,
+  onStartAudition,
+  onUploadVideos,
+  onOpenFolderSlot,
+}) => {
+  const [open, setOpen] = useState(true);
+  const [over, setOver] = useState(false);
+  return (
+    <li
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setOver(false);
+        if (e.dataTransfer.files.length > 0) onUploadVideos([...e.dataTransfer.files], { seriesId });
+      }}
+      className={`rounded-2xl border bg-[var(--bg-panel)] ${over ? 'border-[var(--accent)]' : 'border-overlay/10'}`}
+    >
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left sm:px-4"
+      >
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: `${accentColor}22`, color: accentColor }}>
+          <Folder className="h-5 w-5" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold text-[var(--text-primary)]">{title}</span>
+          {englishTitle && <span className="block text-[12px] text-[var(--text-secondary)]">{englishTitle}</span>}
+        </span>
+        <span className="text-[12px] text-[var(--text-muted)]">{countLabel}</span>
+        {open ? <ChevronDown className="h-4 w-4 text-[var(--text-muted)]" /> : <ChevronRight className="h-4 w-4 text-[var(--text-muted)]" />}
+      </button>
+      {open && (
+        <ul className="grid gap-2 border-t border-overlay/10 p-2 sm:p-3">
+          {entries.map((entry) =>
+            entry.type === 'auditions' ? (
+              <AuditionBoardCard
+                key={entry.board.parent.id}
+                parent={entry.board.parent}
+                attempts={entry.board.attempts}
+                currentId={currentId}
+                actorName={actorName}
+                inRoom={inRoom}
+                onAction={onAction}
+                onRename={onRename}
+                loadPictures={loadPictures}
+                onStartAudition={onStartAudition}
+              />
+            ) : (
+              <ProjectItem
+                key={entry.row.id}
+                row={entry.row}
+                current={entry.row.id === currentId}
+                inRoom={inRoom}
+                onAction={onAction}
+                onRename={onRename}
+                loadPictures={loadPictures}
+              />
+            )
+          )}
+          {slots.map((slot) => (
+            <SlotCard
+              key={slot.projectId}
+              slot={slot}
+              dest={{ seriesId, episodeCode: slot.episodeCode }}
+              onOpen={() => onOpenFolderSlot(slot)}
+              onUpload={onUploadVideos}
+            />
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+};
+
 /** Every project in one place, no matter whether it is stored here or in the room. */
 export const ProjectsView: React.FC<ProjectsViewProps> = ({
   projects,
@@ -304,6 +458,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   actorName,
   samples,
   onStartAudition,
+  onOpenFolderSlot,
 }) => {
   const [query, setQuery] = useState('');
   const [dragOver, setDragOver] = useState(false);
@@ -312,8 +467,17 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   const backupInput = useRef<HTMLInputElement | null>(null);
   const rows = useMemo(() => buildProjectRows(projects, roomProjects, currentProject), [projects, roomProjects, currentProject]);
   const entries = useMemo(() => arrangeProjectList(rows, samples), [rows, samples]);
+  const grouped = useMemo(() => arrangeFolders(entries), [entries]);
   const needle = query.trim().toLocaleLowerCase('pl-PL');
-  const visible = entries.filter((entry) => entryMatchesQuery(entry, needle));
+  const has = (text: string) => text.toLocaleLowerCase('pl-PL').includes(needle);
+  const folders = grouped.folders.map((bundle) => {
+    const titleHit = !needle || has(bundle.folder.title) || has(bundle.folder.englishTitle);
+    const visEntries = titleHit ? bundle.entries : bundle.entries.filter((e) => entryMatchesQuery(e, needle));
+    const visSlots = titleHit ? bundle.missingSlots : bundle.missingSlots.filter((s) => has(s.title) || has(s.hint));
+    return { ...bundle, entries: visEntries, missingSlots: visSlots, visible: titleHit || visEntries.length > 0 || visSlots.length > 0 };
+  });
+  const loose = needle ? grouped.loose.filter((e) => entryMatchesQuery(e, needle)) : grouped.loose;
+  const visible = folders.some((f) => f.visible) || loose.length > 0;
 
   useEffect(() => {
     let alive = true;
@@ -397,7 +561,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
           <p role="status" className="max-w-md text-sm text-[var(--text-secondary)]">
             {upload
               ? `${upload.stage}${upload.percent != null ? ` (${upload.percent}%)` : ''} · ${upload.name}`
-              : 'Zaznacz kilka plików naraz, każdy będzie osobnym projektem. Pliki „Meet Ivy”, „Meet Mal” itd. dostaną obsadę. W pokoju każda osoba może nagrać własną próbę — ranking w procentach jest przy filmie.'}
+              : 'Zaznacz kilka plików naraz albo upuść je na folder serialu. „Meet Ivy” idzie do Łap Oczyszczenia; zwiastun i pilot Calling All Villains — do Wzywam wszystkich złoczyńców.'}
           </p>
         </section>
 
@@ -414,9 +578,30 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
           </label>
         )}
 
-        {visible.length > 0 ? (
-          <ul aria-label="Lista projektów" className="grid gap-2">
-            {visible.map((entry) =>
+        {visible ? (
+          <ul aria-label="Lista projektów" className="grid gap-3">
+            {folders.filter((f) => f.visible).map((bundle) => (
+              <FolderBlock
+                key={bundle.folder.id}
+                title={bundle.folder.title}
+                englishTitle={bundle.folder.englishTitle}
+                accentColor={bundle.folder.accentColor}
+                countLabel={withCountPl(bundle.entries.length + bundle.missingSlots.length, PLURAL.projekt)}
+                currentId={currentProject.id}
+                actorName={actorName}
+                inRoom={inRoom}
+                entries={bundle.entries}
+                slots={bundle.missingSlots}
+                seriesId={bundle.folder.id}
+                onAction={onAction}
+                onRename={onRename}
+                loadPictures={loadPictures}
+                onStartAudition={onStartAudition}
+                onUploadVideos={onUploadVideos}
+                onOpenFolderSlot={onOpenFolderSlot}
+              />
+            ))}
+            {loose.map((entry) =>
               entry.type === 'auditions' ? (
                 <AuditionBoardCard
                   key={entry.board.parent.id}
