@@ -134,6 +134,8 @@ export function voicePctForActor(
 export interface RankedAudition {
   row: ProjectRow;
   actorName: string;
+  /** The main Meet-clip project, ranked next to the attempts. It cannot be deleted from the list. */
+  isMain?: boolean;
   recorded: number;
   total: number;
   recordedPct: number;
@@ -142,16 +144,26 @@ export interface RankedAudition {
   place: number;
 }
 
+/** Name of the main project's actor for this character, when the project has one. */
+export function mainActorName(row: Pick<ProjectRow, 'local'>, characterKey: string): string {
+  const ch = row.local?.characters.find((c) => inferCharacterKey(c.name) === characterKey);
+  return ch?.actorName?.trim() || 'Projekt główny';
+}
+
 export function rankAuditions(
   attempts: readonly ProjectRow[],
   characterKey: string,
-  samples: readonly VoiceSampleRecord[]
+  samples: readonly VoiceSampleRecord[],
+  main?: { row: ProjectRow; actorName: string }
 ): RankedAudition[] {
-  const ranked = attempts
-    .map((row) => {
-      const actorName = actorNameOf(row);
+  const entries = [
+    ...(main ? [{ row: main.row, actorName: main.actorName, isMain: true }] : []),
+    ...attempts.map((row) => ({ row, actorName: actorNameOf(row), isMain: false })),
+  ];
+  const ranked = entries
+    .map(({ row, actorName, isMain }) => {
       const scored = scoreAudition(row.recorded, row.total, voicePctForActor(actorName, characterKey, samples));
-      return { row, actorName, recorded: row.recorded, total: row.total, ...scored };
+      return { row, actorName, isMain, recorded: row.recorded, total: row.total, ...scored };
     })
     .sort(
       (a, b) =>
@@ -171,6 +183,20 @@ export interface AuditionBoard {
 export type ProjectListEntry =
   | { type: 'single'; row: ProjectRow }
   | { type: 'auditions'; board: AuditionBoard };
+
+/** Attempts plus the main project, once anyone has tried the clip. */
+function boardAttempts(
+  parent: ProjectRow,
+  kids: readonly ProjectRow[],
+  clip: MeetClip,
+  samples: readonly VoiceSampleRecord[]
+): RankedAudition[] {
+  if (kids.length === 0) return [];
+  return rankAuditions(kids, clip.characterKey, samples, {
+    row: parent,
+    actorName: mainActorName(parent, clip.characterKey),
+  });
+}
 
 export function arrangeProjectList(
   rows: readonly ProjectRow[],
@@ -208,7 +234,7 @@ export function arrangeProjectList(
         updatedAt: Math.max(row.updatedAt, ...kids.map((k) => k.updatedAt)),
         entry: {
           type: 'auditions',
-          board: { parent: row, clip, attempts: rankAuditions(kids, clip.characterKey, samples) },
+          board: { parent: row, clip, attempts: boardAttempts(row, kids, clip, samples) },
         },
       });
       continue;
@@ -237,7 +263,7 @@ export function arrangeProjectList(
       } satisfies ProjectRow);
     entries.push({
       updatedAt: Math.max(parent.updatedAt, ...kids.map((k) => k.updatedAt)),
-      entry: { type: 'auditions', board: { parent, clip, attempts: rankAuditions(kids, clip.characterKey, samples) } },
+      entry: { type: 'auditions', board: { parent, clip, attempts: boardAttempts(parent, kids, clip, samples) } },
     });
   }
 
