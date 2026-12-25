@@ -32,6 +32,7 @@ interface Options {
   rollPicture: (fromSec: number) => void;
   stopRolling: () => void;
   onTakeSaved: (audioId: string, blob: Blob, kind: 'take', label: string, durationSec: number) => Promise<void>;
+  recordedBy?: string;
   countIn: {
     adrCountInEnabled: boolean;
     isCountingDown: () => boolean;
@@ -54,6 +55,7 @@ export function useRecording({
   rollPicture,
   stopRolling,
   onTakeSaved,
+  recordedBy,
   countIn: { adrCountInEnabled, isCountingDown, cancelCountIn, startCountIn },
   notify,
 }: Options) {
@@ -143,6 +145,7 @@ export function useRecording({
             waveform,
             createdAt: Date.now(),
             source,
+            ...(recordedBy?.trim() ? { recordedBy: recordedBy.trim() } : {}),
             trimStart,
             trimEnd,
             peakDb: Number(peakDb.toFixed(1)),
@@ -174,7 +177,7 @@ export function useRecording({
       void onTakeSaved(audioId, blob, 'take', resolvedLabel || 'Nowy dubel', decoded.duration);
       return { rate, spokenSec: trimEnd > 0 ? trimEnd - trimStart : 0, lineSec, saved: true, clipGain };
     },
-    [commitProject, onTakeSaved]
+    [commitProject, onTakeSaved, recordedBy]
   );
 
   // Record Toggle (with optional ADR 3-2-1 count-in beeps & pre-roll)

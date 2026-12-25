@@ -785,6 +785,7 @@ export async function deleteRoomProject(
     p_room_id: session.roomId.trim().toUpperCase(),
     p_token: session.token,
     p_project_id: projectId,
+    p_nickname: session.nickname.trim(),
   });
   if (error) return { ok: false, error: readableError(error.message) };
   const payload = data as { ok?: boolean; message?: string };

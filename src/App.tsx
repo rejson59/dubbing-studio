@@ -131,6 +131,14 @@ import {
 } from './lib/pawsOfPurityPilotScript';
 import { withMeetScript } from './lib/meetScripts';
 import { clearCharacterTakes } from './lib/takes';
+import {
+  ACCESS_DENIED,
+  canClearCharacterTakes,
+  canDeleteCue,
+  canDeleteSample,
+  canDeleteTake,
+  canManageProject,
+} from './lib/studioAccess';
 import { backgroundIdOf } from './lib/backgroundTrack';
 import { applySafeQaFixes, runProjectQa } from './lib/qa';
 import { clamp, estimatePolishDuration, getCueEffectiveDuration, uid, withTake } from './lib/timecode';
@@ -755,6 +763,7 @@ export default function App() {
     rollPicture,
     stopRolling,
     onTakeSaved: uploadAndBroadcastAudio,
+    recordedBy: collabSession?.nickname || loadSavedNickname() || undefined,
     countIn: { adrCountInEnabled, isCountingDown, cancelCountIn, startCountIn },
     notify,
   });
@@ -1146,6 +1155,11 @@ export default function App() {
   const handleDeleteVoiceSample = useCallback(
     async (sampleId: string) => {
       const target = voiceSamples.find((s) => s.id === sampleId);
+      const nick = collabSessionRef.current?.nickname || loadSavedNickname();
+      if (target && !canDeleteSample(nick, target)) {
+        notify(ACCESS_DENIED, 'warn');
+        return;
+      }
       await deleteVoiceSample(sampleId).catch(() => {});
       if (target?.audioId) {
         await deleteMediaBlob(target.audioId).catch(() => {});
@@ -1413,6 +1427,11 @@ export default function App() {
 
   const deleteCue = useCallback(
     (cueId: string) => {
+      const nick = collabSessionRef.current?.nickname || loadSavedNickname();
+      if (!canDeleteCue(nick, projectRef.current)) {
+        notify(ACCESS_DENIED, 'warn');
+        return;
+      }
       commitProject((prev) => ({
         ...prev,
         cues: prev.cues.filter((c) => c.id !== cueId),
@@ -1426,6 +1445,11 @@ export default function App() {
 
   const rippleDeleteCueById = useCallback(
     (cueId: string) => {
+      const nick = collabSessionRef.current?.nickname || loadSavedNickname();
+      if (!canDeleteCue(nick, projectRef.current)) {
+        notify(ACCESS_DENIED, 'warn');
+        return;
+      }
       const res = rippleDeleteCue(projectRef.current.cues, cueId);
       if (!res.removed) return;
       commitProject((prev) => {
@@ -1445,6 +1469,31 @@ export default function App() {
       );
     },
     [commitProject, selectedCueId, notify]
+  );
+
+  const removeTake = useCallback(
+    (cueId: string, takeId: string) => {
+      const nick = collabSessionRef.current?.nickname || loadSavedNickname();
+      const current = projectRef.current;
+      const cue = current.cues.find((c) => c.id === cueId);
+      const take = cue?.takes.find((t) => t.id === takeId);
+      const actor = current.characters.find((ch) => ch.id === cue?.characterId)?.actorName;
+      if (!take || !canDeleteTake(nick, current, take, actor)) {
+        notify(ACCESS_DENIED, 'warn');
+        return;
+      }
+      commitProject((prev) => ({
+        ...prev,
+        cues: prev.cues.map((c) => {
+          if (c.id !== cueId) return c;
+          const rest = c.takes.filter((t) => t.id !== takeId);
+          const next = { ...c, takes: rest, updatedAt: Date.now() };
+          return c.activeTakeId === takeId ? withTake(next, rest[rest.length - 1]?.id) : next;
+        }),
+      }));
+      clearVoiceCache();
+    },
+    [commitProject, notify],
   );
 
   const splitCueAtPlayhead = useCallback(() => {
@@ -2039,7 +2088,8 @@ export default function App() {
         const isZip = file.name.toLowerCase().endsWith('.zip');
         const parsed = isZip ? (await importProjectArchive(file)).project : (JSON.parse(await file.text()) as DubbingProject);
         if (!parsed?.id || !Array.isArray(parsed.cues) || !Array.isArray(parsed.characters)) throw new Error('to nie jest kopia projektu');
-        const clean: DubbingProject = { ...parsed, id: uid('proj'), createdAt: Date.now(), updatedAt: Date.now() };
+        const nick = collabSessionRef.current?.nickname || loadSavedNickname();
+        const clean: DubbingProject = { ...parsed, id: uid('proj'), createdAt: Date.now(), updatedAt: Date.now(), createdBy: nick || parsed.createdBy };
         await saveProject(clean);
         if (openProject(clean, { view: 'studio' })) notify(`Wczytano „${clean.title}”.`, 'ok');
         // It is a new project, so this also sends it to the crew.
@@ -2056,6 +2106,11 @@ export default function App() {
       const session = collabSessionRef.current;
       try {
         if (action === 'delete') {
+          const nick = session?.nickname || loadSavedNickname();
+          const target = row.local ?? (await loadLatestProject(row.id).catch(() => undefined));
+          if (!canManageProject(nick, target ?? { id: row.id }, row.shared && Boolean(session))) {
+            throw new Error(ACCESS_DENIED);
+          }
           if (activeMicRef.current) throw new Error('Najpierw zakończ nagrywanie.');
           // Edits still waiting to be sent would bring the project back.
           forgetProject(row.id);
@@ -2087,7 +2142,16 @@ export default function App() {
           if (session) void syncRoomMediaNow(session, latest);
         } else if (action === 'duplicate') {
           const now = Date.now();
-          const copy: DubbingProject = { ...structuredClone(latest), id: uid('proj'), title: `${latest.title} (kopia)`, createdAt: now, updatedAt: now };
+          const copy: DubbingProject = {
+            ...structuredClone(latest),
+            id: uid('proj'),
+            title: `${latest.title} (kopia)`,
+            createdAt: now,
+            updatedAt: now,
+            createdBy: session?.nickname || loadSavedNickname() || latest.createdBy,
+            auditionOf: undefined,
+            auditionBy: undefined,
+          };
           await saveProject(copy);
           setProjects((prev) => [copy, ...prev]);
           notify('Zduplikowano projekt.', 'ok');
@@ -3149,20 +3213,7 @@ export default function App() {
                   selectTake(cueId, takeId);
                   clearVoiceCache();
                 }}
-                onDeleteTake={(cueId, takeId) => {
-                  commitProject((prev) => ({
-                    ...prev,
-                    cues: prev.cues.map((c) => {
-                      if (c.id !== cueId) return c;
-                      const rest = c.takes.filter((t) => t.id !== takeId);
-                      const next = { ...c, takes: rest };
-                      return c.activeTakeId === takeId ? withTake(next, rest[rest.length - 1]?.id) : next;
-                    }),
-                  }));
-                // The audio file stays: undo, snapshots and project copies may still use it.
-                // Unused files are removed in Projects -> "Wyczyść nieużywane".
-                  clearVoiceCache();
-                }}
+                onDeleteTake={removeTake}
                 onPreviewCue={previewCue}
                 playheadSec={playheadSec}
                 onScrub={handleScrub}
@@ -3537,21 +3588,13 @@ export default function App() {
                 selectTake(cueId, takeId);
                 clearVoiceCache();
               }}
-              onDeleteTake={(cueId, takeId) => {
-                commitProject((prev) => ({
-                  ...prev,
-                  cues: prev.cues.map((c) => {
-                    if (c.id !== cueId) return c;
-                    const rest = c.takes.filter((t) => t.id !== takeId);
-                    const next = { ...c, takes: rest, updatedAt: Date.now() };
-                    return c.activeTakeId === takeId ? withTake(next, rest[rest.length - 1]?.id) : next;
-                  }),
-                }));
-                // The audio file stays: undo, snapshots and project copies may still use it.
-                // Unused files are removed in Projects -> "Wyczyść nieużywane".
-                clearVoiceCache();
-              }}
+              onDeleteTake={removeTake}
               onClearCharacterTakes={(characterId) => {
+                const nick = collabSessionRef.current?.nickname || loadSavedNickname();
+                if (!canClearCharacterTakes(nick, projectRef.current)) {
+                  notify(ACCESS_DENIED, 'warn');
+                  return;
+                }
                 const name = projectRef.current.characters.find((c) => c.id === characterId)?.name ?? 'tej roli';
                 let removed = 0;
                 commitProject((prev) => {
@@ -3679,7 +3722,8 @@ export default function App() {
               onOpenFolderSlot={(slot) => void handleOpenFolderSlot(slot)}
               onCreate={() => {
                 const day = new Date().toLocaleDateString('pl-PL', { day: 'numeric', month: 'long' });
-                openProject(createBlankProject(`Projekt z ${day}`), { view: 'studio' });
+                const nick = collabSessionRef.current?.nickname || loadSavedNickname();
+                openProject(createBlankProject(`Projekt z ${day}`, nick), { view: 'studio' });
               }}
               onImportBackup={(file) => void handleImportBackup(file)}
               onAction={handleProjectAction}
@@ -3689,7 +3733,12 @@ export default function App() {
               onStartAudition={handleStartAudition}
               onRename={async (row, title) => {
                 try {
-                  await changeProject(await loadLatestProject(row.id), (p) => ({ ...p, title }));
+                  const nick = collabSessionRef.current?.nickname || loadSavedNickname();
+                  const latest = await loadLatestProject(row.id);
+                  if (!canManageProject(nick, latest, row.shared && Boolean(collabSessionRef.current))) {
+                    throw new Error(ACCESS_DENIED);
+                  }
+                  await changeProject(latest, (p) => ({ ...p, title }));
                   await refreshRoomLists();
                 } catch (e) {
                   notify(e instanceof Error ? e.message : 'Nie udało się zmienić nazwy.', 'warn');
