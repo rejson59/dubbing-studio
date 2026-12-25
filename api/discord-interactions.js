@@ -8,6 +8,8 @@
 import { Buffer } from 'node:buffer';
 import { createPublicKey, verify as nodeVerify } from 'node:crypto';
 
+import { VERIFY_CUSTOM_ID, assignVerifiedRole } from '../lib/discordGuild.js';
+
 export const runtime = 'nodejs';
 export const config = { runtime: 'nodejs', api: { bodyParser: false } };
 
@@ -138,6 +140,22 @@ export async function handleDiscordRequest(method, rawBody, signature, timestamp
 
   if (interaction?.type === 1) {
     return jsonResult({ type: 1 });
+  }
+
+  if (interaction?.type === 3 && interaction.data?.custom_id === VERIFY_CUSTOM_ID) {
+    try {
+      const result = await assignVerifiedRole(interaction);
+      return jsonResult({
+        type: 4,
+        data: { content: result.content, flags: 64 },
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Nieznany błąd';
+      const content = /Missing Permissions|50013/i.test(msg)
+        ? 'Bot nie może dać roli ✅. Przeciągnij rolę **Haraka Bot** powyżej roli ✅ w ustawieniach serwera (Role).'
+        : `Nie udało się zweryfikować: ${msg}`;
+      return jsonResult({ type: 4, data: { content, flags: 64 } });
+    }
   }
 
   const upstream = await fetch(SUPABASE_FN, {
