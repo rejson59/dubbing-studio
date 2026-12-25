@@ -1,8 +1,8 @@
-/** Cuts silence around a recorded line. Tempo is left alone: stretching a voice makes it sound like someone else. */
+/** Cuts silence around a recorded line, then time-stretches speech to the slot without changing pitch (WSOLA). */
 
-/** Kept for older tests and a possible later opt-in. Fitting no longer changes speed by itself. */
-export const SLOWEST = 0.75;
-export const FASTEST = 1.4;
+/** Natural ADR window: enough to fit the picture, not so much that the voice turns rubbery. */
+export const SLOWEST = 0.8;
+export const FASTEST = 1.25;
 
 const HOP_SEC = 0.0025;
 
@@ -66,6 +66,8 @@ export function speechEdges(samples: Float32Array, rate: number, fromSec = 0): {
 /** How many times faster the voice has to go. Above 1 it speeds up, below 1 it slows down. */
 export function fitRate(spokenSec: number, lineSec: number): number {
   if (!(spokenSec > 0.05) || !(lineSec > 0.05)) return 1;
+  // A few tens of milliseconds is already "on the lips" — don't process the voice.
+  if (Math.abs(spokenSec - lineSec) < 0.08) return 1;
   const rate = Math.min(FASTEST, Math.max(SLOWEST, spokenSec / lineSec));
   return Math.abs(rate - 1) < 0.01 ? 1 : rate;
 }
@@ -73,8 +75,9 @@ export function fitRate(spokenSec: number, lineSec: number): number {
 /** Changes the length of a voice and keeps its pitch (WSOLA: overlaps pieces where their waves match). */
 export function stretchVoice(samples: Float32Array, sampleRate: number, rate: number): Float32Array {
   const length = Math.round(samples.length / rate);
-  const half = Math.round(sampleRate * 0.015);
-  const reach = Math.round(sampleRate * 0.008);
+  // ~40 ms grains keep formants of a dubbed voice; shorter windows made it sound like someone else.
+  const half = Math.round(sampleRate * 0.02);
+  const reach = Math.round(sampleRate * 0.01);
   if (rate === 1 || samples.length < half * 4 + reach) return samples.slice();
   const out = new Float32Array(length);
   const at = (i: number) => (i >= 0 && i < samples.length ? samples[i] : 0);
@@ -129,8 +132,22 @@ export function fitTake(samples: Float32Array, sampleRate: number, lineSec: numb
   if (!edges) return null;
   const from = Math.round(edges.start * sampleRate);
   const to = Math.round(edges.end * sampleRate);
-  void lineSec;
+  const spoken = samples.subarray(from, to);
+  const spokenSec = spoken.length / sampleRate;
+  const rate = fitRate(spokenSec, lineSec);
   const trimStart = from / sampleRate;
-  // The recording stays at the actor's own pace. A 25–40% stretch was changing the voice.
-  return { samples, trimStart, trimEnd: to / sampleRate, rate: 1 };
+  if (rate === 1) {
+    return { samples, trimStart, trimEnd: to / sampleRate, rate: 1 };
+  }
+  const stretched = stretchVoice(spoken, sampleRate, rate);
+  const out = new Float32Array(from + stretched.length + (samples.length - to));
+  out.set(samples.subarray(0, from), 0);
+  out.set(stretched, from);
+  out.set(samples.subarray(to), from + stretched.length);
+  return {
+    samples: out,
+    trimStart,
+    trimEnd: (from + stretched.length) / sampleRate,
+    rate,
+  };
 }

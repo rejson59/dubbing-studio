@@ -3,7 +3,9 @@ import { createPortal } from 'react-dom';
 import { ArrowLeft, ChevronLeft, ChevronRight, Mic, Play, SlidersHorizontal, Square, Users, Volume2 } from 'lucide-react';
 import type { DubCharacter, DubCue, DubbingProject } from '../types/dubbing';
 import { CUE_STATUS_META, getCueStatus } from '../lib/cueStatus';
+import { boothLineClock } from '../lib/studioGuide';
 import { CharacterThumb } from './CharacterAvatar';
+import { BoothSlotClock } from './BoothSlotClock';
 import { StudioSelect } from './StudioSelect';
 
 interface BoothMobileProps {
@@ -42,6 +44,7 @@ export const BoothMobile: React.FC<BoothMobileProps> = (props) => {
   const { cue, cues, cueIndex, character, isRecording, countdown } = props;
   const [optionsOpen, setOptionsOpen] = React.useState(false);
   const status = cue ? CUE_STATUS_META[getCueStatus(cue)] : null;
+  const clock = cue ? boothLineClock(isRecording ? props.recSec : 0, cue.durationSec) : null;
   const directorNote = (cue?.comments ?? []).filter((c) => !c.resolved).slice(-1)[0];
   const length = cue?.text.length ?? 0;
   const size = length > 220 ? 'text-xl' : length > 110 ? 'text-2xl' : 'text-[2rem]';
@@ -145,6 +148,7 @@ export const BoothMobile: React.FC<BoothMobileProps> = (props) => {
               </div>
             )}
             {props.busyWith && <p className="text-sm font-semibold text-rose-300">{props.busyWith} nagrywa teraz tę kwestię.</p>}
+            <BoothSlotClock slotSec={cue.durationSec} recSec={props.recSec} recording={isRecording} />
           </div>
         )}
       </div>
@@ -172,7 +176,7 @@ export const BoothMobile: React.FC<BoothMobileProps> = (props) => {
             {isRecording ? (
               <span className="font-mono-tabular flex flex-col items-center text-sm font-bold">
                 <Square className="mb-1 h-5 w-5 fill-current" />
-                {props.recSec.toFixed(1)} s
+                {clock?.over ? `+${(-clock.remainingSec).toFixed(1)}` : Math.max(0, clock?.remainingSec ?? 0).toFixed(1)} s
               </span>
             ) : countdown ? (
               <span className="text-4xl font-bold">{countdown}</span>

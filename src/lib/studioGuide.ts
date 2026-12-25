@@ -191,6 +191,29 @@ export const TOP_SHORTCUTS_CHEATSHEET: Array<{ keys: string; desc: string }> = [
   { keys: '?', desc: 'Wszystkie skróty i kontrola jakości QA' },
 ];
 
+export interface BoothLineClock {
+  slotSec: number;
+  elapsedSec: number;
+  remainingSec: number;
+  ratio: number;
+  over: boolean;
+}
+
+/** Live countdown against the picture window of the current line. */
+export function boothLineClock(recSec: number, slotSec: number): BoothLineClock {
+  const slot = Math.max(0, Number.isFinite(slotSec) ? slotSec : 0);
+  const elapsed = Math.max(0, Number.isFinite(recSec) ? recSec : 0);
+  const remaining = slot - elapsed;
+  const ratio = slot > 0 ? elapsed / slot : 0;
+  return {
+    slotSec: slot,
+    elapsedSec: elapsed,
+    remainingSec: remaining,
+    ratio,
+    over: remaining < -0.05,
+  };
+}
+
 export interface BoothTimeEstimate {
   pendingCount: number;
   todoCount: number;

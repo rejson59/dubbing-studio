@@ -31,7 +31,8 @@ import { wakeFilm } from '../lib/film';
 import { canStartLocked, waitForSeek, type ArmedPreview } from '../lib/syncPreview';
 import { formatClock, getCueEffectiveDuration } from '../lib/timecode';
 import { downloadRolePack, EMOTION_LABELS_PL } from '../lib/rolePack';
-import { calcRemainingBoothTime } from '../lib/studioGuide';
+import { boothLineClock, calcRemainingBoothTime } from '../lib/studioGuide';
+import { BoothSlotClock } from './BoothSlotClock';
 import { countCharacterTakes } from '../lib/takes';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { BoothMobile } from './BoothMobile';
@@ -196,6 +197,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
 
   const effDur = activeCue ? getCueEffectiveDuration(activeCue) : 0;
   const diffSec = activeCue ? effDur - activeCue.durationSec : 0;
+  const lineClock = activeCue ? boothLineClock(isRecording ? recSec : 0, activeCue.durationSec) : null;
 
   const doneCount = filteredCues.filter((c) => c.takes.length > 0).length;
   const approvedCount = filteredCues.filter((c) => c.reviewStatus === 'approved').length;
@@ -715,9 +717,30 @@ export const BoothView: React.FC<BoothViewProps> = ({
                   </div>
                 )}
 
+                {lineClock && isRecording && (
+                  <div
+                    className={`absolute top-3 right-3 rounded-2xl px-3.5 py-2 text-center shadow-lg backdrop-blur ${
+                      lineClock.over ? 'bg-rose-600/90' : 'bg-black/80'
+                    }`}
+                  >
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-white/70">
+                      {lineClock.over ? 'Poza oknem' : 'Zostało'}
+                    </div>
+                    <div className="font-mono-tabular text-3xl font-black text-white">
+                      {lineClock.over
+                        ? `+${(-lineClock.remainingSec).toFixed(1)}`
+                        : Math.max(0, lineClock.remainingSec).toFixed(1)}
+                      <span className="ml-1 text-base font-semibold text-white/70">s</span>
+                    </div>
+                    <div className="font-mono-tabular text-[11px] text-white/65">
+                      z {lineClock.slotSec.toFixed(1)} s
+                    </div>
+                  </div>
+                )}
+
                 <div className="absolute right-3 bottom-3 rounded-lg bg-black/75 px-2.5 py-1 font-mono-tabular text-[12px] text-white backdrop-blur">
                   {formatClock(activeCue.startSec)} → {formatClock(activeCue.startSec + activeCue.durationSec)} (
-                  {activeCue.durationSec.toFixed(1)}s)
+                  {activeCue.durationSec.toFixed(1)}s na kwestię)
                 </div>
               </div>
 
@@ -802,7 +825,11 @@ export const BoothView: React.FC<BoothViewProps> = ({
                         {activeChar?.name ?? 'Postać'}
                       </div>
                       <div className="text-[12px] text-[var(--text-secondary)]">
-                        Kwestia #{activeIdx >= 0 ? activeIdx + 1 : 1} z {filteredCues.length} · emocja:{' '}
+                        Kwestia #{activeIdx >= 0 ? activeIdx + 1 : 1} z {filteredCues.length} ·{' '}
+                        <span className="font-mono-tabular font-semibold text-[var(--text-primary)]">
+                          {activeCue.durationSec.toFixed(1)} s
+                        </span>{' '}
+                        na nagranie · emocja:{' '}
                         <span className="font-semibold text-[var(--text-primary)]">
                           {EMOTION_LABELS_PL[activeCue.emotion] || 'NEUTRALNA'}
                         </span>
@@ -932,14 +959,26 @@ export const BoothView: React.FC<BoothViewProps> = ({
                   </div>
                 )}
 
+                <div className="mt-3">
+                  <BoothSlotClock
+                    slotSec={activeCue.durationSec}
+                    recSec={recSec}
+                    recording={isRecording}
+                  />
+                </div>
+
                 {/* Live VU meter while recording */}
                 {isRecording && (
-                  <div className="mt-4 space-y-1">
+                  <div className="mt-3 space-y-1">
                     <div className="flex justify-between text-[12px] font-bold text-[var(--accent-text)]">
                       <span className="flex items-center gap-1.5">
                         <span className="h-2 w-2 animate-pulse rounded-full bg-[var(--accent-hover)]" /> NAGRYWANIE…
                       </span>
-                      <span className="font-mono-tabular">{recSec.toFixed(1)} s</span>
+                      <span className="font-mono-tabular">
+                        {lineClock && lineClock.over
+                          ? `+${(-lineClock.remainingSec).toFixed(1)} s`
+                          : `${Math.max(0, lineClock?.remainingSec ?? 0).toFixed(1)} s zostało`}
+                      </span>
                     </div>
                     <div className="h-2.5 overflow-hidden rounded-full bg-[var(--bg-elevated)]">
                       <div
@@ -974,7 +1013,11 @@ export const BoothView: React.FC<BoothViewProps> = ({
                     {isRecording ? (
                       <>
                         <Square className="h-5 w-5 fill-current" />
-                        <span className="font-mono-tabular">{recSec.toFixed(1)}s</span>
+                        <span className="font-mono-tabular">
+                          {lineClock && !lineClock.over
+                            ? `${Math.max(0, lineClock.remainingSec).toFixed(1)}s`
+                            : `${recSec.toFixed(1)}s`}
+                        </span>
                       </>
                     ) : (
                       <Mic className="h-7 w-7" />
@@ -1272,7 +1315,11 @@ export const BoothView: React.FC<BoothViewProps> = ({
             }`}
           >
             {isRecording ? <Square className="h-4 w-4 fill-current" /> : <Mic className="h-4 w-4" />}
-            {isRecording ? `Stop (${recSec.toFixed(1)}s)` : 'Nagraj kwestię'}
+            {isRecording
+              ? lineClock && !lineClock.over
+                ? `Stop · ${Math.max(0, lineClock.remainingSec).toFixed(1)}s`
+                : `Stop (${recSec.toFixed(1)}s)`
+              : `Nagraj · ${activeCue.durationSec.toFixed(1)}s`}
           </button>
           <button
             onClick={() => jumpStep(1)}

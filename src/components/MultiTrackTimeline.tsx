@@ -49,6 +49,9 @@ import {
   computeResponsiveTimelineZoom,
   computeWheelHorizontalDelta,
   shouldAutoFollowPlayhead,
+  TIMELINE_ZOOM_KEY,
+  upsertZoomMap,
+  zoomFromMap,
 } from '../lib/timelineScroll';
 import {
   clampMenuPosition,
@@ -207,8 +210,20 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
 }) => {
   const [roleFilter, setRoleFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'todo' | 'recorded' | 'retake' | 'approved'>('all');
-  const [pxPerSec, setPxPerSec] = useState(48);
-  const autoFitLockedRef = useRef(false);
+  const [pxPerSec, setPxPerSec] = useState(() => {
+    try {
+      return zoomFromMap(localStorage.getItem(TIMELINE_ZOOM_KEY), project.id) ?? 48;
+    } catch {
+      return 48;
+    }
+  });
+  const autoFitLockedRef = useRef((() => {
+    try {
+      return zoomFromMap(localStorage.getItem(TIMELINE_ZOOM_KEY), project.id) != null;
+    } catch {
+      return false;
+    }
+  })());
   const [snapEnabled, setSnapEnabled] = useState(true);
   const [autoFollow, setAutoFollow] = useState(true);
   const followScrollingRef = useRef(false);
@@ -619,15 +634,40 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
   };
 
   const handleFit = () => {
-    autoFitLockedRef.current = false;
     const w = scrollRef.current?.clientWidth ?? 800;
+    autoFitLockedRef.current = true;
     setPxPerSec(computeResponsiveTimelineZoom(w, totalDurationSec));
   };
 
-  // Auto-adapt timeline zoom when opening/switching projects or resizing viewport
+  // Restore the last zoom for this project; only auto-fit when none was saved.
   useEffect(() => {
-    autoFitLockedRef.current = false;
-  }, [project.id]);
+    let saved: number | null = null;
+    try {
+      saved = zoomFromMap(localStorage.getItem(TIMELINE_ZOOM_KEY), project.id);
+    } catch {
+      saved = null;
+    }
+    if (saved != null) {
+      autoFitLockedRef.current = true;
+      setPxPerSec((prev) =>
+        Math.max(zoomBounds.minPxPerSec, Math.min(zoomBounds.maxPxPerSec, saved ?? prev))
+      );
+    } else {
+      autoFitLockedRef.current = false;
+    }
+  }, [project.id, zoomBounds.minPxPerSec, zoomBounds.maxPxPerSec]);
+
+  useEffect(() => {
+    if (!autoFitLockedRef.current) return;
+    try {
+      localStorage.setItem(
+        TIMELINE_ZOOM_KEY,
+        upsertZoomMap(localStorage.getItem(TIMELINE_ZOOM_KEY), project.id, pxPerSec)
+      );
+    } catch {
+      /* ignore quota */
+    }
+  }, [project.id, pxPerSec]);
 
   useEffect(() => {
     const el = scrollRef.current;
