@@ -34,7 +34,7 @@ import { downloadRolePack, EMOTION_LABELS_PL } from '../lib/rolePack';
 import { getCueStatus, QUEUE_DOT_LABEL, cueQueueDot } from '../lib/cueStatus';
 import { boothLineClock, calcRemainingBoothTime } from '../lib/studioGuide';
 import { BoothSlotClock } from './BoothSlotClock';
-import { countCharacterTakes } from '../lib/takes';
+import { countCharacterTakes, withStarredTake } from '../lib/takes';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { BoothMobile } from './BoothMobile';
 import { CharacterAvatar, CharacterThumb } from './CharacterAvatar';
@@ -1186,11 +1186,7 @@ export const BoothView: React.FC<BoothViewProps> = ({
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
-                              onUpdateCue(activeCue.id, {
-                                takes: activeCue.takes.map((x) =>
-                                  x.id === t.id ? { ...x, starred: !x.starred } : x
-                                ),
-                              });
+                              onUpdateCue(activeCue.id, withStarredTake(activeCue, t.id));
                             }}
                             className={`rounded-lg p-1 transition ${
                               t.starred ? 'text-amber-300' : 'text-[var(--text-muted)] hover:text-amber-200'

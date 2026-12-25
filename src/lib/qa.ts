@@ -115,7 +115,7 @@ export function runProjectQa(project: DubbingProject): QaIssue[] {
       });
     }
 
-    const activeTake = cue.takes.find((t) => t.id === cue.activeTakeId);
+    const activeTake = cue.takes.find((t) => t.id === cue.activeTakeId) ?? (cue.takes.length === 1 ? cue.takes[0] : cue.takes.find((t) => t.starred));
     if (activeTake && cue.durationSec > 0.35) {
       const ratio = dur / cue.durationSec;
       if (ratio > 1.25) {

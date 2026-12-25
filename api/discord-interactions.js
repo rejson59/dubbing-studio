@@ -1,84 +1,117 @@
 /**
- * Discord Interactions endpoint on Vercel.
- * Discord does not send a Supabase API key, so the Edge Function URL fails verification.
- * This route answers PING locally and forwards the rest to Supabase with the public anon key.
+ * Discord Interactions — Vercel Node function.
+ *
+ * Discord signs the exact request bytes. Keep bodyParser off and read the
+ * stream (or Request.text) so Ed25519 matches. tweetnacl cannot run on Edge
+ * here (it pulls Node crypto), so this stays on Node and uses node:crypto.
  */
+import { Buffer } from 'node:buffer';
+import { createPublicKey, verify as nodeVerify } from 'node:crypto';
+
 export const config = { api: { bodyParser: false } };
 
 const SUPABASE_FN =
   'https://hzbqzfimtroixnldzjeq.supabase.co/functions/v1/haraka-discord-bot';
 const ANON_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh6YnF6ZmltdHJvaXhubGR6amVxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI1OTYzOTEsImV4cCI6MjEwODE3MjM5MX0.oeZWOaNd6p3wZBZQQu3QWjRHlrkxV_BFQRNSN-6YntE';
-const PUBLIC_KEY =
-  process.env.DISCORD_PUBLIC_KEY?.trim() ||
+
+/** SPKI prefix for a 32-byte raw Ed25519 public key (RFC 8410). */
+const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
+
+/** Public key from Discord Developer Portal (Haraka Bot). Not a secret. */
+export const DISCORD_PUBLIC_KEY_FALLBACK =
   '5faa102190e5141114ac9d29ce626318735968a61136681f2a43e2b3f4c70d09';
 
-function hexToBytes(hex) {
+export function hexToBytes(hex) {
   const clean = String(hex).trim();
-  const bytes = new Uint8Array(clean.length / 2);
-  for (let i = 0; i < bytes.length; i++) {
-    bytes[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
-  }
-  return bytes;
+  if (!/^[0-9a-fA-F]+$/.test(clean) || clean.length % 2 !== 0) return null;
+  return Buffer.from(clean, 'hex');
 }
 
-async function readRawBody(req) {
-  const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
-  return Buffer.concat(chunks).toString('utf8');
-}
-
-async function verifyDiscordSignature(body, signatureHex, timestamp, publicKeyHex) {
-  if (!signatureHex || !timestamp || !publicKeyHex) return false;
+function envPublicKey() {
   try {
-    const key = await crypto.subtle.importKey(
-      'raw',
-      hexToBytes(publicKeyHex),
-      { name: 'Ed25519' },
-      false,
-      ['verify'],
-    );
-    return await crypto.subtle.verify(
-      'Ed25519',
-      key,
-      hexToBytes(signatureHex),
-      new TextEncoder().encode(timestamp + body),
-    );
+    const value =
+      typeof process !== 'undefined' && process.env ? process.env.DISCORD_PUBLIC_KEY : '';
+    return typeof value === 'string' ? value.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+export function discordPublicKeys() {
+  return [...new Set([envPublicKey(), DISCORD_PUBLIC_KEY_FALLBACK].filter(Boolean))];
+}
+
+function verifyWithKey(message, signature, publicKeyHex) {
+  const pub = hexToBytes(publicKeyHex);
+  if (!pub || pub.length !== 32 || signature.length !== 64) return false;
+  try {
+    const key = createPublicKey({
+      key: Buffer.concat([ED25519_SPKI_PREFIX, pub]),
+      format: 'der',
+      type: 'spki',
+    });
+    return nodeVerify(null, message, key, signature);
   } catch {
     return false;
   }
 }
 
-export default async function handler(req, res) {
-  if (req.method === 'GET') {
-    res.status(200).json({ ok: true, service: 'haraka-discord-interactions' });
-    return;
+export function verifyDiscordSignature(rawBody, signatureHex, timestamp) {
+  if (!signatureHex || !timestamp) return false;
+  const signature = hexToBytes(signatureHex);
+  if (!signature || signature.length !== 64) return false;
+  const message = Buffer.from(String(timestamp) + rawBody, 'utf8');
+  return discordPublicKeys().some((keyHex) => verifyWithKey(message, signature, keyHex));
+}
+
+async function readNodeBody(req) {
+  const chunks = [];
+  for await (const chunk of req) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
   }
-  if (req.method !== 'POST') {
-    res.status(405).json({ error: 'Method Not Allowed' });
-    return;
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+function header(req, name) {
+  if (typeof req.headers?.get === 'function') return req.headers.get(name);
+  const value = req.headers?.[name.toLowerCase()];
+  return Array.isArray(value) ? value[0] : value || null;
+}
+
+function jsonResult(data, status = 200) {
+  return {
+    status,
+    json: data,
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+  };
+}
+
+export async function handleDiscordRequest(method, rawBody, signature, timestamp) {
+  if (method === 'GET' || method === 'HEAD') {
+    return jsonResult({
+      ok: true,
+      service: 'haraka-discord-interactions',
+      runtime: 'node',
+    });
+  }
+  if (method !== 'POST') {
+    return jsonResult({ error: 'Method Not Allowed' }, 405);
   }
 
-  const rawBody = await readRawBody(req);
-  const signature = req.headers['x-signature-ed25519'];
-  const timestamp = req.headers['x-signature-timestamp'];
-  const valid = await verifyDiscordSignature(rawBody, signature, timestamp, PUBLIC_KEY);
-  if (!valid) {
-    res.status(401).send('Invalid request signature');
-    return;
+  if (!verifyDiscordSignature(rawBody, signature, timestamp)) {
+    return { status: 401, text: 'Invalid request signature', headers: { 'Cache-Control': 'no-store' } };
   }
 
   let interaction;
   try {
     interaction = JSON.parse(rawBody);
   } catch {
-    res.status(400).json({ error: 'Invalid JSON' });
-    return;
+    return jsonResult({ error: 'Invalid JSON' }, 400);
   }
 
   if (interaction?.type === 1) {
-    res.status(200).json({ type: 1 });
-    return;
+    return jsonResult({ type: 1 });
   }
 
   const upstream = await fetch(SUPABASE_FN, {
@@ -87,13 +120,49 @@ export default async function handler(req, res) {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${ANON_KEY}`,
       apikey: ANON_KEY,
-      'X-Signature-Ed25519': String(signature || ''),
-      'X-Signature-Timestamp': String(timestamp || ''),
+      'X-Signature-Ed25519': signature || '',
+      'X-Signature-Timestamp': timestamp || '',
     },
     body: rawBody,
   });
-  const text = await upstream.text();
-  res.status(upstream.status);
-  res.setHeader('Content-Type', upstream.headers.get('content-type') || 'application/json');
-  res.send(text);
+  return {
+    status: upstream.status,
+    text: await upstream.text(),
+    headers: {
+      'Content-Type': upstream.headers.get('Content-Type') || 'application/json',
+      'Cache-Control': 'no-store',
+    },
+  };
+}
+
+function sendNode(res, result) {
+  for (const [key, value] of Object.entries(result.headers || {})) {
+    res.setHeader(key, value);
+  }
+  res.statusCode = result.status;
+  if (result.json) {
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify(result.json));
+    return;
+  }
+  res.end(result.text ?? '');
+}
+
+function sendWeb(result) {
+  const headers = result.headers || {};
+  if (result.json) {
+    return new Response(JSON.stringify(result.json), { status: result.status, headers });
+  }
+  return new Response(result.text ?? '', { status: result.status, headers });
+}
+
+export default async function handler(req, res) {
+  const isWeb = typeof Request !== 'undefined' && req instanceof Request;
+  const method = isWeb ? req.method : req.method;
+  const signature = header(req, 'X-Signature-Ed25519') || header(req, 'x-signature-ed25519');
+  const timestamp = header(req, 'X-Signature-Timestamp') || header(req, 'x-signature-timestamp');
+  const rawBody = method === 'POST' ? (isWeb ? await req.text() : await readNodeBody(req)) : '';
+  const result = await handleDiscordRequest(method, rawBody, signature, timestamp);
+  if (isWeb) return sendWeb(result);
+  sendNode(res, result);
 }
