@@ -1,6 +1,7 @@
 /**
  * One-shot Haraka Bot setup: inspect the guild, ensure ✅, post the verify button.
- * GET /api/discord-bot-setup?setup=<DISCORD_SETUP_KEY>
+ * GET /api/discord-bot-setup?setup=<DISCORD_SETUP_KEY>            -> read-only report
+ * GET /api/discord-bot-setup?setup=<DISCORD_SETUP_KEY>&force=1    -> full setup (idempotent)
  */
 export const runtime = 'nodejs';
 export const config = { runtime: 'nodejs' };
@@ -19,12 +20,14 @@ export async function GET(request) {
     typeof process !== 'undefined' && process.env?.DISCORD_SETUP_KEY
       ? String(process.env.DISCORD_SETUP_KEY).trim()
       : '';
-  const asked = new URL(request.url).searchParams.get('setup');
-  if (!setupKey || asked !== setupKey) {
+  const params = new URL(request.url).searchParams;
+  if (!setupKey || params.get('setup') !== setupKey) {
     return json({ error: 'unauthorized' }, 401);
   }
+  // Without force=1 this is read-only, so a stray GET cannot repost or purge anything.
+  const force = params.get('force') === '1';
   try {
-    return json(await runGuildSetup());
+    return json(await runGuildSetup({ force }));
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     return json({ ok: false, error: msg }, 500);
