@@ -9,6 +9,7 @@ import { loadMediaBlob } from './audioStore.ts';
 import { backgroundIdOf, replacedInterval, voicelessCurve, type Interval } from './backgroundTrack.ts';
 import { mixMusicIntoChannels, type SpeechInterval } from './ducking.ts';
 import { measurePeakDb, normalizeLoudnessInPlace, type LoudnessResult } from './loudness.ts';
+import { capClipGain, peakOf, speechRms } from './matchLoudness.ts';
 import { calcProjectTotalDuration, placeTakes } from './timecode.ts';
 
 let sharedCtx: AudioContext | null = null;
@@ -339,7 +340,11 @@ function removeDcAndFade(samples: Float32Array, sampleRate: number, fadeInSec = 
 }
 
 /** The recording as it was made: only cut to the chosen part, joined to mono and set to the volume of the clip. */
-export function cutTake(raw: AudioBuffer, cue: Pick<DubCue, 'trimStart' | 'trimEnd' | 'fadeInSec' | 'fadeOutSec' | 'clipGain'>): AudioBuffer {
+export function cutTake(
+  raw: AudioBuffer,
+  cue: Pick<DubCue, 'trimStart' | 'trimEnd' | 'fadeInSec' | 'fadeOutSec' | 'clipGain'>,
+  origRms?: number
+): AudioBuffer {
   const sliced = sliceAudioBuffer(raw, cue.trimStart, cue.trimEnd);
   const mono = new Float32Array(sliced.length);
   for (let c = 0; c < sliced.numberOfChannels; c += 1) {
@@ -347,8 +352,12 @@ export function cutTake(raw: AudioBuffer, cue: Pick<DubCue, 'trimStart' | 'trimE
     for (let i = 0; i < sliced.length; i += 1) mono[i] += ch[i] / sliced.numberOfChannels;
   }
   const faded = removeDcAndFade(mono, sliced.sampleRate, cue.fadeInSec, cue.fadeOutSec);
+  let gain = cue.clipGain;
+  if (origRms && origRms > 1e-5) {
+    gain = capClipGain(cue.clipGain, speechRms(faded, sliced.sampleRate), origRms, peakOf(faded));
+  }
   const out = createPcmAudioBuffer(1, faded.length, sliced.sampleRate);
-  out.copyToChannel(faded.map((v) => Math.max(-0.98, Math.min(0.98, v * cue.clipGain))), 0);
+  out.copyToChannel(faded.map((v) => Math.max(-0.98, Math.min(0.98, v * gain))), 0);
   return out;
 }
 
@@ -667,15 +676,38 @@ export function clearAllAudioCaches() {
   decodedMediaCache.clear();
 }
 
+export async function origLineRms(
+  audioId: string | undefined,
+  startSec: number,
+  durationSec: number
+): Promise<number | undefined> {
+  if (!audioId) return undefined;
+  try {
+    const blob = await loadMediaBlob(audioId);
+    if (!blob) return undefined;
+    const orig = await decodeMediaCached(audioId, blob);
+    return speechRms(
+      orig.getChannelData(0),
+      orig.sampleRate,
+      startSec * orig.sampleRate,
+      (startSec + durationSec) * orig.sampleRate
+    );
+  } catch {
+    return undefined;
+  }
+}
+
 export async function resolveCueAudio(
   cue: DubCue,
   character: DubCharacter | undefined,
   demoAudioEnabled: boolean,
-  sampleRate = 48000
+  sampleRate = 48000,
+  origRms?: number
 ): Promise<AudioBuffer | null> {
   const take = cue.takes.find((t) => t.id === cue.activeTakeId);
   if (take?.audioId) {
-    const key = [take.audioId, cue.trimStart, cue.trimEnd, cue.fadeInSec, cue.fadeOutSec, cue.clipGain].join('|');
+    const matchKey = origRms && origRms > 1e-5 ? origRms.toFixed(5) : '';
+    const key = [take.audioId, cue.trimStart, cue.trimEnd, cue.fadeInSec, cue.fadeOutSec, cue.clipGain, matchKey].join('|');
     const hit = cutCache.get(key);
     if (hit) return hit;
 
@@ -683,7 +715,7 @@ export async function resolveCueAudio(
       const blob = await loadMediaBlob(take.audioId);
       if (blob) {
         const raw = await decodeMediaCached(take.audioId, blob);
-        const processed = cutTake(raw, cue);
+        const processed = cutTake(raw, cue, origRms);
         cutCache.set(key, processed);
         if (cutCache.size > 200) {
           const oldest = cutCache.keys().next().value;
@@ -786,6 +818,16 @@ export async function mixProjectAudio(
   /** Where a dub replaces the voice from the film. */
   const replaced: Interval[] = [];
 
+  let origBuf: AudioBuffer | null = null;
+  if (project.originalAudio.audioId && (includeOrig || includeDub)) {
+    try {
+      const origBlob = await loadMediaBlob(project.originalAudio.audioId);
+      if (origBlob) origBuf = await decodeMediaCached(project.originalAudio.audioId, origBlob);
+    } catch {
+      if (includeOrig) warnings.push('Nie udało się zdekodować oryginalnego audio wideo.');
+    }
+  }
+
   if (includeDub) {
     const starts = placeTakes(project.cues);
     const heard = project.cues.filter((cue) => {
@@ -794,7 +836,19 @@ export async function mixProjectAudio(
       return stem.kind !== 'master' || (!ch?.muted && (!anySolo || Boolean(ch?.solo)));
     });
     // Browsers decode in parallel, so all takes together take about as long as the longest one.
-    const voices = await Promise.all(heard.map((cue) => resolveCueAudio(cue, charMap.get(cue.characterId), project.demoAudioEnabled, sampleRate)));
+    const voices = await Promise.all(
+      heard.map((cue) => {
+        const origRms = origBuf
+          ? speechRms(
+              origBuf.getChannelData(0),
+              origBuf.sampleRate,
+              cue.startSec * origBuf.sampleRate,
+              (cue.startSec + cue.durationSec) * origBuf.sampleRate
+            )
+          : undefined;
+        return resolveCueAudio(cue, charMap.get(cue.characterId), project.demoAudioEnabled, sampleRate, origRms);
+      })
+    );
     for (const [i, cue] of heard.entries()) {
       const ch = charMap.get(cue.characterId);
       const buf = voices[i];
@@ -812,46 +866,43 @@ export async function mixProjectAudio(
   }
 
   // Original video audio (with optional vocal-cut & ducking under dubbing)
-  if (includeOrig && project.originalAudio.audioId) {
+  const origAudioId = project.originalAudio.audioId;
+  if (includeOrig && origBuf && origAudioId) {
     try {
-      const origBlob = await loadMediaBlob(project.originalAudio.audioId);
-      if (origBlob) {
-        const origBuf = await decodeMediaCached(project.originalAudio.audioId, origBlob);
-        const tmpL = new Float32Array(fullLen);
-        const tmpR = new Float32Array(fullLen);
-        const backgroundId = backgroundIdOf(project.originalAudio.audioId);
-        const background =
-          project.originalAudio.duckUnderDub && replaced.length > 0 && stem.kind === 'master' ? await loadMediaBlob(backgroundId) : null;
-        mixIntoStereo(tmpL, tmpR, sampleRate, origBuf, 0, 1, 0, project.originalAudio.vocalCut && !background);
-        if (background) {
-          // Effects and music go on; only the voice gives way to the dub.
-          const bgL = new Float32Array(fullLen);
-          const bgR = new Float32Array(fullLen);
-          mixIntoStereo(bgL, bgR, sampleRate, await decodeMediaCached(backgroundId, background), 0, 1);
-          const curve = voicelessCurve(fullLen, sampleRate, replaced);
-          const gain = project.originalAudio.volume;
-          for (let i = 0; i < fullLen; i += 1) {
-            dstL[i] += (tmpL[i] + (bgL[i] - tmpL[i]) * curve[i]) * gain;
-            dstR[i] += (tmpR[i] + (bgR[i] - tmpR[i]) * curve[i]) * gain;
-          }
-        } else if (project.originalAudio.duckUnderDub && speechIntervals.length > 0 && stem.kind === 'master') {
-          mixMusicIntoChannels(
-            [dstL, dstR],
-            sampleRate,
-            [tmpL, tmpR],
-            sampleRate,
-            speechIntervals,
-            project.originalAudio.volume,
-            true,
-            { amountDb: project.originalAudio.duckAmountDb, attackSec: 0.1, releaseSec: 0.35 },
-            false,
-            0
-          );
-        } else {
-          for (let i = 0; i < fullLen; i += 1) {
-            dstL[i] += tmpL[i] * project.originalAudio.volume;
-            dstR[i] += tmpR[i] * project.originalAudio.volume;
-          }
+      const tmpL = new Float32Array(fullLen);
+      const tmpR = new Float32Array(fullLen);
+      const backgroundId = backgroundIdOf(origAudioId);
+      const background =
+        project.originalAudio.duckUnderDub && replaced.length > 0 && stem.kind === 'master' ? await loadMediaBlob(backgroundId) : null;
+      mixIntoStereo(tmpL, tmpR, sampleRate, origBuf, 0, 1, 0, project.originalAudio.vocalCut && !background);
+      if (background) {
+        // Effects and music go on; only the voice gives way to the dub.
+        const bgL = new Float32Array(fullLen);
+        const bgR = new Float32Array(fullLen);
+        mixIntoStereo(bgL, bgR, sampleRate, await decodeMediaCached(backgroundId, background), 0, 1);
+        const curve = voicelessCurve(fullLen, sampleRate, replaced);
+        const gain = project.originalAudio.volume;
+        for (let i = 0; i < fullLen; i += 1) {
+          dstL[i] += (tmpL[i] + (bgL[i] - tmpL[i]) * curve[i]) * gain;
+          dstR[i] += (tmpR[i] + (bgR[i] - tmpR[i]) * curve[i]) * gain;
+        }
+      } else if (project.originalAudio.duckUnderDub && speechIntervals.length > 0 && stem.kind === 'master') {
+        mixMusicIntoChannels(
+          [dstL, dstR],
+          sampleRate,
+          [tmpL, tmpR],
+          sampleRate,
+          speechIntervals,
+          project.originalAudio.volume,
+          true,
+          { amountDb: project.originalAudio.duckAmountDb, attackSec: 0.1, releaseSec: 0.35 },
+          false,
+          0
+        );
+      } else {
+        for (let i = 0; i < fullLen; i += 1) {
+          dstL[i] += tmpL[i] * project.originalAudio.volume;
+          dstR[i] += tmpR[i] * project.originalAudio.volume;
         }
       }
     } catch {

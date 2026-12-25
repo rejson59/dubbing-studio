@@ -11,8 +11,8 @@ import {
 } from '../lib/audioEngine';
 import { loadAllProjects, loadMediaBlob, saveMediaBlob, saveProject } from '../lib/audioStore';
 import { wakeFilm } from '../lib/film';
-import { fitTake, speechEdges } from '../lib/fitTake';
-import { matchClipGain, peakOf, rmsOf } from '../lib/matchLoudness';
+import { fitTake } from '../lib/fitTake';
+import { matchClipGain, peakOf, speechRms } from '../lib/matchLoudness';
 import { startMicSession, type ActiveMicSession } from '../lib/micRecorder';
 import { stampProjectChanges } from '../lib/projectChanges';
 import { uid } from '../lib/timecode';
@@ -126,14 +126,13 @@ export function useRecording({
           if (origBlob) {
             const orig = await decodeMediaCached(origId, origBlob);
             const origCh = orig.getChannelData(0);
-            const from = Math.floor(line.startSec * orig.sampleRate);
-            const to = Math.min(orig.length, Math.floor((line.startSec + line.durationSec) * orig.sampleRate));
-            const window = origCh.subarray(from, to);
-            const edges = speechEdges(window, orig.sampleRate);
-            const origRms = edges
-              ? rmsOf(window, edges.start * orig.sampleRate, edges.end * orig.sampleRate)
-              : rmsOf(window);
-            clipGain = matchClipGain(rmsOf(ch, spokenFrom, spokenTo), origRms, peak);
+            const origRms = speechRms(
+              origCh,
+              orig.sampleRate,
+              line.startSec * orig.sampleRate,
+              (line.startSec + line.durationSec) * orig.sampleRate
+            );
+            clipGain = matchClipGain(speechRms(ch, decoded.sampleRate, spokenFrom, spokenTo), origRms, peak);
           }
         } catch {
           /* The take is kept even when the original cannot be read. */
@@ -228,7 +227,7 @@ export function useRecording({
           const { rate, spokenSec, lineSec, saved, clipGain } = await attachTakeToCue(targetId, blob, 'mic', undefined, autoTrim, cueAtSec);
           const over = spokenSec - lineSec;
           const pace = rate === 1 ? '' : `, ${rate > 1 ? 'przyspieszony' : 'zwolniony'} o ${Math.round(Math.abs(rate - 1) * 100)}%`;
-          const loud = clipGain > 1.05 ? ', głośność jak w oryginale' : '';
+          const loud = Math.abs(clipGain - 1) > 0.05 ? ', głośność jak w oryginale' : '';
           if (!saved) notify('Nie słychać głosu, więc został poprzedni dubel. Sprawdź mikrofon.', 'warn');
           else if (autoTrim && spokenSec === 0) notify('Zapisano dubel, ale nie słychać w nim głosu. Sprawdź mikrofon.', 'warn');
           else if (spokenSec > 0 && over > 0.05) notify(`Zapisano dubel${pace}${loud}, ale nadal jest o ${over.toFixed(1)} s za długi. Powiedz tę kwestię szybciej.`, 'warn');

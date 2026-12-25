@@ -50,7 +50,7 @@ const OPEN_ROLES = [
     icon: Mic2,
     title: 'Głosy / aktorzy dubbingowi',
     formRole: 'Dubbing / głos',
-    desc: 'Role główne, poboczne i epizody — liczy się naturalność, klimat i chęć spróbowania.',
+    desc: 'Role główne, poboczne i epizody. Nie musisz mieć „ładnego” głosu — dziwny, piskliwy albo chropawy tembr często nadaje postaci charakteru.',
   },
   {
     icon: Clapperboard,
@@ -102,6 +102,10 @@ const FAQ_ITEMS = [
   {
     q: 'Czy muszę mieć doświadczenie aktorskie albo profesjonalne studio?',
     a: 'Nie! Większość osób zaczyna od zera. Wystarczy zwykły mikrofon USB lub przyzwoity headset w miarę cichym pokoju i chęć poćwiczenia głosu.',
+  },
+  {
+    q: 'Mój głos jest dziwny / wstydzę się go — mam w ogóle próbować?',
+    a: 'Tak, i nie masz się czego wstydzić. W dubbingu nie szukamy jednego „ładnego” głosu. Każdy wyjątkowy tembr — chrypka, nosowość, pisk, niski pomruk — może być dokładnie tym, czego dana postać potrzebuje. Wstyd zostaw w domu, mikrofon nie gryzie.',
   },
   {
     q: 'Czy udział w Haraka Studio jest płatny?',
@@ -527,8 +531,10 @@ export const LandingPage: React.FC = () => {
                 Szukamy nowych osób do ekipy
               </h2>
               <p className="mt-3.5 text-sm leading-relaxed text-[var(--text-secondary)] sm:text-base">
-                Lubisz dubbing, masz fajny głos, lubisz tłumaczyć albo dłubać w audio? Wbijaj — nie
-                musisz mieć papierów, doświadczenia ani profesjonalnego studia w domu.
+                Lubisz dubbing, lubisz tłumaczyć albo dłubać w audio? Wbijaj — nie musisz mieć
+                papierów, doświadczenia ani profesjonalnego studia w domu. I nie wstydź się głosu:
+                każdy wyjątkowy, nawet dziwny tembr może nadać postaci charakteru, którego
+                „ładny” głos nie da.
               </p>
             </div>
 
