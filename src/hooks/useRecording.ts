@@ -7,12 +7,12 @@ import {
   computeWaveformBars,
   createPcmAudioBuffer,
   decodeBlobToAudioBuffer,
-  decodeMediaCached,
+  origLineRms,
 } from '../lib/audioEngine';
-import { loadAllProjects, loadMediaBlob, saveMediaBlob, saveProject } from '../lib/audioStore';
+import { loadAllProjects, saveMediaBlob, saveProject } from '../lib/audioStore';
 import { wakeFilm } from '../lib/film';
-import { fitTake, speechEdges } from '../lib/fitTake';
-import { matchClipGain, peakOf, rmsOf } from '../lib/matchLoudness';
+import { fitTake } from '../lib/fitTake';
+import { matchClipGain, peakOf, speechLevel } from '../lib/matchLoudness';
 import { startMicSession, type ActiveMicSession } from '../lib/micRecorder';
 import { stampProjectChanges } from '../lib/projectChanges';
 import { uid } from '../lib/timecode';
@@ -117,28 +117,17 @@ export function useRecording({
       const spokenTo = Math.floor((trimEnd > trimStart ? trimEnd : decoded.duration) * decoded.sampleRate);
       const peak = peakOf(ch, spokenFrom, spokenTo);
       const peakDb = peak > 1e-5 ? 20 * Math.log10(peak) : -60;
-      let clipGain = 1;
-      const origId = projectRef.current.originalAudio.audioId;
       const line = projectRef.current.cues.find((c) => c.id === cueId);
+      const origId = projectRef.current.originalAudio.audioId ?? projectRef.current.video.videoId;
+      let origRms = 0;
       if (origId && line) {
-        try {
-          const origBlob = await loadMediaBlob(origId);
-          if (origBlob) {
-            const orig = await decodeMediaCached(origId, origBlob);
-            const origCh = orig.getChannelData(0);
-            const from = Math.floor(line.startSec * orig.sampleRate);
-            const to = Math.min(orig.length, Math.floor((line.startSec + line.durationSec) * orig.sampleRate));
-            const window = origCh.subarray(from, to);
-            const edges = speechEdges(window, orig.sampleRate);
-            const origRms = edges
-              ? rmsOf(window, edges.start * orig.sampleRate, edges.end * orig.sampleRate)
-              : rmsOf(window);
-            clipGain = matchClipGain(rmsOf(ch, spokenFrom, spokenTo), origRms, peak);
-          }
-        } catch {
-          /* The take is kept even when the original cannot be read. */
-        }
+        origRms = (await origLineRms(origId, line.startSec, line.durationSec)) ?? 0;
       }
+      const clipGain = matchClipGain(
+        speechLevel(ch, decoded.sampleRate, spokenFrom, spokenTo),
+        origRms,
+        peak
+      );
       const resolvedLabel = customLabel || undefined;
 
       const addTake = (prev: DubbingProject): DubbingProject => ({
@@ -228,7 +217,12 @@ export function useRecording({
           const { rate, spokenSec, lineSec, saved, clipGain } = await attachTakeToCue(targetId, blob, 'mic', undefined, autoTrim, cueAtSec);
           const over = spokenSec - lineSec;
           const pace = rate === 1 ? '' : `, ${rate > 1 ? 'przyspieszony' : 'zwolniony'} o ${Math.round(Math.abs(rate - 1) * 100)}%`;
-          const loud = clipGain > 1.05 ? ', głośność jak w oryginale' : '';
+          const loud =
+            Math.abs(clipGain - 1) > 0.05
+              ? clipGain < 1
+                ? ', ściszono do głośności oryginału'
+                : ', podgłośniono do oryginału'
+              : '';
           if (!saved) notify('Nie słychać głosu, więc został poprzedni dubel. Sprawdź mikrofon.', 'warn');
           else if (autoTrim && spokenSec === 0) notify('Zapisano dubel, ale nie słychać w nim głosu. Sprawdź mikrofon.', 'warn');
           else if (spokenSec > 0 && over > 0.05) notify(`Zapisano dubel${pace}${loud}, ale nadal jest o ${over.toFixed(1)} s za długi. Powiedz tę kwestię szybciej.`, 'warn');

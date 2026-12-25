@@ -83,6 +83,36 @@ describe('previewQuality', () => {
       }),
       true
     );
+
+    // Playing a short line again must seek, even when the jump is under 2.5 s
+    assert.equal(
+      shouldResyncVideoElement({
+        videoTimeSec: 8.0,
+        targetTimeSec: 7.0,
+        prevTargetTimeSec: 8.0,
+        nowMs: 5200,
+        lastSeekMs: 5000,
+        isPlaying: true,
+        isNativeMaster: true,
+        tier: 'full',
+      }),
+      true
+    );
+
+    // Steady playback must not seek every frame
+    assert.equal(
+      shouldResyncVideoElement({
+        videoTimeSec: 7.08,
+        targetTimeSec: 7.16,
+        prevTargetTimeSec: 7.08,
+        nowMs: 5300,
+        lastSeekMs: 5000,
+        isPlaying: true,
+        isNativeMaster: false,
+        tier: 'full',
+      }),
+      false
+    );
   });
 
   it('progressively reduces UI commit frequency and disables overlay canvas in smooth mode', () => {

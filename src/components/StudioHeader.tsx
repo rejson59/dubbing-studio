@@ -28,7 +28,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import type { CollabPeer, CollabSession, DubbingProject, StudioView } from '../types/dubbing';
-
+import { APP_BUILD_ID, formatAppBuildLabel } from '../lib/appBuild';
 import type { RoomSyncStatus } from '../lib/roomSyncQueue';
 
 /** One short label for both the local save and the room save; the more urgent state wins. */
@@ -199,8 +199,15 @@ export const StudioRail: React.FC<StudioShellProps> = ({
         </nav>
       </div>
 
-      {/* Bottom: Search, Theme Toggle (Dark/Light), Tools Popover */}
-      <div className="flex w-full flex-col items-center gap-1.5 px-1.5">
+      {/* Bottom: build id, search, theme, tools */}
+      <div className="flex w-full shrink-0 flex-col items-center gap-1.5 px-1.5">
+        <span
+          className="font-mono-tabular w-full truncate px-0.5 text-center text-[11px] font-semibold tracking-wide text-[var(--text-secondary)]"
+          title={`Wersja tej kopii: ${APP_BUILD_ID}`}
+          aria-label={`Wersja ${formatAppBuildLabel(APP_BUILD_ID)}`}
+        >
+          {formatAppBuildLabel(APP_BUILD_ID)}
+        </span>
         <button
           onClick={onOpenPalette}
           className="group relative flex h-9 w-9 items-center justify-center rounded-xl text-[var(--text-secondary)] transition hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"

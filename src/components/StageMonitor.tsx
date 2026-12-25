@@ -165,6 +165,8 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const lastVideoSeekRef = useRef<number>(0);
+  const prevVideoTargetRef = useRef<number | null>(null);
+  const wasPlayingRef = useRef(false);
   const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
   const ytLastSeekRef = useRef<number>(-1);
   const ytReadyRef = useRef<boolean>(false);
@@ -533,6 +535,15 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
     if (silent) lastVideoSeekRef.current = -Infinity;
   }, [silent]);
 
+  // Hitting Play again must seek even if the last seek was a moment ago.
+  useEffect(() => {
+    if (isPlaying && !wasPlayingRef.current) {
+      lastVideoSeekRef.current = -Infinity;
+      ytLastSeekRef.current = -1;
+    }
+    wasPlayingRef.current = isPlaying;
+  }, [isPlaying]);
+
   // Keep <video> element smoothly synced to playheadSec without 4K keyframe seek-thrashing
   useEffect(() => {
     const v = videoRef.current;
@@ -553,6 +564,8 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
     const dur = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
     const clampedTarget = dur > 0 ? Math.min(Math.max(0, dur - 0.04), Math.max(0, playheadSec)) : Math.max(0, playheadSec);
     const nowMs = performance.now();
+    const prevTarget = prevVideoTargetRef.current;
+    prevVideoTargetRef.current = clampedTarget;
 
     if (isPlaying && !isBuffering) {
       if (Math.abs(v.playbackRate - playbackRate) > 0.01) {
@@ -568,6 +581,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
         shouldResyncVideoElement({
           videoTimeSec: v.currentTime,
           targetTimeSec: clampedTarget,
+          prevTargetTimeSec: prevTarget ?? undefined,
           nowMs,
           lastSeekMs: lastVideoSeekRef.current,
           isPlaying: true,
@@ -596,6 +610,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
           shouldResyncVideoElement({
             videoTimeSec: v.currentTime,
             targetTimeSec: clampedTarget,
+            prevTargetTimeSec: prevTarget ?? undefined,
             nowMs,
             lastSeekMs: lastVideoSeekRef.current,
             isPlaying: false,

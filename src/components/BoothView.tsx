@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Clock,
   Copy,
+  Crosshair,
   Download,
   Film,
   Maximize2,
@@ -24,6 +25,7 @@ import type {
   DubCue,
   DubbingProject,
 } from '../types/dubbing';
+import { nudgeCueEnd, setCueEndAt, setCueStartAt, slideCue } from '../lib/cueTiming';
 import { wakeFilm } from '../lib/film';
 import { formatClock, getCueEffectiveDuration } from '../lib/timecode';
 import { downloadRolePack, EMOTION_LABELS_PL } from '../lib/rolePack';
@@ -300,14 +302,37 @@ export const BoothView: React.FC<BoothViewProps> = ({
     if (nextId) onSelectCue(nextId);
   };
 
+  const frameSec = () => {
+    const v = videoRef.current;
+    if (v && Number.isFinite(v.currentTime)) return v.currentTime;
+    return playheadSec;
+  };
+
+  const applyLineTiming = (next: { startSec: number; durationSec: number }) => {
+    if (!activeCue) return;
+    onUpdateCue(activeCue.id, next);
+    onPlayhead?.(next.startSec);
+    const v = videoRef.current;
+    if (v) {
+      try {
+        v.pause();
+        v.currentTime = Math.max(0, next.startSec);
+      } catch {
+        /* ignore */
+      }
+    }
+  };
+
   const handlePlayOrig = () => {
     if (!activeCue || isRecording || isRolling || adrCountdown) return;
     pictureUseRef.current += 1;
     onStopPreview();
+    // Same Web Audio path as the take, so the two loudnesses can be compared.
+    onPlayOriginalWindow(activeCue.startSec, activeCue.startSec + activeCue.durationSec);
     if (videoRef.current && videoUrl) {
       const v = videoRef.current;
       try {
-        v.muted = false;
+        v.muted = true;
         v.currentTime = Math.max(0, activeCue.startSec);
         void v.play();
         const endMs = Math.max(600, activeCue.durationSec * 1000);
@@ -316,11 +341,9 @@ export const BoothView: React.FC<BoothViewProps> = ({
           if (!v.paused) v.pause();
         }, endMs);
       } catch {
-        /* fallback */
+        /* picture is optional */
       }
-      return;
     }
-    onPlayOriginalWindow(activeCue.startSec, activeCue.startSec + activeCue.durationSec);
   };
 
   /** The actor's own take together with the picture. The film is silent, so only the new voice is heard. */
@@ -401,7 +424,13 @@ export const BoothView: React.FC<BoothViewProps> = ({
                     preload="auto"
                     data-picture
                     onError={onVideoError}
-                    className="max-h-60 w-full bg-black object-contain sm:max-h-72"
+                    onClick={() => {
+                      const v = videoRef.current;
+                      if (!v || isRecording || isRolling) return;
+                      if (v.paused) void v.play().catch(() => {});
+                      else v.pause();
+                    }}
+                    className="max-h-60 w-full cursor-pointer bg-black object-contain sm:max-h-72"
                   />
                 ) : project.video.youtubeId ? (
                   <div className="relative aspect-video max-h-72 w-full bg-black">
@@ -646,6 +675,67 @@ export const BoothView: React.FC<BoothViewProps> = ({
                 </div>
               </div>
 
+              <div className="rounded-2xl border border-overlay/[0.075] bg-[var(--bg-panel)] px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[12px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
+                    Czas kwestii w filmie
+                  </p>
+                  <p className="font-mono-tabular text-[12px] text-[var(--text-muted)]">
+                    {activeCue.startSec.toFixed(2)}s → {(activeCue.startSec + activeCue.durationSec).toFixed(2)}s
+                  </p>
+                </div>
+                <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-muted)]">
+                  Zatrzymaj klatkę, na której zaczynają się usta, i wciśnij start. Na początku Mala usta mówią „Where
+                  are we?”, nie „Shiloh”.
+                </p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {([-0.2, -0.05, 0.05, 0.2] as const).map((delta) => (
+                    <button
+                      key={`slide${delta}`}
+                      type="button"
+                      disabled={Boolean(activeCue.locked) || isRecording}
+                      onClick={() => applyLineTiming(slideCue(activeCue.startSec, activeCue.durationSec, delta))}
+                      className="rounded-lg border border-overlay/[0.1] bg-[var(--bg-card)] px-2 py-1 font-mono-tabular text-[12px] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] disabled:opacity-40"
+                    >
+                      {delta > 0 ? `start +${delta}` : `start ${delta}`}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    disabled={Boolean(activeCue.locked) || isRecording}
+                    onClick={() => applyLineTiming(setCueStartAt(activeCue.startSec, activeCue.durationSec, frameSec()))}
+                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-overlay/[0.1] bg-[var(--bg-card)] px-2 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-40"
+                  >
+                    <Crosshair className="h-3 w-3 text-[var(--accent-text)]" />
+                    Start od klatki
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(activeCue.locked) || isRecording}
+                    onClick={() => applyLineTiming(setCueEndAt(activeCue.startSec, activeCue.durationSec, frameSec()))}
+                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-overlay/[0.1] bg-[var(--bg-card)] px-2 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-40"
+                  >
+                    <Crosshair className="h-3 w-3 text-[var(--accent-text)]" />
+                    Koniec od klatki
+                  </button>
+                </div>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {([-0.2, -0.05, 0.05, 0.2] as const).map((delta) => (
+                    <button
+                      key={`end${delta}`}
+                      type="button"
+                      disabled={Boolean(activeCue.locked) || isRecording}
+                      onClick={() => applyLineTiming(nudgeCueEnd(activeCue.startSec, activeCue.durationSec, delta))}
+                      className="rounded-lg border border-overlay/[0.1] bg-[var(--bg-card)] px-2 py-1 font-mono-tabular text-[12px] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] disabled:opacity-40"
+                    >
+                      {delta > 0 ? `koniec +${delta}` : `koniec ${delta}`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* Big Script Prompt Card */}
               <div
                 className="rounded-2xl border border-overlay/[0.075] bg-[var(--bg-panel)] p-5 shadow-xl"
@@ -862,6 +952,14 @@ export const BoothView: React.FC<BoothViewProps> = ({
                       <span className="font-mono-tabular text-[var(--text-primary)]">
                         Dubel: <strong>{effDur.toFixed(2)}s</strong> / okno: <strong>{activeCue.durationSec.toFixed(2)}s</strong>
                       </span>
+                      {Math.abs(activeCue.clipGain - 1) > 0.05 && (
+                        <span
+                          className="rounded-full bg-[var(--accent)]/15 px-2 py-0.5 text-[12px] font-bold text-[var(--accent-text)]"
+                          title="Głośność dubla jest ustawiana do kwestii w filmie"
+                        >
+                          głośność jak oryginał {Math.round(activeCue.clipGain * 100)}%
+                        </span>
+                      )}
                       <span
                         className={`rounded-full px-2 py-0.5 text-[12px] font-bold ${
                           Math.abs(diffSec) <= 0.28

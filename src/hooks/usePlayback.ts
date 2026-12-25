@@ -5,6 +5,7 @@ import {
   decodeMediaCached,
   getAudioContext,
   mixProjectAudio,
+  origLineRms,
   resolveCueAudio,
 } from '../lib/audioEngine';
 import { loadMediaBlob } from '../lib/audioStore';
@@ -90,6 +91,7 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
   // Stop playback helper (always invalidates any in-flight async mix!)
   const stopPlayback = useCallback((keepPlayingFlag = false) => {
     playTokenRef.current += 1;
+    nativeVideoClockRef.current = null;
     swapMixRef.current = null;
     if (scrubTimerRef.current) {
       window.clearTimeout(scrubTimerRef.current);
@@ -176,7 +178,7 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
 
   const handlePlayOriginalWindow = useCallback(
     async (startSec: number, endSec: number) => {
-      const origId = projectRef.current.originalAudio.audioId;
+      const origId = projectRef.current.originalAudio.audioId ?? projectRef.current.video.videoId;
       if (!origId) {
         notify('Brak wgranej ścieżki oryginału — wskaż plik wideo lub audio, aby go odsłuchać.', 'info');
         return;
@@ -210,6 +212,7 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
     async (fromSec: number) => {
       stopPreview();
       stopPlayback(true);
+      nativeVideoClockRef.current = null;
       const token = playTokenRef.current;
 
       const proj = projectRef.current;
@@ -493,7 +496,8 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
       try {
         const ctx = getAudioContext();
         if (ctx.state === 'suspended') await ctx.resume();
-        const buf = await resolveCueAudio(cue, ch, proj.demoAudioEnabled, ctx.sampleRate);
+        const origRms = await origLineRms(proj.originalAudio.audioId ?? proj.video.videoId, cue.startSec, cue.durationSec);
+        const buf = await resolveCueAudio(cue, ch, proj.demoAudioEnabled, ctx.sampleRate, origRms);
         if (token !== previewTokenRef.current) return 0;
         if (!buf) {
           notify('Ta kwestia nie ma jeszcze nagrania (włącz podgląd demo lub nagraj mikrofonem).', 'info');
