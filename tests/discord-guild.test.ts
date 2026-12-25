@@ -2,12 +2,15 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  PLAIN_VERIFY_CHANNEL_ID,
   TRUSTED_ROLE_ID,
   VERIFIED_ROLE_ID,
   VERIFY_CHANNEL_ID,
   channelMatches,
+  classifyChannel,
   foldDiscordName,
   isVerifiedRoleName,
+  personalJoinContent,
   pickGeneralChannel,
   pickVerifyChannel,
   pickWelcomeChannel,
@@ -47,5 +50,26 @@ describe('Haraka Discord guild name matching', () => {
     assert.equal(isVerifiedRoleName('✅'), true);
     assert.equal(isVerifiedRoleName('☑️'), false);
     assert.notEqual(VERIFIED_ROLE_ID, TRUSTED_ROLE_ID);
+  });
+
+  it('classifies public / trusted / admin / leftover verify channels', () => {
+    assert.equal(classifyChannel({ id: VERIFY_CHANNEL_ID, name: FANCY.weryfikacja }), 'verify');
+    assert.equal(classifyChannel({ id: PLAIN_VERIFY_CHANNEL_ID, name: 'weryfikacja' }), 'duplicate-verify');
+    assert.equal(classifyChannel({ id: '1', name: FANCY.regulamin }), 'rules');
+    assert.equal(classifyChannel({ id: '2', name: FANCY.powitania }), 'welcome');
+    assert.equal(classifyChannel({ id: '3', name: '🔒┃・zaufani' }), 'trusted');
+    assert.equal(classifyChannel({ id: '4', name: '👑┃・admin-czat' }), 'admin');
+    assert.equal(classifyChannel({ id: '5', name: FANCY.ogolny }), 'member');
+  });
+
+  it('builds a personal join tour that pings the member', () => {
+    const text = personalJoinContent('42', {
+      rulesCh: { id: '1584323248240467988' },
+      verifyCh: { id: VERIFY_CHANNEL_ID },
+    });
+    assert.ok(text.includes('<@42>'));
+    assert.ok(text.includes('<#1584323248240467988>'));
+    assert.ok(text.includes(`<#${VERIFY_CHANNEL_ID}>`));
+    assert.ok(text.includes('Zweryfikuj'));
   });
 });

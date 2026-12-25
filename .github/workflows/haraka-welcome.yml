@@ -1,0 +1,20 @@
+name: Haraka personal welcome poll
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  greet:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Greet members who joined in the last half hour
+        env:
+          SETUP_KEY: ${{ secrets.DISCORD_SETUP_KEY }}
+        run: |
+          if [ -z "$SETUP_KEY" ]; then
+            echo "Missing DISCORD_SETUP_KEY secret"
+            exit 1
+          fi
+          curl -fsS "https://harakastudio.vercel.app/api/discord-welcome-poll?setup=${SETUP_KEY}"
