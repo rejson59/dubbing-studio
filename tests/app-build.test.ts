@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { formatAppBuildLabel, isRemoteAppNewer, parseAppVersion } from '../src/lib/appBuild.ts';
+import { APP_RELEASE, formatAppBuildLabel, isRemoteAppNewer, parseAppVersion } from '../src/lib/appBuild.ts';
 
 describe('app build version', () => {
   it('reads a version.json payload and ignores junk', () => {
-    assert.deepEqual(parseAppVersion({ id: 'abc123', builtAt: '2026-12-25T17:00:00.000Z' }), {
+    assert.deepEqual(parseAppVersion({ id: 'abc123', release: 4, builtAt: '2026-12-25T17:00:00.000Z' }), {
       id: 'abc123',
+      release: 4,
       builtAt: '2026-12-25T17:00:00.000Z',
     });
     assert.equal(parseAppVersion({ id: '' }), null);
@@ -19,9 +20,9 @@ describe('app build version', () => {
     assert.equal(isRemoteAppNewer('aaa', null), false);
   });
 
-  it('shortens the id for the sidebar', () => {
-    assert.equal(formatAppBuildLabel('dev'), 'dev');
-    assert.equal(formatAppBuildLabel('k3m9xp'), 'k3m9xp');
-    assert.equal(formatAppBuildLabel('longbuildidxyz'), 'didxyz');
+  it('shows a consecutive version number, not a random build code', () => {
+    assert.equal(APP_RELEASE, 1);
+    assert.equal(formatAppBuildLabel('k3m9xp'), 'v1·dev');
+    assert.match(formatAppBuildLabel('dev'), /^v\d+/);
   });
 });

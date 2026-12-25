@@ -28,7 +28,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import type { CollabPeer, CollabSession, DubbingProject, StudioView } from '../types/dubbing';
-import { APP_BUILD_ID, formatAppBuildLabel } from '../lib/appBuild';
+import { APP_BUILD_ID, APP_RELEASE, formatAppBuildLabel } from '../lib/appBuild';
 import type { RoomSyncStatus } from '../lib/roomSyncQueue';
 
 /** One short label for both the local save and the room save; the more urgent state wins. */
@@ -203,8 +203,8 @@ export const StudioRail: React.FC<StudioShellProps> = ({
       <div className="flex w-full shrink-0 flex-col items-center gap-1.5 px-1.5">
         <span
           className="font-mono-tabular w-full truncate rounded-lg bg-[var(--bg-subtle)] px-1 py-1 text-center text-[11px] font-bold tracking-wide text-[var(--accent-text)]"
-          title={`Wersja tej kopii: ${APP_BUILD_ID}`}
-          aria-label={`Wersja ${formatAppBuildLabel(APP_BUILD_ID)}`}
+          title={`Wersja v${APP_RELEASE} · ${APP_BUILD_ID}`}
+          aria-label={`Wersja v${APP_RELEASE}`}
         >
           {formatAppBuildLabel(APP_BUILD_ID)}
         </span>
@@ -523,7 +523,7 @@ export const StudioTopBar: React.FC<StudioShellProps> = ({
         </div>
         <span
           className="font-mono-tabular hidden rounded-full bg-[var(--bg-subtle)] px-2 py-1 text-[11px] font-bold tracking-wide text-[var(--accent-text)] sm:inline"
-          title={`Wersja tej kopii: ${APP_BUILD_ID}`}
+          title={`Wersja v${APP_RELEASE} · ${APP_BUILD_ID}`}
         >
           {formatAppBuildLabel(APP_BUILD_ID)}
         </span>
