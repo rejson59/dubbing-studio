@@ -31,7 +31,7 @@ const SCRIPTS: Record<string, readonly Line[]> = {
     ['ivy', 49.6, 50.8, 'proszę, dajcie mi szansę.', 'please give me a chance.', 'panic'],
   ],
   'MEET-MAL': [
-    ['malachi', 6.95, 8, 'Shiloh? Gdzie my jesteśmy?', 'Shiloh? Where are we?', 'panic'],
+    ['malachi', 7.4, 8.2, 'Gdzie my jesteśmy?', 'Where are we?', 'panic'],
     ['sox', 11.8, 14.8, 'Oby dali nam parę dni przerwy od tych testów.', "I'm just hoping we get a break from these tests for a few days.", 'sad'],
     ['sox', 15.85, 16.7, 'Jestem zmęczony.', "I'm tired.", 'sad'],
     ['ivy', 17.35, 21.2, 'No raczej. Nie pisałam się na stawkę życie albo śmierć.', 'No kidding. These life-or-death stakes are not what I signed up for.', 'sarcastic'],

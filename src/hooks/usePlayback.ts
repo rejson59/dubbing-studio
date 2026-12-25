@@ -91,6 +91,7 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
   // Stop playback helper (always invalidates any in-flight async mix!)
   const stopPlayback = useCallback((keepPlayingFlag = false) => {
     playTokenRef.current += 1;
+    nativeVideoClockRef.current = null;
     swapMixRef.current = null;
     if (scrubTimerRef.current) {
       window.clearTimeout(scrubTimerRef.current);
@@ -211,6 +212,7 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
     async (fromSec: number) => {
       stopPreview();
       stopPlayback(true);
+      nativeVideoClockRef.current = null;
       const token = playTokenRef.current;
 
       const proj = projectRef.current;

@@ -3020,6 +3020,8 @@ export default function App() {
                   clearVoiceCache();
                 }}
                 onPreviewCue={previewCue}
+                playheadSec={playheadSec}
+                onScrub={handleScrub}
                 onUpdateProject={(patch) => commitProject((p) => ({ ...p, ...patch }))}
                 onUpdateMusic={(patch) => {
                   commitProject((p) => ({ ...p, music: { ...p.music, ...patch } }));

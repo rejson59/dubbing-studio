@@ -109,12 +109,20 @@ export function shouldResyncVideoElement(params: {
   isPlaying: boolean;
   isNativeMaster: boolean;
   tier: ResolvedPreviewQuality;
+  /** Previous playhead target. A jump (replay, loop, click a line) must seek even inside the cooldown. */
+  prevTargetTimeSec?: number;
 }): boolean {
   const drift = Math.abs(params.videoTimeSec - params.targetTimeSec);
+  const jumped =
+    typeof params.prevTargetTimeSec === 'number' &&
+    Math.abs(params.targetTimeSec - params.prevTargetTimeSec) > 0.28;
 
   if (!params.isPlaying) {
     return drift > 0.04;
   }
+
+  // Replay / loop / click: put the picture on the new time at once, or lips and sound part ways.
+  if (jumped && drift > 0.06) return true;
 
   const cfg = PREVIEW_QUALITY_CONFIGS[params.tier];
 

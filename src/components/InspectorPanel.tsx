@@ -2,6 +2,7 @@ import React, { useMemo, useRef } from 'react';
 import {
   Activity,
   Check,
+  Crosshair,
   Lock,
   Mic,
   Music,
@@ -25,6 +26,7 @@ import type {
 } from '../types/dubbing';
 import { DUCK_PRESETS, buildDuckCurve } from '../lib/ducking';
 import { formatDb, formatLufs } from '../lib/loudness';
+import { nudgeCueEnd, setCueEndAt, setCueStartAt, slideCue } from '../lib/cueTiming';
 import { computeCps, getCueEffectiveDuration, HIGH_CPS_THRESHOLD } from '../lib/timecode';
 import {
   countWords,
@@ -53,6 +55,8 @@ interface InspectorPanelProps {
   onSelectTake: (cueId: string, takeId: string) => void;
   onDeleteTake: (cueId: string, takeId: string) => void;
   onPreviewCue: (cueId: string) => void;
+  playheadSec: number;
+  onScrub: (timeSec: number) => void;
   onUpdateProject: (patch: Partial<DubbingProject>) => void;
   onUpdateMusic: (patch: Partial<DubbingProject['music']>) => void;
   onUpdateOrig: (patch: Partial<DubbingProject['originalAudio']>) => void;
@@ -117,6 +121,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onSelectTake,
   onDeleteTake,
   onPreviewCue,
+  playheadSec,
+  onScrub,
   onUpdateProject,
   onUpdateMusic,
   onUpdateOrig,
@@ -458,32 +464,114 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
               {/* Timing / Trim / Fade */}
               <div className="space-y-2 rounded-xl border border-overlay/[0.06] bg-[var(--bg-card)] p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12px] font-semibold uppercase text-[var(--text-secondary)]">Czas w filmie</span>
+                  <span className="font-mono-tabular text-[12px] text-[var(--text-muted)]">kursor {playheadSec.toFixed(2)}s</span>
+                </div>
+                <p className="text-[12px] leading-relaxed text-[var(--text-muted)]">
+                  Ustaw start i koniec na usta w klatce — na przykład gdy kwestia zaczyna się od „Where are we?”, a nie od „Shiloh”.
+                </p>
                 <div className="grid grid-cols-2 gap-2">
                   <label>
                     <span className="mb-1 block text-[12px] text-[var(--text-secondary)]">Start (s)</span>
                     <input
                       type="number"
-                      step={0.1}
+                      step={0.05}
                       min={0}
                       disabled={selectedCue.locked}
                       value={Number(selectedCue.startSec.toFixed(2))}
-                      onChange={(e) => onUpdateCue(selectedCue.id, { startSec: Math.max(0, Number(e.target.value) || 0) })}
+                      onChange={(e) => {
+                        const next = slideCue(Number(e.target.value) || 0, selectedCue.durationSec, 0);
+                        onUpdateCue(selectedCue.id, next);
+                        onScrub(next.startSec);
+                      }}
                       className="font-mono-tabular w-full rounded-lg border border-overlay/[0.08] bg-[var(--bg-panel)] px-2 py-1 text-[var(--text-primary)]"
                     />
+                    <div className="mt-1 flex gap-1">
+                      {([-0.2, -0.05, 0.05, 0.2] as const).map((delta) => (
+                        <button
+                          key={`start${delta}`}
+                          type="button"
+                          disabled={selectedCue.locked}
+                          onClick={() => {
+                            const next = slideCue(selectedCue.startSec, selectedCue.durationSec, delta);
+                            onUpdateCue(selectedCue.id, next);
+                            onScrub(next.startSec);
+                          }}
+                          className="flex-1 rounded border border-overlay/[0.08] bg-[var(--bg-panel)] py-0.5 font-mono-tabular text-[11px] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] disabled:opacity-40"
+                        >
+                          {delta > 0 ? `+${delta}` : delta}
+                        </button>
+                      ))}
+                    </div>
                   </label>
                   <label>
-                    <span className="mb-1 block text-[12px] text-[var(--text-secondary)]">Czas trwania (s)</span>
+                    <span className="mb-1 block text-[12px] text-[var(--text-secondary)]">Koniec (s)</span>
                     <input
                       type="number"
-                      step={0.1}
+                      step={0.05}
                       min={0.3}
                       disabled={selectedCue.locked}
-                      value={Number(selectedCue.durationSec.toFixed(2))}
-                      onChange={(e) => onUpdateCue(selectedCue.id, { durationSec: Math.max(0.3, Number(e.target.value) || 0.3) })}
+                      value={Number((selectedCue.startSec + selectedCue.durationSec).toFixed(2))}
+                      onChange={(e) => {
+                        const next = setCueEndAt(selectedCue.startSec, selectedCue.durationSec, Number(e.target.value) || 0);
+                        onUpdateCue(selectedCue.id, next);
+                        onScrub(next.startSec + next.durationSec);
+                      }}
                       className="font-mono-tabular w-full rounded-lg border border-overlay/[0.08] bg-[var(--bg-panel)] px-2 py-1 text-[var(--text-primary)]"
                     />
+                    <div className="mt-1 flex gap-1">
+                      {([-0.2, -0.05, 0.05, 0.2] as const).map((delta) => (
+                        <button
+                          key={`end${delta}`}
+                          type="button"
+                          disabled={selectedCue.locked}
+                          onClick={() => {
+                            const next = nudgeCueEnd(selectedCue.startSec, selectedCue.durationSec, delta);
+                            onUpdateCue(selectedCue.id, next);
+                            onScrub(next.startSec + next.durationSec);
+                          }}
+                          className="flex-1 rounded border border-overlay/[0.08] bg-[var(--bg-panel)] py-0.5 font-mono-tabular text-[11px] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] disabled:opacity-40"
+                        >
+                          {delta > 0 ? `+${delta}` : delta}
+                        </button>
+                      ))}
+                    </div>
                   </label>
                 </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    disabled={selectedCue.locked}
+                    onClick={() => {
+                      const next = setCueStartAt(selectedCue.startSec, selectedCue.durationSec, playheadSec);
+                      onUpdateCue(selectedCue.id, next);
+                      onScrub(next.startSec);
+                    }}
+                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-overlay/[0.1] bg-[var(--bg-panel)] px-2 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-40"
+                    title="Ustaw początek kwestii na kursorze"
+                  >
+                    <Crosshair className="h-3 w-3 text-[var(--accent-text)]" />
+                    Start od kursora
+                  </button>
+                  <button
+                    type="button"
+                    disabled={selectedCue.locked}
+                    onClick={() => {
+                      const next = setCueEndAt(selectedCue.startSec, selectedCue.durationSec, playheadSec);
+                      onUpdateCue(selectedCue.id, next);
+                      onScrub(next.startSec + next.durationSec);
+                    }}
+                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-overlay/[0.1] bg-[var(--bg-panel)] px-2 py-1.5 text-[12px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-40"
+                    title="Ustaw koniec kwestii na kursorze"
+                  >
+                    <Crosshair className="h-3 w-3 text-[var(--accent-text)]" />
+                    Koniec od kursora
+                  </button>
+                </div>
+                <p className="font-mono-tabular text-[12px] text-[var(--text-muted)]">
+                  trwa {selectedCue.durationSec.toFixed(2)} s
+                </p>
 
                 <label className="block">
                   <div className="flex justify-between text-[12px] text-[var(--text-secondary)]">
