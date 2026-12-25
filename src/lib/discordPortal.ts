@@ -6,9 +6,9 @@ export const DISCORD_APP_ID_KNOWN = '1586057651446349976';
 
 /**
  * Bot permissions: view, send, embed, files, history, reactions, external emoji,
- * manage roles, use app commands.
+ * manage roles, manage channels, use app commands.
  */
-export const DISCORD_BOT_PERMISSIONS = 2416299072;
+export const DISCORD_BOT_PERMISSIONS = 2416299088;
 
 export const DISCORD_PORTAL_NAME = 'Haraka Bot';
 
