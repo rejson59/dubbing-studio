@@ -103,6 +103,7 @@ import { decodeBlobToAudioBuffer } from '../lib/audioEngine';
 import { loadMediaBlob } from '../lib/audioStore';
 import { parseTranscriptAuto } from '../lib/transcript';
 import { computeCps, formatClock } from '../lib/timecode';
+import { CharacterThumb } from './CharacterAvatar';
 
 export interface AutoDubPreparedCue {
   start: number;
@@ -2383,7 +2384,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                           className="inline-flex items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2 py-0.5 text-[12px] text-[var(--text-secondary)]"
                           style={{ borderLeft: `3px solid ${s.color}` }}
                         >
-                          <span>{s.avatarEmoji}</span>
+                          <CharacterThumb name={s.label} color={s.color} />
                           <select
                             aria-label={`Przypisz postać dla mówcy ${s.speakerIndex + 1}`}
                             value={matchedRoster ? matchedRoster.key : '__custom__'}
@@ -2412,7 +2413,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                             )}
                             {roster.map((r) => (
                               <option key={r.key} value={r.key} className="bg-[var(--bg-panel)] text-[var(--text-primary)]">
-                                {r.avatarEmoji} {r.name}
+                                {r.name}
                               </option>
                             ))}
                           </select>
@@ -2495,7 +2496,7 @@ export const AutoDubModal: React.FC<AutoDubModalProps> = ({
                         >
                           {speakers.map((s) => (
                             <option key={s.speakerIndex} value={s.speakerIndex}>
-                              {s.avatarEmoji} {s.label}
+                              {s.label}
                             </option>
                           ))}
                         </select>

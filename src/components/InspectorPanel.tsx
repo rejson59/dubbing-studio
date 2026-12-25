@@ -37,7 +37,9 @@ import {
 } from '../lib/scriptStats';
 import type { BackgroundState } from '../hooks/useBackgroundTrack';
 import { CueCommentsSection } from './CueCommentsSection';
+import { CharacterThumb } from './CharacterAvatar';
 import { StudioSelect } from './StudioSelect';
+import { emotionMark } from '../lib/emotionMarks';
 
 interface InspectorPanelProps {
   project: DubbingProject;
@@ -70,17 +72,17 @@ interface InspectorPanelProps {
   commentAuthor?: string;
 }
 
-const EMOTIONS: Array<{ id: CueEmotion; label: string; emoji: string }> = [
-  { id: 'neutral', label: 'Neutralnie', emoji: '😐' },
-  { id: 'happy', label: 'Radośnie', emoji: '😄' },
-  { id: 'angry', label: 'Złość', emoji: '😡' },
-  { id: 'shock', label: 'Szok', emoji: '😱' },
-  { id: 'sad', label: 'Smutek', emoji: '😢' },
-  { id: 'whisper', label: 'Szept', emoji: '🤫' },
-  { id: 'sarcastic', label: 'Sarkazm', emoji: '😏' },
-  { id: 'panic', label: 'Panika', emoji: '😰' },
-  { id: 'laugh', label: 'Śmiech', emoji: '🤣' },
-  { id: 'serious', label: 'Poważnie', emoji: '🧐' },
+const EMOTIONS: Array<{ id: CueEmotion; label: string }> = [
+  { id: 'neutral', label: 'Neutralnie' },
+  { id: 'happy', label: 'Radośnie' },
+  { id: 'angry', label: 'Złość' },
+  { id: 'shock', label: 'Szok' },
+  { id: 'sad', label: 'Smutek' },
+  { id: 'whisper', label: 'Szept' },
+  { id: 'sarcastic', label: 'Sarkazm' },
+  { id: 'panic', label: 'Panika' },
+  { id: 'laugh', label: 'Śmiech' },
+  { id: 'serious', label: 'Poważnie' },
 ];
 
 const SFX_PADS: Array<{ id: BuiltinSfxId; label: string; color: string }> = [
@@ -367,8 +369,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     options={project.characters.map((c) => ({
                       value: c.id,
                       label: c.name,
-                      emoji: c.avatarEmoji,
-                      swatch: c.color,
+                      icon: <CharacterThumb name={c.name} color={c.color} avatarUrl={c.avatarUrl} />,
                     }))}
                   />
                 </label>
@@ -384,7 +385,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     options={EMOTIONS.map((em) => ({
                       value: em.id,
                       label: em.label,
-                      emoji: em.emoji,
+                      icon: emotionMark(em.id),
                     }))}
                   />
                 </label>

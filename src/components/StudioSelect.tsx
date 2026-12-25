@@ -6,7 +6,8 @@ export type StudioSelectOption = {
   value: string;
   label: string;
   hint?: string;
-  emoji?: string;
+  /** Photo or lucide mark — never emoji. */
+  icon?: React.ReactNode;
   swatch?: string;
   disabled?: boolean;
 };
@@ -136,10 +137,11 @@ export const StudioSelect: React.FC<StudioSelectProps> = ({
         }}
         className={`inline-flex max-w-full min-w-[8rem] items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] font-semibold text-[var(--text-primary)] shadow-[0_1px_0_rgba(247,232,233,0.04)_inset] transition hover:border-[var(--border-strong)] hover:bg-[var(--bg-card)] disabled:opacity-40 ${triggerPad} ${open ? 'border-[var(--accent)]/55 ring-2 ring-[var(--accent)]/25' : ''} ${className}`}
       >
-        {selected?.swatch && (
+        {selected?.icon ? (
+          <span className="flex shrink-0 items-center justify-center">{selected.icon}</span>
+        ) : selected?.swatch ? (
           <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: selected.swatch }} />
-        )}
-        {selected?.emoji && <span className="shrink-0 text-[15px] leading-none">{selected.emoji}</span>}
+        ) : null}
         <span className="min-w-0 flex-1 truncate text-left">{selected?.label ?? '—'}</span>
         {selected?.hint && (
           <span className="font-mono-tabular shrink-0 text-[11px] font-medium text-[var(--text-muted)]">{selected.hint}</span>
@@ -204,12 +206,13 @@ export const StudioSelect: React.FC<StudioSelectProps> = ({
                         : 'text-[var(--text-secondary)]'
                   }`}
                 >
-                  {opt.swatch ? (
+                  {opt.icon ? (
+                    <span className="flex shrink-0 items-center justify-center">{opt.icon}</span>
+                  ) : opt.swatch ? (
                     <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: opt.swatch }} />
                   ) : (
                     <span className="w-2.5 shrink-0" />
                   )}
-                  {opt.emoji && <span className="shrink-0 text-[15px] leading-none">{opt.emoji}</span>}
                   <span className="min-w-0 flex-1 truncate font-semibold">{opt.label}</span>
                   {opt.hint && (
                     <span className="font-mono-tabular shrink-0 text-[11px] text-[var(--text-muted)]">{opt.hint}</span>

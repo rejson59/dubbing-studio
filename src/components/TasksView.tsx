@@ -3,6 +3,7 @@ import { CalendarClock, Check, History, Mic, Play, RotateCcw, Volume2 } from 'lu
 import type { CueReviewStatus, DubCharacter, DubCue, DubbingProject } from '../types/dubbing';
 import { countByStatus, CUE_STATUS_META, daysUntil, getCueStatus, isSamePerson } from '../lib/cueStatus';
 import { formatClock, uid } from '../lib/timecode';
+import { CharacterThumb } from './CharacterAvatar';
 import { StudioSelect } from './StudioSelect';
 
 interface TasksViewProps {
@@ -239,8 +240,7 @@ const ReviewQueue: React.FC<TasksViewProps> = ({ project, nickname, selectedCueI
             ...project.characters.map((c) => ({
               value: c.id,
               label: c.name,
-              emoji: c.avatarEmoji,
-              swatch: c.color,
+              icon: <CharacterThumb name={c.name} color={c.color} avatarUrl={c.avatarUrl} />,
             })),
           ]}
         />

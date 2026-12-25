@@ -3,6 +3,7 @@ import { ChevronDown, Lock, MessageSquare, Mic, Play, Star, Trash2, Unlock } fro
 import type { CueReviewStatus, DubCharacter, DubCue } from '../types/dubbing';
 import { CUE_STATUS_META, getCueStatus } from '../lib/cueStatus';
 import { computeCps, formatClock, getCueEffectiveDuration, HIGH_CPS_THRESHOLD } from '../lib/timecode';
+import { CharacterThumb } from './CharacterAvatar';
 import { StudioSelect } from './StudioSelect';
 
 interface ScriptRowProps {
@@ -143,8 +144,7 @@ export const ScriptRow: React.FC<ScriptRowProps> = ({
               options={characters.map((c) => ({
                 value: c.id,
                 label: c.name,
-                emoji: c.avatarEmoji,
-                swatch: c.color,
+                icon: <CharacterThumb name={c.name} color={c.color} avatarUrl={c.avatarUrl} />,
               }))}
             />
             <StudioSelect

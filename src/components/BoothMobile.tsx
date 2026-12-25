@@ -1,8 +1,9 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, ChevronLeft, ChevronRight, Mic, Play, SlidersHorizontal, Square, Volume2 } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Mic, Play, SlidersHorizontal, Square, Users, Volume2 } from 'lucide-react';
 import type { DubCharacter, DubCue, DubbingProject } from '../types/dubbing';
 import { CUE_STATUS_META, getCueStatus } from '../lib/cueStatus';
+import { CharacterThumb } from './CharacterAvatar';
 import { StudioSelect } from './StudioSelect';
 
 interface BoothMobileProps {
@@ -79,12 +80,11 @@ export const BoothMobile: React.FC<BoothMobileProps> = (props) => {
               onChange={props.onRoleFilter}
               className="min-h-11 w-full min-w-0"
               options={[
-                { value: 'all', label: 'Wszystkie role' },
+                { value: 'all', label: 'Wszystkie role', icon: <Users className="h-4 w-4 text-[var(--accent-text)]" /> },
                 ...props.project.characters.map((ch) => ({
                   value: ch.id,
                   label: ch.name,
-                  emoji: ch.avatarEmoji,
-                  swatch: ch.color,
+                  icon: <CharacterThumb name={ch.name} color={ch.color} avatarUrl={ch.avatarUrl} />,
                 })),
               ]}
             />
@@ -119,7 +119,11 @@ export const BoothMobile: React.FC<BoothMobileProps> = (props) => {
         ) : (
           <div className="my-auto grid gap-4">
             <div className="flex items-center gap-2 text-sm">
-              <span className="h-3 w-3 rounded-full" style={{ backgroundColor: character?.color }} />
+              {character ? (
+                <CharacterThumb name={character.name} color={character.color} avatarUrl={character.avatarUrl} size="sm" />
+              ) : (
+                <Mic className="h-4 w-4 text-[var(--accent-text)]" />
+              )}
               <strong>{character?.name ?? 'Postać'}</strong>
               {status && <span className={`ml-auto rounded-full border px-2 py-0.5 text-[12px] font-semibold ${status.chip}`}>{status.label}</span>}
             </div>

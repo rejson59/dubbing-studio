@@ -17,6 +17,7 @@ import {
 import type { DubCue, DubbingProject } from '../types/dubbing';
 import { parseTranscriptAuto, rescaleCues, type TranscriptCue } from '../lib/transcript';
 import { downloadRolePack } from '../lib/rolePack';
+import { CharacterThumb } from './CharacterAvatar';
 import { StudioSelect } from './StudioSelect';
 import {
   computeScriptStats,
@@ -233,8 +234,7 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
               ...project.characters.map((c) => ({
                 value: c.id,
                 label: c.name,
-                emoji: c.avatarEmoji,
-                swatch: c.color,
+                icon: <CharacterThumb name={c.name} color={c.color} avatarUrl={c.avatarUrl} />,
               })),
             ]}
           />

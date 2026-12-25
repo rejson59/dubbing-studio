@@ -27,7 +27,9 @@ import {
   triggerBlobDownload,
   type MixStemMode,
 } from '../lib/audioEngine';
+import { CharacterThumb } from './CharacterAvatar';
 import { FilmExportCard } from './FilmExportCard';
+import { StudioSelect } from './StudioSelect';
 import { runProjectQa } from '../lib/qa';
 import { exportDubbedVideo, probeBrowserCapabilities } from '../lib/videoExporter';
 import { calcProjectTotalDuration, estimateWavSizeBytes, formatClock, slugifyPl } from '../lib/timecode';
@@ -628,18 +630,18 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, project, onClose
               {project.characters.length > 0 && (
                 <div className="flex items-center gap-1.5 border-t border-overlay/[0.06] pt-2.5 text-[12px]">
                   <User className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
-                  <select
+                  <StudioSelect
                     value={roleCharId}
-                    onChange={(e) => setRoleCharId(e.target.value)}
+                    onChange={setRoleCharId}
                     aria-label="Wybierz rolę do eksportu WAV"
-                    className="min-w-0 flex-1 rounded-lg border border-overlay/[0.08] bg-[var(--bg-panel)] px-2 py-1.5 text-[var(--text-primary)]"
-                  >
-                    {project.characters.map((ch) => (
-                      <option key={ch.id} value={ch.id}>
-                        {ch.avatarEmoji} {ch.name}
-                      </option>
-                    ))}
-                  </select>
+                    size="sm"
+                    className="min-w-0 flex-1"
+                    options={project.characters.map((ch) => ({
+                      value: ch.id,
+                      label: ch.name,
+                      icon: <CharacterThumb name={ch.name} color={ch.color} avatarUrl={ch.avatarUrl} />,
+                    }))}
+                  />
                   <button
                     onClick={() =>
                       runMixWav(
