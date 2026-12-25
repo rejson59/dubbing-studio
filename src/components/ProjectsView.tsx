@@ -7,6 +7,7 @@ import type { RoomProjectSummary } from '../lib/collabClient';
 import { PLURAL, withCountPl } from '../lib/pluralizePl';
 import { buildProjectRows, type ProjectRow } from '../lib/projectList';
 import { picturesForEpisode } from '../lib/seriesCatalog';
+import { canManageProject } from '../lib/studioAccess';
 import type { VideoUploadJob } from '../lib/videoImport';
 import type { DubbingProject, VoiceSampleRecord } from '../types/dubbing';
 import { YouTubeImportCard, type YouTubeImportCardProps } from './YouTubeImportCard';
@@ -78,10 +79,11 @@ const ProjectItem: React.FC<{
   current: boolean;
   inRoom: boolean;
   nested?: boolean;
+  actorName: string;
   onAction: ProjectsViewProps['onAction'];
   onRename: ProjectsViewProps['onRename'];
   loadPictures: ProjectsViewProps['loadPictures'];
-}> = ({ row, current, inRoom, nested = false, onAction, onRename, loadPictures }) => {
+}> = ({ row, current, inRoom, nested = false, actorName, onAction, onRename, loadPictures }) => {
   const [mode, setMode] = useState<'idle' | 'menu' | 'rename' | 'delete'>('idle');
   const [busy, setBusy] = useState(false);
   const [title, setTitle] = useState(row.title);
@@ -106,13 +108,14 @@ const ProjectItem: React.FC<{
     void work().finally(() => setBusy(false));
   };
   const pct = (n: number) => `${(n / Math.max(1, row.total)) * 100}%`;
+  const mine = canManageProject(actorName, row.local ?? { id: row.id, auditionBy: undefined, createdBy: undefined }, inRoom && row.shared);
   const items: Array<[string, React.ComponentType<{ className?: string }>, () => void]> = [
-    ['Zmień nazwę', Pencil, () => { setTitle(row.title); setMode('rename'); }],
+    ...(mine ? [['Zmień nazwę', Pencil, () => { setTitle(row.title); setMode('rename'); }] as (typeof items)[number]] : []),
     ...(inRoom && !row.shared ? [['Udostępnij ekipie', Share2, () => run(() => onAction('share', row))] as (typeof items)[number]] : []),
     ['Duplikuj', Copy, () => run(() => onAction('duplicate', row))],
     ['Pobierz kopię', Download, () => run(() => onAction('backup', row))],
     ['Wróć do starszej wersji', History, () => run(() => onAction('history', row))],
-    ['Usuń', Trash2, () => setMode('delete')],
+    ...(mine ? [['Usuń', Trash2, () => setMode('delete')] as (typeof items)[number]] : []),
   ];
 
   const Frame = nested ? 'div' : 'li';
@@ -253,7 +256,7 @@ const AuditionBoardCard: React.FC<{
   };
   return (
     <li className="rounded-2xl border border-overlay/10 bg-[var(--bg-panel)]">
-      <ProjectItem nested row={parent} current={parent.id === currentId} inRoom={inRoom} onAction={onAction} onRename={onRename} loadPictures={loadPictures} />
+      <ProjectItem nested row={parent} current={parent.id === currentId} inRoom={inRoom} actorName={actorName} onAction={onAction} onRename={onRename} loadPictures={loadPictures} />
       <div className="border-t border-overlay/10 px-3 pt-3 pb-3 sm:px-4">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <p className="mr-auto text-[12px] text-[var(--text-secondary)]">
@@ -450,6 +453,7 @@ const FolderBlock: React.FC<{
                 row={entry.row}
                 current={entry.row.id === currentId}
                 inRoom={inRoom}
+                actorName={actorName}
                 onAction={onAction}
                 onRename={onRename}
                 loadPictures={loadPictures}
@@ -653,6 +657,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                   row={entry.row}
                   current={entry.row.id === currentProject.id}
                   inRoom={inRoom}
+                  actorName={actorName}
                   onAction={onAction}
                   onRename={onRename}
                   loadPictures={loadPictures}

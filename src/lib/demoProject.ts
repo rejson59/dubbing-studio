@@ -299,11 +299,12 @@ export function createDemoProject(): DubbingProject {
   };
 }
 
-export function createBlankProject(title = 'Nowy projekt'): DubbingProject {
+export function createBlankProject(title = 'Nowy projekt', createdBy?: string): DubbingProject {
   const now = Date.now();
   return {
     id: `proj-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     title,
+    ...(createdBy?.trim() ? { createdBy: createdBy.trim() } : {}),
     description: '',
     fps: 30,
     aspectRatio: '16:9',

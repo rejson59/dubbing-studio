@@ -57,6 +57,8 @@ export interface DubTake {
   trimEnd?: number;
   starred?: boolean;
   restoredAt?: number;  // set when an undo brings a deleted take back
+  /** Who recorded this take (room nick). Used so others cannot delete it. */
+  recordedBy?: string;
 }
 
 export interface DubCue {
@@ -174,6 +176,8 @@ export interface DubbingProject {
   auditionOf?: string;
   /** Who recorded this take, shown in the ranking. */
   auditionBy?: string;
+  /** Who made this project (room nick). Catalog films stay studio-owned. */
+  createdBy?: string;
   fps: 24 | 25 | 30 | 60;
   aspectRatio: AspectRatio;
   durationSec: number;      // Total project duration (auto-extends to fit video/cues)
