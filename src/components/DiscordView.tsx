@@ -12,12 +12,16 @@ import {
 import type { DubbingProject } from '../types/dubbing';
 import { HARAKA_DISCORD_BOT_FUNCTION_URL } from '../lib/supabaseConfig';
 import {
+  DISCORD_DEVELOPER_APPS_URL,
   DISCORD_SLASH_COMMANDS,
   buildProjectWebhookPayload,
   buildTestWebhookPayload,
   buildWarmupWebhookPayload,
+  discordBotInviteUrl,
   isValidDiscordWebhookUrl,
+  loadDiscordApplicationId,
   loadDiscordWebhookUrl,
+  saveDiscordApplicationId,
   saveDiscordWebhookUrl,
   sendDiscordWebhookMessage,
 } from '../lib/discordBot';
@@ -27,14 +31,12 @@ interface DiscordViewProps {
   onNotify?: (text: string, tone?: 'ok' | 'warn' | 'info') => void;
 }
 
-const REGISTER_CMD =
-  'DISCORD_APP_ID=TWOJE_APP_ID DISCORD_BOT_TOKEN=TWOJ_TOKEN node supabase/functions/haraka-discord-bot/register-commands.mjs';
-
 export const DiscordView: React.FC<DiscordViewProps> = ({
   currentProject = null,
   onNotify,
 }) => {
-  const [tab, setTab] = useState<'webhook' | 'slash'>('webhook');
+  const [tab, setTab] = useState<'webhook' | 'slash'>('slash');
+  const [appId, setAppId] = useState(loadDiscordApplicationId);
   const [webhookUrl, setWebhookUrl] = useState(loadDiscordWebhookUrl);
   const [sending, setSending] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -103,7 +105,7 @@ export const DiscordView: React.FC<DiscordViewProps> = ({
       <div className="mx-auto grid max-w-4xl gap-4">
         <h1 className="font-display text-2xl font-bold text-[var(--text-primary)]">Discord</h1>
         <p className="max-w-2xl text-sm text-[var(--text-secondary)]">
-          Webhook działa od razu: wkleisz adres kanału i wyślesz na niego status projektu. Bot z komendami nie jest jeszcze uruchomiony.
+          Bot: trzy krótkie kroki, nazwy pól jak w Discord Developer Portal. Webhook jest osobno, gdy chcesz tylko wysłać status na kanał.
         </p>
 
         {/* Tabs */}
@@ -135,18 +137,19 @@ export const DiscordView: React.FC<DiscordViewProps> = ({
         <div className="space-y-4 rounded-2xl bg-[var(--bg-panel)] p-4 text-sm sm:p-5">
           {tab === 'slash' ? (
             <>
-              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-[var(--text-primary)]">
-                <p className="font-bold">Bot czeka na dokończenie</p>
-                <p className="mt-1 text-[12px] leading-relaxed text-[var(--text-secondary)]">
-                  Komendy są przygotowane, ale funkcja <code className="font-mono-tabular text-[var(--text-primary)]">haraka-discord-bot</code> na serwerze jeszcze nie startuje. Najpierw trzeba ją naprawić, dopiero potem warto wykonać kroki poniżej.
-                </p>
-              </div>
+              <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+                Masz już aplikację <strong className="text-[var(--text-primary)]">Haraka Bot</strong>. Zrób tylko to, co poniżej — bez terminala i bez Supabase.
+              </p>
 
-              {/* Endpoint URL */}
-              <div className="space-y-1.5">
-                <label className="block text-[12px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-                  1. Interactions Endpoint URL (wklej w Discord Developer Portal)
-                </label>
+              <div className="space-y-2 rounded-xl border border-[#5865F2]/35 bg-[#5865F2]/10 p-3.5">
+                <p className="text-[12px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
+                  Krok 1 · Końcowy adres URL interakcji
+                </p>
+                <p className="text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                  Na stronie <em>Informacje ogólne</em> znajdź pole{' '}
+                  <strong className="text-[var(--text-primary)]">Końcowy adres URL interakcji</strong>. Wklej ten adres i kliknij zielone{' '}
+                  <strong className="text-[var(--text-primary)]">Zapisz zmiany</strong>. Pola regulaminu, prywatności i ról zostaw puste.
+                </p>
                 <div className="flex items-center gap-2">
                   <input
                     readOnly
@@ -155,85 +158,70 @@ export const DiscordView: React.FC<DiscordViewProps> = ({
                   />
                   <button
                     type="button"
-                    onClick={() => handleCopy('endpoint', HARAKA_DISCORD_BOT_FUNCTION_URL, 'Endpoint URL')}
+                    onClick={() => handleCopy('endpoint', HARAKA_DISCORD_BOT_FUNCTION_URL, 'Końcowy adres URL interakcji')}
                     className="flex shrink-0 items-center gap-1 rounded-xl border border-overlay/[0.12] bg-[var(--bg-elevated)] px-3 py-2 font-semibold text-[var(--text-primary)] hover:border-[#5865F2]"
                   >
-                    {copiedKey === 'endpoint' ? (
-                      <Check className="h-3.5 w-3.5 text-emerald-400" />
-                    ) : (
-                      <Copy className="h-3.5 w-3.5" />
-                    )}
+                    {copiedKey === 'endpoint' ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
                     Kopiuj
                   </button>
                 </div>
+                <a
+                  href={DISCORD_DEVELOPER_APPS_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--accent-text)] hover:underline"
+                >
+                  Otwórz Discord Developer Portal <ExternalLink className="h-3 w-3" />
+                </a>
               </div>
 
-              {/* Setup steps */}
               <div className="space-y-2 rounded-xl border border-overlay/[0.08] bg-[var(--bg-root)] p-3.5">
                 <p className="text-[12px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-                  Podpięcie bota
+                  Krok 2 · Zaproś bota na serwer
                 </p>
-                <ol className="list-decimal space-y-1.5 pl-4 text-[12px] leading-relaxed text-[var(--text-secondary)]">
-                  <li>
-                    Wejdź na{' '}
+                <p className="text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                  Skopiuj <strong className="text-[var(--text-primary)]">ID aplikacji</strong> z tej samej strony i wklej tutaj. Dostaniesz gotowy link zaproszenia.
+                </p>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    value={appId}
+                    onChange={(e) => {
+                      setAppId(e.target.value);
+                      saveDiscordApplicationId(e.target.value);
+                    }}
+                    placeholder="ID aplikacji (same cyfry)"
+                    inputMode="numeric"
+                    className="font-mono-tabular min-w-0 flex-1 rounded-xl border border-overlay/[0.1] bg-[var(--bg-panel)] px-3 py-2 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[#5865F2] focus:outline-none"
+                  />
+                  {discordBotInviteUrl(appId) ? (
                     <a
-                      href="https://discord.com/developers/applications"
+                      href={discordBotInviteUrl(appId)}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-0.5 font-semibold text-[var(--accent-text)] hover:underline"
+                      className="flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#5865F2] px-3.5 py-2 text-[12px] font-bold text-white hover:bg-[#4752c4]"
                     >
-                      Discord Developer Portal <ExternalLink className="h-3 w-3" />
-                    </a>{' '}
-                    → <strong>New Application</strong> (np. <em>Haraka Studio Bot</em>).
-                  </li>
-                  <li>
-                    Skopiuj <strong>Public Key</strong> i zapisz go jako sekret{' '}
-                    <code className="font-mono-tabular text-[var(--text-primary)]">DISCORD_PUBLIC_KEY</code> w{' '}
-                    <em>Supabase → Edge Functions → Secrets</em>.
-                  </li>
-                  <li>
-                    W Discord → <em>General Information</em> wklej powyższy{' '}
-                    <strong>Interactions Endpoint URL</strong> i kliknij <strong>Save Changes</strong> (bot
-                    automatycznie przejdzie test <code className="font-mono-tabular">PING</code>).
-                  </li>
-                  <li>
-                    Zarejestruj 7 komend slash po polsku poniższym poleceniem (z zakładki <em>Bot → Reset Token</em>):
-                  </li>
-                </ol>
-                <div className="mt-2 flex items-center gap-2">
-                  <code className="font-mono-tabular min-w-0 flex-1 overflow-x-auto rounded-lg border border-overlay/[0.08] bg-[var(--bg-root)] px-2.5 py-2 text-[12px] text-emerald-200">
-                    {REGISTER_CMD}
-                  </code>
-                  <button
-                    type="button"
-                    onClick={() => handleCopy('register', REGISTER_CMD, 'Polecenie rejestracji')}
-                    className="shrink-0 rounded-lg border border-overlay/[0.1] bg-[var(--bg-card)] px-2.5 py-2 text-[12px] font-bold text-[var(--text-primary)] hover:border-emerald-400"
-                  >
-                    {copiedKey === 'register' ? 'OK' : 'Kopiuj'}
-                  </button>
+                      Zaproś bota na serwer <ExternalLink className="h-3 w-3" />
+                    </a>
+                  ) : (
+                    <span className="self-center text-[12px] text-[var(--text-muted)]">
+                      {appId.trim() ? 'ID powinno mieć 17–20 cyfr.' : 'Najpierw wklej ID.'}
+                    </span>
+                  )}
                 </div>
-                <p className="text-[12px] text-[var(--text-muted)]">
-                  Dodatkowo możesz podać <code className="font-mono-tabular text-[var(--text-secondary)]">DISCORD_GUILD_ID=ID_SERWERA</code>, żeby komendy pojawiły się w sekundę zamiast do 1 godziny.
-                </p>
               </div>
 
-              {/* Commands list */}
-              <div className="space-y-1.5">
+              <div className="space-y-2 rounded-xl border border-overlay/[0.08] bg-[var(--bg-root)] p-3.5">
                 <p className="text-[12px] font-bold uppercase tracking-wider text-[var(--text-secondary)]">
-                  Dostępne komendy ({DISCORD_SLASH_COMMANDS.length})
+                  Krok 3 · Komendy
+                </p>
+                <p className="text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                  Jak bot będzie na serwerze i Discord przyjmie zapis z kroku 1, napisz mi — włączę komendy za Ciebie. Tokenu bota nie wklejaj tutaj.
                 </p>
                 <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                   {DISCORD_SLASH_COMMANDS.map((cmd) => (
-                    <div
-                      key={cmd.name}
-                      className="rounded-xl border border-overlay/[0.07] bg-overlay/[0.025] px-3 py-2"
-                    >
-                      <code className="font-mono-tabular text-[12px] font-bold text-emerald-400">
-                        {cmd.usage}
-                      </code>
-                      <p className="mt-0.5 text-[12px] leading-snug text-[var(--text-secondary)]">
-                        {cmd.description}
-                      </p>
+                    <div key={cmd.name} className="rounded-xl border border-overlay/[0.07] bg-overlay/[0.025] px-3 py-2">
+                      <code className="font-mono-tabular text-[12px] font-bold text-emerald-400">{cmd.usage}</code>
+                      <p className="mt-0.5 text-[12px] leading-snug text-[var(--text-secondary)]">{cmd.description}</p>
                     </div>
                   ))}
                 </div>
