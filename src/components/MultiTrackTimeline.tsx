@@ -45,6 +45,7 @@ import { copyScrollTop, laneBox, TIMELINE_LANE_PX } from '../lib/timelineLanes';
 import {
   computeResponsiveTimelineZoom,
   computeWheelHorizontalDelta,
+  shouldAutoFollowPlayhead,
 } from '../lib/timelineScroll';
 import {
   clampMenuPosition,
@@ -62,6 +63,7 @@ interface MultiTrackTimelineProps {
   project: DubbingProject;
   totalDurationSec: number;
   playheadSec: number;
+  isPlaying?: boolean;
   selectedCueId: string | null;
   selectedCueIds?: string[];
   selectedSfxId: string | null;
@@ -142,6 +144,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
   project,
   totalDurationSec,
   playheadSec,
+  isPlaying = false,
   selectedCueId,
   selectedCueIds = [],
   selectedSfxId,
@@ -205,6 +208,8 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
   const autoFitLockedRef = useRef(false);
   const [snapEnabled, setSnapEnabled] = useState(true);
   const [autoFollow, setAutoFollow] = useState(true);
+  const followScrollingRef = useRef(false);
+  const stopFollow = () => setAutoFollow((on) => (on ? false : on));
   const [showExtraLanes, setShowExtraLanes] = useState(false);
   const [moreToolsOpen, setMoreToolsOpen] = useState(false);
   const moreToolsRef = useRef<HTMLDivElement>(null);
@@ -306,13 +311,17 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
         setScrollWindow({ left: el.scrollLeft, width: el.clientWidth || 1200 });
       });
     };
+    const onScroll = () => {
+      if (!followScrollingRef.current) stopFollow();
+      sync();
+    };
     sync();
-    el.addEventListener('scroll', sync, { passive: true });
+    el.addEventListener('scroll', onScroll, { passive: true });
     const ro = new ResizeObserver(sync);
     ro.observe(el);
     return () => {
       cancelAnimationFrame(raf);
-      el.removeEventListener('scroll', sync);
+      el.removeEventListener('scroll', onScroll);
       ro.disconnect();
     };
   }, [totalDurationSec, pxPerSec]);
@@ -399,6 +408,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
 
   const handleRulerPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
+    stopFollow();
     scrubActiveRef.current = true;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     onScrub(snapTime(timeFromClientX(e.clientX), false));
@@ -417,6 +427,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
   const handleEmptyLanePointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     if (e.target !== e.currentTarget) return;
+    stopFollow();
     const container = lanesContainerRef.current;
     if (!container || !onBatchSelectCues) {
       onScrub(snapTime(timeFromClientX(e.clientX), snapEnabled, 0.08, snapTargets));
@@ -650,6 +661,7 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
       const horizDelta = computeWheelHorizontalDelta(e.deltaX, e.deltaY, e.deltaMode, el.clientWidth);
       if (horizDelta !== 0) {
         e.preventDefault();
+        stopFollow();
         el.scrollLeft = Math.max(0, Math.min(maxScrollX, el.scrollLeft + horizDelta));
       }
     };
@@ -683,14 +695,24 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
     // Handled via non-passive native listener on scrollRef so horizontal panning always wins cleanly.
   };
 
-  // Keep playhead visible when autoFollow is active
-  if (autoFollow && scrollRef.current) {
-    const px = playheadSec * pxPerSec;
+  // Follow the playhead only while audio is rolling. Dragging the timeline turns it off.
+  useEffect(() => {
+    if (isPlaying) setAutoFollow(true);
+  }, [isPlaying]);
+
+  useEffect(() => {
+    if (!shouldAutoFollowPlayhead(autoFollow, isPlaying, scrubActiveRef.current)) return;
     const el = scrollRef.current;
+    if (!el) return;
+    const px = playheadSec * pxPerSec;
     if (px > el.scrollLeft + el.clientWidth - 40 || px < el.scrollLeft) {
+      followScrollingRef.current = true;
       el.scrollLeft = Math.max(0, px - el.clientWidth * 0.25);
+      requestAnimationFrame(() => {
+        followScrollingRef.current = false;
+      });
     }
-  }
+  }, [autoFollow, isPlaying, playheadSec, pxPerSec]);
 
   const visibleCharacters = useMemo(
     () => (roleFilter === 'all' ? project.characters : project.characters.filter((c) => c.id === roleFilter)),
@@ -899,13 +921,14 @@ const MultiTrackTimelineInner: React.FC<MultiTrackTimelineProps> = ({
                   </button>
                   <button
                     onClick={() => setAutoFollow((v) => !v)}
+                    title="Przy odtwarzaniu trzyma kursor w kadrze. Przesunięcie osi samo to wyłącza."
                     className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[12px] font-medium ${
                       autoFollow
                         ? 'border-[var(--accent)]/50 bg-[var(--accent)]/20 text-[var(--text-primary)]'
                         : 'border-overlay/[0.08] bg-overlay/[0.03] text-[var(--text-secondary)]'
                     }`}
                   >
-                    <Crosshair className="h-3.5 w-3.5" /> Śledź
+                    <Crosshair className="h-3.5 w-3.5" /> Śledź kursor
                   </button>
                 </div>
 
