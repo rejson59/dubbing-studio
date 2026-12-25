@@ -37,7 +37,6 @@ export function useAppUpdatePrompt() {
   useEffect(() => {
     const cleanup = new AbortController();
     const { signal } = cleanup;
-    let interval: number | undefined;
     let swInterval: number | undefined;
 
     const announce = (remoteId?: string) => {
@@ -54,7 +53,7 @@ export function useAppUpdatePrompt() {
     };
 
     void checkFile();
-    interval = window.setInterval(() => void checkFile(), UPDATE_CHECK_MS);
+    const interval = window.setInterval(() => void checkFile(), UPDATE_CHECK_MS);
 
     const onVisible = () => {
       if (document.visibilityState === 'visible') void checkFile();
