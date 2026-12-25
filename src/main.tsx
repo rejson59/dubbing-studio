@@ -1,5 +1,6 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import ReactDOM from 'react-dom/client';
+import { AppUpdateBanner } from './components/AppUpdateBanner';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import {
   resolveStudioView,
@@ -76,6 +77,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ErrorBoundary>
       <RootRouter />
+      <AppUpdateBanner />
     </ErrorBoundary>
   </React.StrictMode>
 );

@@ -22,7 +22,7 @@ import { usePlayback } from './hooks/usePlayback';
 import { useBackgroundTrack } from './hooks/useBackgroundTrack';
 import { useRecording } from './hooks/useRecording';
 import { useToasts } from './hooks/useToasts';
-import { useAppUpdatePrompt } from './hooks/useAppUpdatePrompt';
+
 import { buildCloudAvatarMap, inferCharacterKey } from './lib/avatarStore';
 import { buildProjectDiscordSummary } from './lib/discordSummary';
 import { hasDraftTimes, timeTrailer } from './lib/trailerScript';
@@ -192,7 +192,6 @@ export default function App() {
     setProjectState(next);
   }, []);
   const { toasts, notify, dismissToast, dismissAll } = useToasts();
-  const { updateAvailable, applyUpdate, dismiss: dismissUpdate } = useAppUpdatePrompt();
   const {
     canUndo,
     canRedo,
@@ -3777,27 +3776,6 @@ export default function App() {
             }}
           />
         </Suspense>
-      )}
-
-      {updateAvailable && (
-        <div className="fixed bottom-4 left-4 z-50 flex items-center gap-3 rounded-2xl border border-emerald-400/45 bg-[var(--bg-elevated)]/95 px-4 py-2.5 text-xs text-[var(--text-secondary)] shadow-2xl backdrop-blur">
-          <span>Dostępna nowa wersja <strong>Haraka Studio</strong></span>
-          <button
-            type="button"
-            onClick={applyUpdate}
-            className="rounded-lg bg-emerald-500 px-2.5 py-1 font-bold text-[#081611] hover:brightness-105"
-          >
-            Odśwież
-          </button>
-          <button
-            type="button"
-            onClick={dismissUpdate}
-            className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-            aria-label="Zamknij"
-          >
-            ×
-          </button>
-        </div>
       )}
 
       <ToastBar toasts={toasts} onDismiss={dismissToast} onDismissAll={dismissAll} />

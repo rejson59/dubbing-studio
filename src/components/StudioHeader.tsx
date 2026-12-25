@@ -28,7 +28,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import type { CollabPeer, CollabSession, DubbingProject, StudioView } from '../types/dubbing';
-
+import { APP_BUILD_ID, formatAppBuildLabel } from '../lib/appBuild';
 import type { RoomSyncStatus } from '../lib/roomSyncQueue';
 
 /** One short label for both the local save and the room save; the more urgent state wins. */
@@ -425,6 +425,12 @@ export const StudioRail: React.FC<StudioShellProps> = ({
             </div>
           )}
         </div>
+        <span
+          className="font-mono-tabular max-w-full px-0.5 text-center text-[10px] leading-tight text-[var(--text-muted)]"
+          title={`Wersja tej kopii: ${APP_BUILD_ID}`}
+        >
+          {formatAppBuildLabel(APP_BUILD_ID)}
+        </span>
       </div>
     </aside>
   );

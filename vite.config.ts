@@ -4,25 +4,34 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
+const BUILD_ID = Date.now().toString(36);
+
 /** Without a new cache name per build, the browser never notices a deploy. */
-function stampServiceWorker(): Plugin {
+function stampBuildArtifacts(): Plugin {
   let outDir = 'dist';
   return {
-    name: 'haraka-stamp-service-worker',
+    name: 'haraka-stamp-build-artifacts',
     apply: 'build',
     configResolved(config) {
       outDir = resolve(config.root, config.build.outDir);
     },
     closeBundle() {
       const file = resolve(outDir, 'sw.js');
-      writeFileSync(file, readFileSync(file, 'utf8').replaceAll('__BUILD_ID__', Date.now().toString(36)));
+      writeFileSync(file, readFileSync(file, 'utf8').replaceAll('__BUILD_ID__', BUILD_ID));
+      writeFileSync(
+        resolve(outDir, 'version.json'),
+        `${JSON.stringify({ id: BUILD_ID, builtAt: new Date().toISOString() })}\n`
+      );
     },
   };
 }
 
 export default defineConfig({
   base: './',
-  plugins: [react(), tailwindcss(), stampServiceWorker()],
+  define: {
+    __HARAKA_BUILD_ID__: JSON.stringify(BUILD_ID),
+  },
+  plugins: [react(), tailwindcss(), stampBuildArtifacts()],
   server: {
     host: '0.0.0.0',
     port: 5173,
