@@ -14,6 +14,7 @@ self.addEventListener('message', (event) => {
 });
 
 self.addEventListener('install', (event) => {
+  self.skipWaiting();
   event.waitUntil(
     caches
       .open(CACHE_NAME)
@@ -38,19 +39,12 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   // Only cache same-origin app assets; never intercept Supabase, HuggingFace or CDN models.
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.endsWith('/sw.js') || url.pathname.endsWith('/version.json')) return;
 
-  // Network-first for HTML navigations so users always get fresh deploys quickly.
-  if (req.mode === 'navigate' || url.pathname.endsWith('.html')) {
+  // Network-only for the page itself so a refresh is a new deploy, not the cached shell.
+  if (req.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname === '/' || url.pathname === '/studio') {
     event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => caches.match(req).then((r) => r || caches.match('./index.html')))
+      fetch(req, { cache: 'no-store' }).catch(() => caches.match(req).then((r) => r || caches.match('./index.html')))
     );
     return;
   }

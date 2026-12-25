@@ -202,7 +202,7 @@ export const StudioRail: React.FC<StudioShellProps> = ({
       {/* Bottom: build id, search, theme, tools */}
       <div className="flex w-full shrink-0 flex-col items-center gap-1.5 px-1.5">
         <span
-          className="font-mono-tabular w-full truncate px-0.5 text-center text-[11px] font-semibold tracking-wide text-[var(--text-secondary)]"
+          className="font-mono-tabular w-full truncate rounded-lg bg-[var(--bg-subtle)] px-1 py-1 text-center text-[11px] font-bold tracking-wide text-[var(--accent-text)]"
           title={`Wersja tej kopii: ${APP_BUILD_ID}`}
           aria-label={`Wersja ${formatAppBuildLabel(APP_BUILD_ID)}`}
         >
@@ -521,6 +521,12 @@ export const StudioTopBar: React.FC<StudioShellProps> = ({
             {recorded}/{total}
           </span>
         </div>
+        <span
+          className="font-mono-tabular hidden rounded-full bg-[var(--bg-subtle)] px-2 py-1 text-[11px] font-bold tracking-wide text-[var(--accent-text)] sm:inline"
+          title={`Wersja tej kopii: ${APP_BUILD_ID}`}
+        >
+          {formatAppBuildLabel(APP_BUILD_ID)}
+        </span>
       </div>
 
       {/* Right: Mobile theme toggle, Room icon, Primary Indigo Export icon */}
