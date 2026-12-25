@@ -24,7 +24,7 @@ const LazyStudioApp = React.lazy(() => import('./App'));
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     const swUrl = `${import.meta.env.BASE_URL}sw.js`;
-    navigator.serviceWorker.register(swUrl).catch(() => {
+    navigator.serviceWorker.register(swUrl, { updateViaCache: 'none' }).catch(() => {
       /* Service worker registration is optional */
     });
   });
