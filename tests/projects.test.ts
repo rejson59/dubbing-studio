@@ -4,6 +4,7 @@ import { mergeIncomingCloudProject, serializeProjectForCloud, type RoomProjectSu
 import { createBlankProject } from '../src/lib/demoProject.ts';
 import { createMeetProject, isVideoFile, matchMeetClip, titleFromFileName } from '../src/lib/meetClips.ts';
 import { buildProjectRows } from '../src/lib/projectList.ts';
+import { picturesForEpisode } from '../src/lib/seriesCatalog.ts';
 import { projectPictures } from '../src/lib/projectPicture.ts';
 import { RoomSyncQueue } from '../src/lib/roomSyncQueue.ts';
 
@@ -104,6 +105,13 @@ describe('project pictures', () => {
     assert.equal(cloud.video.poster, 'data:a-lot-of-detail');
     assert.deepEqual(projectPictures(cloud.video), ['data:a-lot-of-detail']);
     assert.equal(projectPictures({ ...cloud.video, youtubeId: 'dQw4w9WgXcQ' }).length, 4);
+    const cavTrailer = picturesForEpisode('calling-all-villains', 'TRAILER', { thumbnails: ['data:explosion-frame'] });
+    assert.match(cavTrailer[0]!, /OfficialTrailer/);
+    assert.equal(cavTrailer.at(-1), 'data:explosion-frame');
+    const govPilot = picturesForEpisode('gameoverse', 'S01E01', { thumbnails: ['data:end-credits'] });
+    assert.match(govPilot[0]!, /Gameoverse_Pilot_thumbnail_with_Logo/);
+    const govTrailer = picturesForEpisode('gameoverse', 'TRAILER', { youtubeId: 'V2Gx9icNQiA', thumbnails: ['data:dino'] });
+    assert.match(govTrailer[0]!, /TeaserThumbnail/);
     // Someone without frames does not wipe the picture out.
     assert.equal(serializeProjectForCloud(cloud).video.poster, 'data:a-lot-of-detail');
     assert.equal(mergeIncomingCloudProject({ ...p, video: { videoId: 'vid-1' } }, cloud).video.poster, 'data:a-lot-of-detail');

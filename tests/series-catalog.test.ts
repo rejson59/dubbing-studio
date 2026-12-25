@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   createBlankSeriesTemplateProject,
   createEpisodeTemplateProject,
+  findCatalogEpisode,
   makeEpisodeMetaKey,
   mergeSeriesCatalogs,
   SERIES_CATALOG,
@@ -16,6 +17,12 @@ describe('SERIES_CATALOG & empty episode templates', () => {
     const paws = SERIES_CATALOG[0];
     assert.equal(paws.seasons.find((s) => s.seasonNumber === 0)?.episodes.length, 2);
     assert.equal(paws.seasons.find((s) => s.seasonNumber === 1)?.episodes.length, 2);
+
+    const cavTrailer = findCatalogEpisode('calling-all-villains', 'TRAILER');
+    const govPilot = findCatalogEpisode('gameoverse', 'S01E01');
+    assert.match(cavTrailer?.posterUrl ?? '', /OfficialTrailer/);
+    assert.match(govPilot?.posterUrl ?? '', /Gameoverse_Pilot_thumbnail_with_Logo/);
+    assert.equal(findCatalogEpisode('calling-all-villains', 'NOPE'), undefined);
 
     for (const series of SERIES_CATALOG) {
       const seenCodes = new Set<string>();
