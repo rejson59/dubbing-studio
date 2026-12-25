@@ -34,6 +34,7 @@ import { countCharacterTakes } from '../lib/takes';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { BoothMobile } from './BoothMobile';
 import { CueCommentsSection } from './CueCommentsSection';
+import { StudioSelect } from './StudioSelect';
 import { buildYouTubeEmbedUrl, sendYouTubeCommand } from '../lib/youtube';
 
 interface BoothViewProps {
@@ -552,32 +553,36 @@ export const BoothView: React.FC<BoothViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <select
+            <StudioSelect
+              aria-label="Rola"
               value={roleFilter}
-              onChange={(e) => setRoleFilter(e.target.value)}
-              className="rounded-xl border border-overlay/[0.075] bg-[var(--bg-elevated)] px-3 py-1.5 font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
-            >
-              <option value="all">Wszystkie role ({project.cues.length})</option>
-              {project.characters.map((ch) => (
-                <option key={ch.id} value={ch.id}>
-                  {ch.avatarEmoji} {ch.name} ({project.cues.filter((c) => c.characterId === ch.id).length})
-                </option>
-              ))}
-            </select>
+              onChange={setRoleFilter}
+              options={[
+                { value: 'all', label: 'Wszystkie role', hint: String(project.cues.length) },
+                ...project.characters.map((ch) => ({
+                  value: ch.id,
+                  label: ch.name,
+                  emoji: ch.avatarEmoji,
+                  swatch: ch.color,
+                  hint: String(project.cues.filter((c) => c.characterId === ch.id).length),
+                })),
+              ]}
+            />
 
-            <select
+            <StudioSelect
+              aria-label="Status kwestii"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-              className="rounded-xl border border-overlay/[0.075] bg-[var(--bg-elevated)] px-3 py-1.5 text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
-            >
-              <option value="all">Wszystkie statusy</option>
-              <option value="pending">Do nagrania i poprawki</option>
-              <option value="todo">Do nagrania</option>
-              <option value="retake">Do poprawki</option>
-              <option value="review">Do sprawdzenia</option>
-              <option value="approved">Zatwierdzone</option>
-              <option value="comments">Z uwagami</option>
-            </select>
+              onChange={(v) => setStatusFilter(v as typeof statusFilter)}
+              options={[
+                { value: 'all', label: 'Wszystkie statusy' },
+                { value: 'pending', label: 'Do nagrania i poprawki' },
+                { value: 'todo', label: 'Do nagrania' },
+                { value: 'retake', label: 'Do poprawki' },
+                { value: 'review', label: 'Do sprawdzenia' },
+                { value: 'approved', label: 'Zatwierdzone' },
+                { value: 'comments', label: 'Z uwagami' },
+              ]}
+            />
 
             {onToggleAdrCountIn && (
               <button

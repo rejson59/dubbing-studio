@@ -17,6 +17,7 @@ import {
 import type { DubCue, DubbingProject } from '../types/dubbing';
 import { parseTranscriptAuto, rescaleCues, type TranscriptCue } from '../lib/transcript';
 import { downloadRolePack } from '../lib/rolePack';
+import { StudioSelect } from './StudioSelect';
 import {
   computeScriptStats,
   exportToCsv,
@@ -222,45 +223,52 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
             />
           </div>
 
-          <select
+          <StudioSelect
+            aria-label="Postać"
+            size="sm"
             value={charFilter}
-            onChange={(e) => setCharFilter(e.target.value)}
-            className="rounded-lg border border-overlay/[0.08] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
-          >
-            <option value="all">Wszystkie postacie</option>
-            {project.characters.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.avatarEmoji} {c.name}
-              </option>
-            ))}
-          </select>
+            onChange={setCharFilter}
+            options={[
+              { value: 'all', label: 'Wszystkie postacie' },
+              ...project.characters.map((c) => ({
+                value: c.id,
+                label: c.name,
+                emoji: c.avatarEmoji,
+                swatch: c.color,
+              })),
+            ]}
+          />
 
-          <select
+          <StudioSelect
+            aria-label="Status kwestii"
+            size="sm"
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-            className="rounded-lg border border-overlay/[0.07] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
-          >
-            <option value="all">Wszystkie ({project.cues.length})</option>
-            <option value="unrecorded">Bez nagrania</option>
-            <option value="recorded">Nagrane</option>
-            <option value="starred">Z gwiazdką ★</option>
-            <option value="review">Do sprawdzenia</option>
-            <option value="retake">Do poprawki</option>
-            <option value="approved">Zatwierdzone</option>
-            <option value="comments">Z uwagami</option>
-            <option value="locked">Zablokowane</option>
-          </select>
+            onChange={(v) => setStatusFilter(v as typeof statusFilter)}
+            options={[
+              { value: 'all', label: 'Wszystkie', hint: String(project.cues.length) },
+              { value: 'unrecorded', label: 'Bez nagrania' },
+              { value: 'recorded', label: 'Nagrane' },
+              { value: 'starred', label: 'Z gwiazdką' },
+              { value: 'review', label: 'Do sprawdzenia' },
+              { value: 'retake', label: 'Do poprawki' },
+              { value: 'approved', label: 'Zatwierdzone' },
+              { value: 'comments', label: 'Z uwagami' },
+              { value: 'locked', label: 'Zablokowane' },
+            ]}
+          />
 
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-            className="rounded-lg border border-overlay/[0.07] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
+          <StudioSelect
+            aria-label="Sortowanie listy kwestii"
             title="Sortowanie listy kwestii"
-          >
-            <option value="time">Sortuj: Czas</option>
-            <option value="character">Sortuj: Postać</option>
-            <option value="cps-desc">Sortuj: CPS ↓ (najszybsze)</option>
-          </select>
+            size="sm"
+            value={sortBy}
+            onChange={(v) => setSortBy(v as typeof sortBy)}
+            options={[
+              { value: 'time', label: 'Sortuj: czas' },
+              { value: 'character', label: 'Sortuj: postać' },
+              { value: 'cps-desc', label: 'Sortuj: CPS ↓' },
+            ]}
+          />
 
           {hasActiveFilter && (
             <button
@@ -286,17 +294,19 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
             Drugi język
           </label>
           {showAlt && (
-            <select
+            <StudioSelect
+              aria-label="Drugi język"
+              size="sm"
               value={project.altLanguageCode}
-              onChange={(e) => onUpdateProject({ altLanguageCode: e.target.value })}
-              className="rounded-lg border border-overlay/[0.08] bg-[var(--bg-panel)] px-2 py-1.5 text-xs text-[var(--accent-text)]"
-            >
-              <option value="en">EN</option>
-              <option value="de">DE</option>
-              <option value="uk">UK</option>
-              <option value="cs">CS</option>
-              <option value="es">ES</option>
-            </select>
+              onChange={(v) => onUpdateProject({ altLanguageCode: v })}
+              options={[
+                { value: 'en', label: 'EN' },
+                { value: 'de', label: 'DE' },
+                { value: 'uk', label: 'UK' },
+                { value: 'cs', label: 'CS' },
+                { value: 'es', label: 'ES' },
+              ]}
+            />
           )}
         </div>
 
@@ -544,14 +554,16 @@ export const ScriptView: React.FC<ScriptViewProps> = ({
                   Rozpoznano: <strong className="text-[var(--text-primary)]">{parsedPreview.format.toUpperCase()}</strong> ·{' '}
                   {withCountPl(parsedPreview.cues.length, PLURAL.kwestia)}
                 </span>
-                <select
+                <StudioSelect
+                  aria-label="Tryb importu scenariusza"
+                  size="sm"
                   value={importMode}
-                  onChange={(e) => setImportMode(e.target.value as 'replace' | 'append')}
-                  className="rounded-lg border border-overlay/[0.08] bg-[var(--bg-panel)] px-2 py-1 text-[var(--text-primary)]"
-                >
-                  <option value="replace">Zastąp obecny scenariusz</option>
-                  <option value="append">Dopisz na końcu osi czasu</option>
-                </select>
+                  onChange={(v) => setImportMode(v as 'replace' | 'append')}
+                  options={[
+                    { value: 'replace', label: 'Zastąp obecny scenariusz' },
+                    { value: 'append', label: 'Dopisz na końcu osi czasu' },
+                  ]}
+                />
                 {project.video.durationSec ? (
                   <label className="flex cursor-pointer items-center gap-1.5 text-[var(--text-secondary)]">
                     <input

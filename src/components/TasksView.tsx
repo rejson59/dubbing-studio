@@ -3,6 +3,7 @@ import { CalendarClock, Check, History, Mic, Play, RotateCcw, Volume2 } from 'lu
 import type { CueReviewStatus, DubCharacter, DubCue, DubbingProject } from '../types/dubbing';
 import { countByStatus, CUE_STATUS_META, daysUntil, getCueStatus, isSamePerson } from '../lib/cueStatus';
 import { formatClock, uid } from '../lib/timecode';
+import { StudioSelect } from './StudioSelect';
 
 interface TasksViewProps {
   project: DubbingProject;
@@ -229,14 +230,20 @@ const ReviewQueue: React.FC<TasksViewProps> = ({ project, nickname, selectedCueI
         <p className="text-sm text-[var(--text-secondary)]">
           Czekają na decyzję: <strong className="text-[var(--text-primary)]">{queue.length}</strong>
         </p>
-        <select aria-label="Pokaż rolę" value={charId} onChange={(e) => setCharId(e.target.value)} className="h-10 rounded-xl border border-overlay/15 bg-[var(--bg-elevated)] px-3 text-sm text-[var(--text-primary)]">
-          <option value="all">Wszystkie role</option>
-          {project.characters.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
+        <StudioSelect
+          aria-label="Pokaż rolę"
+          value={charId}
+          onChange={setCharId}
+          options={[
+            { value: 'all', label: 'Wszystkie role' },
+            ...project.characters.map((c) => ({
+              value: c.id,
+              label: c.name,
+              emoji: c.avatarEmoji,
+              swatch: c.color,
+            })),
+          ]}
+        />
       </div>
 
       {!cue ? (
