@@ -13,6 +13,7 @@ import { wakeFilm } from '../lib/film';
 import { PREVIEW_QUALITY_CONFIGS, type ResolvedPreviewQuality } from '../lib/previewQuality';
 import { calcProjectTotalDuration, clamp, getCueEffectiveDuration, withTake } from '../lib/timecode';
 import { computeAudioMixSignature, hasWebAudioContent } from '../lib/timelineActions';
+import type { ArmedPreview } from '../lib/syncPreview';
 
 type Notify = (text: string, tone?: 'ok' | 'warn' | 'info') => void;
 
@@ -126,12 +127,20 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
   const stopPreview = useCallback(() => {
     // Sound that is still being prepared must not start later, e.g. in the middle of a recording.
     previewTokenRef.current += 1;
+    const src = previewSourceRef.current;
+    previewSourceRef.current = null;
+    if (!src) return;
+    src.onended = null;
     try {
-      previewSourceRef.current?.stop();
+      src.stop();
     } catch {
       /* ignore */
     }
-    previewSourceRef.current = null;
+    try {
+      src.disconnect();
+    } catch {
+      /* ignore */
+    }
   }, []);
 
   // While recording, the picture runs in silence so the actor can follow the lips.
@@ -176,33 +185,73 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
   );
   useEffect(() => () => cancelAnimationFrame(rollRef.current), []);
 
-  const handlePlayOriginalWindow = useCallback(
-    async (startSec: number, endSec: number) => {
+  const armBuffer = useCallback(
+    (token: number, ctx: AudioContext, buf: AudioBuffer, offsetSec: number, durationSec: number): ArmedPreview => ({
+      duration: durationSec,
+      start: () => {
+        if (token !== previewTokenRef.current) return false;
+        const prev = previewSourceRef.current;
+        previewSourceRef.current = null;
+        if (prev) {
+          prev.onended = null;
+          try {
+            prev.stop();
+          } catch {
+            /* ignore */
+          }
+          try {
+            prev.disconnect();
+          } catch {
+            /* ignore */
+          }
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ctx.destination);
+        previewSourceRef.current = src;
+        src.onended = () => {
+          if (previewSourceRef.current === src) previewSourceRef.current = null;
+        };
+        src.start(0, offsetSec, durationSec);
+        return true;
+      },
+    }),
+    []
+  );
+
+  /** Decode the original line, but do not start it — the booth starts picture and sound in one beat. */
+  const prepareOriginalWindow = useCallback(
+    async (startSec: number, endSec: number): Promise<ArmedPreview | null> => {
       const origId = projectRef.current.originalAudio.audioId ?? projectRef.current.video.videoId;
       if (!origId) {
         notify('Brak wgranej ścieżki oryginału — wskaż plik wideo lub audio, aby go odsłuchać.', 'info');
-        return;
+        return null;
       }
       stopPreview();
       const token = previewTokenRef.current;
       try {
         const blob = await loadMediaBlob(origId);
-        if (!blob) return;
+        if (!blob || token !== previewTokenRef.current) return null;
         const ctx = getAudioContext();
         if (ctx.state === 'suspended') await ctx.resume();
         const buf = await decodeMediaCached(origId, blob);
-        if (token !== previewTokenRef.current) return;
-        const src = ctx.createBufferSource();
-        src.buffer = buf;
-        src.connect(ctx.destination);
-        previewSourceRef.current = src;
-        const dur = Math.max(0.4, endSec - startSec);
-        src.start(0, clamp(startSec, 0, Math.max(0, buf.duration - 0.1)), dur);
+        if (token !== previewTokenRef.current) return null;
+        const offset = clamp(startSec, 0, Math.max(0, buf.duration - 0.1));
+        return armBuffer(token, ctx, buf, offset, Math.max(0.4, endSec - startSec));
       } catch (e) {
         notify(e instanceof Error ? e.message : 'Nie udało się odtworzyć oryginału.', 'warn');
+        return null;
       }
     },
-    [stopPreview, notify, projectRef]
+    [stopPreview, notify, projectRef, armBuffer]
+  );
+
+  const handlePlayOriginalWindow = useCallback(
+    async (startSec: number, endSec: number) => {
+      const armed = await prepareOriginalWindow(startSec, endSec);
+      armed?.start();
+    },
+    [prepareOriginalWindow]
   );
 
   const totalDurationSec = useMemo(() => calcProjectTotalDuration(project), [project]);
@@ -481,15 +530,14 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
     [isPlaying, startPlaybackFrom, totalDurationSec]
   );
 
-  // Preview single cue. Gives back its length at the moment the sound starts, or 0.
-  const previewCue = useCallback(
-    async (cueId: string, takeId?: string): Promise<number> => {
+  /** Decode a take, but do not start it — the booth starts picture and voice in one beat. */
+  const prepareCuePreview = useCallback(
+    async (cueId: string, takeId?: string): Promise<ArmedPreview | null> => {
       const proj = projectRef.current;
       const found = proj.cues.find((c) => c.id === cueId);
-      if (!found) return 0;
+      if (!found) return null;
       // Listening to another take must not change which take is active in the mix.
-      const cue =
-        takeId && takeId !== found.activeTakeId ? withTake(found, takeId) : found;
+      const cue = takeId && takeId !== found.activeTakeId ? withTake(found, takeId) : found;
       const ch = proj.characters.find((x) => x.id === cue.characterId);
       stopPreview();
       const token = previewTokenRef.current;
@@ -498,23 +546,28 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
         if (ctx.state === 'suspended') await ctx.resume();
         const origRms = await origLineRms(proj.originalAudio.audioId ?? proj.video.videoId, cue.startSec, cue.durationSec);
         const buf = await resolveCueAudio(cue, ch, proj.demoAudioEnabled, ctx.sampleRate, origRms);
-        if (token !== previewTokenRef.current) return 0;
+        if (token !== previewTokenRef.current) return null;
         if (!buf) {
           notify('Ta kwestia nie ma jeszcze nagrania (włącz podgląd demo lub nagraj mikrofonem).', 'info');
-          return 0;
+          return null;
         }
-        const src = ctx.createBufferSource();
-        src.buffer = buf;
-        src.connect(ctx.destination);
-        previewSourceRef.current = src;
-        src.start();
-        return buf.duration;
+        return armBuffer(token, ctx, buf, 0, buf.duration);
       } catch (e) {
         notify(e instanceof Error ? e.message : 'Błąd odsłuchu kwestii.', 'warn');
-        return 0;
+        return null;
       }
     },
-    [stopPreview, notify, projectRef]
+    [stopPreview, notify, projectRef, armBuffer]
+  );
+
+  // Preview single cue. Gives back its length at the moment the sound starts, or 0.
+  const previewCue = useCallback(
+    async (cueId: string, takeId?: string): Promise<number> => {
+      const armed = await prepareCuePreview(cueId, takeId);
+      if (!armed?.start()) return 0;
+      return armed.duration;
+    },
+    [prepareCuePreview]
   );
 
 
@@ -541,8 +594,10 @@ export function usePlayback({ project, projectRef, selectedCueId, notify }: Opti
     togglePlay,
     handleScrub,
     previewCue,
+    prepareCuePreview,
     stopPreview,
     handlePlayOriginalWindow,
+    prepareOriginalWindow,
     isRolling,
     rollPicture,
     stopRolling,

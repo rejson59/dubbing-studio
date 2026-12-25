@@ -27,6 +27,7 @@ import type {
 } from '../types/dubbing';
 import { nudgeCueEnd, setCueEndAt, setCueStartAt, slideCue } from '../lib/cueTiming';
 import { wakeFilm } from '../lib/film';
+import { canStartLocked, waitForSeek, type ArmedPreview } from '../lib/syncPreview';
 import { formatClock, getCueEffectiveDuration } from '../lib/timecode';
 import { downloadRolePack, EMOTION_LABELS_PL } from '../lib/rolePack';
 import { calcRemainingBoothTime } from '../lib/studioGuide';
@@ -55,10 +56,9 @@ interface BoothViewProps {
   adrCountdown?: number | null;
   onSelectCue: (cueId: string) => void;
   onToggleRecord: (cueId: string) => void;
-  /** Plays the active take; gives back its length when the sound starts, or 0. */
-  onPreviewCue: (cueId: string) => Promise<number>;
+  onPrepareCuePreview: (cueId: string) => Promise<ArmedPreview | null>;
   onStopPreview: () => void;
-  onPlayOriginalWindow: (startSec: number, endSec: number) => void;
+  onPrepareOriginalWindow: (startSec: number, endSec: number) => Promise<ArmedPreview | null>;
   onUpdateCue: (cueId: string, patch: Partial<DubCue>) => void;
   onSelectTake: (cueId: string, takeId: string) => void;
   onDeleteTake: (cueId: string, takeId: string) => void;
@@ -92,9 +92,9 @@ export const BoothView: React.FC<BoothViewProps> = ({
   adrCountdown = null,
   onSelectCue,
   onToggleRecord,
-  onPreviewCue,
+  onPrepareCuePreview,
   onStopPreview,
-  onPlayOriginalWindow,
+  onPrepareOriginalWindow,
   onUpdateCue,
   onSelectTake,
   onDeleteTake,
@@ -332,66 +332,82 @@ export const BoothView: React.FC<BoothViewProps> = ({
     }
   };
 
-  const handlePlayOrig = () => {
-    if (!activeCue || isRecording || isRolling || adrCountdown) return;
-    pictureUseRef.current += 1;
-    onStopPreview();
-    // Same Web Audio path as the take, so the two loudnesses can be compared.
-    onPlayOriginalWindow(activeCue.startSec, activeCue.startSec + activeCue.durationSec);
-    if (videoRef.current && videoUrl) {
-      const v = videoRef.current;
+  const stopPicture = () => {
+    window.clearTimeout(origTimerRef.current);
+    origTimerRef.current = undefined;
+    const v = videoRef.current;
+    if (v) {
       try {
-        v.muted = true;
-        v.currentTime = Math.max(0, activeCue.startSec);
-        void v.play();
-        const endMs = Math.max(600, activeCue.durationSec * 1000);
-        window.clearTimeout(origTimerRef.current);
-        origTimerRef.current = window.setTimeout(() => {
-          if (!v.paused) v.pause();
-        }, endMs);
+        v.pause();
       } catch {
-        /* picture is optional */
+        /* ignore */
       }
+    } else if (ytRef.current) {
+      sendYouTubeCommand(ytRef.current, 'pauseVideo');
     }
   };
 
-  /** The actor's own take together with the picture. The film is silent, so only the new voice is heard. */
-  const handlePlayTake = async () => {
+  const beginLockedPreview = async (armFn: () => Promise<ArmedPreview | null>) => {
     if (!activeCue || isRecording || isRolling || adrCountdown) return;
     const use = (pictureUseRef.current += 1);
+    const at = Math.max(0, activeCue.startSec);
     const v = videoUrl ? videoRef.current : null;
     const yt = ytRef.current;
-    const at = Math.max(0, activeCue.startSec);
-    window.clearTimeout(origTimerRef.current);
-    onStopPreview();
+    stopPicture();
     wakeFilm();
-    if (v && activeCue.takes.length > 0) {
-      v.pause();
+    if (v) {
       v.muted = true;
-      // The voice waits for the right frame, or the lips would be late.
-      const ready = new Promise<void>((resolve) => {
-        v.addEventListener('seeked', () => resolve(), { once: true });
-        window.setTimeout(resolve, 1200);
-      });
-      v.currentTime = at;
-      await ready;
-      if (use !== pictureUseRef.current) return;
+      try {
+        v.pause();
+      } catch {
+        /* ignore */
+      }
     }
-    const lengthSec = await onPreviewCue(activeCue.id);
-    if (lengthSec <= 0 || use !== pictureUseRef.current) return;
-    if (v) void v.play().catch(() => {});
-    else if (yt) {
+    const pictureP: Promise<boolean | 'none'> = v
+      ? waitForSeek(v, at)
+      : Promise.resolve(yt ? true : 'none');
+    const [sound, picture] = await Promise.all([armFn(), pictureP]);
+    // A newer click owns the booth now — do not kill its sound.
+    if (use !== pictureUseRef.current) return;
+    if (!canStartLocked(Boolean(sound), picture)) {
+      onStopPreview();
+      stopPicture();
+      return;
+    }
+    const started = sound!.start();
+    if (!started) {
+      stopPicture();
+      return;
+    }
+    if (v) {
+      void v.play().catch(() => {
+        if (use !== pictureUseRef.current) return;
+        onStopPreview();
+        stopPicture();
+      });
+    } else if (yt) {
       sendYouTubeCommand(yt, 'mute');
       sendYouTubeCommand(yt, 'seekTo', [at, true]);
       sendYouTubeCommand(yt, 'playVideo');
     }
     origTimerRef.current = window.setTimeout(() => {
-      if (v) v.pause();
-      else if (yt) {
-        sendYouTubeCommand(yt, 'pauseVideo');
-        if (!ytMuted) sendYouTubeCommand(yt, 'unMute');
-      }
-    }, lengthSec * 1000);
+      if (use !== pictureUseRef.current) return;
+      stopPicture();
+      onStopPreview();
+    }, sound!.duration * 1000);
+  };
+
+  const handlePlayOrig = () => {
+    if (!activeCue) return;
+    const cue = activeCue;
+    void beginLockedPreview(() => onPrepareOriginalWindow(cue.startSec, cue.startSec + cue.durationSec));
+  };
+
+  /** The actor's own take together with the picture. The film is silent, so only the new voice is heard. */
+  const handlePlayTake = async () => {
+    if (!activeCue) return;
+    const id = activeCue.id;
+    await beginLockedPreview(() => onPrepareCuePreview(id));
   };
 
   // Booth-specific quick shortcuts for fast actor & director workflow
