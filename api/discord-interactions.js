@@ -8,6 +8,8 @@
 import { Buffer } from 'node:buffer';
 import { createPublicKey, verify as nodeVerify } from 'node:crypto';
 
+import { waitUntil } from '@vercel/functions';
+
 import { VERIFY_CUSTOM_ID, assignVerifiedRole } from '../lib/discordGuild.js';
 
 export const runtime = 'nodejs';
@@ -102,7 +104,7 @@ function jsonResult(data, status = 200) {
   };
 }
 
-export async function handleDiscordRequest(method, rawBody, signature, timestamp) {
+export async function handleDiscordRequest(method, rawBody, signature, timestamp, background) {
   if (method === 'GET' || method === 'HEAD') {
     const keys = discordPublicKeys();
     return jsonResult({
@@ -144,7 +146,7 @@ export async function handleDiscordRequest(method, rawBody, signature, timestamp
 
   if (interaction?.type === 3 && interaction.data?.custom_id === VERIFY_CUSTOM_ID) {
     try {
-      const result = await assignVerifiedRole(interaction);
+      const result = await assignVerifiedRole(interaction, background);
       return jsonResult({
         type: 4,
         data: { content: result.content, flags: 64 },
@@ -205,7 +207,7 @@ async function dispatch(req, res) {
   const signature = header(req, 'X-Signature-Ed25519') || header(req, 'x-signature-ed25519');
   const timestamp = header(req, 'X-Signature-Timestamp') || header(req, 'x-signature-timestamp');
   const rawBody = method === 'POST' ? await readRawBody(req) : '';
-  const result = await handleDiscordRequest(method, rawBody, signature, timestamp);
+  const result = await handleDiscordRequest(method, rawBody, signature, timestamp, waitUntil);
   if (res && typeof res.end === 'function') {
     sendNode(res, result);
     return undefined;
