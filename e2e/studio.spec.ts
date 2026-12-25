@@ -529,6 +529,28 @@ test('the film runs in silence while recording and the take starts with the pict
   }
 });
 
+test('studio can listen to the dub or to the original film', async ({ page, context }) => {
+  const room = new FakeRoom(makeProject());
+  await room.connect(context, 'Ala');
+  await openRoom(page);
+  await nav(page, 'Projekty');
+  await page.getByLabel('Pliki wideo').setInputFiles({ name: 'Scena.mp4', mimeType: 'video/mp4', buffer: readFileSync(new URL('./speech.mp4', import.meta.url)) });
+  await nav(page, 'Studio');
+  const film = page.locator('video[data-picture]');
+  await expect(film).toHaveJSProperty('videoWidth', 160, { timeout: 15_000 });
+  const scene = () => [...room.projects.values()].find((r) => r.project.video.fileName === 'Scena.mp4')?.project;
+  await expect.poll(() => Boolean(scene()?.originalAudio.audioId), { timeout: 20_000 }).toBe(true);
+  await expect(film).toHaveJSProperty('muted', true);
+  await page.getByRole('button', { name: 'Odsłuch: oryginał' }).click();
+  await expect(film).toHaveJSProperty('muted', false);
+  await expect(page.getByText('Odsłuch oryginału').first()).toBeVisible();
+  expect(scene()?.originalAudio.muted).toBe(false);
+  await page.getByRole('button', { name: 'Odsłuch: dubbing' }).click();
+  await expect(film).toHaveJSProperty('muted', true);
+  await page.keyboard.press('o');
+  await expect(film).toHaveJSProperty('muted', false);
+});
+
 test('watching goes on when somebody adds a take: the original stays muted and the film is not reloaded', async ({ page, context }) => {
   test.slow();
   const room = new FakeRoom(makeProject());

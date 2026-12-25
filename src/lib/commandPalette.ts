@@ -42,6 +42,7 @@ export function searchCommands(commands: CommandDef[], query: string): CommandDe
 export const STUDIO_COMMANDS: CommandDef[] = [
   { id: 'playback.toggle', label: 'Odtwórz / pauza', group: 'Transport', keywords: ['play', 'pause', 'start'], shortcut: 'Spacja' },
   { id: 'playback.loop', label: 'Przełącz zapętlanie kwestii (ADR Loop)', group: 'Transport', keywords: ['loop', 'petla', 'adr'], shortcut: 'L' },
+  { id: 'playback.listenOriginal', label: 'Odsłuch: dubbing albo oryginał', group: 'Transport', keywords: ['oryginal', 'ab', 'porownaj', 'odsluch', 'film'], shortcut: 'O' },
   { id: 'record.toggle', label: 'Nagraj / zatrzymaj aktywną kwestię', group: 'Nagrywanie', keywords: ['mic', 'mikrofon', 'rec', 'dubel'], shortcut: 'R' },
   { id: 'record.teleprompter', label: 'Otwórz Teleprompter (nagranie ciągłe)', group: 'Nagrywanie', keywords: ['prompter', 'ciagle', 'tekst'], shortcut: 'T' },
   { id: 'record.scratchpad', label: 'Bank nagrań ogólnych (Scratchpad)', group: 'Nagrywanie', keywords: ['bank', 'dzikie', 'adlib', 'wild'], shortcut: 'B' },

@@ -2364,6 +2364,13 @@ export default function App() {
         case 'playback.loop':
           setLoopCue((v) => !v);
           break;
+        case 'playback.listenOriginal':
+          setAbOriginalMode((prev) => {
+            const next = !prev;
+            notify(next ? 'Odsłuch: oryginał filmu' : 'Odsłuch: dubbing', 'info');
+            return next;
+          });
+          break;
         case 'record.toggle':
           toggleRecordForCue();
           break;
@@ -2927,7 +2934,7 @@ export default function App() {
               onToggleAbOriginal={() => {
                 setAbOriginalMode((prev) => {
                   const next = !prev;
-                  notify(next ? 'A/B: Oryginał YT (dubbing wyciszony)' : 'A/B: Nasz dubbing (YT wyciszony)', 'info');
+                  notify(next ? 'Odsłuch: oryginał filmu' : 'Odsłuch: dubbing', 'info');
                   return next;
                 });
               }}
