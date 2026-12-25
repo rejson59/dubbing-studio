@@ -9,6 +9,7 @@ export interface ProjectRow {
   approved: number;
   total: number;
   updatedAt: number;
+  episodeCode?: string | null;
   /** Copy stored in this browser. */
   local?: DubbingProject;
   /** The crew has it too. */
@@ -32,6 +33,7 @@ export function buildProjectRows(local: DubbingProject[], room: RoomProjectSumma
       approved: p.cues.filter((c) => c.reviewStatus === 'approved').length,
       total: p.cues.length,
       updatedAt: p.updatedAt || p.createdAt || 0,
+      episodeCode: p.episodeCode,
       local: p,
       shared: false,
     });
@@ -51,6 +53,7 @@ export function buildProjectRows(local: DubbingProject[], room: RoomProjectSumma
       approved: r.progress_approved,
       total: r.progress_total,
       updatedAt: at,
+      episodeCode: r.episode_code ?? mine?.episodeCode,
       local: mine?.local,
       shared: true,
     });
