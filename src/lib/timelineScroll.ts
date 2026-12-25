@@ -35,3 +35,8 @@ export function computeResponsiveTimelineZoom(
   // Keep very long episodes legible while ensuring the whole timeline fits nicely on screen.
   return Number(Math.max(bounds.minPxPerSec, Math.min(bounds.maxPxPerSec, fit)).toFixed(2));
 }
+
+/** Follow the playhead only while the transport is rolling, never while the user is dragging the timeline. */
+export function shouldAutoFollowPlayhead(autoFollow: boolean, isPlaying: boolean, userScrubbing: boolean): boolean {
+  return Boolean(autoFollow && isPlaying && !userScrubbing);
+}

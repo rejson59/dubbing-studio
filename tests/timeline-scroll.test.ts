@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
   computeResponsiveTimelineZoom,
   computeWheelHorizontalDelta,
+  shouldAutoFollowPlayhead,
 } from '../src/lib/timelineScroll.ts';
 
 describe('timelineScroll', () => {
@@ -22,5 +23,12 @@ describe('timelineScroll', () => {
     const longZoom = computeResponsiveTimelineZoom(1000, 1500);
     assert.ok(shortZoom > longZoom, `expected shortZoom (${shortZoom}) > longZoom (${longZoom})`);
     assert.ok(longZoom > 0 && longZoom < 2, `expected fitted 25m zoom < 2 px/s, got ${longZoom}`);
+  });
+
+  it('does not chase the playhead when the user is dragging the timeline', () => {
+    assert.equal(shouldAutoFollowPlayhead(true, true, false), true);
+    assert.equal(shouldAutoFollowPlayhead(true, false, false), false);
+    assert.equal(shouldAutoFollowPlayhead(true, true, true), false);
+    assert.equal(shouldAutoFollowPlayhead(false, true, false), false);
   });
 });

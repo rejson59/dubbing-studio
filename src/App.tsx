@@ -3058,6 +3058,7 @@ export default function App() {
               project={project}
               totalDurationSec={totalDurationSec}
               playheadSec={playheadSec}
+              isPlaying={isPlaying || isRolling}
               selectedCueId={selectedCueId}
               selectedCueIds={selectedCueIds}
               selectedSfxId={selectedSfxId}
