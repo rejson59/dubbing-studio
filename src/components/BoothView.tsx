@@ -666,11 +666,11 @@ export const BoothView: React.FC<BoothViewProps> = ({
             </p>
           </div>
         ) : (
-          <div className={`grid min-h-0 flex-1 gap-3 overflow-hidden ${focusMode ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(240px,20rem)]'}`}>
+          <div className={`grid gap-3 lg:min-h-0 lg:flex-1 lg:overflow-hidden ${focusMode ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(240px,20rem)]'}`}>
             {/* Main booth stage */}
-            <div className="flex min-h-0 min-w-0 flex-col gap-2 overflow-hidden">
-              {/* Video preview or atmospheric Haraka rose card */}
-              <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-2xl border border-overlay/[0.065] bg-[var(--bg-root)] shadow-2xl">
+            <div className="flex min-w-0 flex-col gap-2 lg:min-h-0 lg:overflow-y-auto">
+              {/* Video preview or atmospheric Haraka rose card. Keeps a minimum height on short screens; the rest of the stage scrolls. */}
+              <div className="relative flex min-h-[13rem] flex-1 items-center justify-center overflow-hidden rounded-2xl border border-overlay/[0.065] bg-[var(--bg-root)] shadow-2xl">
                 {picture ?? (
                   <div className="flex h-full min-h-32 flex-col items-center justify-center gap-2 bg-gradient-to-b from-[var(--bg-elevated)] to-[var(--bg-root)] px-4 text-center">
                     <img
