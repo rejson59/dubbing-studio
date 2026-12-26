@@ -127,3 +127,50 @@ describe('previewQuality', () => {
     assert.equal(PREVIEW_QUALITY_CONFIGS.smooth.allowOverlayCanvas, false);
   });
 });
+
+describe('voice-led video sync', () => {
+  it('leaves the speed alone when the picture is within a frame of the voice', async () => {
+    const { videoRateForDrift } = await import('../src/lib/previewQuality.ts');
+    assert.equal(videoRateForDrift(1, 0.01), 1);
+    assert.equal(videoRateForDrift(1.25, -0.02), 1.25);
+  });
+
+  it('slows a picture that runs ahead of the voice and speeds up one that lags', async () => {
+    const { videoRateForDrift } = await import('../src/lib/previewQuality.ts');
+    assert.ok(videoRateForDrift(1, 0.2) < 1, 'ahead -> slower');
+    assert.ok(videoRateForDrift(1, -0.2) > 1, 'behind -> faster');
+  });
+
+  it('keeps the trim gentle (at most 5%) and keeps the user speed as the base', async () => {
+    const { videoRateForDrift } = await import('../src/lib/previewQuality.ts');
+    assert.ok(Math.abs(videoRateForDrift(1, 5) - 0.95) < 1e-9);
+    assert.ok(Math.abs(videoRateForDrift(2, -5) - 2.1) < 1e-9);
+  });
+
+  it('a drift of 0.3 s or more is handed to a seek, a small one is not', () => {
+    assert.equal(
+      shouldResyncVideoElement({
+        videoTimeSec: 10.0,
+        targetTimeSec: 10.35,
+        nowMs: 9000,
+        lastSeekMs: 0,
+        isPlaying: true,
+        isNativeMaster: false,
+        tier: 'full',
+      }),
+      true
+    );
+    assert.equal(
+      shouldResyncVideoElement({
+        videoTimeSec: 10.0,
+        targetTimeSec: 10.15,
+        nowMs: 9000,
+        lastSeekMs: 0,
+        isPlaying: true,
+        isNativeMaster: false,
+        tier: 'full',
+      }),
+      false
+    );
+  });
+});

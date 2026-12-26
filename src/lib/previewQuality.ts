@@ -21,7 +21,7 @@ export const PREVIEW_QUALITY_CONFIGS: Record<ResolvedPreviewQuality, PreviewQual
     uiCommitIntervalMs: 80,
     allowOverlayCanvas: true,
     allowShadows: true,
-    videoResyncThresholdSec: 1.5,
+    videoResyncThresholdSec: 0.3,
     videoResyncCooldownMs: 2500,
   },
   balanced: {
@@ -29,7 +29,7 @@ export const PREVIEW_QUALITY_CONFIGS: Record<ResolvedPreviewQuality, PreviewQual
     uiCommitIntervalMs: 130,
     allowOverlayCanvas: true,
     allowShadows: false,
-    videoResyncThresholdSec: 2.0,
+    videoResyncThresholdSec: 0.4,
     videoResyncCooldownMs: 3000,
   },
   smooth: {
@@ -37,7 +37,7 @@ export const PREVIEW_QUALITY_CONFIGS: Record<ResolvedPreviewQuality, PreviewQual
     uiCommitIntervalMs: 220,
     allowOverlayCanvas: false,
     allowShadows: false,
-    videoResyncThresholdSec: 2.5,
+    videoResyncThresholdSec: 0.5,
     videoResyncCooldownMs: 4000,
   },
 };
@@ -136,4 +136,17 @@ export function shouldResyncVideoElement(params: {
     return false;
   }
   return drift > cfg.videoResyncThresholdSec;
+}
+
+/**
+ * Playback rate for the <video> element while the dub mix (Web Audio clock) drives playback.
+ * drift = video time - target time, in seconds (positive: picture is ahead of the voice).
+ * Small drift is closed by a gentle speed trim (no seek, no stutter on 4K); big drift is left to a seek.
+ */
+export function videoRateForDrift(baseRate: number, driftSec: number): number {
+  if (!Number.isFinite(driftSec)) return baseRate;
+  const d = Math.max(-0.5, Math.min(0.5, driftSec));
+  if (Math.abs(d) < 0.03) return baseRate;
+  const trim = Math.max(-0.05, Math.min(0.05, -d * 0.6));
+  return baseRate * (1 + trim);
 }
