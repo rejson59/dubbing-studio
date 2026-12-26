@@ -36,6 +36,7 @@ import { EMOTION_LABELS_PL } from '../lib/rolePack';
 import {
   PREVIEW_QUALITY_CONFIGS,
   shouldResyncVideoElement,
+  videoRateForDrift,
   stepAutoPreviewQuality,
   type AutoQualityState,
   type PreviewQualityMode,
@@ -568,8 +569,10 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
     prevVideoTargetRef.current = clampedTarget;
 
     if (isPlaying && !isBuffering) {
-      if (Math.abs(v.playbackRate - playbackRate) > 0.01) {
-        v.playbackRate = playbackRate;
+      const baseRate = playbackRate;
+      const nativeMaster = isNativePlayback && useNativeVideoAudio;
+      if (Math.abs(v.playbackRate - baseRate) > 0.01 && nativeMaster) {
+        v.playbackRate = baseRate;
       }
       // Jeśli playhead wykracza poza długość pliku wideo, zatrzymaj na ostatniej klatce
       if (dur > 0 && playheadSec >= dur - 0.05) {
@@ -585,16 +588,22 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
           nowMs,
           lastSeekMs: lastVideoSeekRef.current,
           isPlaying: true,
-          isNativeMaster: isNativePlayback && useNativeVideoAudio,
+          isNativeMaster: nativeMaster,
           tier: resolvedQuality,
         })
       ) {
         lastVideoSeekRef.current = nowMs;
+        v.playbackRate = baseRate;
         try {
           v.currentTime = clampedTarget;
         } catch {
           /* ignore */
         }
+      } else if (!nativeMaster) {
+        // The voice (Web Audio) is the clock: trim the picture's speed to keep lips on the words.
+        const canTrim = !v.seeking && !v.paused && v.readyState >= 2;
+        const want = canTrim ? videoRateForDrift(baseRate, v.currentTime - clampedTarget) : baseRate;
+        if (Math.abs(v.playbackRate - want) > 0.002) v.playbackRate = want;
       }
       // iPhones load a film only after play(), so waiting here for its data would leave the picture black.
       if (v.paused) {
@@ -602,6 +611,7 @@ const StageMonitorInner: React.FC<StageMonitorProps> = ({
       }
     } else {
       if (!v.paused) v.pause();
+      if (Math.abs(v.playbackRate - playbackRate) > 0.001) v.playbackRate = playbackRate;
       if (
         dur > 0 &&
         !v.seeking &&
