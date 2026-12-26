@@ -3120,10 +3120,11 @@ export default function App() {
             />
             <div
               role="dialog"
+              aria-modal="true"
               aria-label="Filmy"
-              className="fixed top-[4.25rem] right-3 left-3 z-[60] mx-auto max-h-[min(78vh,820px)] w-full max-w-3xl overflow-y-auto rounded-2xl border border-overlay/15 bg-[var(--bg-card)] shadow-[0_24px_80px_rgba(0,0,0,0.55)] md:left-28"
+              className="animate-drawer-in fixed inset-y-0 right-0 z-[60] flex w-full max-w-md flex-col border-l border-overlay/15 bg-[var(--bg-card)] shadow-[-24px_0_80px_rgba(0,0,0,0.55)]"
             >
-              <div>
+              <div className="flex min-h-0 flex-1 flex-col">
                 <Suspense fallback={<p className="p-6 text-sm text-[var(--text-secondary)]">Ładowanie filmów…</p>}>
                   <ProjectsView
                     variant="panel"

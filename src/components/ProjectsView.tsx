@@ -586,7 +586,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
         setDragOver(false);
         if (!upload && e.dataTransfer.files.length > 0) onUploadVideos([...e.dataTransfer.files]);
       }}
-      className={panel ? 'overflow-y-auto p-3 sm:p-4' : 'h-full overflow-y-auto bg-[var(--bg-root)] p-4 sm:p-6'}
+      className={panel ? 'min-h-0 flex-1 overflow-y-auto p-3 sm:p-4' : 'h-full overflow-y-auto bg-[var(--bg-root)] p-4 sm:p-6'}
     >
       <div className={`mx-auto grid ${panel ? 'max-w-none gap-3' : 'max-w-4xl gap-6'}`}>
         <div className="flex flex-wrap items-center gap-2">
