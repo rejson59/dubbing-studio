@@ -321,7 +321,7 @@ export const LandingPage: React.FC = () => {
           <div>
             <div className="inline-flex items-center gap-2 rounded-full border border-[var(--accent)]/30 bg-[var(--bg-card)]/90 px-3.5 py-1.5 text-[12px] font-semibold tracking-wide text-[var(--accent-ink)]">
               <span className="h-2 w-2 rounded-full bg-[var(--accent-hover)] shadow-[0_0_10px_#f43f5e]" />
-              Niezależne polskie studio dubbingowe · w budowie
+              Niezależne polskie studio fan-dubbingowe · w rozwoju
             </div>
 
             <h1 className="font-display mt-6 text-[2.45rem] font-extrabold leading-[1.06] tracking-[-0.03em] text-[var(--text-primary)] sm:text-5xl lg:text-[3.5rem]">
@@ -356,6 +356,13 @@ export const LandingPage: React.FC = () => {
                 <MessageSquare className="h-4 w-4 text-[var(--accent-text)]" />
                 <span>Napisz do nas</span>
               </a>
+              <a
+                href="/studio"
+                className="inline-flex items-center gap-2 rounded-xl border border-[var(--accent)]/35 bg-[var(--accent)]/10 px-5 py-3 text-sm font-semibold text-[var(--accent-ink)] transition hover:border-[var(--accent)]/60 hover:bg-[var(--accent)]/20"
+              >
+                <Headphones className="h-4 w-4" />
+                <span>Otwórz studio</span>
+              </a>
             </div>
 
             <div className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-overlay/[0.065] pt-5 text-xs text-[var(--text-muted)]">
@@ -369,7 +376,7 @@ export const LandingPage: React.FC = () => {
               </span>
               <span className="inline-flex items-center gap-2">
                 <span className="h-1.5 w-1.5 rounded-full bg-[var(--text-primary)]" />
-                Jedyny wymóg: bez mikrofalówki
+                Jedyne wymaganie: bez mikrofalówki
               </span>
             </div>
           </div>
@@ -382,7 +389,7 @@ export const LandingPage: React.FC = () => {
                   <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-hover)]" />
                   PL Fan-Dub
                 </span>
-                <span className="font-mono-tabular text-[var(--text-secondary)]">v0.1 · W budowie</span>
+                <span className="font-mono-tabular text-[var(--text-secondary)]">Rekrutacja otwarta</span>
               </div>
 
               <div className="relative mx-auto my-6 aspect-square w-full max-w-[270px] overflow-hidden rounded-full border border-overlay/20 bg-[var(--bg-root)] p-2 shadow-[0_0_60px_rgba(0,0,0,0.55)]">
@@ -478,10 +485,6 @@ export const LandingPage: React.FC = () => {
                   Pierwsze dubbingi w przygotowaniu
                 </h2>
               </div>
-              <span className="inline-flex w-fit items-center gap-2 rounded-full border border-overlay/[0.1] bg-[var(--bg-card)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-secondary)]">
-                <span className="h-2 w-2 rounded-full bg-amber-400" />
-                Brak gotowych premier — trwa produkcja
-              </span>
             </div>
 
             <div className="mt-10 grid gap-5 md:grid-cols-2">
